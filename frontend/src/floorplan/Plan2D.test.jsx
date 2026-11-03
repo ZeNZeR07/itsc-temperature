@@ -89,6 +89,21 @@ test('dragging a sensor reports its live position and calls onMove on release', 
   expect(onMove).toHaveBeenCalledWith({ kind: 'sensor', id: 1, x_m: 11.94, y_m: 3.16 });
 });
 
+test('a drag that is cancelled (tool left mid-drag) does not save', () => {
+  const onMove = vi.fn();
+  const props = { room, acUnits: [], sensors, tMin: 18, tMax: 26, onMove };
+  const { container, rerender } = render(<Plan2D {...props} draggable />);
+  const svg = container.querySelector('svg');
+  vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 955, height: 252.4, right: 955, bottom: 252.4 });
+  fireEvent.pointerDown(screen.getAllByTestId('sensor-pin')[0], { clientX: 240, clientY: 120 });
+  fireEvent.pointerMove(svg, { clientX: 477.5, clientY: 126.2 });
+  rerender(<Plan2D {...props} draggable={false} />);
+  fireEvent.pointerUp(svg);
+  expect(onMove).not.toHaveBeenCalled();
+  // and the pin is drawn back at its saved position
+  expect(screen.getAllByTestId('sensor-pin')[0].querySelector('circle').getAttribute('cx')).toBe('6');
+});
+
 test('read-only plan ignores clicks', () => {
   const onPlace = vi.fn();
   const { container } = render(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} onPlace={onPlace} />);

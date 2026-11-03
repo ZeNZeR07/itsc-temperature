@@ -45,8 +45,11 @@ export default function Plan2D({
     };
   }
 
+  // a drag only counts while the move tool is still on (Esc / ยกเลิก mid-drag cancels it)
+  const activeDrag = draggable ? drag : null;
+
   function onPointerMove(e) {
-    if (drag) {
+    if (activeDrag) {
       const p = toMetres(e);
       setDrag((d) => ({ ...d, ...p, moved: true }));
       onPointer?.(p);
@@ -59,21 +62,21 @@ export default function Plan2D({
 
   function onPointerLeave() {
     if (hover) setHover(null);
-    if (editable || drag) onPointer?.(null);
+    if (editable || activeDrag) onPointer?.(null);
     endDrag();
   }
 
   function endDrag() {
     if (!drag) return;
     if (!editable) onPointer?.(null);
-    if (drag.moved) {
+    if (activeDrag?.moved) {
       justDragged.current = true;
       onMove?.({ kind: drag.kind, id: drag.id, x_m: drag.x_m, y_m: drag.y_m });
     }
     setDrag(null);
   }
 
-  const pos = (kind, id, x, y) => (drag?.kind === kind && drag.id === id ? { x: drag.x_m, y: drag.y_m } : { x, y });
+  const pos = (kind, id, x, y) => (activeDrag?.kind === kind && activeDrag.id === id ? { x: activeDrag.x_m, y: activeDrag.y_m } : { x, y });
   const noHeat = !heatmap || !heatmap.values?.some((v) => v != null);
 
   return (
