@@ -36,7 +36,16 @@ test('mosquitto.conf disables anonymous and uses password + acl files', () => {
 test('acl.example restricts gateways to their own tele topics and backend to read', () => {
   const acl = read('mosquitto/acl.example');
   expect(acl).toMatch(/user backend\s+topic read tele\/#/);
-  expect(acl).toMatch(/topic write tele\/<gw>\/#/);
+  expect(acl).toContain('pattern write tele/%u/#');
+  expect(acl).toContain('pattern read cmnd/%u/#');
+  expect(acl).not.toContain('<gw>');
+});
+
+test('compose backend reaches mosquitto over the compose network and stores data in DATA_DIR', () => {
+  const be = compose().services.backend;
+  const env = Array.isArray(be.environment) ? be.environment : Object.entries(be.environment).map(([k, v]) => `${k}=${v}`);
+  expect(env).toContain('MQTT_URL=mqtt://mosquitto:1883');
+  expect(env).toContain('DATA_DIR=data');
 });
 
 test('nginx.conf proxies websockets, redirects http and allows 30m bodies', () => {

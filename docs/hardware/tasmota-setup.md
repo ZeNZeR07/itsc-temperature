@@ -19,7 +19,7 @@ TelePeriod 60
 
 - `TelePeriod 60` ทำให้ส่ง `tele/<topic>/SENSOR` ทุก 60 วินาที ตามที่ spec กำหนด
 - Tasmota ส่ง `tele/<topic>/LWT` เป็น `Online` / `Offline` อัตโนมัติ (ใช้ตรวจ gateway หลุด)
-- MqttUser ต้องตรงกับ user ใน `infra/mosquitto/acl` (ดู `acl.example`) เพื่อให้ publish ได้เฉพาะ `tele/<topic>/#`
+- MqttUser ต้องตรงกับ user ใน `infra/mosquitto/acl` (ดู `acl.example`) เพื่อให้ publish ได้เฉพาะ `tele/<topic>/#` (ACL ใช้ `pattern write tele/%u/#` จึงไม่ต้องเพิ่มบล็อกใหม่ต่อ gateway แค่สร้าง user ด้วย `mosquitto_passwd` ชื่อเดียวกับ Topic)
 
 ## 3. เซนเซอร์ LYWSD03MMC: ต้องเลือกวิธีรับข้อมูล
 

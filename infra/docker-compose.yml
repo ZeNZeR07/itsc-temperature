@@ -25,6 +25,8 @@ services:
       - NODE_ENV=production
       - PORT=3001
       - DB_PATH=data/itsc.sqlite
+      - DATA_DIR=data
+      - MQTT_URL=mqtt://mosquitto:1883
     volumes:
       - ../data:/app/data
     depends_on:
