@@ -1,12 +1,38 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
+import PageHeader from '../../components/PageHeader.jsx';
+import LoadingState from '../../components/LoadingState.jsx';
+import Notice from '../../components/Notice.jsx';
+import Field, { inputClass } from '../../components/Field.jsx';
+import StatusBadge from '../../components/StatusBadge.jsx';
+
+// Same rule as the API (notifier/routes.js): numeric id (groups are negative) or @channelname; empty clears it.
+const CHAT_ID_RE = /^(-?\d{1,20}|@[A-Za-z0-9_]{5,64})$/;
+const CHAT_ID_INVALID = 'Chat ID ต้องเป็นตัวเลข (กลุ่มมักขึ้นต้นด้วย -100) หรือ @ชื่อช่อง';
+
+const SEND_ERRORS = {
+  token_missing: 'ยังไม่ได้ตั้งค่า token ของบอท (TELEGRAM_BOT_TOKEN ใน .env)',
+  chat_id_missing: 'ยังไม่ได้ตั้ง Chat ID — กรอกแล้วกดบันทึกก่อน',
+  network_error: 'เชื่อมต่อ Telegram ไม่ได้ ตรวจสอบอินเทอร์เน็ตของเซิร์ฟเวอร์',
+  notifier_not_running: 'ระบบส่งข้อความยังไม่ทำงาน ลองใหม่อีกครั้งในอีกสักครู่',
+};
+
+function sendErrorText(code) {
+  if (!code) return 'ไม่ทราบสาเหตุ';
+  if (SEND_ERRORS[code]) return SEND_ERRORS[code];
+  if (/chat not found/i.test(code)) return `ไม่พบกลุ่มนี้ ตรวจสอบ Chat ID และเพิ่มบอทเข้ากลุ่มก่อน (${code})`;
+  if (/bot was kicked|not a member|forbidden/i.test(code)) return `บอทไม่ได้อยู่ในกลุ่มหรือถูกนำออก (${code})`;
+  return code;
+}
 
 export default function TelegramPage() {
   const [info, setInfo] = useState(null);
   const [chatId, setChatId] = useState('');
+  const [fieldError, setFieldError] = useState(null);
   const [msg, setMsg] = useState(null);
   const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     apiFetch('/api/notifier/settings')
@@ -21,48 +47,83 @@ export default function TelegramPage() {
     e.preventDefault();
     setError(null);
     setMsg(null);
+    const v = chatId.trim();
+    if (v && !CHAT_ID_RE.test(v)) {
+      setFieldError(CHAT_ID_INVALID);
+      return;
+    }
+    setFieldError(null);
     try {
-      const d = await apiFetch('/api/notifier/settings', { method: 'PUT', body: { chatId: chatId.trim() } });
+      const d = await apiFetch('/api/notifier/settings', { method: 'PUT', body: { chatId: v } });
       setInfo(d);
-      setMsg('บันทึกแล้ว');
+      setMsg(v ? 'บันทึกแล้ว' : 'ล้าง Chat ID แล้ว — ระบบจะไม่ส่ง Telegram');
     } catch (err) {
-      setError(err?.status === 400 ? 'Chat ID ไม่ถูกต้อง (ตัวเลข หรือ @ชื่อช่อง)' : errorMessage(err));
+      if (err?.status === 400) setFieldError(CHAT_ID_INVALID);
+      else setError(errorMessage(err));
     }
   }
 
   async function sendTest() {
     setError(null);
     setMsg(null);
+    setBusy(true);
     try {
       const r = await apiFetch('/api/notifier/test', { method: 'POST' });
       if (r.ok) setMsg('ส่งข้อความทดสอบสำเร็จ');
-      else setError(`ส่งไม่สำเร็จ: ${r.error ?? 'unknown'}`);
+      else setError(`ส่งไม่สำเร็จ: ${sendErrorText(r.error)}`);
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   }
 
+  const unsaved = info && chatId.trim() !== (info.chatId ?? '');
+
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold">ตั้งค่า Telegram</h1>
-      <section className="bg-white rounded-xl shadow p-4 space-y-3">
-        {info && (
+      <PageHeader title="ตั้งค่า Telegram" description="กลุ่ม Telegram ที่จะรับการแจ้งเตือนเหตุการณ์" />
+      <section className="bg-white rounded-xl shadow p-4 space-y-4">
+        {info === null ? (
+          !error && <LoadingState />
+        ) : (
           <ul className="text-sm space-y-1">
-            <li className={info.tokenConfigured ? 'text-green-700' : 'text-red-700'}>
-              {info.tokenConfigured ? 'ตั้งค่า token แล้ว' : 'ยังไม่ได้ตั้งค่า token (TELEGRAM_BOT_TOKEN ใน .env)'}
+            <li className="flex items-center gap-2">
+              <StatusBadge tone={info.tokenConfigured ? 'ok' : 'danger'}>{info.tokenConfigured ? 'พร้อม' : 'ยังไม่พร้อม'}</StatusBadge>
+              <span>{info.tokenConfigured ? 'ตั้งค่า token แล้ว' : 'ยังไม่ได้ตั้งค่า token (TELEGRAM_BOT_TOKEN ใน .env)'}</span>
             </li>
-            <li>ข้อความค้างในคิว: {info.pending}</li>
+            <li>{`ข้อความค้างในคิว: ${info.pending}`}</li>
           </ul>
         )}
-        <form onSubmit={save} className="flex items-end gap-2">
-          <label className="text-sm">Chat ID
-            <input value={chatId} onChange={(e) => setChatId(e.target.value)} className="block rounded border px-2 py-1" />
-          </label>
-          <button type="submit" className="rounded bg-sky-600 text-white px-3 py-1">บันทึก</button>
-          <button type="button" onClick={sendTest} className="rounded border px-3 py-1">ส่งข้อความทดสอบ</button>
+        <form noValidate onSubmit={save} className="flex flex-wrap items-start gap-3">
+          <Field
+            label="Chat ID"
+            className="w-full sm:w-80"
+            error={fieldError}
+            hint="เพิ่มบอทเข้ากลุ่มก่อน แล้วหา Chat ID ได้จาก @userinfobot หรือ getUpdates ของบอท (กลุ่มมักขึ้นต้นด้วย -100) เว้นว่างเพื่อปิดการส่ง"
+          >
+            <input value={chatId} onChange={(e) => setChatId(e.target.value)} placeholder="-1001234567890" className={inputClass} />
+          </Field>
+          <div className="flex flex-wrap gap-2 sm:pt-6">
+            <button type="submit" className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700">บันทึก</button>
+            <button
+              type="button"
+              onClick={sendTest}
+              disabled={busy || !info?.tokenConfigured}
+              className="rounded-md border border-slate-300 px-4 py-1.5 hover:bg-slate-50 disabled:opacity-50"
+            >
+              ส่งข้อความทดสอบ
+            </button>
+          </div>
         </form>
-        {msg && <p role="status" className="text-green-700">{msg}</p>}
-        {error && <p role="alert" className="text-red-600">{error}</p>}
+        {unsaved && <p className="text-sm text-amber-700">Chat ID ยังไม่ได้บันทึก — การส่งทดสอบจะใช้ค่าที่บันทึกไว้ล่าสุด</p>}
+        {msg && (
+          <Notice tone="success">
+            <span role="status">{msg}</span>
+            {msg === 'ส่งข้อความทดสอบสำเร็จ' && <span className="block text-xs">ตรวจดูข้อความในกลุ่ม Telegram</span>}
+          </Notice>
+        )}
+        {error && <Notice tone="error">{error}</Notice>}
       </section>
     </div>
   );

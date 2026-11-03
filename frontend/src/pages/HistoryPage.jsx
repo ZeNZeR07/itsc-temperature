@@ -1,21 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
-import { formatDateTime, formatTemp } from '../lib/format.js';
+import { formatDate, formatDateTime, formatDayTime, formatTemp } from '../lib/format.js';
+import PageHeader from '../components/PageHeader.jsx';
+import Field, { inputClass } from '../components/Field.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
+import LoadingState from '../components/LoadingState.jsx';
+import EmptyState from '../components/EmptyState.jsx';
+import Notice from '../components/Notice.jsx';
 
 const PAGE_SIZE = 50;
 const COLORS = ['#0284c7', '#16a34a', '#9333ea', '#ea580c', '#0d9488'];
 const DAY_MS = 24 * 3600 * 1000;
 const MAX_PDF_DAYS = 92;
+const FROM_AFTER_TO = 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด';
 
 const bkkDate = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(ms); // YYYY-MM-DD
 const startOf = (d) => Date.parse(`${d}T00:00:00+07:00`);
 const endOf = (d) => Date.parse(`${d}T23:59:59.999+07:00`);
-const hhmm = (ms) =>
-  new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
 
 export default function HistoryPage() {
   const { user } = useAuth();
@@ -33,19 +38,26 @@ export default function HistoryPage() {
   const [truncated, setTruncated] = useState(false);
   const [page, setPage] = useState(0);
   const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [listError, setListError] = useState(null);
 
-  useEffect(() => {
+  const loadLists = useCallback(() => {
+    setListError(null);
+    const fail = () => setListError('โหลดรายชื่อห้องและเซนเซอร์ไม่สำเร็จ');
     apiFetch('/api/rooms')
       .then((d) => {
         const list = d.rooms ?? [];
         setRooms(list);
         setRoomId((cur) => cur || (list[0] ? String(list[0].id) : ''));
       })
-      .catch(() => {});
+      .catch(fail);
     apiFetch('/api/sensors')
       .then((d) => setSensors((d.sensors ?? []).filter((s) => s.state !== 'disabled')))
-      .catch(() => {});
+      .catch(fail);
   }, []);
+  useEffect(() => {
+    loadLists();
+  }, [loadLists]);
 
   const roomSensors = useMemo(
     () => sensors.filter((s) => !roomId || String(s.room_id) === roomId),
@@ -56,14 +68,18 @@ export default function HistoryPage() {
   const from = startOf(fromDate);
   const to = endOf(toDate);
   const idsKey = sensorIds.join(',');
+  const dateError = Number.isNaN(from) || Number.isNaN(to) ? 'กรุณาเลือกวันที่ให้ครบ' : from > to ? FROM_AFTER_TO : null;
+  const days = dateError ? 0 : Math.round((to - from) / DAY_MS);
 
   useEffect(() => {
-    if (!idsKey || Number.isNaN(from) || Number.isNaN(to)) {
+    if (!idsKey || dateError) {
       setSeries([]);
-      return;
+      setLoading(false);
+      return undefined;
     }
     let cancelled = false;
     setError(null);
+    setLoading(true);
     apiFetch(`/api/readings/history?sensorIds=${idsKey}&from=${from}&to=${to}&bucket=auto`)
       .then((d) => {
         if (cancelled) return;
@@ -71,11 +87,12 @@ export default function HistoryPage() {
         setTruncated(!!d.truncated);
         setPage(0);
       })
-      .catch((err) => !cancelled && setError(errorMessage(err)));
+      .catch((err) => !cancelled && setError(errorMessage(err)))
+      .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [idsKey, from, to]);
+  }, [idsKey, from, to, dateError]);
 
   const names = useMemo(() => Object.fromEntries(sensors.map((s) => [s.id, s.name])), [sensors]);
 
@@ -109,46 +126,60 @@ export default function HistoryPage() {
 
   const csvHref = `/api/reports/readings.csv?${new URLSearchParams({ ...(roomId && { roomId }), sensorIds: idsKey, from, to, bucket: 'auto' })}`;
   const pdfHref = `/api/reports/summary.pdf?${new URLSearchParams({ roomId, from, to })}`;
-  const pdfTooLong = (to - from) / DAY_MS > MAX_PDF_DAYS;
+  const pdfTooLong = days > MAX_PDF_DAYS;
 
-  const input = 'rounded border px-2 py-1';
+  const input = 'block rounded-md border border-slate-300 bg-white px-2 py-1.5';
+  const exportBtn = 'rounded-md border border-slate-300 px-3 py-1.5';
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold">ประวัติ</h1>
+      <PageHeader title="ประวัติ" description="ดูค่าย้อนหลังตามช่วงวันที่ ห้อง และเซนเซอร์" />
+      {listError && <Notice tone="error" onRetry={loadLists}>{listError}</Notice>}
 
       <section className="bg-white rounded-xl shadow p-4 space-y-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-sm">วันที่เริ่ม
-            <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={`block ${input}`} />
-          </label>
-          <label className="text-sm">วันที่สิ้นสุด
-            <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={`block ${input}`} />
-          </label>
-          <label className="text-sm">ห้อง
-            <select value={roomId} onChange={(e) => { setRoomId(e.target.value); setSelected([]); }} className={`block ${input}`}>
+        <div className="flex flex-wrap items-start gap-3">
+          <Field label="วันที่เริ่ม" error={dateError === FROM_AFTER_TO ? dateError : null}>
+            <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="วันที่สิ้นสุด" error={dateError && dateError !== FROM_AFTER_TO ? dateError : null}>
+            <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputClass} />
+          </Field>
+          <label className="text-sm font-medium text-slate-700">ห้อง
+            <select value={roomId} onChange={(e) => { setRoomId(e.target.value); setSelected([]); }} className={`mt-1 font-normal ${input}`}>
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>{r.name}</option>
               ))}
             </select>
           </label>
-          <label className="text-sm">สถานะ
-            <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} className={`block ${input}`}>
+          <label className="text-sm font-medium text-slate-700">สถานะ
+            <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} className={`mt-1 font-normal ${input}`}>
               <option value="all">ทั้งหมด</option>
               <option value="in">ในเกณฑ์</option>
               <option value="out">นอกเกณฑ์</option>
             </select>
           </label>
           {canExport && (
-            <div className="ml-auto flex gap-2">
-              <a href={csvHref} className="rounded border px-3 py-1 hover:bg-slate-50">ส่งออก CSV</a>
-              {!pdfTooLong && roomId && (
-                <a href={pdfHref} className="rounded border px-3 py-1 hover:bg-slate-50">ส่งออก PDF</a>
-              )}
+            <div className="ml-auto flex flex-col items-end gap-1 self-end">
+              <div className="flex gap-2">
+                {dateError || !idsKey ? (
+                  <button type="button" disabled className={`${exportBtn} opacity-50`}>ส่งออก CSV</button>
+                ) : (
+                  <a href={csvHref} className={`${exportBtn} hover:bg-slate-50`}>ส่งออก CSV</a>
+                )}
+                {roomId && (pdfTooLong || dateError ? (
+                  <button type="button" disabled className={`${exportBtn} opacity-50`}>ส่งออก PDF</button>
+                ) : (
+                  <a href={pdfHref} className={`${exportBtn} hover:bg-slate-50`}>ส่งออก PDF</a>
+                ))}
+              </div>
+              {pdfTooLong && <p className="text-xs text-amber-700">PDF ส่งออกได้ครั้งละไม่เกิน {MAX_PDF_DAYS} วัน</p>}
             </div>
           )}
         </div>
+        {!dateError && (
+          <p className="text-sm text-slate-600">{`ช่วงที่เลือก: ${formatDate(fromDate)} – ${formatDate(toDate)} (${days} วัน)`}</p>
+        )}
         <fieldset className="flex flex-wrap gap-3 text-sm">
-          <legend className="text-slate-500">เซนเซอร์ (ไม่เลือก = ทั้งหมดในห้อง)</legend>
+          <legend className="text-slate-500 mb-1">เซนเซอร์ (ไม่เลือก = ทั้งหมดในห้อง)</legend>
           {roomSensors.map((s) => (
             <label key={s.id} className="flex items-center gap-1">
               <input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggle(s.id)} />
@@ -158,20 +189,22 @@ export default function HistoryPage() {
         </fieldset>
       </section>
 
-      {error && <p role="alert" className="text-red-600">{error}</p>}
-      {truncated && <p className="text-amber-700 text-sm">ข้อมูลมากเกินไป แสดงเฉพาะช่วงล่าสุด</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {truncated && <Notice tone="warning">ข้อมูลมากเกินไป แสดงเฉพาะช่วงล่าสุด ลองเลือกช่วงวันที่ให้สั้นลง</Notice>}
 
       <section className="bg-white rounded-xl shadow p-4">
-        {chartRows.length === 0 ? (
-          <p className="text-slate-500">ไม่มีข้อมูล</p>
+        {loading ? (
+          <LoadingState />
+        ) : chartRows.length === 0 ? (
+          <p className="text-slate-500">ไม่มีข้อมูลในช่วงที่เลือก</p>
         ) : (
           <div style={{ width: '100%', height: 280 }}>
             <ResponsiveContainer>
               <LineChart data={chartRows}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="ts" tickFormatter={hhmm} />
-                <YAxis domain={['auto', 'auto']} unit="°C" />
-                <Tooltip labelFormatter={hhmm} />
+                <XAxis dataKey="ts" tickFormatter={formatDayTime} minTickGap={24} />
+                <YAxis domain={['auto', 'auto']} unit="°C" width={56} />
+                <Tooltip labelFormatter={formatDateTime} formatter={(v) => formatTemp(v)} />
                 <Legend />
                 {settings && <ReferenceLine y={settings.temp_min} stroke="#2563eb" strokeDasharray="4 4" />}
                 {settings && <ReferenceLine y={settings.temp_max} stroke="#dc2626" strokeDasharray="4 4" />}
@@ -184,28 +217,40 @@ export default function HistoryPage() {
         )}
       </section>
 
-      <section className="bg-white rounded-xl shadow p-4 overflow-x-auto">
-        <table className="w-full text-sm">
+      <section className="bg-white rounded-xl shadow p-4">
+        {!loading && rows.length === 0 && (
+          <EmptyState title="ไม่มีข้อมูลในช่วงที่เลือก" className="mb-3">ลองเปลี่ยนช่วงวันที่ เซนเซอร์ หรือสถานะ</EmptyState>
+        )}
+        <table className="data-table table-stack">
           <thead>
-            <tr className="text-left text-slate-500"><th>เวลา</th><th>เซนเซอร์</th><th>เฉลี่ย</th><th>ต่ำสุด</th><th>สูงสุด</th><th>สถานะ</th></tr>
+            <tr><th>เวลา</th><th>เซนเซอร์</th><th>เฉลี่ย</th><th>ต่ำสุด</th><th>สูงสุด</th><th>สถานะ</th></tr>
           </thead>
           <tbody>
             {shown.map((r) => (
-              <tr key={`${r.sensorId}-${r.ts}`} className="border-t">
-                <td className="py-1">{formatDateTime(r.ts)}</td>
-                <td>{names[r.sensorId] ?? r.sensorId}</td>
-                <td>{formatTemp(r.avg)}</td>
-                <td>{formatTemp(r.min)}</td>
-                <td>{formatTemp(r.max)}</td>
-                <td>{r.st === 'out' ? 'นอกเกณฑ์' : r.st === 'in' ? 'ในเกณฑ์' : '-'}</td>
+              <tr key={`${r.sensorId}-${r.ts}`} className={r.st === 'out' ? 'bg-red-50/60' : undefined}>
+                <td data-label="เวลา">{formatDateTime(r.ts)}</td>
+                <td data-label="เซนเซอร์">{names[r.sensorId] ?? r.sensorId}</td>
+                <td data-label="เฉลี่ย">{formatTemp(r.avg)}</td>
+                <td data-label="ต่ำสุด">{formatTemp(r.min)}</td>
+                <td data-label="สูงสุด">{formatTemp(r.max)}</td>
+                <td data-label="สถานะ">
+                  {r.st === 'out' ? (
+                    <StatusBadge tone="danger">นอกเกณฑ์</StatusBadge>
+                  ) : r.st === 'in' ? (
+                    <StatusBadge tone="ok">ในเกณฑ์</StatusBadge>
+                  ) : (
+                    '-'
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
-        <div className="flex items-center gap-3 mt-2 text-sm">
-          <button type="button" aria-label="หน้าก่อนหน้า" disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="rounded border px-2 py-0.5 disabled:opacity-40">‹</button>
+        <div className="flex items-center gap-3 mt-3 text-sm">
+          <button type="button" aria-label="หน้าก่อนหน้า" disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="rounded-md border px-3 py-1 disabled:opacity-40">‹</button>
           <span>{`หน้า ${page + 1}/${pages}`}</span>
-          <button type="button" aria-label="หน้าถัดไป" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)} className="rounded border px-2 py-0.5 disabled:opacity-40">›</button>
+          <button type="button" aria-label="หน้าถัดไป" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)} className="rounded-md border px-3 py-1 disabled:opacity-40">›</button>
+          <span className="text-slate-500">{`${rows.length} แถว`}</span>
         </div>
       </section>
     </div>

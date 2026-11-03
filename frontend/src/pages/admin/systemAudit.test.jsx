@@ -26,6 +26,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url) => {
     calls.push(url);
     if (url === '/api/system/status') return res(200, status);
+    if (url === '/api/users') return res(200, { users: [{ id: 1, username: 'admin', displayName: 'ผู้ดูแล', role: 'admin', active: true }] });
     if (url.startsWith('/api/audit')) {
       const before = Number(new URL(url, 'http://x').searchParams.get('before') ?? 1000);
       const first = before - 1;
@@ -59,6 +60,48 @@ test('SystemPage flags a disconnected MQTT as not ok', async () => {
   expect(mqtt).toHaveAttribute('data-ok', 'false');
 });
 
+test('SystemPage summarises which parts need attention', async () => {
+  render(<SystemPage />);
+  expect(await screen.findByTestId('system-summary')).toHaveTextContent('ต้องตรวจสอบ 1 ส่วน: Telegram');
+});
+
+test('SystemPage says all is well when every part is ok', async () => {
+  status.notifier.tokenConfigured = true;
+  render(<SystemPage />);
+  expect(await screen.findByTestId('system-summary')).toHaveTextContent('ทุกส่วนทำงานปกติ');
+});
+
+test('SystemPage can refresh by hand and reports a failed refresh without hiding the data', async () => {
+  const user = userEvent.setup();
+  render(<SystemPage />);
+  await screen.findByText('MQTT');
+  expect(screen.getByText(/อัปเดตล่าสุด/)).toBeInTheDocument();
+  fetch.mockImplementationOnce(async () => res(500, {}));
+  await user.click(screen.getByRole('button', { name: 'รีเฟรช' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('รีเฟรชไม่สำเร็จ');
+  expect(screen.getByText('MQTT')).toBeInTheDocument();
+});
+
+test('AuditPage shows user names, Thai action names and readable details', async () => {
+  render(<AuditPage />);
+  await screen.findByText('act.999');
+  const row = screen.getByText('act.999').closest('tr');
+  expect(within(row).getByText('ผู้ดูแล (admin)')).toBeInTheDocument();
+  expect(within(row).getByText('k: 999')).toBeInTheDocument();
+  expect(row.textContent).not.toContain('{');
+});
+
+test('AuditPage translates known actions to Thai', async () => {
+  fetch.mockImplementation(async (url) => {
+    if (url === '/api/users') return res(200, { users: [] });
+    return res(200, { entries: [{ id: 5, at: Date.now(), user_id: null, ip: null, action: 'auth.login_failed', detail: { username: 'x' } }] });
+  });
+  render(<AuditPage />);
+  expect(await screen.findByText('เข้าสู่ระบบไม่สำเร็จ')).toBeInTheDocument();
+  expect(screen.getByText('auth.login_failed')).toBeInTheDocument();
+  expect(screen.getByText('ระบบ')).toBeInTheDocument();
+});
+
 test('AuditPage loads 100 rows then loads more using the last id as cursor', async () => {
   const user = userEvent.setup();
   render(<AuditPage />);
@@ -69,4 +112,33 @@ test('AuditPage loads 100 rows then loads more using the last id as cursor', asy
   await screen.findByText('act.899');
   // short page => no more to load
   expect(screen.queryByRole('button', { name: 'โหลดเพิ่ม' })).not.toBeInTheDocument();
+});
+
+test('SystemPage lists every gateway with online state and last-seen time (moved from the devices page)', async () => {
+  const old = Date.UTC(2026, 10, 3, 3, 0);
+  status.gateways = [
+    { id: 1, topic: 'sim_gw', online: 1, last_seen: Date.now() },
+    { id: 2, topic: 'gw_floor2', online: 0, last_seen: old },
+    { id: 3, topic: 'gw_new', online: 0, last_seen: null },
+  ];
+  render(<SystemPage />);
+  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  expect(card).toHaveAttribute('data-ok', 'false');
+  expect(within(card).getByText('ออนไลน์ 1/3')).toBeInTheDocument();
+  const row = (topic) => within(card).getByText(topic).closest('tr');
+  expect(within(row('sim_gw')).getByText('ออนไลน์')).toHaveAttribute('data-tone', 'ok');
+  expect(within(row('sim_gw')).getByText(/เมื่อสักครู่|นาทีที่แล้ว/)).toBeInTheDocument();
+  expect(within(row('gw_floor2')).getByText('ออฟไลน์')).toHaveAttribute('data-tone', 'danger');
+  expect(row('gw_floor2')).toHaveTextContent(/3\/11\//);
+  expect(within(row('gw_new')).getByText('ยังไม่เคยส่งข้อมูล')).toBeInTheDocument();
+});
+
+test('AuditPage names the weekly-hours change in Thai', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url) => {
+    if (url === '/api/users') return res(200, { users: [] });
+    if (url.startsWith('/api/audit')) return res(200, { entries: [{ id: 1, at: Date.now(), user_id: null, ip: null, action: 'devices.room.hours', detail: { id: 1, weekdays: [1, 6] } }] });
+    return res(200, {});
+  }));
+  render(<AuditPage />);
+  expect(await screen.findByText('แก้ไขเวลาเปิด-ปิดศูนย์')).toBeInTheDocument();
 });

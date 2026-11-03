@@ -1,0 +1,146 @@
+import { useState } from 'react';
+import { apiFetch } from '../../../api.js';
+import { errorMessage } from '../../../lib/errors.js';
+import { WEEKDAYS, toRows, fromRows, validateRows, copyToOpenDays } from '../../../lib/hours.js';
+import { toast } from '../../../components/Toast.jsx';
+
+const timeClass = 'rounded-md border border-slate-300 px-2 py-1 disabled:bg-slate-100 disabled:text-slate-400 aria-[invalid=true]:border-red-500';
+
+// 7-row weekly table (Monday..Sunday): เปิด/ปิด switch + open/close time per day. Controlled: rows + onChange.
+export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours' }) {
+  const update = (weekday, patch) => onChange(rows.map((r) => (r.weekday === weekday ? { ...r, ...patch } : r)));
+  const openCount = rows.filter((r) => r.open).length;
+
+  return (
+    <div className="space-y-2">
+      <table className="data-table table-stack" aria-label="เวลาเปิด-ปิดแต่ละวัน">
+        <thead>
+          <tr><th>วัน</th><th>เปิดทำการ</th><th>เวลาเปิด</th><th>เวลาปิด</th><th><span className="sr-only">คัดลอก</span></th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const day = WEEKDAYS.find((d) => d.weekday === r.weekday).name;
+            const err = errors[r.weekday];
+            const errId = err ? `${idPrefix}-${r.weekday}-err` : undefined;
+            return (
+              <tr key={r.weekday} data-testid={`hours-row-${r.weekday}`} className={r.open ? undefined : 'text-slate-500'}>
+                <td data-label="วัน" className="font-medium text-slate-800">{day}</td>
+                <td data-label="เปิดทำการ">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label={`เปิดทำการวัน${day}`}
+                      checked={r.open}
+                      onChange={(e) => update(r.weekday, { open: e.target.checked })}
+                    />
+                    <span>{r.open ? 'เปิด' : 'ปิด'}</span>
+                  </label>
+                </td>
+                <td data-label="เวลาเปิด">
+                  <input
+                    type="time"
+                    aria-label={`เวลาเปิดวัน${day}`}
+                    value={r.open_time}
+                    disabled={!r.open}
+                    onChange={(e) => update(r.weekday, { open_time: e.target.value })}
+                    aria-invalid={err ? 'true' : undefined}
+                    aria-describedby={errId}
+                    className={timeClass}
+                  />
+                </td>
+                <td data-label="เวลาปิด">
+                  <input
+                    type="time"
+                    aria-label={`เวลาปิดวัน${day}`}
+                    value={r.close_time}
+                    disabled={!r.open}
+                    onChange={(e) => update(r.weekday, { close_time: e.target.value })}
+                    aria-invalid={err ? 'true' : undefined}
+                    aria-describedby={errId}
+                    className={timeClass}
+                  />
+                  {err && <p id={errId} className="mt-1 text-xs font-medium text-red-600">{err}</p>}
+                </td>
+                <td className="text-right">
+                  {r.open && openCount > 1 && (
+                    <button
+                      type="button"
+                      aria-label={`คัดลอกเวลาวัน${day}ไปทุกวันทำการ`}
+                      title="ใช้เวลาเปิด-ปิดของวันนี้กับทุกวันที่เปิดทำการ"
+                      onClick={() => onChange(copyToOpenDays(rows, r.weekday))}
+                      className="rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
+                    >
+                      คัดลอกเวลานี้ไปทุกวันทำการ
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {openCount === 0 && (
+        <p className="text-xs font-medium text-amber-800">ศูนย์ปิดทุกวัน — กฎแจ้งเตือนแอร์ที่ใช้เวลาเปิดทำการจะไม่ทำงาน</p>
+      )}
+      <p className="text-xs text-slate-500">
+        เวลาตามเวลาไทย ช่วงเวลาต้องจบภายในวันเดียวกัน · กฎ “โซนแอร์ร้อนกว่าโซนอื่น” ตรวจเฉพาะช่วงเปิดทำการ และกฎ
+        “ห้องเย็นช้าหลังเปิดแอร์” นับเวลาจากเวลาเปิดของแต่ละวัน
+      </p>
+    </div>
+  );
+}
+
+// Weekly hours of an existing centre with its own save button (PUT /api/rooms/:id/hours).
+export default function HoursEditor({ room, onSaved }) {
+  const [rows, setRows] = useState(() => toRows(room.hours));
+  const [saved, setSaved] = useState(() => JSON.stringify(fromRows(toRows(room.hours))));
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null);
+  const dirty = JSON.stringify(fromRows(rows)) !== saved;
+
+  function change(next) {
+    setRows(next);
+    setStatus(null);
+    if (Object.keys(errors).length) setErrors(validateRows(next));
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    setError(null);
+    setStatus(null);
+    const errs = validateRows(rows);
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setBusy(true);
+    try {
+      const out = await apiFetch(`/api/rooms/${room.id}/hours`, { method: 'PUT', body: { hours: fromRows(rows) } });
+      const hours = out?.room?.hours ?? fromRows(rows);
+      setRows(toRows(hours));
+      setSaved(JSON.stringify(hours));
+      setStatus('บันทึกเวลาเปิด-ปิดแล้ว');
+      toast('บันทึกเวลาเปิด-ปิดแล้ว');
+      onSaved?.(out?.room);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={save} className="space-y-3" aria-label="เวลาเปิด-ปิดแต่ละวัน">
+      <HoursTable rows={rows} onChange={change} errors={errors} idPrefix={`room-${room.id}-hours`} />
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={busy} className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50">
+          บันทึกเวลาเปิด-ปิด
+        </button>
+        {dirty && !status && <span className="text-xs text-amber-800">มีการแก้ไขที่ยังไม่ได้บันทึก</span>}
+        {status && <span role="status" className="text-sm text-green-700">{status}</span>}
+      </div>
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    </form>
+  );
+}

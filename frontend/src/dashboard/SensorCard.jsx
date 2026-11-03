@@ -1,23 +1,38 @@
-import { formatTemp } from '../lib/format.js';
+import StatusBadge from '../components/StatusBadge.jsx';
+import { formatAgo, formatPercent, formatTemp, formatTime } from '../lib/format.js';
+
+export function sensorStatus(s) {
+  if (!s.online) return 'offline';
+  if (s.inRange === false) return 'out';
+  return 'ok';
+}
+
+export const STATUS_BADGE = {
+  out: { tone: 'danger', label: 'นอกเกณฑ์' },
+  offline: { tone: 'offline', label: 'ออฟไลน์' },
+  ok: { tone: 'ok', label: 'ปกติ' },
+};
 
 export default function SensorCard({ sensor: s }) {
-  const offline = !s.online;
-  const outOfRange = !offline && s.inRange === false;
-  const style = offline
-    ? 'bg-slate-200 text-slate-500 border-slate-300'
-    : outOfRange
-      ? 'bg-white border-red-500 border-2 animate-blink'
-      : 'bg-white border-slate-200';
+  const status = sensorStatus(s);
+  const style = {
+    offline: 'bg-slate-100 text-slate-500 border-slate-300',
+    out: 'bg-red-50 border-red-500 border-2 animate-blink',
+    ok: 'bg-white border-slate-200',
+  }[status];
+  const badge = STATUS_BADGE[status];
   return (
     <div data-testid="sensor-card" className={`rounded-xl shadow p-4 border ${style}`}>
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h3 className="font-medium">{s.name}</h3>
-        {offline && <span className="text-xs rounded-full bg-slate-400 text-white px-2 py-0.5">ออฟไลน์</span>}
-        {outOfRange && <span className="text-xs rounded-full bg-red-600 text-white px-2 py-0.5">นอกเกณฑ์</span>}
+        <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
       </div>
-      <p className="text-2xl font-semibold">{formatTemp(s.temp ?? null)}</p>
+      <p className={`text-3xl font-semibold mt-1 ${status === 'out' ? 'text-red-700' : ''}`}>{formatTemp(s.temp ?? null)}</p>
       <p className="text-sm">
-        ความชื้น {s.humidity != null ? `${s.humidity}%` : 'ไม่มีข้อมูล'} · แบต {s.battery != null ? `${s.battery}%` : 'ไม่มีข้อมูล'}
+        ความชื้น {formatPercent(s.humidity ?? null)} · แบต {formatPercent(s.battery ?? null)}
+      </p>
+      <p className="text-xs text-slate-500 mt-1">
+        {s.ts ? `อ่านล่าสุด ${formatTime(s.ts)} (${formatAgo(s.ts)})` : 'ยังไม่เคยได้รับข้อมูล'}
       </p>
     </div>
   );

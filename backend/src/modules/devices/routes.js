@@ -5,7 +5,6 @@ import { validate } from '../../core/http.js';
 const id = z.coerce.number().int().positive();
 const idParams = z.object({ id });
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-const openDays = z.string().regex(/^[1-7](,[1-7])*$/);
 const size = z.number().positive().max(1000);
 const coord = z.number().min(0).max(1000);
 
@@ -17,17 +16,30 @@ const sensorPatch = z.strictObject({
   state: z.enum(['unassigned', 'active', 'disabled']).optional(),
 }).refine((b) => Object.keys(b).length > 0, 'at least one field is required');
 
+// Per-weekday opening hours (ISO weekday 1=Mon..7=Sun). A weekday that is not listed is closed.
+// Same-day windows only: open_time must be before close_time.
+const hoursList = z.array(z.strictObject({
+  weekday: z.number().int().min(1).max(7),
+  open_time: hhmm,
+  close_time: hhmm,
+}).refine((h) => h.open_time < h.close_time, { message: 'close_time must be after open_time', path: ['close_time'] }))
+  .max(7)
+  .refine((a) => new Set(a.map((h) => h.weekday)).size === a.length, 'weekdays must be unique');
+const hoursBody = z.strictObject({ hours: hoursList });
+
+const sensorQuery = z.object({
+  roomId: id.optional(),
+  state: z.enum(['unassigned', 'active', 'disabled']).optional(),
+});
+
 const roomFields = {
   name: z.string().trim().min(1).max(100),
   site: z.string().trim().max(100).nullable(),
   width_m: size,
   depth_m: size,
   height_m: size,
-  open_time: hhmm,
-  close_time: hhmm,
-  open_days: openDays,
 };
-const roomCreate = z.strictObject({ ...roomFields, site: roomFields.site.optional() });
+const roomCreate = z.strictObject({ ...roomFields, site: roomFields.site.optional(), hours: hoursList.optional() });
 const sceneFields = {
   builtin_scene: z.literal('co_working').nullable().optional(),
   model3d_scale: z.number().positive().max(1000).optional(),
@@ -78,7 +90,10 @@ export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }
     return room;
   };
 
-  router.get('/sensors', requireAuth, (req, res) => res.json({ sensors: devices.listSensors() }));
+  router.get('/sensors', requireAuth, validate({ query: sensorQuery }), (req, res) => {
+    const { roomId, state } = req.valid.query;
+    res.json({ sensors: devices.listSensors({ roomId, state }) });
+  });
   router.get('/gateways', requireAuth, (req, res) => res.json({ gateways: devices.listGateways() }));
   router.get('/rooms', requireAuth, (req, res) => res.json({ rooms: devices.listRooms() }));
   router.get('/rooms/:id', requireAuth, validate({ params: idParams }), (req, res) => {
@@ -106,6 +121,12 @@ export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }
     if (!roomOr404(req, res)) return;
     const room = devices.updateRoom(req.valid.params.id, req.valid.body);
     log(req, 'devices.room.update', { id: room.id, fields: Object.keys(req.valid.body) });
+    res.json({ room });
+  });
+  router.put('/rooms/:id/hours', ...admin, validate({ params: idParams, body: hoursBody }), (req, res) => {
+    if (!roomOr404(req, res)) return;
+    const room = devices.setRoomHours(req.valid.params.id, req.valid.body.hours);
+    log(req, 'devices.room.hours', { id: room.id, weekdays: room.hours.map((h) => h.weekday) });
     res.json({ room });
   });
 

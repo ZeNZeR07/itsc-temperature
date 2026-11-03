@@ -33,11 +33,12 @@ test('unauthenticated users see the login page', async () => {
   expect(await screen.findByText('เข้าสู่ระบบ ITSC')).toBeInTheDocument();
 });
 
-test('viewer: name + role in top bar, no จัดการ/Calibration in the DOM', async () => {
+test('viewer: name + role in top bar, no จัดการ/สอบเทียบเซนเซอร์ in the DOM', async () => {
   mockMe({ id: 3, username: 'v', displayName: 'นพคุณ ชมภูไชยเกิด', role: 'viewer', active: true });
   const { container } = render(<App />);
   expect(await screen.findByText('นพคุณ ชมภูไชยเกิด (ผู้เข้าชม)')).toBeInTheDocument();
   expect(container.textContent).not.toContain('จัดการ');
+  expect(container.textContent).not.toContain('สอบเทียบ');
   expect(container.textContent).not.toContain('Calibration');
 });
 
@@ -60,4 +61,13 @@ test('logout returns to the login page', async () => {
   render(<App />);
   await userEvent.setup().click(await screen.findByRole('button', { name: 'ออกจากระบบ' }));
   expect(await screen.findByText('เข้าสู่ระบบ ITSC')).toBeInTheDocument();
+});
+
+test('the old /admin/devices address redirects to ตั้งค่าศูนย์ (/admin/rooms)', async () => {
+  mockMe({ id: 1, username: 'a', displayName: 'Admin', role: 'admin', active: true });
+  window.history.pushState({}, '', '/admin/devices');
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'ตั้งค่าศูนย์' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/admin/rooms');
+  window.history.pushState({}, '', '/');
 });

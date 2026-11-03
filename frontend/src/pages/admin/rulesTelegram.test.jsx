@@ -3,6 +3,7 @@ import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RulesPage from './RulesPage.jsx';
 import TelegramPage from './TelegramPage.jsx';
+import { Toaster } from '../../components/Toast.jsx';
 
 const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
 const calls = [];
@@ -11,6 +12,7 @@ let overrides;
 const RULES = [
   { rule_key: 'temp_out_of_range', enabled: 1, params: { consecutive_min: 3 }, repeat_max: 0, repeat_interval_min: 30 },
   { rule_key: 'low_battery', enabled: 0, params: { below_pct: 20, clear_pct: 25 }, repeat_max: 2, repeat_interval_min: 60 },
+  { rule_key: 'sensor_offline', enabled: 1, params: { after_s: 180 }, repeat_max: 0, repeat_interval_min: 30 },
 ];
 
 beforeEach(() => {
@@ -22,6 +24,7 @@ beforeEach(() => {
     const key = `${method} ${url}`;
     if (overrides[key]) return overrides[key];
     if (key === 'GET /api/rules') return res(200, { rules: RULES });
+    if (key === 'GET /api/settings/public') return res(200, { temp_min: 18, temp_max: 26 });
     if (key === 'GET /api/notifier/settings') return res(200, { chatId: '-100123', tokenConfigured: true, pending: 3 });
     if (key === 'PUT /api/notifier/settings') return res(200, { chatId: '-100999', tokenConfigured: true, pending: 3 });
     if (key === 'POST /api/notifier/test') return res(200, { ok: true });
@@ -71,6 +74,55 @@ test('a 400 from PATCH is shown in the card', async () => {
   expect(await within(card).findByText('ข้อมูลที่กรอกไม่ถูกต้อง')).toBeInTheDocument();
 });
 
+const cardOf = async (title) => (await screen.findByText(title)).closest('[data-testid="rule-card"]');
+
+test('RulesPage explains each rule in plain Thai with the live values and thresholds', async () => {
+  const user = userEvent.setup();
+  render(<RulesPage />);
+  const card = await cardOf('อุณหภูมินอกเกณฑ์');
+  const summary = within(card).getByTestId('rule-summary');
+  await waitFor(() => expect(summary).toHaveTextContent('แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีต่ำกว่า 18.0 °C หรือสูงกว่า 26.0 °C ติดต่อกัน 3 นาที'));
+  expect(summary).toHaveTextContent('แจ้ง Telegram ครั้งเดียว');
+  const p = within(card).getByLabelText('จำนวนนาทีติดต่อกัน');
+  await user.clear(p);
+  await user.type(p, '5');
+  expect(summary).toHaveTextContent('ติดต่อกัน 5 นาที');
+});
+
+test('RulesPage shows units next to fields (seconds converted to minutes)', async () => {
+  render(<RulesPage />);
+  const card = await cardOf('เซนเซอร์หยุดส่งข้อมูล');
+  expect(within(card).getByLabelText('ไม่มีข้อมูลเกิน (วินาที)')).toHaveAccessibleDescription(/= 3 นาที/);
+  expect(within(card).getByLabelText('จำนวนครั้งที่แจ้งซ้ำ')).toHaveAccessibleDescription(/0 = แจ้งครั้งเดียว/);
+});
+
+test('RulesPage validates before saving and shows the error under the field', async () => {
+  const user = userEvent.setup();
+  render(<RulesPage />);
+  const card = await cardOf('แบตเตอรี่เซนเซอร์ต่ำ');
+  const clear = within(card).getByLabelText('กลับสู่ปกติเมื่อแบตตั้งแต่ (%)');
+  await user.clear(clear);
+  await user.type(clear, '10');
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  expect(clear).toHaveAccessibleDescription(/ต้องไม่น้อยกว่า/);
+  const below = within(card).getByLabelText('แบตเตอรี่ต่ำกว่า (%)');
+  await user.clear(below);
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  expect(below).toHaveAccessibleDescription(/กรุณากรอกตัวเลข/);
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+});
+
+test('RulesPage marks unsaved changes and toasts when a rule is switched', async () => {
+  const user = userEvent.setup();
+  render(<><RulesPage /><Toaster /></>);
+  const card = await cardOf('อุณหภูมินอกเกณฑ์');
+  expect(within(card).queryByText('มีการแก้ไขที่ยังไม่บันทึก')).not.toBeInTheDocument();
+  await user.type(within(card).getByLabelText('จำนวนนาทีติดต่อกัน'), '0');
+  expect(within(card).getByText('มีการแก้ไขที่ยังไม่บันทึก')).toBeInTheDocument();
+  await user.click(within(card).getByRole('checkbox', { name: 'เปิดใช้กฎ' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('ปิดกฎ “อุณหภูมินอกเกณฑ์” แล้ว');
+});
+
 test('TelegramPage shows token status, pending count and saves chat id', async () => {
   const user = userEvent.setup();
   render(<TelegramPage />);
@@ -83,6 +135,33 @@ test('TelegramPage shows token status, pending count and saves chat id', async (
   await user.click(screen.getByRole('button', { name: 'บันทึก' }));
   await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeTruthy());
   expect(calls.find((c) => c.method === 'PUT').body).toEqual({ chatId: '-100999' });
+});
+
+test('TelegramPage validates the chat id in Thai under the field and explains where to find it', async () => {
+  const user = userEvent.setup();
+  render(<TelegramPage />);
+  const input = await screen.findByLabelText('Chat ID');
+  expect(input).toHaveAccessibleDescription(/@userinfobot|getUpdates/);
+  await user.clear(input);
+  await user.type(input, 'my group');
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  expect(input).toHaveAccessibleDescription(/ต้องเป็นตัวเลข/);
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+});
+
+test('TelegramPage translates known test-send errors to Thai', async () => {
+  const user = userEvent.setup();
+  overrides['POST /api/notifier/test'] = res(200, { ok: false, error: 'chat_id_missing' });
+  render(<TelegramPage />);
+  await screen.findByText('ตั้งค่า token แล้ว');
+  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
+  expect(await screen.findByText(/ส่งไม่สำเร็จ: ยังไม่ได้ตั้ง Chat ID/)).toBeInTheDocument();
+});
+
+test('TelegramPage disables the test button when the bot token is missing', async () => {
+  overrides['GET /api/notifier/settings'] = res(200, { chatId: '', tokenConfigured: false, pending: 0 });
+  render(<TelegramPage />);
+  expect(await screen.findByRole('button', { name: 'ส่งข้อความทดสอบ' })).toBeDisabled();
 });
 
 test('test message success and failure are both reported', async () => {

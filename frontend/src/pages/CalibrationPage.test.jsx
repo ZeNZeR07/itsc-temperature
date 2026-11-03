@@ -1,12 +1,17 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import CalibrationPage from './CalibrationPage.jsx';
+import { Toaster } from '../components/Toast.jsx';
 
 vi.mock('recharts', () => {
   const Box = ({ children }) => <div>{children}</div>;
   return { ResponsiveContainer: Box, LineChart: Box, Line: Box, XAxis: Box, YAxis: Box, Tooltip: Box, CartesianGrid: Box, Legend: Box };
 });
+
+// The page reads ?sensorId= from the URL, so it renders inside a router.
+const render = (ui, path = '/calibration') => rtlRender(<MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>);
 
 const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
 const calls = [];
@@ -93,6 +98,37 @@ test('skip closes the wizard without any apply/discard call', async () => {
   expect(calls.some((c) => c.url.endsWith('/apply'))).toBe(false);
 });
 
+test('discarding a session asks first; going back keeps the session', async () => {
+  const user = userEvent.setup();
+  await startWizard(user);
+  await user.click(screen.getByRole('button', { name: 'ยกเลิก session' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('จุดที่บันทึกไว้');
+  await user.click(screen.getByRole('button', { name: 'กลับไปทำต่อ' }));
+  expect(calls.some((c) => c.url.endsWith('/discard'))).toBe(false);
+  expect(screen.getByText('0/5')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'ยกเลิก session' }));
+  await user.click(screen.getByRole('button', { name: 'ทิ้ง session นี้' }));
+  await waitFor(() => expect(calls.some((c) => c.url === '/api/calibration/sessions/7/discard')).toBe(true));
+});
+
+test('shows the current offset of the chosen sensor and a toast per recorded point', async () => {
+  const user = userEvent.setup();
+  render(<><CalibrationPage /><Toaster /></>);
+  await screen.findByRole('option', { name: 'โต๊ะกลาง' });
+  await user.selectOptions(screen.getByLabelText('เลือกเซนเซอร์'), '2');
+  expect(screen.getByText('offset ปัจจุบัน: 0.00 °C')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'เริ่ม Calibration' }));
+  await screen.findByText('0/5');
+  await addPoint(user);
+  expect(await screen.findByRole('status')).toHaveTextContent('บันทึกจุดที่ 1 แล้ว');
+});
+
+test('a failed sensor list load is reported with retry', async () => {
+  fetch.mockImplementation(async () => res(500, {}));
+  render(<CalibrationPage />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('โหลดรายชื่อเซนเซอร์ไม่สำเร็จ');
+});
+
 test('comparison tab loads /api/calibration/compare', async () => {
   const user = userEvent.setup();
   render(<CalibrationPage />);
@@ -100,4 +136,18 @@ test('comparison tab loads /api/calibration/compare', async () => {
   await user.click(await screen.findByLabelText('โต๊ะกลาง'));
   await user.click(screen.getByRole('button', { name: 'แสดงกราฟ' }));
   await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/calibration/compare'))).toBe(true));
+});
+
+test('?sensorId= pre-selects that sensor (link from ตั้งค่าศูนย์)', async () => {
+  render(<CalibrationPage />, '/calibration?sensorId=2');
+  await screen.findByRole('option', { name: 'โต๊ะกลาง' });
+  await waitFor(() => expect(screen.getByLabelText('เลือกเซนเซอร์')).toHaveValue('2'));
+  expect(screen.getByText('offset ปัจจุบัน: 0.00 °C')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'เริ่ม Calibration' })).toBeEnabled();
+});
+
+test('an unknown ?sensorId= is ignored', async () => {
+  render(<CalibrationPage />, '/calibration?sensorId=99');
+  await screen.findByRole('option', { name: 'โต๊ะกลาง' });
+  expect(screen.getByLabelText('เลือกเซนเซอร์')).toHaveValue('');
 });

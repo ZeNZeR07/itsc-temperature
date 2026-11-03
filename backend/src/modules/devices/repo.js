@@ -1,6 +1,9 @@
+import { validateHours } from './hours.js';
+
 const GATEWAY_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const ROOM_COLS = ['name', 'site', 'width_m', 'depth_m', 'height_m', 'open_time', 'close_time', 'open_days',
-  'plan2d_path', 'model3d_path'];
+const ROOM_COLS = ['name', 'site', 'width_m', 'depth_m', 'height_m', 'plan2d_path', 'model3d_path'];
+// Legacy single open/close time (migration 004 moved it to room_hours); kept in the table, never read or returned.
+const LEGACY_ROOM_COLS = ['open_time', 'close_time', 'open_days'];
 
 function patchSql(table, allowed, patch) {
   const cols = Object.keys(patch).filter((k) => allowed.includes(k) && patch[k] !== undefined);
@@ -22,8 +25,11 @@ export function createDevicesRepo(db, { clock }) {
     sensorOffset: db.prepare('UPDATE sensors SET offset_c = ?, calibrated_at = ? WHERE id = ?'),
     roomById: db.prepare('SELECT * FROM rooms WHERE id = ?'),
     roomList: db.prepare('SELECT * FROM rooms ORDER BY id'),
-    roomInsert: db.prepare(`INSERT INTO rooms(name, site, width_m, depth_m, height_m, open_time, close_time, open_days)
-      VALUES (@name, @site, @width_m, @depth_m, @height_m, @open_time, @close_time, @open_days)`),
+    roomInsert: db.prepare(`INSERT INTO rooms(name, site, width_m, depth_m, height_m)
+      VALUES (@name, @site, @width_m, @depth_m, @height_m)`),
+    hoursOf: db.prepare('SELECT weekday, open_time, close_time FROM room_hours WHERE room_id = ? ORDER BY weekday'),
+    hoursClear: db.prepare('DELETE FROM room_hours WHERE room_id = ?'),
+    hoursInsert: db.prepare('INSERT INTO room_hours(room_id, weekday, open_time, close_time) VALUES (?, ?, ?, ?)'),
     acById: db.prepare('SELECT * FROM ac_units WHERE id = ?'),
     acList: db.prepare('SELECT * FROM ac_units WHERE room_id = ? AND active = 1 ORDER BY x_m, id'),
     acInsert: db.prepare('INSERT INTO ac_units(room_id, code, name, x_m, y_m) VALUES (?, ?, ?, ?, ?)'),
@@ -31,7 +37,19 @@ export function createDevicesRepo(db, { clock }) {
   };
 
   const getSensor = (id) => q.sensorById.get(id);
-  const getRoom = (id) => q.roomById.get(id);
+  const withHours = (row) => {
+    if (!row) return row;
+    const room = Object.fromEntries(Object.entries(row).filter(([k]) => !LEGACY_ROOM_COLS.includes(k)));
+    room.hours = q.hoursOf.all(row.id);
+    return room;
+  };
+  const getRoom = (id) => withHours(q.roomById.get(id));
+  const writeHours = db.transaction((roomId, hours) => {
+    const err = validateHours(hours);
+    if (err) throw new Error(err);
+    q.hoursClear.run(roomId);
+    for (const h of hours) q.hoursInsert.run(roomId, h.weekday, h.open_time, h.close_time);
+  });
 
   function checkInRoom(roomId, x, y) {
     if (x == null || y == null) return;
@@ -91,11 +109,20 @@ export function createDevicesRepo(db, { clock }) {
       q.sensorOffset.run(offsetC, at, id);
     },
 
-    listRooms: () => q.roomList.all(),
+    listRooms: () => q.roomList.all().map(withHours),
     getRoom,
-    createRoom(r) {
-      const info = q.roomInsert.run({ site: null, ...r });
-      return getRoom(Number(info.lastInsertRowid));
+    createRoom({ hours = [], ...r }) {
+      return db.transaction(() => {
+        const info = q.roomInsert.run({ site: null, ...r });
+        const id = Number(info.lastInsertRowid);
+        writeHours(id, hours);
+        return getRoom(id);
+      })();
+    },
+    // Replaces the whole weekly schedule in one transaction. Throws the validateHours code on bad input.
+    setRoomHours(id, hours) {
+      writeHours(id, hours);
+      return getRoom(id);
     },
     updateRoom(id, patch) {
       const { cols, sql } = patchSql('rooms', [...ROOM_COLS, 'builtin_scene', 'model3d_scale', 'model3d_rotation_y',

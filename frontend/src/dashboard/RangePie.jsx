@@ -1,7 +1,8 @@
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer } from 'recharts';
+import { formatPercent } from '../lib/format.js';
 
 export default function RangePie({ pct }) {
-  if (pct == null) return <p className="text-slate-500">ไม่มีข้อมูล</p>;
+  if (pct == null) return <p className="text-slate-500">ยังไม่มีข้อมูลใน 24 ชั่วโมงล่าสุด</p>;
   const data = [
     { name: 'ในเกณฑ์', value: pct },
     { name: 'นอกเกณฑ์', value: Math.max(0, 100 - pct) },
@@ -17,7 +18,7 @@ export default function RangePie({ pct }) {
           <Legend />
         </PieChart>
       </ResponsiveContainer>
-      <p className="text-center text-sm text-slate-600">ในเกณฑ์ {pct.toFixed(1)}%</p>
+      <p className="text-center text-sm text-slate-600">ในเกณฑ์ {formatPercent(pct, 1)}</p>
     </div>
   );
 }

@@ -1,6 +1,10 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, act, within } from '@testing-library/react';
+import { render as rtlRender, screen, act, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import DashboardPage from './DashboardPage.jsx';
+
+// The page links to /incidents, so it needs a router.
+const render = (ui) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
 const handlers = {};
 vi.mock('../hooks/useSocket.js', () => ({
@@ -25,8 +29,10 @@ const NOW = Date.now();
 
 let summary;
 let sensors;
+let rooms;
 
 beforeEach(() => {
+  rooms = [{ id: 1, name: 'ITSC Corner Co-Working' }];
   summary = { avgTemp: 24.5, onlineSensors: 2, totalSensors: 3, inRangePct24h: 90, openIncidents: 1, lastUpdate: NOW, tempMin: 18, tempMax: 26 };
   sensors = [
     { sensorId: 1, name: 'โต๊ะกลาง', roomId: 1, state: 'active', x_m: 6, y_m: 3, ts: NOW, temp: 27.0, humidity: 50, battery: 88, rssi: -70, online: true, inRange: false },
@@ -34,7 +40,7 @@ beforeEach(() => {
     { sensorId: 3, name: 'มุมห้อง', roomId: 1, state: 'active', x_m: 18, y_m: 3, ts: NOW - 999999, temp: 23.0, humidity: 50, battery: 70, rssi: -70, online: false, inRange: true },
   ];
   vi.stubGlobal('fetch', vi.fn(async (url) => {
-    if (url === '/api/rooms') return json({ rooms: [{ id: 1, name: 'ITSC Corner Co-Working' }] });
+    if (url === '/api/rooms') return typeof rooms === 'function' ? rooms() : json({ rooms });
     if (url === '/api/settings/public') return json({ temp_min: 18, temp_max: 26 });
     if (url.startsWith('/api/readings/latest')) return json({ sensors });
     if (url.startsWith('/api/dashboard/summary')) return json(summary);
@@ -84,4 +90,63 @@ test('shows the four KPI cards', async () => {
   expect(await screen.findByText('2/3')).toBeInTheDocument();
   expect(screen.getByText('เหตุการณ์ที่เปิดอยู่')).toBeInTheDocument();
   expect(screen.getByText('อัปเดตล่าสุด')).toBeInTheDocument();
+});
+
+test('problems come first: summary banner lists out-of-range and offline sensors', async () => {
+  render(<DashboardPage />);
+  const out = await screen.findByTestId('alert-out-of-range');
+  expect(out).toHaveTextContent('นอกเกณฑ์ 1 ตัว');
+  expect(out).toHaveTextContent('โต๊ะกลาง (27.0 °C)');
+  const off = screen.getByTestId('alert-offline');
+  expect(off).toHaveTextContent('ออฟไลน์ 1 ตัว');
+  expect(off).toHaveTextContent('มุมห้อง');
+});
+
+test('sensor cards are ordered out-of-range, offline, then normal; normal shows ปกติ', async () => {
+  render(<DashboardPage />);
+  await screen.findByRole('heading', { name: 'โต๊ะกลาง' });
+  const names = screen.getAllByTestId('sensor-card').map((c) => within(c).getByRole('heading').textContent);
+  expect(names).toEqual(['โต๊ะกลาง', 'มุมห้อง', 'ประตู']);
+  const normal = screen.getAllByTestId('sensor-card')[2];
+  expect(within(normal).getByText('ปกติ')).toBeInTheDocument();
+  expect(within(normal).getByText(/อ่านล่าสุด/)).toBeInTheDocument();
+});
+
+test('all normal shows a green all-clear message', async () => {
+  sensors = sensors.map((s) => ({ ...s, online: true, inRange: true }));
+  render(<DashboardPage />);
+  expect(await screen.findByText('ทุกเซนเซอร์อยู่ในเกณฑ์')).toBeInTheDocument();
+  expect(screen.queryByTestId('alert-out-of-range')).not.toBeInTheDocument();
+});
+
+test('shows the in-range threshold from settings', async () => {
+  render(<DashboardPage />);
+  expect(await screen.findByText('เกณฑ์ 18.0–26.0 °C')).toBeInTheDocument();
+});
+
+test('open incidents KPI links to the incidents page and is highlighted', async () => {
+  render(<DashboardPage />);
+  const kpi = (await screen.findByText('เหตุการณ์ที่เปิดอยู่')).closest('[data-testid="kpi"]');
+  await within(kpi).findByText('1');
+  expect(within(kpi).getByRole('link')).toHaveAttribute('href', '/incidents?state=open');
+  expect(kpi).toHaveAttribute('data-tone', 'danger');
+});
+
+test('shows a loading state before data arrives, not ไม่มีข้อมูล', async () => {
+  rooms = () => new Promise(() => {});
+  render(<DashboardPage />);
+  expect(screen.getByText('กำลังโหลด...')).toBeInTheDocument();
+});
+
+test('a failed load shows an error with retry', async () => {
+  rooms = () => ({ ok: false, status: 500, json: async () => ({}) });
+  render(<DashboardPage />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('โหลดข้อมูลไม่สำเร็จ');
+  expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeInTheDocument();
+});
+
+test('no rooms yet explains what to do', async () => {
+  rooms = [];
+  render(<DashboardPage />);
+  expect(await screen.findByText('ยังไม่มีห้อง')).toBeInTheDocument();
 });
