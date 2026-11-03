@@ -41,6 +41,15 @@ test('hours widens the window (6 h includes the 3 h old row) and defaults to 1',
   expect((await get(`/api/sensors/${s1}/raw`)).body.rows).toHaveLength(2);
 });
 
+test('caps at 2000 rows and says so with truncated', async () => {
+  expect((await get(`/api/sensors/${s1}/raw?hours=1`)).body.truncated).toBe(false);
+  const ins = db.prepare('INSERT INTO readings_raw(ts, sensor_id, temp_raw, temp) VALUES (?, ?, 24, 24)');
+  db.transaction(() => { for (let i = 0; i < 2001; i++) ins.run(NOW - 10 * 3600_000 + i * 1000, s1); })();
+  const r = await get(`/api/sensors/${s1}/raw?hours=24`);
+  expect(r.body.rows).toHaveLength(2000);
+  expect(r.body.truncated).toBe(true);
+});
+
 test('only 1, 6 or 24 hours are allowed and unknown sensors are 404', async () => {
   expect((await get(`/api/sensors/${s1}/raw?hours=48`)).status).toBe(400);
   expect((await get('/api/sensors/9999/raw')).status).toBe(404);

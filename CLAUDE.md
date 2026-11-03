@@ -29,7 +29,7 @@
 - บัญชีทดสอบ: ดูใน `G:\ITSC\_runs\` (ห้ามใส่รหัสผ่านใน repo)
 
 ## 4. คำสั่งที่ใช้บ่อย (รันจาก root ของ worktree)
-- `npm test` (ทุก workspace) · `npm run build -w frontend` · `npx playwright test -c e2e/playwright.config.js`
+- `npm run lint` (no-undef / jsx-no-undef — จับ import ที่ลืม ซึ่ง vitest และ vite build จับไม่ได้) · `npm test` (ทุก workspace) · `npm run build -w frontend` · `npx playwright test -c e2e/playwright.config.js` — ต้องผ่านทั้ง 4 ก่อน commit
 - `npm run dev:all` (broker + api + web + simulator) · `npm run create-admin -w backend -- --username <u>`
 - เปิด dev/preview หลังรีบูต: `G:\ITSC\_runs\run-devall.cmd`, `G:\ITSC\_runs\run-preview.cmd` (ผ่าน cmd)
 

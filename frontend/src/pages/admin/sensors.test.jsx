@@ -10,9 +10,14 @@ const res = (status, body) => ({ ok: status < 400, status, json: async () => bod
 const calls = [];
 let overrides;
 const ROOMS = [{ id: 1, name: 'Co-Working' }, { id: 2, name: 'ห้องสมุด' }];
-const HEARD = { id: 5, mac: 'a4c138aaaaaa', name: 'MI_A4C138AAAAAA', room_id: null, state: 'unassigned', offset_c: 0 };
-const S2 = { id: 2, mac: 'a4c138ea7953', name: 'โต๊ะกลาง', room_id: 1, state: 'active', x_m: 6, y_m: 3, offset_c: -0.3 };
-const S3 = { id: 3, mac: 'a4c138000003', name: 'ห้องสมุด-1', room_id: 2, state: 'active', x_m: null, y_m: null, offset_c: 0 };
+const HEARD = { id: 5, mac: 'a4c138aaaaaa', name: 'MI_A4C138AAAAAA', room_id: null, state: 'unassigned', offset_c: 0, registered: 0 };
+const S2 = { id: 2, mac: 'a4c138ea7953', name: 'โต๊ะกลาง', room_id: 1, state: 'active', x_m: 6, y_m: 3, offset_c: -0.3, calibrated_at: 1_700_000_000_000, registered: 1 };
+const S3 = { id: 3, mac: 'a4c138000003', name: 'ห้องสมุด-1', room_id: 2, state: 'active', x_m: null, y_m: null, offset_c: 0, calibrated_at: null, registered: 1 };
+// added by an admin but not installed in any centre yet
+const SPARE = { id: 6, mac: 'a4c138000006', name: 'ตัวสำรอง', room_id: null, state: 'unassigned', offset_c: 0, calibrated_at: null, registered: 1 };
+// calibrated, and the right offset happened to be exactly 0
+const S7 = { id: 7, mac: 'a4c138000007', name: 'ตรงเป๊ะ', room_id: 1, state: 'active', x_m: 1, y_m: 1, offset_c: 0, calibrated_at: 1_700_000_000_000, registered: 1 };
+const S8 = { id: 8, mac: 'a4c138000008', name: 'ปิดไว้', room_id: 1, state: 'disabled', x_m: null, y_m: null, offset_c: 0, calibrated_at: null, registered: 1 };
 
 beforeEach(() => {
   calls.length = 0;
@@ -23,7 +28,7 @@ beforeEach(() => {
     calls.push({ url, method, body });
     const key = `${method} ${url}`;
     if (overrides[key]) return overrides[key];
-    if (key === 'GET /api/sensors') return res(200, { sensors: [HEARD, S2, S3] });
+    if (key === 'GET /api/sensors') return res(200, { sensors: [HEARD, S2, S3, SPARE, S7, S8] });
     if (key === 'GET /api/rooms') return res(200, { rooms: ROOMS });
     if (key === 'GET /api/readings/latest') return res(200, { sensors: [{ sensorId: 2, temp: 25.1, ts: Date.now(), online: true, battery: 80, rssi: -60 }] });
     if (key === 'POST /api/sensors') return res(201, { sensor: { id: 9, mac: body.mac, name: body.name, room_id: body.roomId, state: body.roomId ? 'active' : 'unassigned', offset_c: 0 } });
@@ -61,6 +66,28 @@ test('lists sensors across centres with formatted MAC, centre, calibration state
   await user.selectOptions(screen.getByLabelText('กรองตามศูนย์'), '2');
   expect(screen.queryByText('โต๊ะกลาง')).not.toBeInTheDocument();
   expect(screen.getByText('ห้องสมุด-1')).toBeInTheDocument();
+});
+
+test('a registered sensor without a centre stays in the main list (not under พบเซนเซอร์ใหม่); offset 0 after calibration still counts as calibrated', async () => {
+  renderAt('/admin/sensors');
+  const spare = (await screen.findByText('ตัวสำรอง')).closest('tr');
+  expect(within(spare).getByText('ยังไม่ติดตั้ง')).toBeInTheDocument();
+  const found = screen.getByRole('region', { name: 'พบเซนเซอร์ใหม่' });
+  expect(within(found).queryByText('a4:c1:38:00:00:06')).not.toBeInTheDocument();
+  expect(within(found).getByText('a4:c1:38:aa:aa:aa')).toBeInTheDocument();
+  expect(within(screen.getByText('ตรงเป๊ะ').closest('tr')).getByText(/offset 0.00 °C/)).toBeInTheDocument();
+});
+
+test('duplicate MAC of a disabled sensor explains how to turn it back on', async () => {
+  const user = userEvent.setup();
+  overrides['POST /api/sensors'] = res(409, { error: 'mac_taken', sensorId: 8, state: 'disabled' });
+  renderAt('/admin/sensors');
+  const form = await screen.findByRole('form', { name: 'เพิ่มเซนเซอร์' });
+  await user.type(within(form).getByLabelText('ชื่อเซนเซอร์'), 'x');
+  await user.type(within(form).getByLabelText('MAC'), 'a4c138000008');
+  await user.click(within(form).getByRole('button', { name: 'บันทึกเซนเซอร์' }));
+  expect(await within(form).findByText(/ถูกปิดใช้งานอยู่/)).toBeInTheDocument();
+  expect(within(form).getByRole('link', { name: 'ไปเปิดใช้งาน' })).toHaveAttribute('href', '/admin/sensors/8');
 });
 
 test('add by name + MAC + centre, validates MAC, then offers calibrate now or skip', async () => {
@@ -123,6 +150,12 @@ test('duplicate MAC of an existing sensor shows a Thai error with a link', async
   expect(within(form).getByRole('link', { name: 'ดูเซนเซอร์ตัวนั้น' })).toHaveAttribute('href', '/admin/sensors/2');
 });
 
+test('raw tab says when only the newest 2000 rows are shown', async () => {
+  overrides['GET /api/sensors/2/raw?hours=1'] = res(200, { hours: 1, truncated: true, rows: [{ ts: 1, temp_raw: 1, temp: 1 }, { ts: 1, temp_raw: 2, temp: 2 }] });
+  renderAt('/admin/sensors/2?tab=raw');
+  expect(await screen.findByText(/แสดงเฉพาะ 2,000 แถวล่าสุด/)).toBeInTheDocument();
+});
+
 test('detail raw tab loads /raw?hours= and shows raw and corrected values', async () => {
   const user = userEvent.setup();
   renderAt('/admin/sensors/2?tab=raw');
@@ -147,7 +180,26 @@ test('detail info tab saves name and centre', async () => {
   await user.type(name, 'โต๊ะกลาง 2');
   await user.selectOptions(screen.getByLabelText('ศูนย์'), '2');
   await user.click(screen.getByRole('button', { name: 'บันทึก' }));
-  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: 'โต๊ะกลาง 2', roomId: 2, state: 'active' }));
+  // moving to another centre clears the old floor-plan position
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: 'โต๊ะกลาง 2', roomId: 2, state: 'active', x_m: null, y_m: null }));
+});
+
+test('renaming only keeps the floor-plan position', async () => {
+  const user = userEvent.setup();
+  overrides['PATCH /api/sensors/2'] = res(200, { sensor: { ...S2, name: 'ใหม่' } });
+  renderAt('/admin/sensors/2');
+  const name = await screen.findByLabelText('ชื่อเซนเซอร์');
+  await user.clear(name);
+  await user.type(name, 'ใหม่');
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: 'ใหม่', roomId: 1, state: 'active' }));
+});
+
+test('calibration tab warns and blocks start while the sensor has sent no data yet', async () => {
+  renderAt('/admin/sensors/3?tab=calibration');
+  expect(await screen.findByText(/ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'เริ่ม Calibration' })).toBeDisabled();
+  expect(screen.queryByLabelText('เลือกเซนเซอร์')).not.toBeInTheDocument();
 });
 
 test('old /calibration?sensorId= redirects to the detail calibration tab', () => {

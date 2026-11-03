@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
@@ -18,9 +18,11 @@ const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:
 export const STATE_LABEL = { active: 'ใช้งาน', unassigned: 'ยังไม่ได้เพิ่ม', disabled: 'ปิดใช้งาน' };
 
 // Add a sensor by name + MAC + centre, then offer calibration now or later.
-export function AddSensorForm({ rooms, initialMac = '', initialRoomId = '', onAdded }) {
+// prefill: { mac, n } — n changes on every "เพิ่มเข้าระบบ" click so the same MAC can be re-filled
+export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoomId = '', onAdded }) {
   const [name, setName] = useState('');
-  const [mac, setMac] = useState(initialMac);
+  const [mac, setMac] = useState(prefill?.mac ?? '');
+  const nameRef = useRef(null);
   const [roomId, setRoomId] = useState(initialRoomId ? String(initialRoomId) : '');
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState(null);
@@ -28,7 +30,13 @@ export function AddSensorForm({ rooms, initialMac = '', initialRoomId = '', onAd
   const [added, setAdded] = useState(null);
   const navigate = useNavigate();
 
-  useEffect(() => { setMac(initialMac); }, [initialMac]);
+  useEffect(() => {
+    if (!prefill) return;
+    setMac(prefill.mac);
+    nameRef.current?.focus();
+  }, [prefill]);
+
+  const dupName = name.trim() && sensors.some((s) => s.name === name.trim() && String(s.room_id ?? '') === roomId);
 
   const macErr = touched ? macError(mac) : null;
   const nameErr = touched && !name.trim() ? 'กรุณาตั้งชื่อเซนเซอร์' : null;
@@ -54,7 +62,11 @@ export function AddSensorForm({ rooms, initialMac = '', initialRoomId = '', onAd
       toast(`เพิ่มเซนเซอร์ ${d.sensor.name} แล้ว`);
       onAdded?.(d.sensor);
     } catch (err) {
-      if (err.status === 409) setError({ text: 'MAC นี้มีอยู่ในระบบแล้ว', sensorId: err.body?.sensorId });
+      if (err.status === 409 && err.body?.state === 'disabled') {
+        setError({ text: 'MAC นี้มีอยู่ในระบบแล้ว แต่เซนเซอร์ตัวนั้นถูกปิดใช้งานอยู่ — เปิดใช้งานได้ที่หน้ารายละเอียด', sensorId: err.body.sensorId, link: 'ไปเปิดใช้งาน' });
+      } else if (err.status === 409) {
+        setError({ text: 'MAC นี้มีอยู่ในระบบแล้ว', sensorId: err.body?.sensorId, link: 'ดูเซนเซอร์ตัวนั้น' });
+      }
       else setError({ text: errorMessage(err) });
     } finally {
       setBusy(false);
@@ -93,12 +105,12 @@ export function AddSensorForm({ rooms, initialMac = '', initialRoomId = '', onAd
       {error && (
         <Notice tone="error">
           {error.text}
-          {error.sensorId && <> · <Link className="underline" to={`/admin/sensors/${error.sensorId}`}>ดูเซนเซอร์ตัวนั้น</Link></>}
+          {error.sensorId && <> · <Link className="underline" to={`/admin/sensors/${error.sensorId}`}>{error.link}</Link></>}
         </Notice>
       )}
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="ชื่อเซนเซอร์" hint="เช่น โต๊ะกลาง, มุมหน้าต่าง" error={nameErr}>
-          <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+        <Field label="ชื่อเซนเซอร์" hint={dupName ? 'มีเซนเซอร์ชื่อนี้ในศูนย์เดียวกันแล้ว — ตั้งชื่อให้ต่างกันจะแยกได้ง่ายกว่า' : 'เช่น โต๊ะกลาง, มุมหน้าต่าง'} error={nameErr}>
+          <input ref={nameRef} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} />
         </Field>
         <Field label="MAC" hint="ดูได้ที่หลังเซนเซอร์หรือจากรายการด้านล่าง" error={macErr}>
           <input className={`${inputClass} font-mono`} value={mac} onChange={(e) => setMac(e.target.value)} placeholder="a4:c1:38:41:67:e1" />
@@ -122,7 +134,7 @@ export default function SensorsPage() {
   const [latest, setLatest] = useState({});
   const [error, setError] = useState(null);
   const [roomFilter, setRoomFilter] = useState('all');
-  const [prefillMac, setPrefillMac] = useState('');
+  const [prefill, setPrefill] = useState(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -137,7 +149,8 @@ export default function SensorsPage() {
   useEffect(() => { load(); }, [load]);
 
   const roomName = useMemo(() => Object.fromEntries(rooms.map((r) => [r.id, r.name])), [rooms]);
-  const discovered = (sensors ?? []).filter((s) => s.state === 'unassigned' && s.room_id == null);
+  // heard by the gateway but never added by an admin (registered = 0)
+  const discovered = (sensors ?? []).filter((s) => s.state === 'unassigned' && s.room_id == null && !s.registered);
   const listed = (sensors ?? []).filter((s) => !discovered.includes(s)).filter((s) => {
     if (roomFilter === 'all') return true;
     if (roomFilter === 'none') return s.room_id == null;
@@ -145,7 +158,7 @@ export default function SensorsPage() {
   });
 
   function addDiscovered(s) {
-    setPrefillMac(formatMac(s.mac));
+    setPrefill((p) => ({ mac: formatMac(s.mac), n: (p?.n ?? 0) + 1 }));
     document.getElementById('add-sensor')?.scrollIntoView?.({ behavior: 'smooth' });
   }
 
@@ -156,7 +169,7 @@ export default function SensorsPage() {
       {sensors === null ? (!error && <LoadingState />) : (
         <>
           <div id="add-sensor">
-            <AddSensorForm rooms={rooms} initialMac={prefillMac} initialRoomId={params.get('roomId') ?? ''} onAdded={() => { setPrefillMac(''); if (params.get('roomId')) setParams({}, { replace: true }); load(); }} />
+            <AddSensorForm rooms={rooms} sensors={sensors} prefill={prefill} initialRoomId={params.get('roomId') ?? ''} onAdded={() => { setPrefill(null); if (params.get('roomId')) setParams({}, { replace: true }); load(); }} />
           </div>
 
           {discovered.length > 0 && (
@@ -203,12 +216,13 @@ export default function SensorsPage() {
                           <td>{s.room_id != null ? (roomName[s.room_id] ?? `ศูนย์ ${s.room_id}`) : 'ยังไม่ระบุ'}</td>
                           <td>
                             {s.state === 'disabled' ? <StatusBadge tone="neutral">{STATE_LABEL.disabled}</StatusBadge>
+                              : s.state === 'unassigned' ? <StatusBadge tone="info">ยังไม่ติดตั้ง</StatusBadge>
                               : l?.online ? <StatusBadge tone="ok">ออนไลน์</StatusBadge> : <StatusBadge tone="offline">ออฟไลน์</StatusBadge>}
                           </td>
                           <td>{l?.temp != null ? <>{formatTemp(l.temp)} <span className="text-xs text-slate-500">{formatAgo(l.ts)}</span></> : '-'}</td>
                           <td>{l?.battery != null ? `${l.battery}%` : '-'}</td>
                           <td>{l?.rssi != null ? `${l.rssi} dBm` : '-'}</td>
-                          <td>{s.offset_c ? `offset ${Number(s.offset_c).toFixed(2)} °C` : <span className="text-slate-500">ยังไม่สอบเทียบ</span>}</td>
+                          <td>{s.calibrated_at != null ? `offset ${Number(s.offset_c ?? 0).toFixed(2)} °C` : <span className="text-slate-500">ยังไม่สอบเทียบ</span>}</td>
                           <td><Link to={`/admin/sensors/${s.id}`} aria-label={`รายละเอียด ${s.name}`} className="text-sky-700 underline">รายละเอียด</Link></td>
                         </tr>
                       );

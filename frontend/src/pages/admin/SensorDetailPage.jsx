@@ -51,7 +51,10 @@ function InfoTab({ sensor, rooms, onSaved }) {
     if (!name.trim()) return setError('กรุณาตั้งชื่อเซนเซอร์');
     const body = { name: name.trim(), roomId: roomId ? Number(roomId) : null };
     if (sensor.state !== 'disabled') body.state = roomId ? 'active' : 'unassigned';
-    patch(body, 'บันทึกแล้ว');
+    const moved = roomId !== (sensor.room_id != null ? String(sensor.room_id) : '');
+    // a position on the old centre's plan means nothing in the new one
+    if (moved) Object.assign(body, { x_m: null, y_m: null });
+    patch(body, moved && sensor.x_m != null ? 'บันทึกแล้ว — ตำแหน่งบนผังถูกล้าง ต้องวางบนผังของศูนย์ใหม่อีกครั้ง' : 'บันทึกแล้ว');
   }
 
   const disabled = sensor.state === 'disabled';
@@ -65,7 +68,7 @@ function InfoTab({ sensor, rooms, onSaved }) {
         <div><dt className="text-slate-500">ตำแหน่งบนผัง</dt><dd>{sensor.x_m != null ? `x ${n2(sensor.x_m)} · y ${n2(sensor.y_m)} m` : 'ยังไม่วาง'}</dd></div>
       </dl>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="ชื่อเซนเซอร์"><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></Field>
+        <Field label="ชื่อเซนเซอร์"><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} /></Field>
         <Field label="ศูนย์">
           <select className={inputClass} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
             <option value="">-- ยังไม่ระบุศูนย์ --</option>
@@ -88,11 +91,12 @@ function InfoTab({ sensor, rooms, onSaved }) {
 function RawTab({ sensorId }) {
   const [hours, setHours] = useState('1');
   const [rows, setRows] = useState(null);
+  const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState(null);
   const load = useCallback(() => {
     setError(null);
     return apiFetch(`/api/sensors/${sensorId}/raw?hours=${hours}`)
-      .then((d) => setRows(d.rows ?? []))
+      .then((d) => { setRows(d.rows ?? []); setTruncated(!!d.truncated); })
       .catch((err) => setError(errorMessage(err)));
   }, [sensorId, hours]);
   useEffect(() => { load(); }, [load]);
@@ -131,8 +135,8 @@ function RawTab({ sensorId }) {
             <table className="w-full text-sm">
               <thead><tr className="text-left text-slate-500"><th>เวลา</th><th>ค่าดิบ (°C)</th><th>ค่าที่ใช้ (°C)</th><th>ความชื้น (%RH)</th><th>แบตเตอรี่</th><th>สัญญาณ (dBm)</th></tr></thead>
               <tbody>
-                {rows.map((r) => (
-                  <tr key={r.ts} className="border-t">
+                {rows.map((r, i) => (
+                  <tr key={`${r.ts}-${i}`} className="border-t">
                     <td>{formatDateTime(r.ts)}</td><td>{n2(r.temp_raw)}</td><td>{n2(r.temp)}</td>
                     <td>{r.humidity ?? '-'}</td><td>{r.battery != null ? `${r.battery}%` : '-'}</td><td>{r.rssi ?? '-'}</td>
                   </tr>
@@ -140,7 +144,8 @@ function RawTab({ sensorId }) {
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-slate-500">{`${rows.length} แถว (ล่าสุดอยู่บนสุด)`}</p>
+          <p className="text-xs text-slate-500">{`${rows.length.toLocaleString('th-TH')} แถว (ล่าสุดอยู่บนสุด)`}</p>
+          {truncated && <Notice tone="warning">แสดงเฉพาะ 2,000 แถวล่าสุด — ข้อมูลที่เก่ากว่านั้นในช่วงนี้ไม่ได้แสดง เลือกช่วงเวลาสั้นลงเพื่อดูครบ</Notice>}
         </>
       )}
     </section>
@@ -153,11 +158,18 @@ function CalibrationTab({ sensor, allSensors, onApplied }) {
   const loadSessions = useCallback(() => apiFetch(`/api/calibration/sessions?sensorId=${sensor.id}`)
     .then((d) => setSessions(d.sessions ?? [])).catch(() => setSessions([])), [sensor.id]);
   useEffect(() => { loadSessions(); }, [loadSessions]);
+  const [hasData, setHasData] = useState(null);
+  useEffect(() => {
+    apiFetch('/api/readings/latest')
+      .then((d) => setHasData((d.sensors ?? []).some((x) => x.sensorId === sensor.id && x.ts != null)))
+      .catch(() => setHasData(null));
+  }, [sensor.id]);
 
   if (sensor.state === 'disabled') return <Notice tone="warning">เซนเซอร์นี้ปิดใช้งานอยู่ — เปิดใช้งานก่อนจึงจะสอบเทียบได้</Notice>;
   return (
     <div className="space-y-4">
-      <Wizard sensors={[sensor]} initialSensorId={sensor.id} onApplied={() => { loadSessions(); onApplied(); }} />
+      <Wizard sensors={[sensor]} initialSensorId={sensor.id} onApplied={() => { loadSessions(); onApplied(); }}
+        blockedReason={hasData === false ? 'ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้ — ใส่แบตเตอรี่และวางใกล้ gateway รอให้มีค่าเข้ามาก่อน แล้วค่อยสอบเทียบ' : null} />
       <section className="bg-white rounded-xl shadow p-4">
         <h2 className="font-medium mb-2">ประวัติการสอบเทียบ</h2>
         {sessions === null ? <LoadingState /> : sessions.length === 0 ? <p className="text-sm text-slate-500">ยังไม่เคยสอบเทียบ</p> : (

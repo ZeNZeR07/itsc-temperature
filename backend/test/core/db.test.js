@@ -98,7 +98,7 @@ test('004_room_hours migrates every existing room and rejects bad weekdays / dup
   add.run(2, 'Weekend', '09:00', '13:00', '6,7');
   add.run(3, 'No days', '09:00', '13:00', '');
   add.run(4, 'Dup days', '07:30', '16:30', '1,1,3');
-  expect(runMigrations(db)).toEqual(['004_room_hours.sql']);
+  expect(runMigrations(db)[0]).toBe('004_room_hours.sql');
   const of = (id) => db.prepare('select weekday, open_time, close_time from room_hours where room_id = ? order by weekday').all(id);
   expect(of(2)).toEqual([{ weekday: 6, open_time: '09:00', close_time: '13:00' }, { weekday: 7, open_time: '09:00', close_time: '13:00' }]);
   expect(of(3)).toEqual([]);
@@ -106,5 +106,26 @@ test('004_room_hours migrates every existing room and rejects bad weekdays / dup
   const ins = db.prepare('INSERT INTO room_hours(room_id, weekday, open_time, close_time) VALUES (?, ?, ?, ?)');
   expect(() => ins.run(2, 8, '08:00', '09:00')).toThrow();
   expect(() => ins.run(2, 6, '08:00', '09:00')).toThrow();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('005_sensor_registered marks existing assigned/active sensors registered and gateway-heard ones not', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const migDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migrations');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-'));
+  for (const f of fs.readdirSync(migDir).filter((f) => f < '005')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
+  const db = openDb(':memory:');
+  runMigrations(db, tmp);
+  db.prepare("INSERT INTO rooms(id, name, width_m, depth_m, height_m) VALUES (99, 'R', 5, 5, 3)").run();
+  const add = db.prepare('INSERT INTO sensors(mac, name, room_id, state) VALUES (?, ?, ?, ?)');
+  add.run('m1', 'heard', null, 'unassigned');
+  add.run('m2', 'in room', 99, 'active');
+  add.run('m3', 'ignored', null, 'disabled');
+  expect(runMigrations(db)).toEqual(['005_sensor_registered.sql']);
+  const reg = Object.fromEntries(db.prepare('SELECT mac, registered FROM sensors').all().map((r) => [r.mac, r.registered]));
+  expect(reg).toEqual({ m1: 0, m2: 1, m3: 1 });
   fs.rmSync(tmp, { recursive: true, force: true });
 });

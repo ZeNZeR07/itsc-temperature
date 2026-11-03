@@ -12,5 +12,12 @@ User request: replace the calibration page with a sensor page — add + name sen
 - E2E `e2e/tests/sensors.spec.js`: add by MAC + skip + detail tabs; `/calibration` redirect
 - Docs: user-guide 6.1.1, spec §8
 
-## Next
-- Separate review chat → `docs/reviews/2026-11-04-sensors-page.md`; this chat fixes findings.
+## Review fixes (report: `docs/reviews/2026-11-04-sensors-page.md`)
+- F1 migration `005_sensor_registered` + `registered` flag (POST / any admin PATCH = 1): an admin-added sensor without a centre stays in the main list as “ยังไม่ติดตั้ง”; only gateway-heard MACs show under “พบเซนเซอร์ใหม่”
+- F2 raw endpoint returns `truncated`; page warns “แสดงเฉพาะ 2,000 แถวล่าสุด”
+- F3 changing centre clears x/y (toast says to place again)
+- F4 409 on a disabled sensor → “ถูกปิดใช้งานอยู่” + link “ไปเปิดใช้งาน”
+- F5 calibration tab blocks start with a Thai notice until the sensor has sent data; no one-item picker on the detail page
+- F6 ESLint flat config (`npm run lint`: no-undef, react/jsx-no-undef) added to the CLAUDE.md pre-commit checks
+- F7 row keys, F8 re-prefill + focus name, F10 onApplied only on apply, F11 calibrated = `calibrated_at`, F12 maxLength 64 + same-centre duplicate-name hint
+- F9 kept: raw readings stay readable by any logged-in user (same as `/readings/history?bucket=raw`); the page itself is admin-only

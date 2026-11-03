@@ -21,7 +21,7 @@ export function createDevicesRepo(db, { clock }) {
     sensorByMac: db.prepare('SELECT * FROM sensors WHERE mac = ?'),
     sensorById: db.prepare('SELECT * FROM sensors WHERE id = ?'),
     sensorInsert: db.prepare("INSERT INTO sensors(mac, name, gateway_id, state) VALUES (?, ?, ?, 'unassigned')"),
-    sensorCreate: db.prepare('INSERT INTO sensors(mac, name, room_id, state) VALUES (?, ?, ?, ?)'),
+    sensorCreate: db.prepare('INSERT INTO sensors(mac, name, room_id, state, registered) VALUES (?, ?, ?, ?, 1)'),
     sensorGw: db.prepare('UPDATE sensors SET gateway_id = ? WHERE id = ?'),
     sensorOffset: db.prepare('UPDATE sensors SET offset_c = ?, calibrated_at = ? WHERE id = ?'),
     roomById: db.prepare('SELECT * FROM rooms WHERE id = ?'),
@@ -109,7 +109,8 @@ export function createDevicesRepo(db, { clock }) {
       if (patch.state !== undefined) next.state = patch.state;
       if (next.state === 'active' && next.room_id == null) throw new Error('sensor_needs_room');
       if (next.room_id != null) checkInRoom(next.room_id, next.x_m, next.y_m);
-      db.prepare('UPDATE sensors SET name=?, room_id=?, x_m=?, y_m=?, state=? WHERE id=?')
+      // any admin edit (name, centre, position, state) means the sensor is registered, not just heard
+      db.prepare('UPDATE sensors SET name=?, room_id=?, x_m=?, y_m=?, state=?, registered=1 WHERE id=?')
         .run(next.name, next.room_id, next.x_m, next.y_m, next.state, id);
       return getSensor(id);
     },

@@ -38,9 +38,9 @@ export function createReadingsRoutes({ readings, requireAuth }) {
   const rawParams = z.object({ id: z.coerce.number().int().positive() });
   const rawQuery = z.object({ hours: z.enum(['1', '6', '24']).default('1').transform(Number) });
   router.get('/sensors/:id/raw', requireAuth, validate({ params: rawParams, query: rawQuery }), (req, res) => {
-    const rows = readings.rawRows(req.valid.params.id, req.valid.query.hours);
-    if (rows === null) return res.status(404).json({ error: 'not_found' });
-    res.json({ hours: req.valid.query.hours, rows });
+    const out = readings.rawRows(req.valid.params.id, req.valid.query.hours);
+    if (out === null) return res.status(404).json({ error: 'not_found' });
+    res.json({ hours: req.valid.query.hours, ...out });
   });
 
   router.get('/dashboard/summary', requireAuth, validate({ query: roomQuery }), (req, res) => {

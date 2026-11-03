@@ -105,11 +105,13 @@ export function createReadingsRepo({ db, settings, clock }) {
   }
 
   // Raw rows of one sensor for the sensor detail page; bounded by time and LIMIT 2000 (newest first).
-  const rawRowsStmt = db.prepare('SELECT ts, temp_raw, temp, humidity, battery, rssi FROM readings_raw WHERE sensor_id = ? AND ts >= ? ORDER BY ts DESC LIMIT 2000');
+  const rawRowsStmt = db.prepare('SELECT ts, temp_raw, temp, humidity, battery, rssi FROM readings_raw WHERE sensor_id = ? AND ts >= ? ORDER BY ts DESC LIMIT 2001');
   const sensorExists = db.prepare('SELECT 1 FROM sensors WHERE id = ?');
+  const RAW_LIMIT = 2000;
   function rawRows(sensorId, hours) {
     if (!sensorExists.get(sensorId)) return null;
-    return rawRowsStmt.all(sensorId, clock.now() - hours * 3600_000);
+    const rows = rawRowsStmt.all(sensorId, clock.now() - hours * 3600_000);
+    return { rows: rows.slice(0, RAW_LIMIT), truncated: rows.length > RAW_LIMIT };
   }
 
   return { latest, history, summary, rawRows };

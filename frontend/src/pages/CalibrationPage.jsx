@@ -14,7 +14,8 @@ const MIN_POINTS = 5;
 const COLORS = ['#0284c7', '#16a34a', '#9333ea', '#ea580c', '#0d9488'];
 const fmt2 = (v) => (v == null ? 'ไม่มีข้อมูล' : Number(v).toFixed(2));
 
-export function Wizard({ sensors, initialSensorId, onApplied }) {
+// initialSensorId: fixed sensor (detail page) — no picker. blockedReason: why calibration cannot start yet.
+export function Wizard({ sensors, initialSensorId, onApplied, blockedReason }) {
   const [params] = useSearchParams();
   // initialSensorId (sensor detail page) or ?sensorId= pre-selects that sensor when it is in the list.
   const [sensorId, setSensorId] = useState(() => {
@@ -70,7 +71,7 @@ export function Wizard({ sensors, initialSensorId, onApplied }) {
       await apiFetch(`/api/calibration/sessions/${session.id}/${action}`, { method: 'POST' });
       setDone(action === 'apply' ? 'นำค่า offset ไปใช้แล้ว' : 'ยกเลิก Calibration แล้ว');
       setSession(null);
-      onApplied?.(action);
+      if (action === 'apply') onApplied?.();
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -86,17 +87,22 @@ export function Wizard({ sensors, initialSensorId, onApplied }) {
       {confirmDialog}
 
       <section className="bg-white rounded-xl shadow p-4">
-        <h2 className="font-medium mb-2">ขั้น 1: เลือกเซนเซอร์</h2>
+        <h2 className="font-medium mb-2">{initialSensorId != null ? 'ขั้น 1: เริ่มสอบเทียบ' : 'ขั้น 1: เลือกเซนเซอร์'}</h2>
+        {blockedReason && <Notice tone="warning">{blockedReason}</Notice>}
         <div className="flex gap-2 items-end">
-          <label className="text-sm">เลือกเซนเซอร์
-            <select value={sensorId} onChange={(e) => setSensorId(e.target.value)} disabled={!!session} className="block rounded border px-2 py-1">
-              <option value="">-- เลือก --</option>
-              {sensors.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-          </label>
-          <button type="button" onClick={start} disabled={!sensorId || !!session} className="rounded bg-sky-600 text-white px-3 py-1 disabled:opacity-50">
+          {initialSensorId != null ? (
+            <p className="text-sm">{`เซนเซอร์: ${chosen?.name ?? '-'}`}</p>
+          ) : (
+            <label className="text-sm">เลือกเซนเซอร์
+              <select value={sensorId} onChange={(e) => setSensorId(e.target.value)} disabled={!!session} className="block rounded border px-2 py-1">
+                <option value="">-- เลือก --</option>
+                {sensors.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button type="button" onClick={start} disabled={!sensorId || !!session || !!blockedReason} className="rounded bg-sky-600 text-white px-3 py-1 disabled:opacity-50">
             เริ่ม Calibration
           </button>
         </div>
