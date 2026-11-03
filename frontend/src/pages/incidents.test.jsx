@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import IncidentsPage from './IncidentsPage.jsx';
 import IncidentDetailPage from './IncidentDetailPage.jsx';
+import { Toaster, clearToasts } from '../components/Toast.jsx';
 
 let authUser;
 const handlers = {};
@@ -35,6 +36,7 @@ const base = {
 };
 
 beforeEach(() => {
+  clearToasts();
   calls.length = 0;
   authUser = { id: 2, role: 'staff' };
   incident = { ...base };
@@ -128,6 +130,72 @@ test('auto_resolved incident has no action buttons even for staff', async () => 
   await screen.findByText('โต๊ะกลาง');
   expect(screen.queryByRole('button', { name: 'แจ้งช่าง' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'ซ่อมแล้ว' })).not.toBeInTheDocument();
+});
+
+test('list: states are coloured badges and open ones are red', async () => {
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const table = await screen.findByRole('table');
+  await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(5));
+  expect(within(table).getByText('เปิดอยู่')).toHaveAttribute('data-tone', 'danger');
+  expect(within(table).getByText('แจ้งช่างแล้ว')).toHaveAttribute('data-tone', 'warning');
+  expect(within(table).getByText('ซ่อมแล้ว')).toHaveAttribute('data-tone', 'ok');
+});
+
+test('list: the state filter can come from the URL (dashboard link)', async () => {
+  render(<MemoryRouter initialEntries={['/incidents?state=open']}><IncidentsPage /></MemoryRouter>);
+  await waitFor(() => expect(calls.some((c) => c.url.includes('state=open'))).toBe(true));
+  expect(screen.getByLabelText('สถานะ')).toHaveValue('open');
+});
+
+test('list: shows the trigger value with the right unit', async () => {
+  listBody = { incidents: [{ ...base, id: 9, type: 'low_battery', trigger_value: 15 }] };
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  expect(await screen.findByText('15%')).toBeInTheDocument();
+});
+
+test('list: loading state before the first response', () => {
+  fetch.mockImplementation(() => new Promise(() => {}));
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  expect(screen.getByText('กำลังโหลด...')).toBeInTheDocument();
+  expect(screen.queryByText(/ไม่มีเหตุการณ์/)).not.toBeInTheDocument();
+});
+
+test('list: empty result explains itself', async () => {
+  listBody = { incidents: [] };
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  expect(await screen.findByText('ไม่มีเหตุการณ์ตามตัวกรองนี้')).toBeInTheDocument();
+});
+
+test('detail: battery incident value is a percentage, not °C', async () => {
+  incident = { ...base, type: 'low_battery', trigger_value: 15 };
+  renderDetail();
+  expect(await screen.findByText('15%')).toBeInTheDocument();
+  expect(screen.queryByText('15.0 °C')).not.toBeInTheDocument();
+});
+
+test('detail: state badge, next step guidance and a way back to the list', async () => {
+  renderDetail();
+  const state = await screen.findByTestId('state');
+  expect(state).toHaveTextContent(/^เปิดอยู่$/);
+  expect(state).toHaveAttribute('data-tone', 'danger');
+  expect(screen.getByTestId('next-step')).toHaveTextContent('แจ้งช่าง');
+  expect(screen.getByRole('link', { name: /กลับไปรายการเหตุการณ์/ })).toHaveAttribute('href', '/incidents');
+});
+
+test('detail: success toast after an action', async () => {
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={['/incidents/5']}>
+      <Routes>
+        <Route path="/incidents/:id" element={<IncidentDetailPage />} />
+      </Routes>
+      <Toaster />
+    </MemoryRouter>,
+  );
+  await screen.findByText('โต๊ะกลาง');
+  await user.click(screen.getByRole('button', { name: 'แจ้งช่าง' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('บันทึกการแจ้งช่างแล้ว');
+  act(() => clearToasts());
 });
 
 test('a 409 from the server is shown in Thai', async () => {

@@ -1,22 +1,41 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
-import { formatDateTime } from '../lib/format.js';
-import { STATE_LABEL, TYPE_TITLE, stateLabel, typeTitle } from '../lib/incidents.js';
+import { formatAgo, formatDateTime } from '../lib/format.js';
+import { STATE_LABEL, TYPE_TITLE, formatTriggerValue, stateLabel, stateTone, targetName, typeTitle } from '../lib/incidents.js';
+import PageHeader from '../components/PageHeader.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
+import LoadingState from '../components/LoadingState.jsx';
+import EmptyState from '../components/EmptyState.jsx';
+import Notice from '../components/Notice.jsx';
+
+const LIMIT = 100;
 
 export default function IncidentsPage() {
-  const [state, setState] = useState('');
-  const [type, setType] = useState('');
-  const [incidents, setIncidents] = useState([]);
+  // Filters live in the URL so the dashboard can link to "open incidents" and links can be shared.
+  const [params, setParams] = useSearchParams();
+  const state = params.get('state') ?? '';
+  const type = params.get('type') ?? '';
+  const [incidents, setIncidents] = useState(null);
   const [error, setError] = useState(null);
 
+  const setFilter = (key) => (e) => {
+    const next = new URLSearchParams(params);
+    if (e.target.value) next.set(key, e.target.value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+  };
+
   const load = useCallback(() => {
-    const q = new URLSearchParams({ limit: '100' });
+    const q = new URLSearchParams({ limit: String(LIMIT) });
     if (state) q.set('state', state);
     if (type) q.set('type', type);
     return apiFetch(`/api/incidents?${q}`)
-      .then((d) => setIncidents(d.incidents ?? []))
+      .then((d) => {
+        setIncidents(d.incidents ?? []);
+        setError(null);
+      })
       .catch(() => setError('โหลดรายการเหตุการณ์ไม่สำเร็จ'));
   }, [state, type]);
 
@@ -28,13 +47,16 @@ export default function IncidentsPage() {
   useSocket('incident:changed', load);
   useFallbackPolling(load);
 
-  const sel = 'block rounded border px-2 py-1';
+  const sel = 'block rounded-md border border-slate-300 bg-white px-2 py-1.5';
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold">เหตุการณ์</h1>
+      <PageHeader
+        title="เหตุการณ์"
+        description="เหตุการณ์ที่ระบบตรวจพบ กดที่ประเภทเพื่อดูรายละเอียด แจ้งช่าง หรือปิดเหตุการณ์"
+      />
       <div className="flex flex-wrap gap-3">
         <label className="text-sm">สถานะ
-          <select value={state} onChange={(e) => setState(e.target.value)} className={sel}>
+          <select value={state} onChange={setFilter('state')} className={sel}>
             <option value="">ทั้งหมด</option>
             {Object.entries(STATE_LABEL).map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
@@ -42,7 +64,7 @@ export default function IncidentsPage() {
           </select>
         </label>
         <label className="text-sm">ประเภท
-          <select value={type} onChange={(e) => setType(e.target.value)} className={sel}>
+          <select value={type} onChange={setFilter('type')} className={sel}>
             <option value="">ทั้งหมด</option>
             {Object.entries(TYPE_TITLE).map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
@@ -50,25 +72,43 @@ export default function IncidentsPage() {
           </select>
         </label>
       </div>
-      {error && <p role="alert" className="text-red-600">{error}</p>}
-      <section className="bg-white rounded-xl shadow p-4 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-slate-500"><th>ประเภท</th><th>เป้าหมาย</th><th>ห้อง</th><th>เปิดเมื่อ</th><th>สถานะ</th></tr>
-          </thead>
-          <tbody>
-            {incidents.map((i) => (
-              <tr key={i.id} className="border-t">
-                <td className="py-1"><Link className="text-sky-700 underline" to={`/incidents/${i.id}`}>{typeTitle(i.type)}</Link></td>
-                <td>{i.target?.name ?? '-'}</td>
-                <td>{i.target?.roomName ?? '-'}</td>
-                <td>{formatDateTime(i.opened_at)}</td>
-                <td>{stateLabel(i.state)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {incidents.length === 0 && <p className="text-slate-500 mt-2">ไม่มีเหตุการณ์</p>}
+      {error && <Notice tone="error" onRetry={load}>{error}</Notice>}
+      <section className="bg-white rounded-xl shadow p-4">
+        {incidents === null ? (
+          !error && <LoadingState />
+        ) : incidents.length === 0 ? (
+          <EmptyState title="ไม่มีเหตุการณ์ตามตัวกรองนี้">
+            {state || type ? 'ลองเปลี่ยนตัวกรองเป็น “ทั้งหมด”' : 'เมื่อระบบตรวจพบความผิดปกติ เหตุการณ์จะแสดงที่นี่'}
+          </EmptyState>
+        ) : (
+          <>
+            <table className="data-table table-stack">
+              <thead>
+                <tr><th>ประเภท</th><th>เป้าหมาย</th><th>ห้อง</th><th>ค่า</th><th>เปิดเมื่อ</th><th>สถานะ</th></tr>
+              </thead>
+              <tbody>
+                {incidents.map((i) => (
+                  <tr key={i.id} className={i.state === 'open' ? 'bg-red-50/50' : undefined}>
+                    <td data-label="ประเภท">
+                      <Link className="font-medium text-sky-700 underline" to={`/incidents/${i.id}`}>{typeTitle(i.type)}</Link>
+                    </td>
+                    <td data-label="เป้าหมาย">{targetName(i)}</td>
+                    <td data-label="ห้อง">{i.target?.roomName ?? '-'}</td>
+                    <td data-label="ค่า">{formatTriggerValue(i.type, i.trigger_value)}</td>
+                    <td data-label="เปิดเมื่อ">
+                      {formatDateTime(i.opened_at)}
+                      <span className="block text-xs text-slate-500">{formatAgo(i.opened_at)}</span>
+                    </td>
+                    <td data-label="สถานะ"><StatusBadge tone={stateTone(i.state)}>{stateLabel(i.state)}</StatusBadge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-slate-500">
+              {incidents.length >= LIMIT ? `แสดง ${LIMIT} รายการล่าสุด ใช้ตัวกรองเพื่อหาเหตุการณ์ที่เก่ากว่า` : `ทั้งหมด ${incidents.length} รายการ`}
+            </p>
+          </>
+        )}
       </section>
     </div>
   );
