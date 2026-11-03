@@ -1,0 +1,183 @@
+import { test, expect, vi } from 'vitest';
+import { openDb, runMigrations } from '../../../src/core/db.js';
+import { createEventBus } from '../../../src/core/eventBus.js';
+import { createFakeClock } from '../../../src/core/clock.js';
+import { createSettingsRepo } from '../../../src/modules/settings/repo.js';
+import { createNotificationQueue } from '../../../src/modules/notifier/queue.js';
+import { createTelegramSender } from '../../../src/modules/notifier/telegram.js';
+import { createNotifier } from '../../../src/modules/notifier/index.js';
+import { formatIncidentMessage } from '../../../src/modules/notifier/format.js';
+
+const silent = { info() {}, warn() {}, error() {}, debug() {} };
+const OPENED = Date.UTC(2026, 10, 3, 7, 5, 0); // 14:05 Bangkok
+
+test('opened message matches the template exactly', () => {
+  const inc = { id: 7, type: 'temp_out_of_range', target_kind: 'sensor', trigger_value: 27.34, opened_at: OPENED, detail: null };
+  const text = formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC Corner Co-Working' }, 'opened', { baseUrl: 'https://itsc.example/', timezone: 'Asia/Bangkok' });
+  expect(text).toBe([
+    '🔴 อุณหภูมินอกเกณฑ์',
+    'ห้อง: ITSC Corner Co-Working',
+    'เซนเซอร์: โต๊ะกลาง',
+    'ค่า: 27.3 °C',
+    'สถานะ: เปิดอยู่',
+    'เวลา: 3/11/2569 14:05',
+    'ดูรายละเอียด: https://itsc.example/incidents/7',
+  ].join('\n'));
+});
+
+test('recovered/reminder icons, AC confidence line and zone codes', () => {
+  const inc = {
+    id: 9, type: 'ac_zone_hotter', target_kind: 'ac_zone', trigger_value: 28, opened_at: OPENED, closed_at: OPENED + 3600000,
+    detail: { codes: 'AC-2–AC-3', confidence: 0.704 },
+  };
+  const t = formatIncidentMessage(inc, { name: 'AC-2', roomName: 'R' }, 'recovered', { baseUrl: 'https://x', timezone: 'Asia/Bangkok' });
+  expect(t.split('\n')).toEqual([
+    '🟢 กลับสู่ปกติ: โซนแอร์ร้อนกว่าโซนอื่น',
+    'ห้อง: R',
+    'โซนแอร์: AC-2–AC-3',
+    'ค่า: 28.0 °C',
+    'สถานะ: กลับสู่ปกติ',
+    'เวลา: 3/11/2569 15:05',
+    'ความมั่นใจ: 70%',
+    'ดูรายละเอียด: https://x/incidents/9',
+  ]);
+  expect(formatIncidentMessage(inc, null, 'reminder', { baseUrl: 'https://x' })).toMatch(/^🔁 /);
+});
+
+function setup(opts = {}) {
+  const token = 'token' in opts ? opts.token : 'T0KEN';
+  const chat = 'chat' in opts ? opts.chat : '-100123';
+  const db = openDb(':memory:');
+  runMigrations(db);
+  const clock = createFakeClock(1_000_000);
+  const settings = createSettingsRepo(db);
+  if (chat) settings.set('telegram_chat_id', chat);
+  const queue = createNotificationQueue({ db, clock });
+  const calls = [];
+  const responses = [];
+  const fetch = vi.fn(async (url, init) => {
+    calls.push({ url, init, at: clock.now() });
+    const r = responses.shift() ?? { status: 200, body: { ok: true } };
+    return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.body };
+  });
+  const sender = createTelegramSender({ queue, settings, config: { telegramBotToken: token }, clock, fetch, logger: silent });
+  return { db, clock, settings, queue, sender, fetch, calls, responses };
+}
+
+test('sends to the Bot API with chat_id/text and marks the row sent', async () => {
+  const e = setup();
+  e.queue.enqueue(1, 'สวัสดี');
+  e.sender.start();
+  await e.clock.advance(1000);
+  expect(e.calls).toHaveLength(1);
+  expect(e.calls[0].url).toBe('https://api.telegram.org/botT0KEN/sendMessage');
+  expect(JSON.parse(e.calls[0].init.body)).toEqual({ chat_id: '-100123', text: 'สวัสดี', disable_web_page_preview: true });
+  expect(e.queue.pendingCount()).toBe(0);
+});
+
+test('429 with retry_after=7 waits, keeps the row, then delivers (Review Focus 3)', async () => {
+  const e = setup();
+  e.responses.push({ status: 429, body: { ok: false, parameters: { retry_after: 7 } } });
+  e.queue.enqueue(1, 'x');
+  e.sender.start();
+  await e.clock.advance(1000); // first attempt at t=1s, rate limited
+  expect(e.calls).toHaveLength(1);
+  expect(e.queue.pendingCount()).toBe(1);
+  await e.clock.advance(6000); // t=7s: still inside the 7 s pause
+  expect(e.calls).toHaveLength(1);
+  await e.clock.advance(1000); // t=8s
+  expect(e.calls).toHaveLength(2);
+  expect(e.calls[1].at - e.calls[0].at).toBeGreaterThanOrEqual(7000);
+  expect(e.queue.pendingCount()).toBe(0);
+});
+
+test('5xx and network errors back off exponentially and keep the message', async () => {
+  const e = setup();
+  e.responses.push({ status: 502, body: null });
+  e.queue.enqueue(1, 'x');
+  e.sender.start();
+  await e.clock.advance(1000);
+  expect(e.queue.pendingCount()).toBe(1);
+  await e.clock.advance(4000); // backoff 5 s for attempts=0
+  expect(e.calls).toHaveLength(1);
+  await e.clock.advance(1000);
+  expect(e.calls).toHaveLength(2);
+  expect(e.queue.pendingCount()).toBe(0);
+
+  const f = setup();
+  f.fetch.mockRejectedValueOnce(new Error('ECONNRESET'));
+  f.queue.enqueue(1, 'y');
+  f.sender.start();
+  await f.clock.advance(1000);
+  expect(f.queue.pendingCount()).toBe(1);
+});
+
+test('other 4xx drops the message so the queue is not blocked', async () => {
+  const e = setup();
+  e.responses.push({ status: 400, body: { ok: false, description: 'chat not found' } });
+  e.queue.enqueue(1, 'x');
+  e.sender.start();
+  await e.clock.advance(1000);
+  expect(e.queue.pendingCount()).toBe(0);
+});
+
+test('rate limit: 25 queued messages, at most 20 in the first 60 s, 1 per second', async () => {
+  const e = setup();
+  for (let i = 0; i < 25; i++) e.queue.enqueue(1, `m${i}`);
+  e.sender.start();
+  await e.clock.advance(59000);
+  expect(e.calls.length).toBe(20);
+  for (let i = 1; i < e.calls.length; i++) expect(e.calls[i].at - e.calls[i - 1].at).toBeGreaterThanOrEqual(1000);
+  await e.clock.advance(30000);
+  expect(e.calls.length).toBe(25);
+});
+
+test('without token or chat id nothing is sent and the queue stays pending', async () => {
+  for (const opts of [{ token: undefined }, { chat: null }]) {
+    const e = setup(opts);
+    e.queue.enqueue(1, 'x');
+    e.sender.start();
+    await e.clock.advance(10000);
+    expect(e.calls).toHaveLength(0);
+    expect(e.queue.pendingCount()).toBe(1);
+  }
+});
+
+test('queued rows survive a restart (new queue/sender on the same db)', async () => {
+  const e = setup();
+  e.queue.enqueue(1, 'persist');
+  const queue2 = createNotificationQueue({ db: e.db, clock: e.clock });
+  const sender2 = createTelegramSender({ queue: queue2, settings: e.settings, config: { telegramBotToken: 'T' }, clock: e.clock, fetch: e.fetch, logger: silent });
+  sender2.start();
+  await e.clock.advance(1000);
+  expect(e.calls).toHaveLength(1);
+  expect(JSON.parse(e.calls[0].init.body).text).toBe('persist');
+});
+
+test('sendTest reports success, failure and missing config without leaking the token', async () => {
+  const e = setup();
+  expect(await e.sender.sendTest()).toEqual({ ok: true });
+  e.responses.push({ status: 401, body: { ok: false, description: 'Unauthorized' } });
+  expect(await e.sender.sendTest()).toEqual({ ok: false, error: 'Unauthorized' });
+  e.fetch.mockRejectedValueOnce(new Error('boom T0KEN'));
+  const r = await e.sender.sendTest();
+  expect(r).toEqual({ ok: false, error: 'network_error' });
+  expect(await setup({ token: undefined }).sender.sendTest()).toEqual({ ok: false, error: 'token_missing' });
+  expect(await setup({ chat: null }).sender.sendTest()).toEqual({ ok: false, error: 'chat_id_missing' });
+});
+
+test('createNotifier turns incident.notify into a queued formatted message', () => {
+  const e = setup();
+  const bus = createEventBus();
+  const inc = { id: 3, type: 'low_battery', target_kind: 'sensor', trigger_value: 15, opened_at: OPENED, detail: {}, target: { name: 'S1', roomName: 'R' } };
+  const notifier = createNotifier({
+    db: e.db, bus, clock: e.clock, settings: e.settings, config: { telegramBotToken: 'T', publicBaseUrl: 'https://x', timezone: 'Asia/Bangkok' },
+    logger: silent, incidents: { get: (id) => (id === 3 ? inc : null) }, fetch: e.fetch,
+  });
+  notifier.start();
+  bus.emit('incident.notify', { incidentId: 3, kind: 'opened' });
+  bus.emit('incident.notify', { incidentId: 99, kind: 'opened' });
+  expect(notifier.queue.pendingCount()).toBe(1);
+  expect(notifier.queue.nextDue().text).toContain('แบตเตอรี่เซนเซอร์ต่ำ');
+  notifier.stop();
+});

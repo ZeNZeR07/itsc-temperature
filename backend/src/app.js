@@ -13,16 +13,36 @@ import { createUsersRoutes } from './modules/users/routes.js';
 import { createSettingsRepo } from './modules/settings/repo.js';
 import { createSettingsRoutes } from './modules/settings/routes.js';
 import { createAuditLog } from './modules/audit/log.js';
+import { createEventBus } from './core/eventBus.js';
+import { systemClock } from './core/clock.js';
+import { createDevicesRepo } from './modules/devices/repo.js';
+import { createIncidentsService } from './modules/incidents/service.js';
+import { createIncidentsRoutes } from './modules/incidents/routes.js';
+import { createAnalysisRoutes } from './modules/analysis/routes.js';
+import { createRulesRoutes } from './modules/rules/routes.js';
+import { createNotificationQueue } from './modules/notifier/queue.js';
+import { createNotifierRoutes } from './modules/notifier/routes.js';
 
 const FRONTEND_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
 
-export function createApp({ db, config, logger, bcryptRounds = 12 }) {
+export function createApp(opts) {
+  return createAppContext(opts).app;
+}
+
+// `bus` and `clock` are shared with the runtime so HTTP-driven changes reach realtime listeners.
+export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = createEventBus(), clock = systemClock }) {
   const audit = createAuditLog(db);
   const settings = createSettingsRepo(db);
   const users = createUsersRepo(db, { rounds: bcryptRounds });
   const sessions = createSessionsRepo(db);
   const auth = createAuthService({ users, sessions, audit, rounds: bcryptRounds });
   const { requireAuth, requireRole } = createAuthMiddleware({ users, sessions });
+  const devices = createDevicesRepo(db, { clock });
+  // Not started here: the runtime owns the rule/reminder subscriptions, routes only use transitions.
+  const incidents = createIncidentsService({ db, bus, clock });
+  // The queue is a stateless DB wrapper; the sender only exists once the runtime has started.
+  const notifierQueue = createNotificationQueue({ db, clock });
+  let notifierSender = null;
 
   const app = express();
   app.disable('x-powered-by');
@@ -51,6 +71,13 @@ export function createApp({ db, config, logger, bcryptRounds = 12 }) {
   api.use('/auth', createAuthRoutes({ auth, requireAuth, config }));
   api.use('/settings', createSettingsRoutes({ settings }));
   api.use('/users', createUsersRoutes({ users, sessions, audit, requireAuth, requireRole }));
+  api.use('/incidents', createIncidentsRoutes({ incidents, audit, requireAuth, requireRole }));
+  api.use('/rules', createRulesRoutes({ db, audit, requireAuth, requireRole }));
+  // Mounted on /rooms alongside other agents' room routers; Express falls through on unmatched paths.
+  api.use('/rooms', createAnalysisRoutes({ db, devices, settings, clock, requireAuth }));
+  api.use('/notifier', createNotifierRoutes({
+    settings, queue: notifierQueue, config, audit, getSender: () => notifierSender, requireAuth, requireRole,
+  }));
   api.use(notFound);
 
   app.use('/api', api);
@@ -64,5 +91,6 @@ export function createApp({ db, config, logger, bcryptRounds = 12 }) {
   }
 
   app.use(createErrorHandler(logger));
-  return app;
+  return { app, services: { audit, settings, users, sessions, auth, requireAuth, requireRole, devices, incidents, bus, clock,
+      attachNotifier: ({ sender }) => { notifierSender = sender; } } };
 }
