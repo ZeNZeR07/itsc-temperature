@@ -16,6 +16,7 @@ export function createAuthService({ users, sessions, audit, now = Date.now, roun
   }
 
   return {
+    sessionTtlMs: sessions.ttlMs,
     async login(username, password, ip) {
       const user = users.findByUsername(username);
       if (!user) {
