@@ -13,8 +13,9 @@ describe('toolsFor', () => {
     expect(canEdit('admin')).toBe(true);
   });
 
-  test('admin gets วางเซนเซอร์ and เลื่อน in 3D (ACs are placed in 2D)', () => {
+  test('admin gets the same three tools in 3D: วางแอร์, วางเซนเซอร์, เลื่อน', () => {
     expect(toolsFor('admin', '3d')).toEqual([
+      ['place-ac', 'วางแอร์'],
       ['place-sensor', 'วางเซนเซอร์'],
       ['move', 'เลื่อน'],
     ]);
@@ -29,9 +30,18 @@ describe('toolHint', () => {
   });
 
   test('place-ac and move have their own steps per mode', () => {
-    expect(toolHint('place-ac', '2d')).toMatch(/คลิกบนผัง/);
+    expect(toolHint('place-ac', '2d')).toBe('คลิกบนผังตรงตำแหน่งแอร์ตัวใหม่ แล้วกรอกรหัสและชื่อ');
+    expect(toolHint('place-ac', '3d')).toBe('คลิกบนพื้นห้องใต้ตำแหน่งแอร์ตัวใหม่ แล้วกรอกรหัสและชื่อ');
     expect(toolHint('move', '2d')).toMatch(/ลากแอร์หรือเซนเซอร์/);
-    expect(toolHint('move', '3d')).toMatch(/ลากจุดเซนเซอร์/);
+    expect(toolHint('move', '3d')).toMatch(/ลากแอร์หรือเซนเซอร์.*หมุนมุมกล้อง/);
+  });
+
+  test('hints never say a drag saves by itself (changes stay in the draft until บันทึก)', () => {
+    for (const mode of ['2d', '3d']) {
+      for (const tool of ['place-ac', 'place-sensor', 'move']) {
+        expect(toolHint(tool, mode, { hasPick: true })).not.toMatch(/เพื่อบันทึก/);
+      }
+    }
   });
 
   test('no tool -> no hint; Esc hint is Thai', () => {

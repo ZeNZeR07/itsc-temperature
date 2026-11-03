@@ -31,6 +31,7 @@ beforeEach(() => {
   patchStatus = 200;
   authUser = { id: 1, role: 'admin' };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method, body: init.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
@@ -81,17 +82,17 @@ describe.each(['viewer', 'staff'])('%s', (role) => {
   });
 });
 
-test('admin gets วางเซนเซอร์ and เลื่อน in 3D', async () => {
+test('admin gets วางแอร์, วางเซนเซอร์ and เลื่อน in 3D', async () => {
   const user = userEvent.setup();
   await open3d(user);
   const bar = screen.getByRole('toolbar', { name: 'เครื่องมือแก้ไขผัง' });
   expect(bar).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'วางแอร์' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'วางเซนเซอร์' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'เลื่อน' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'วางแอร์' })).not.toBeInTheDocument();
 });
 
-test('admin places a sensor in 3D: step hints, PATCH like 2D, success message', async () => {
+test('admin places a sensor in 3D: step hints, draft message, PATCH like 2D on บันทึก', async () => {
   const user = userEvent.setup();
   await open3d(user);
   await user.click(screen.getByRole('button', { name: 'วางเซนเซอร์' }));
@@ -107,14 +108,17 @@ test('admin places a sensor in 3D: step hints, PATCH like 2D, success message', 
   expect(screen.getByTestId('pointer-readout')).toHaveTextContent('x 11.94 ม. · y 1.61 ม.');
 
   await act(async () => plan3d.onPlace({ x_m: 11.94, y_m: 1.61 }));
+  expect(screen.getByRole('status')).toHaveTextContent('วาง ตัวใหม่ ที่ x 11.94 ม., y 1.61 ม. แล้ว (ยังไม่บันทึก)');
+  // ready for the next sensor
+  expect(screen.getByText(/ขั้นที่ 1: เลือกเซนเซอร์/)).toBeInTheDocument();
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
   expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({
     url: '/api/sensors/9',
     body: { roomId: 1, x_m: 11.94, y_m: 1.61, state: 'active' },
   });
-  expect(await screen.findByRole('status')).toHaveTextContent('บันทึกตำแหน่ง ตัวใหม่ แล้ว (x 11.94 ม., y 1.61 ม.)');
-  // ready for the next sensor
-  expect(screen.getByText(/ขั้นที่ 1: เลือกเซนเซอร์/)).toBeInTheDocument();
+  expect(await screen.findByRole('status')).toHaveTextContent('บันทึกการเปลี่ยนแปลงแล้ว: วางเซนเซอร์ 1');
 });
 
 test('placing without choosing a sensor explains what to do and does not save', async () => {
@@ -126,16 +130,17 @@ test('placing without choosing a sensor explains what to do and does not save', 
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
 });
 
-test('admin moves a sensor in 3D: PATCH {x_m, y_m} and success message', async () => {
+test('admin moves a sensor in 3D: PATCH {x_m, y_m} on บันทึก and success message', async () => {
   const user = userEvent.setup();
   await open3d(user);
   await user.click(screen.getByRole('button', { name: 'เลื่อน' }));
   expect(plan3d.tool).toBe('move');
-  expect(screen.getByText(/ลากจุดเซนเซอร์ไปตามพื้นห้อง/)).toBeInTheDocument();
+  expect(screen.getByText(/ลากแอร์หรือเซนเซอร์ไปยังตำแหน่งใหม่/)).toBeInTheDocument();
   await act(async () => plan3d.onMove({ kind: 'sensor', id: 1, x_m: 9.5, y_m: 2.25 }));
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
   expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/sensors/1', body: { x_m: 9.5, y_m: 2.25 } });
-  expect(await screen.findByRole('status')).toHaveTextContent('บันทึกตำแหน่ง โต๊ะกลาง แล้ว (x 9.50 ม., y 2.25 ม.)');
+  expect(await screen.findByRole('status')).toHaveTextContent('บันทึกการเปลี่ยนแปลงแล้ว: ย้ายเซนเซอร์ 1');
 });
 
 test('a failed save shows the Thai error', async () => {
@@ -144,6 +149,7 @@ test('a failed save shows the Thai error', async () => {
   await open3d(user);
   await user.click(screen.getByRole('button', { name: 'เลื่อน' }));
   await act(async () => plan3d.onMove({ kind: 'sensor', id: 1, x_m: 9.5, y_m: 2.25 }));
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('พิกัดอยู่นอกขอบเขตห้อง');
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
@@ -169,14 +175,14 @@ test('the ยกเลิก button leaves the current tool', async () => {
   expect(plan3d.tool).toBeNull();
 });
 
-test('a 2D-only tool is dropped when switching to 3D; a shared tool is kept', async () => {
+test('the chosen tool is kept when switching between 2D and 3D (both views have the same tools)', async () => {
   const user = userEvent.setup();
   render(<FloorplanPage />);
   await screen.findByTestId('ac-pin');
   await user.click(screen.getByRole('button', { name: 'วางแอร์' }));
   await user.click(screen.getByRole('button', { name: '3D' }));
   await screen.findByTestId('plan3d');
-  expect(plan3d.tool).toBeNull();
+  expect(plan3d.tool).toBe('place-ac');
   await user.click(screen.getByRole('button', { name: 'เลื่อน' }));
   await user.click(screen.getByRole('button', { name: '2D' }));
   expect(screen.getByRole('button', { name: 'เลื่อน' })).toHaveAttribute('aria-pressed', 'true');

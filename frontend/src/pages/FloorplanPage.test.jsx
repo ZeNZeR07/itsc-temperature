@@ -22,6 +22,7 @@ beforeEach(() => {
   calls.length = 0;
   authUser = { id: 1, role: 'admin' };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method, body: init.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
@@ -61,7 +62,7 @@ test('viewer sees the plan but no editor toolbar', async () => {
   expect(screen.queryByRole('button', { name: 'วางแอร์' })).not.toBeInTheDocument();
 });
 
-test('admin places a sensor: PATCH with x_m = 11.94 and the chosen sensor', async () => {
+test('admin places a sensor: after บันทึก, PATCH with x_m = 11.94 and the chosen sensor', async () => {
   const user = userEvent.setup();
   const { container } = render(<FloorplanPage />);
   await screen.findByTestId('ac-pin');
@@ -69,6 +70,8 @@ test('admin places a sensor: PATCH with x_m = 11.94 and the chosen sensor', asyn
   await user.selectOptions(await screen.findByLabelText('เซนเซอร์ที่จะวาง'), '9');
   const svg = mockRect(container);
   fireEvent.click(svg, { clientX: 477.5, clientY: 126.2 });
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false); // only in the draft so far
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
   expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({
     url: '/api/sensors/9',
@@ -90,12 +93,14 @@ test('2D: step hint for placing, live x/y while hovering, Esc leaves the tool', 
   expect(screen.queryByLabelText('เซนเซอร์ที่จะวาง')).not.toBeInTheDocument();
 });
 
-test('admin places an AC: POST creates the next code', async () => {
+test('admin places an AC: the form suggests the next code; บันทึก POSTs it', async () => {
   const user = userEvent.setup();
   const { container } = render(<FloorplanPage />);
   await screen.findByTestId('ac-pin');
   await user.click(screen.getByRole('button', { name: 'วางแอร์' }));
   fireEvent.click(mockRect(container), { clientX: 100, clientY: 50 });
+  await user.keyboard('{Enter}');
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toBeTruthy());
   const post = calls.find((c) => c.method === 'POST');
   expect(post.url).toBe('/api/rooms/1/ac-units');
