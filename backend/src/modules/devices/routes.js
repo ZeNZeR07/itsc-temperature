@@ -28,7 +28,17 @@ const roomFields = {
   open_days: openDays,
 };
 const roomCreate = z.strictObject({ ...roomFields, site: roomFields.site.optional() });
-const roomPatch = z.strictObject(Object.fromEntries(Object.entries(roomFields).map(([k, v]) => [k, v.optional()])))
+const sceneFields = {
+  builtin_scene: z.literal('co_working').nullable().optional(),
+  model3d_scale: z.number().positive().max(1000).optional(),
+  model3d_rotation_y: z.number().min(-360).max(360).optional(),
+  model3d_offset_x: z.number().min(-1000).max(1000).optional(),
+  model3d_offset_z: z.number().min(-1000).max(1000).optional(),
+};
+const roomPatch = z.strictObject({
+  ...Object.fromEntries(Object.entries(roomFields).map(([k, v]) => [k, v.optional()])),
+  ...sceneFields,
+})
   .refine((b) => Object.keys(b).length > 0, 'at least one field is required');
 
 const acCreate = z.strictObject({

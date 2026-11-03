@@ -21,6 +21,7 @@ import { createCalibrationRoutes } from './modules/calibration/routes.js';
 import { createReportsRoutes } from './modules/reports/routes.js';
 import { createReadingsRepo } from './modules/readings/repo.js';
 import { createReadingsRoutes } from './modules/readings/routes.js';
+import { createFloorplanRoutes } from './modules/floorplan/routes.js';
 
 const FRONTEND_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
 
@@ -66,6 +67,7 @@ export function createApp({ db, config, logger, bcryptRounds = 12, clock = syste
   api.use(createDevicesRoutes({ devices, audit, requireAuth, requireRole }));
   api.use('/calibration', createCalibrationRoutes({ calibration, readings, audit, requireAuth, requireRole }));
   api.use(createReportsRoutes({ readings, devices, audit, requireAuth, requireRole }));
+  api.use(createFloorplanRoutes({ devices, audit, config, requireAuth, requireRole }));
   api.use(notFound);
 
   app.use('/api', api);
