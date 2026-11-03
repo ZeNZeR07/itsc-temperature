@@ -18,6 +18,7 @@ import { systemClock } from './core/clock.js';
 import { createDevicesRepo } from './modules/devices/repo.js';
 import { createIncidentsService } from './modules/incidents/service.js';
 import { createIncidentsRoutes } from './modules/incidents/routes.js';
+import { createRulesRoutes } from './modules/rules/routes.js';
 
 const FRONTEND_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
 
@@ -65,6 +66,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   api.use('/settings', createSettingsRoutes({ settings }));
   api.use('/users', createUsersRoutes({ users, sessions, audit, requireAuth, requireRole }));
   api.use('/incidents', createIncidentsRoutes({ incidents, audit, requireAuth, requireRole }));
+  api.use('/rules', createRulesRoutes({ db, audit, requireAuth, requireRole }));
   api.use(notFound);
 
   app.use('/api', api);
