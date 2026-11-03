@@ -35,6 +35,7 @@ export async function startServer(env = process.env, { logger } = {}) {
   const io = attachSocket(server, { sessions: services.sessions, users: services.users, bus, publicBaseUrl: config.publicBaseUrl });
   const runtime = await startRuntime({ db, config, logger, bus, clock: systemClock, io });
   services.attachNotifier(runtime.services.notifier);
+  services.attachRuntime(runtime.services);
 
   return {
     port,

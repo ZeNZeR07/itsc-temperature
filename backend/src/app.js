@@ -30,7 +30,9 @@ import { createReportsRoutes } from './modules/reports/routes.js';
 import { createReadingsRepo } from './modules/readings/repo.js';
 import { createReadingsRoutes } from './modules/readings/routes.js';
 import { createFloorplanRoutes } from './modules/floorplan/routes.js';
+import { createSystemRoutes } from './modules/system/routes.js';
 
+const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const FRONTEND_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
 
 export function createApp(opts) {
@@ -51,6 +53,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   // The queue is a stateless DB wrapper; the sender only exists once the runtime has started.
   const notifierQueue = createNotificationQueue({ db, clock });
   let notifierSender = null;
+  let runtimeServices = null;
   const readings = createReadingsRepo({ db, settings, clock });
   const calibration = createCalibrationService({ db, devices, clock });
 
@@ -93,6 +96,9 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   api.use('/calibration', createCalibrationRoutes({ calibration, readings, audit, requireAuth, requireRole }));
   api.use(createReportsRoutes({ readings, devices, audit, requireAuth, requireRole, db, settings, clock, timezone: config.timezone }));
   api.use(createFloorplanRoutes({ devices, audit, config, requireAuth, requireRole }));
+  api.use(createSystemRoutes({
+    db, audit, settings, config, clock, getRuntime: () => runtimeServices, version: VERSION, requireAuth, requireRole,
+  }));
   api.use(notFound);
 
   app.use('/api', api);
@@ -107,5 +113,6 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
 
   app.use(createErrorHandler(logger));
   return { app, services: { audit, settings, users, sessions, auth, requireAuth, requireRole, devices, incidents, bus, clock,
-      attachNotifier: ({ sender }) => { notifierSender = sender; } } };
+      attachNotifier: ({ sender }) => { notifierSender = sender; },
+      attachRuntime: (rt) => { runtimeServices = rt; } } };
 }
