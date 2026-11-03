@@ -76,6 +76,20 @@ test('admin places a sensor: PATCH with x_m = 11.94 and the chosen sensor', asyn
   });
 });
 
+test('2D: step hint for placing, live x/y while hovering, Esc leaves the tool', async () => {
+  const user = userEvent.setup();
+  const { container } = render(<FloorplanPage />);
+  await screen.findByTestId('ac-pin');
+  await user.click(screen.getByRole('button', { name: 'วางเซนเซอร์' }));
+  await user.selectOptions(await screen.findByLabelText('เซนเซอร์ที่จะวาง'), '9');
+  expect(screen.getByText('ขั้นที่ 2: คลิกบนผังเพื่อวางเซนเซอร์ที่เลือก')).toBeInTheDocument();
+  fireEvent.pointerMove(mockRect(container), { clientX: 477.5, clientY: 126.2 });
+  expect(screen.getByTestId('pointer-readout')).toHaveTextContent('x 11.94 ม. · y 3.16 ม.');
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('button', { name: 'วางเซนเซอร์' })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByLabelText('เซนเซอร์ที่จะวาง')).not.toBeInTheDocument();
+});
+
 test('admin places an AC: POST creates the next code', async () => {
   const user = userEvent.setup();
   const { container } = render(<FloorplanPage />);

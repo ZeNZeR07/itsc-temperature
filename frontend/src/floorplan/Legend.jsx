@@ -1,0 +1,30 @@
+import { formatTemp } from '../lib/format.js';
+import { heatColor } from './heatColor.js';
+
+const dot = (color) => ({ display: 'inline-block', width: 12, height: 12, borderRadius: 9999, background: color, border: '1px solid #fff', boxShadow: '0 0 0 1px #cbd5e1' });
+
+// Colour key shared by the 2D and 3D plans (same colours as the sensor pins and the heatmap).
+export default function Legend({ tMin, tMax }) {
+  const stops = [0, 0.34, 0.67, 1].map((u) => `${heatColor(tMin + (tMax - tMin) * u, tMin, tMax)} ${u * 100}%`);
+  return (
+    <ul aria-label="คำอธิบายสี" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+      <li className="flex items-center gap-1"><span style={dot('#16a34a')} />เซนเซอร์ในเกณฑ์</li>
+      <li className="flex items-center gap-1"><span style={dot('#dc2626')} />เซนเซอร์นอกเกณฑ์ (กะพริบ)</li>
+      <li className="flex items-center gap-1"><span style={dot('#94a3b8')} />เซนเซอร์ออฟไลน์</li>
+      <li className="flex items-center gap-1">
+        <span style={{ display: 'inline-block', width: 14, height: 14, background: '#e2e8f0', border: '1px solid #334155', borderRadius: 2 }} />
+        แอร์ (ค่าประมาณ · ความมั่นใจ)
+      </li>
+      <li className="flex items-center gap-1">
+        <span>heatmap:</span>
+        <span style={dot(heatColor(tMin - 1, tMin, tMax))} />
+        <span>ต่ำกว่าเกณฑ์</span>
+        <span className="ml-1">{formatTemp(tMin)}</span>
+        <span style={{ display: 'inline-block', width: 96, height: 10, borderRadius: 3, background: `linear-gradient(to right, ${stops.join(', ')})` }} />
+        <span>{formatTemp(tMax)}</span>
+        <span style={dot(heatColor(tMax + 1, tMin, tMax))} className="ml-1" />
+        <span>สูงกว่าเกณฑ์</span>
+      </li>
+    </ul>
+  );
+}
