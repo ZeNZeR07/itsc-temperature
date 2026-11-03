@@ -1,0 +1,10 @@
+node_modules
+**/node_modules
+.git
+data
+.env
+**/dist
+infra/nginx/certs
+infra/mosquitto/passwd
+infra/mosquitto/acl
+.superpowers

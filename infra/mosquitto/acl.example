@@ -1,0 +1,13 @@
+# Copy to infra/mosquitto/acl and adjust. Create users with:
+#   mosquitto_passwd -c infra/mosquitto/passwd backend
+#   mosquitto_passwd    infra/mosquitto/passwd <gw>
+# Gateway user names are the Tasmota `Topic` of each ESP32 (one block per gateway).
+
+# backend: read-only access to every gateway's telemetry
+user backend
+topic read tele/#
+
+# gateway "tasmota_DC93AC": may publish only under its own tele/ prefix
+user tasmota_DC93AC
+topic write tele/<gw>/#
+# ^ replace <gw> with the gateway topic, e.g.  topic write tele/tasmota_DC93AC/#
