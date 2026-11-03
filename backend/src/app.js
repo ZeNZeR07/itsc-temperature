@@ -66,7 +66,7 @@ export function createApp({ db, config, logger, bcryptRounds = 12, clock = syste
   api.use(createReadingsRoutes({ readings, requireAuth }));
   api.use(createDevicesRoutes({ devices, audit, requireAuth, requireRole }));
   api.use('/calibration', createCalibrationRoutes({ calibration, readings, audit, requireAuth, requireRole }));
-  api.use(createReportsRoutes({ readings, devices, audit, requireAuth, requireRole }));
+  api.use(createReportsRoutes({ readings, devices, audit, requireAuth, requireRole, db, settings, clock, timezone: config.timezone }));
   api.use(createFloorplanRoutes({ devices, audit, config, requireAuth, requireRole }));
   api.use(notFound);
 

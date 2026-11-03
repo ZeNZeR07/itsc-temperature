@@ -1,0 +1,64 @@
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { zonedParts } from '../../core/time.js';
+
+const require = createRequire(import.meta.url);
+const pdfmake = require('pdfmake');
+
+const FONT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../assets/fonts');
+pdfmake.setFonts({
+  Sarabun: {
+    normal: path.join(FONT_DIR, 'Sarabun-Regular.ttf'),
+    bold: path.join(FONT_DIR, 'Sarabun-Bold.ttf'),
+    italics: path.join(FONT_DIR, 'Sarabun-Regular.ttf'),
+    bolditalics: path.join(FONT_DIR, 'Sarabun-Bold.ttf'),
+  },
+});
+
+const pad = (n) => String(n).padStart(2, '0');
+// Buddhist-era date, e.g. 01/10/2569
+const thDate = (ms, tz) => { const p = zonedParts(ms, tz); return `${pad(p.day)}/${pad(p.month)}/${p.year + 543}`; };
+const thDateTime = (ms, tz) => { const p = zonedParts(ms, tz); return `${thDate(ms, tz)} ${pad(p.hour)}:${pad(p.minute)}`; };
+const num = (v) => (v == null ? '-' : Number(v).toFixed(1));
+const isoToTh = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${Number(y) + 543}`; };
+
+const STATE_TH = { open: 'เปิดอยู่', technician_requested: 'แจ้งช่างแล้ว', auto_resolved: 'หายเอง', resolved: 'ซ่อมแล้ว' };
+
+function table(headers, rows, widths) {
+  const head = headers.map((h) => ({ text: h, bold: true, fillColor: '#eeeeee' }));
+  const body = rows.length ? rows : [[{ text: 'ไม่มีข้อมูล', colSpan: headers.length, alignment: 'center' }, ...Array(headers.length - 1).fill({})]];
+  return { table: { headerRows: 1, widths, body: [head, ...body] }, layout: 'lightHorizontalLines', margin: [0, 4, 0, 12] };
+}
+
+export async function buildSummaryPdf({ room, from, to, tempMin, tempMax, perSensor, daily, incidents, generatedBy, timezone, now = Date.now() }) {
+  const docDefinition = {
+    pageSize: 'A4',
+    pageOrientation: 'portrait',
+    defaultStyle: { font: 'Sarabun', fontSize: 10 },
+    content: [
+      { text: `รายงานอุณหภูมิ ${room.name}`, fontSize: 18, bold: true },
+      { text: `ช่วงวันที่ ${thDate(from, timezone)} - ${thDate(to, timezone)}` },
+      { text: `เกณฑ์อุณหภูมิ ${tempMin} - ${tempMax} °C` },
+      { text: `ผู้ออกรายงาน ${generatedBy}  ออกเมื่อ ${thDateTime(now, timezone)}`, margin: [0, 0, 0, 10] },
+
+      { text: 'สรุปต่อเซนเซอร์', fontSize: 13, bold: true },
+      table(['เซนเซอร์', 'เฉลี่ย (°C)', 'ต่ำสุด (°C)', 'สูงสุด (°C)', '% ในเกณฑ์'],
+        perSensor.map((s) => [s.name, num(s.avg), num(s.min), num(s.max), s.inRangePct == null ? '-' : `${num(s.inRangePct)}%`]),
+        ['*', 'auto', 'auto', 'auto', 'auto']),
+
+      { text: 'รายวัน', fontSize: 13, bold: true },
+      table(['วันที่', 'เซนเซอร์', 'เฉลี่ย', 'ต่ำสุด', 'สูงสุด'],
+        daily.map((d) => [isoToTh(d.date), d.name, num(d.avg), num(d.min), num(d.max)]),
+        ['auto', '*', 'auto', 'auto', 'auto']),
+
+      { text: 'เหตุการณ์ในช่วงนี้', fontSize: 13, bold: true },
+      table(['#', 'ประเภท', 'เป้าหมาย', 'สถานะ', 'เกิดเมื่อ', 'ปิดเมื่อ'],
+        incidents.map((i) => [String(i.id), i.type, i.target ?? '-', STATE_TH[i.state] ?? i.state,
+          thDateTime(i.opened_at, timezone), i.closed_at ? thDateTime(i.closed_at, timezone) : '-']),
+        ['auto', 'auto', '*', 'auto', 'auto', 'auto']),
+    ],
+    footer: (page, pages) => ({ text: `หน้า ${page}/${pages}`, alignment: 'center', fontSize: 9, margin: [0, 10, 0, 0] }),
+  };
+  return pdfmake.createPdf(docDefinition).getBuffer();
+}

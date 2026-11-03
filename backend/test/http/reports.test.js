@@ -46,6 +46,27 @@ test('requires roomId or sensorIds; range limits are reused', async () => {
   expect(big.body.error).toBe('range_too_large_for_raw');
 });
 
+const DAY = 24 * HOUR;
+const pdfUrl = (days) => `/api/reports/summary.pdf?roomId=1&from=${NOW - days * DAY}&to=${NOW}`;
+const binary = (res, cb) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); };
+
+test('summary.pdf: viewer 403, 93 days 400, unknown room 404', async () => {
+  expect((await request(app).get(pdfUrl(1)).set('Cookie', viewer)).status).toBe(403);
+  expect((await request(app).get(pdfUrl(93)).set('Cookie', staff)).status).toBe(400);
+  expect((await request(app).get(pdfUrl(1).replace('roomId=1', 'roomId=999')).set('Cookie', staff)).status).toBe(404);
+});
+
+test('summary.pdf: staff gets a PDF and an audit entry', async () => {
+  const r = await request(app).get(pdfUrl(92)).set('Cookie', staff).buffer(true).parse(binary);
+  expect(r.status).toBe(200);
+  expect(r.headers['content-type']).toMatch(/application\/pdf/);
+  expect(r.headers['content-disposition']).toMatch(/attachment; filename="summary-1-/);
+  expect(r.body.subarray(0, 4).toString()).toBe('%PDF');
+  const a = db.prepare("SELECT detail FROM audit_log WHERE action = 'reports.export'").all();
+  expect(a).toHaveLength(1);
+  expect(JSON.parse(a[0].detail).kind).toBe('summary.pdf');
+});
+
 test('sensorIds outside the requested room are skipped', async () => {
   const other = addSensor(db, { mac: 'zz', roomId: null, state: 'unassigned', x: null, y: null });
   addRaw(db, other, NOW - 500, 30);
