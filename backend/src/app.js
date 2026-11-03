@@ -18,6 +18,7 @@ import { createDevicesRepo } from './modules/devices/repo.js';
 import { createDevicesRoutes } from './modules/devices/routes.js';
 import { createCalibrationService } from './modules/calibration/service.js';
 import { createCalibrationRoutes } from './modules/calibration/routes.js';
+import { createReportsRoutes } from './modules/reports/routes.js';
 import { createReadingsRepo } from './modules/readings/repo.js';
 import { createReadingsRoutes } from './modules/readings/routes.js';
 
@@ -64,6 +65,7 @@ export function createApp({ db, config, logger, bcryptRounds = 12, clock = syste
   api.use(createReadingsRoutes({ readings, requireAuth }));
   api.use(createDevicesRoutes({ devices, audit, requireAuth, requireRole }));
   api.use('/calibration', createCalibrationRoutes({ calibration, readings, audit, requireAuth, requireRole }));
+  api.use(createReportsRoutes({ readings, devices, audit, requireAuth, requireRole }));
   api.use(notFound);
 
   app.use('/api', api);
