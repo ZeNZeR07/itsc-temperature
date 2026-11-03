@@ -1,0 +1,187 @@
+import { test, expect, describe } from 'vitest';
+import {
+  applyDraft, canRedo, canUndo, draftReducer, initialDraft, listChanges, nextAcDefaults, summarize,
+} from './floorDraft.js';
+
+const ROOM_ID = 1;
+const AC1 = { id: 1, code: 'AC-1', name: 'แอร์ 1', x_m: 2.985, y_m: 3.155, active: 1 };
+const AC2 = { id: 2, code: 'AC-2', name: 'แอร์ 2', x_m: 8.955, y_m: 3.155, active: 1 };
+// live readings (one entry per sensor of the room) and the admin sensor list
+const LIVE = [{ sensorId: 1, name: 'โต๊ะกลาง', x_m: 6, y_m: 3, temp: 24, online: true, inRange: true }];
+const S1 = { id: 1, name: 'โต๊ะกลาง', room_id: 1, state: 'active', x_m: 6, y_m: 3 };
+const S9 = { id: 9, name: 'ตัวใหม่', room_id: null, state: 'unassigned', x_m: null, y_m: null };
+
+const run = (...actions) => actions.reduce(draftReducer, initialDraft());
+const changesOf = (d) => listChanges(d.present, ROOM_ID);
+const view = (d, acUnits = [AC1, AC2], sensors = LIVE) => applyDraft(d.present, { acUnits, sensors, sensorInfo: [S1, S9] });
+
+describe('actions', () => {
+  test('a fresh draft has no changes and nothing to undo', () => {
+    const d = initialDraft();
+    expect(changesOf(d)).toEqual([]);
+    expect(canUndo(d)).toBe(false);
+    expect(canRedo(d)).toBe(false);
+  });
+
+  test('placeAc adds a draft AC with a temporary id and a POST', () => {
+    const d = run({ type: 'placeAc', code: 'AC-3', name: 'แอร์ 3', x_m: 12, y_m: 2 });
+    const v = view(d);
+    expect(v.acs).toHaveLength(3);
+    expect(v.acs[2]).toMatchObject({ id: 'new-1', code: 'AC-3', name: 'แอร์ 3', x_m: 12, y_m: 2, draft: true });
+    expect(changesOf(d)).toEqual([
+      expect.objectContaining({ op: 'create', method: 'POST', url: '/api/rooms/1/ac-units', body: { code: 'AC-3', name: 'แอร์ 3', x_m: 12, y_m: 2 } }),
+    ]);
+  });
+
+  test('placeSensor puts an unassigned sensor on the plan and PATCHes room, position and state', () => {
+    const d = run({ type: 'placeSensor', sensor: S9, roomId: ROOM_ID, x_m: 11.94, y_m: 1.61 });
+    const s = view(d).sensors.find((x) => x.sensorId === 9);
+    expect(s).toMatchObject({ name: 'ตัวใหม่', x_m: 11.94, y_m: 1.61, draft: true });
+    expect(changesOf(d)).toEqual([
+      expect.objectContaining({ op: 'place', method: 'PATCH', url: '/api/sensors/9', body: { roomId: 1, x_m: 11.94, y_m: 1.61, state: 'active' } }),
+    ]);
+  });
+
+  test('move an existing AC and a sensor -> PATCH with only x/y', () => {
+    const d = run(
+      { type: 'move', kind: 'ac', id: 1, x_m: 4, y_m: 2, current: AC1 },
+      { type: 'move', kind: 'sensor', id: 1, x_m: 9.5, y_m: 2.25, current: S1 },
+    );
+    expect(changesOf(d).map(({ op, method, url, body }) => ({ op, method, url, body }))).toEqual([
+      { op: 'move', method: 'PATCH', url: '/api/ac-units/1', body: { x_m: 4, y_m: 2 } },
+      { op: 'move', method: 'PATCH', url: '/api/sensors/1', body: { x_m: 9.5, y_m: 2.25 } },
+    ]);
+    const v = view(d);
+    expect(v.acs[0]).toMatchObject({ x_m: 4, y_m: 2, draft: true });
+    expect(v.acs[1].draft).toBe(false);
+    // live fields (temperature) are kept, the position comes from the draft
+    expect(v.sensors[0]).toMatchObject({ x_m: 9.5, y_m: 2.25, temp: 24, draft: true });
+  });
+
+  test('moving a new AC changes its POST, not a second request', () => {
+    const d = run(
+      { type: 'placeAc', code: 'AC-3', name: 'แอร์ 3', x_m: 12, y_m: 2 },
+      { type: 'move', kind: 'ac', id: 'new-1', x_m: 13, y_m: 3 },
+    );
+    expect(changesOf(d)).toHaveLength(1);
+    expect(changesOf(d)[0].body).toEqual({ code: 'AC-3', name: 'แอร์ 3', x_m: 13, y_m: 3 });
+  });
+
+  test('moving back to the saved spot leaves no change', () => {
+    const d = run(
+      { type: 'move', kind: 'sensor', id: 1, x_m: 9, y_m: 2, current: S1 },
+      { type: 'move', kind: 'sensor', id: 1, x_m: 6, y_m: 3, current: S1 },
+    );
+    expect(changesOf(d)).toEqual([]);
+  });
+
+  test('updateFields edits code/name and position of an AC', () => {
+    const d = run({ type: 'updateFields', kind: 'ac', id: 1, fields: { code: 'AC-1A', name: 'แอร์หน้าต่าง' }, current: AC1 });
+    expect(changesOf(d)[0]).toMatchObject({ op: 'edit', method: 'PATCH', url: '/api/ac-units/1', body: { code: 'AC-1A', name: 'แอร์หน้าต่าง' } });
+    expect(view(d).acs[0]).toMatchObject({ code: 'AC-1A', name: 'แอร์หน้าต่าง' });
+  });
+
+  test('disableAc hides an existing AC and DELETEs it; a new AC is just dropped', () => {
+    const d = run(
+      { type: 'disableAc', id: 2, current: AC2 },
+      { type: 'placeAc', code: 'AC-3', name: 'แอร์ 3', x_m: 12, y_m: 2 },
+      { type: 'disableAc', id: 'new-1' },
+    );
+    expect(view(d).acs.map((a) => a.id)).toEqual([1]);
+    expect(changesOf(d)).toEqual([expect.objectContaining({ op: 'disable', method: 'DELETE', url: '/api/ac-units/2' })]);
+  });
+
+  test('removeSensorFromPlan clears the coordinates', () => {
+    const d = run({ type: 'removeSensorFromPlan', id: 1, current: S1 });
+    expect(changesOf(d)[0]).toMatchObject({ op: 'unplace', method: 'PATCH', url: '/api/sensors/1', body: { x_m: null, y_m: null } });
+    expect(view(d).sensors[0]).toMatchObject({ x_m: null, y_m: null });
+  });
+
+  test('placing an unassigned sensor and then removing it again is no change', () => {
+    const d = run(
+      { type: 'placeSensor', sensor: S9, roomId: ROOM_ID, x_m: 2, y_m: 2 },
+      { type: 'removeSensorFromPlan', id: 9 },
+    );
+    expect(changesOf(d)).toEqual([]);
+  });
+});
+
+describe('undo / redo / reset', () => {
+  const place = { type: 'placeAc', code: 'AC-3', name: 'แอร์ 3', x_m: 12, y_m: 2 };
+  const move = { type: 'move', kind: 'sensor', id: 1, x_m: 9.5, y_m: 2.25, current: S1 };
+
+  test('undo takes back one action at a time, redo re-applies it', () => {
+    let d = run(place, move);
+    expect(changesOf(d)).toHaveLength(2);
+    d = draftReducer(d, { type: 'undo' });
+    expect(changesOf(d).map((c) => c.op)).toEqual(['create']);
+    expect(view(d).sensors[0]).toMatchObject({ x_m: 6, y_m: 3 });
+    expect(canRedo(d)).toBe(true);
+    d = draftReducer(d, { type: 'undo' });
+    expect(changesOf(d)).toEqual([]);
+    expect(canUndo(d)).toBe(false);
+    d = draftReducer(d, { type: 'redo' });
+    d = draftReducer(d, { type: 'redo' });
+    expect(changesOf(d)).toHaveLength(2);
+    expect(canRedo(d)).toBe(false);
+  });
+
+  test('a new action after undo drops the redo history', () => {
+    let d = run(place, move, { type: 'undo' });
+    d = draftReducer(d, { type: 'move', kind: 'ac', id: 1, x_m: 4, y_m: 2, current: AC1 });
+    expect(canRedo(d)).toBe(false);
+  });
+
+  test('undo / redo with nothing to do keep the same state', () => {
+    const d = initialDraft();
+    expect(draftReducer(d, { type: 'undo' })).toBe(d);
+    expect(draftReducer(d, { type: 'redo' })).toBe(d);
+  });
+
+  test('reset throws away every change and the history', () => {
+    const d = draftReducer(run(place, move), { type: 'reset' });
+    expect(changesOf(d)).toEqual([]);
+    expect(canUndo(d)).toBe(false);
+    expect(canRedo(d)).toBe(false);
+  });
+
+  test('committed drops saved entries but keeps the unsaved ones', () => {
+    const d0 = run(place, move);
+    const [first] = changesOf(d0);
+    const d = draftReducer(d0, { type: 'committed', keys: [first.key] });
+    expect(changesOf(d).map((c) => c.op)).toEqual(['move']);
+    expect(canUndo(d)).toBe(false);
+  });
+
+  test('a no-op action (same position) is not added to the history', () => {
+    const d = run({ type: 'move', kind: 'ac', id: 1, x_m: AC1.x_m, y_m: AC1.y_m, current: AC1 });
+    expect(canUndo(d)).toBe(false);
+  });
+});
+
+describe('summary and defaults', () => {
+  test('summarize counts each kind of change in Thai', () => {
+    const d = run(
+      { type: 'placeAc', code: 'AC-3', name: 'แอร์ 3', x_m: 12, y_m: 2 },
+      { type: 'move', kind: 'sensor', id: 1, x_m: 9.5, y_m: 2.25, current: S1 },
+      { type: 'placeSensor', sensor: S9, roomId: ROOM_ID, x_m: 1, y_m: 1 },
+      { type: 'disableAc', id: 2, current: AC2 },
+    );
+    expect(summarize(changesOf(d))).toBe('เพิ่มแอร์ 1, ปิดใช้งานแอร์ 1, วางเซนเซอร์ 1, ย้ายเซนเซอร์ 1');
+    expect(summarize([])).toBe('');
+  });
+
+  test('each change has a Thai label naming the item', () => {
+    const d = run(
+      { type: 'placeAc', code: 'AC-3', name: 'แอร์ 3', x_m: 12, y_m: 2 },
+      { type: 'move', kind: 'sensor', id: 1, x_m: 9.5, y_m: 2.25, current: S1 },
+    );
+    expect(changesOf(d).map((c) => c.label)).toEqual(['เพิ่มแอร์ AC-3', 'ย้ายเซนเซอร์ โต๊ะกลาง']);
+  });
+
+  test('nextAcDefaults picks the next free AC-n, counting draft ACs too', () => {
+    expect(nextAcDefaults([])).toEqual({ code: 'AC-1', name: 'แอร์ 1' });
+    expect(nextAcDefaults([AC1, AC2])).toEqual({ code: 'AC-3', name: 'แอร์ 3' });
+    expect(nextAcDefaults([AC1, { ...AC2, code: 'AC-7' }, { id: 'new-1', code: 'X' }])).toEqual({ code: 'AC-8', name: 'แอร์ 8' });
+  });
+});
