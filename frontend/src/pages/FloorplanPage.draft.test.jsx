@@ -442,6 +442,29 @@ describe('leaving with unsaved changes', () => {
   });
 });
 
+describe('coming from ตั้งค่าศูนย์ (วางบนผังตอนนี้)', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  test('?placeSensor= opens วางเซนเซอร์ with that sensor picked, so one click places it', async () => {
+    window.history.replaceState(null, '', '/floorplan?roomId=1&placeSensor=9');
+    const { container } = await open2d();
+    expect(screen.getByRole('button', { name: 'วางเซนเซอร์' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(screen.getByLabelText('เซนเซอร์ที่จะวาง')).toHaveValue('9'));
+    expect(screen.getByText(/ขั้นที่ 2/)).toBeInTheDocument();
+    fireEvent.click(svgOf(container), { clientX: 400, clientY: 100 });
+    expect(await screen.findByText(/วาง ตัวใหม่ ที่ x/)).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+  });
+
+  test('viewers get no tool from ?placeSensor=', async () => {
+    authUser = { id: 2, role: 'viewer' };
+    window.history.replaceState(null, '', '/floorplan?roomId=1&placeSensor=9');
+    await open2d();
+    expect(screen.queryByRole('button', { name: 'วางเซนเซอร์' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('เซนเซอร์ที่จะวาง')).not.toBeInTheDocument();
+  });
+});
+
 describe('new room without a plan image', () => {
   test('2D shows an empty-state hint, the 1 m grid and rulers', async () => {
     rooms = [ROOM2];

@@ -33,8 +33,10 @@ export default function FloorplanPage() {
   const [acUnits, setAcUnits] = useState([]);
   const [estimates, setEstimates] = useState({});
   const [heatmap, setHeatmap] = useState(null);
-  const [tool, setTool] = useState(null);
-  const [pickSensor, setPickSensor] = useState('');
+  // ?placeSensor=<id> (from ตั้งค่าศูนย์ "วางบนผังตอนนี้"): start in วางเซนเซอร์ with that sensor picked.
+  // Tools are still only offered to admins (activeTool below), so the parameter does nothing for others.
+  const [tool, setTool] = useState(() => (params.get('placeSensor') ? 'place-sensor' : null));
+  const [pickSensor, setPickSensor] = useState(() => params.get('placeSensor') ?? '');
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [toast, setToast] = useState(null);

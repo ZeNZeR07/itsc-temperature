@@ -295,7 +295,7 @@ test('centre sensors link to Calibration (?sensorId=) and the floor plan (?roomI
   renderAt('/admin/rooms/1');
   const sec = await section('เซนเซอร์ของศูนย์');
   expect(await within(sec).findByRole('link', { name: 'Calibration โต๊ะกลาง' })).toHaveAttribute('href', '/calibration?sensorId=2');
-  expect(within(sec).getByRole('link', { name: 'วางบนผัง โต๊ะกลาง' })).toHaveAttribute('href', '/floorplan?roomId=1');
+  expect(within(sec).getByRole('link', { name: 'วางบนผัง โต๊ะกลาง' })).toHaveAttribute('href', '/floorplan?roomId=1&placeSensor=2');
 });
 
 test('centre sensors rename on Enter and confirm with a toast', async () => {
@@ -355,7 +355,7 @@ test('new sensors: เพิ่มเข้าศูนย์นี้ sets name
   const box = prompt.closest('[role="status"]');
   expect(within(box).getByRole('link', { name: 'Calibration (ไม่บังคับ)' })).toHaveAttribute('href', '/calibration?sensorId=1');
   await user.click(within(box).getByRole('link', { name: 'วางบนผังตอนนี้' }));
-  expect(screen.getByTestId('where')).toHaveTextContent('/floorplan?roomId=1');
+  expect(screen.getByTestId('where')).toHaveTextContent('/floorplan?roomId=1&placeSensor=1');
 });
 
 test('new sensors: an empty name is rejected in Thai under the field', async () => {

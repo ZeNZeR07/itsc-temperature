@@ -147,7 +147,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                         ) : (
                           <button type="button" aria-label={`เปิดใช้งาน ${s.name}`} onClick={() => run(s.id, { state: 'active' }, `เปิดใช้งาน “${s.name}” แล้ว`)} className={linkBtn}>เปิดใช้งาน</button>
                         )}
-                        <Link to={`/floorplan?roomId=${room.id}`} aria-label={`วางบนผัง ${s.name}`} className={linkBtn}>วางบนผัง</Link>
+                        <Link to={`/floorplan?roomId=${room.id}&placeSensor=${s.id}`} aria-label={`วางบนผัง ${s.name}`} className={linkBtn}>วางบนผัง</Link>
                         <Link to={`/calibration?sensorId=${s.id}`} aria-label={`Calibration ${s.name}`} className={linkBtn}>Calibration</Link>
                         <button type="button" aria-label={`ย้ายออกจากศูนย์ ${s.name}`} onClick={() => moveOut(s)} className="rounded-md border border-red-300 text-red-700 px-2 py-1 hover:bg-red-50 whitespace-nowrap">ย้ายออกจากศูนย์</button>
                       </div>
@@ -238,7 +238,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
             <p className="font-medium">{`เพิ่ม “${added.name}” เข้า${room.name}แล้ว`}</p>
             <p>ขั้นต่อไป: วางตำแหน่งเซนเซอร์บนผังห้อง เพื่อให้แผนที่ความร้อนและการวิเคราะห์แอร์ใช้ค่าจากเซนเซอร์นี้ได้</p>
             <div className="flex flex-wrap gap-2">
-              <Link to={`/floorplan?roomId=${room.id}`} className="rounded-md bg-sky-600 text-white px-3 py-1 font-medium hover:bg-sky-700">วางบนผังตอนนี้</Link>
+              <Link to={`/floorplan?roomId=${room.id}&placeSensor=${added.id}`} className="rounded-md bg-sky-600 text-white px-3 py-1 font-medium hover:bg-sky-700">วางบนผังตอนนี้</Link>
               <Link to={`/calibration?sensorId=${added.id}`} className="rounded-md border border-slate-300 bg-white px-3 py-1 hover:bg-slate-50">Calibration (ไม่บังคับ)</Link>
               <button type="button" onClick={() => setAdded(null)} className="rounded-md border border-slate-300 bg-white px-3 py-1 hover:bg-slate-50">ไว้ทีหลัง</button>
             </div>
