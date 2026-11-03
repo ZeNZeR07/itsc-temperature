@@ -1,10 +1,14 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, within, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import DevicesPage from './DevicesPage.jsx';
 import RoomsPage from './RoomsPage.jsx';
 import UsersPage from './UsersPage.jsx';
 import { Toaster } from '../../components/Toast.jsx';
+
+// RoomsPage links to the floor plan, so pages render inside a router.
+const render = (ui) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
 const res = (status, body) => ({
   ok: status < 400,
@@ -128,12 +132,54 @@ test('RoomsPage shows พิกัดอยู่นอกขอบเขตห�
   });
 });
 
-test('RoomsPage soft-disables an AC with DELETE', async () => {
+test('RoomsPage soft-disables an AC with DELETE after confirmation', async () => {
   const user = userEvent.setup();
   render(<RoomsPage />);
   await screen.findByText('AC-1');
   await user.click(screen.getByRole('button', { name: 'ปิดใช้ AC-1' }));
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้แอร์' }));
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/ac-units/1')).toBe(true));
+});
+
+test('RoomsPage room form validates days and times in Thai before sending', async () => {
+  const user = userEvent.setup();
+  render(<RoomsPage />);
+  await screen.findByText('AC-1');
+  await user.click(screen.getByRole('button', { name: 'เพิ่มห้องใหม่' }));
+  const form = screen.getByRole('button', { name: 'เพิ่มห้อง' }).closest('form');
+  await user.type(within(form).getByLabelText('ชื่อห้อง'), 'ห้องประชุม');
+  await user.type(within(form).getByLabelText('กว้าง (ม.)'), '5');
+  await user.type(within(form).getByLabelText('ลึก (ม.)'), '4');
+  for (const d of ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.']) await user.click(within(form).getByLabelText(d));
+  fireEvent.change(within(form).getByLabelText('เวลาปิด'), { target: { value: '07:00' } });
+  await user.click(within(form).getByRole('button', { name: 'เพิ่มห้อง' }));
+  expect(within(form).getByText('เลือกวันเปิดทำการอย่างน้อย 1 วัน')).toBeInTheDocument();
+  expect(within(form).getByLabelText('เวลาปิด')).toHaveAccessibleDescription('เวลาปิดต้องหลังเวลาเปิด');
+  expect(calls.some((c) => c.method === 'POST')).toBe(false);
+});
+
+test('RoomsPage adding a room confirms with a toast', async () => {
+  const user = userEvent.setup();
+  overrides['POST /api/rooms'] = res(201, { room: { ...ROOM, id: 2, name: 'ห้องประชุม' } });
+  render(<><RoomsPage /><Toaster /></>);
+  await screen.findByText('AC-1');
+  await user.click(screen.getByRole('button', { name: 'เพิ่มห้องใหม่' }));
+  const form = screen.getByRole('button', { name: 'เพิ่มห้อง' }).closest('form');
+  await user.type(within(form).getByLabelText('ชื่อห้อง'), 'ห้องประชุม');
+  await user.type(within(form).getByLabelText('กว้าง (ม.)'), '5');
+  await user.type(within(form).getByLabelText('ลึก (ม.)'), '4');
+  await user.click(within(form).getByRole('button', { name: 'เพิ่มห้อง' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toMatchObject({ url: '/api/rooms' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('เพิ่มห้อง “ห้องประชุม” แล้ว');
+});
+
+test('RoomsPage tells the admin the valid AC coordinate range', async () => {
+  render(<RoomsPage />);
+  await screen.findByText('AC-1');
+  expect(screen.getByLabelText('x (ม.)')).toHaveAccessibleDescription(/0–23.88/);
+  expect(screen.getByLabelText('y (ม.)')).toHaveAccessibleDescription(/0–6.31/);
+  expect(screen.getByRole('link', { name: 'แก้ไขผัง' })).toHaveAttribute('href', '/floorplan?roomId=1');
 });
 
 test('UsersPage creates a user', async () => {
