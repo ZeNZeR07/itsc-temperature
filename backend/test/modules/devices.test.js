@@ -1,0 +1,102 @@
+import { test, expect, beforeEach } from 'vitest';
+import { openDb, runMigrations } from '../../src/core/db.js';
+import { createFakeClock } from '../../src/core/clock.js';
+import { createDevicesRepo } from '../../src/modules/devices/repo.js';
+
+let db, repo, clock;
+beforeEach(() => {
+  db = openDb(':memory:');
+  runMigrations(db);
+  clock = createFakeClock(1_000_000);
+  repo = createDevicesRepo(db, { clock });
+});
+
+test('touchGateway creates once and updates last_seen', async () => {
+  const a = repo.touchGateway('gw_1');
+  expect(a.topic).toBe('gw_1');
+  expect(a.last_seen).toBe(1_000_000);
+  await clock.advance(5000);
+  const b = repo.touchGateway('gw_1');
+  expect(b.id).toBe(a.id);
+  expect(b.last_seen).toBe(1_005_000);
+  expect(repo.listGateways()).toHaveLength(1);
+});
+
+test('touchGateway rejects bad topics', () => {
+  expect(() => repo.touchGateway('bad topic!')).toThrow('invalid_gateway');
+  expect(() => repo.touchGateway('')).toThrow('invalid_gateway');
+});
+
+test('setGatewayOnline toggles flag', () => {
+  repo.touchGateway('gw_1');
+  expect(repo.setGatewayOnline('gw_1', true).online).toBe(1);
+  expect(repo.setGatewayOnline('gw_1', false).online).toBe(0);
+});
+
+test('ensureSensor creates unassigned, never overwrites admin name', () => {
+  const gw = repo.touchGateway('gw_1');
+  const first = repo.ensureSensor({ mac: 'a4c1384167e1', gatewayId: gw.id, label: 'MI_A' });
+  expect(first.state).toBe('unassigned');
+  expect(first.name).toBe('MI_A');
+  repo.updateSensor(first.id, { name: 'โต๊ะกลาง' });
+  const gw2 = repo.touchGateway('gw_2');
+  const second = repo.ensureSensor({ mac: 'a4c1384167e1', gatewayId: gw2.id, label: 'OTHER' });
+  expect(second.id).toBe(first.id);
+  expect(second.name).toBe('โต๊ะกลาง');
+  expect(second.gateway_id).toBe(gw2.id);
+});
+
+test('ensureSensor twice with different labels keeps first label', () => {
+  const gw = repo.touchGateway('gw_1');
+  repo.ensureSensor({ mac: 'aa', gatewayId: gw.id, label: 'first' });
+  expect(repo.ensureSensor({ mac: 'aa', gatewayId: gw.id, label: 'second' }).name).toBe('first');
+});
+
+test('updateSensor: active needs a room', () => {
+  const gw = repo.touchGateway('gw_1');
+  const s = repo.ensureSensor({ mac: 'aa', gatewayId: gw.id, label: 'x' });
+  expect(() => repo.updateSensor(s.id, { state: 'active' })).toThrow('sensor_needs_room');
+  const ok = repo.updateSensor(s.id, { roomId: 1, state: 'active', x_m: 5, y_m: 3 });
+  expect(ok.state).toBe('active');
+  expect(ok.room_id).toBe(1);
+});
+
+test('updateSensor rejects coordinates outside the room', () => {
+  const gw = repo.touchGateway('gw_1');
+  const s = repo.ensureSensor({ mac: 'aa', gatewayId: gw.id, label: 'x' });
+  repo.updateSensor(s.id, { roomId: 1 });
+  expect(() => repo.updateSensor(s.id, { x_m: 24, y_m: 1 })).toThrow('out_of_room');
+  expect(() => repo.updateSensor(s.id, { x_m: 1, y_m: -0.1 })).toThrow('out_of_room');
+  expect(repo.updateSensor(s.id, { x_m: 23.88, y_m: 6.31 }).x_m).toBe(23.88);
+});
+
+test('listSensors filters; setSensorOffset stores offset and time', () => {
+  const gw = repo.touchGateway('gw_1');
+  const a = repo.ensureSensor({ mac: 'aa', gatewayId: gw.id, label: 'a' });
+  repo.ensureSensor({ mac: 'bb', gatewayId: gw.id, label: 'b' });
+  repo.updateSensor(a.id, { roomId: 1, state: 'active' });
+  expect(repo.listSensors({ state: 'active' })).toHaveLength(1);
+  expect(repo.listSensors({ roomId: 1 })).toHaveLength(1);
+  expect(repo.listSensors({})).toHaveLength(2);
+  repo.setSensorOffset(a.id, -0.5, 777);
+  expect(repo.getSensor(a.id)).toMatchObject({ offset_c: -0.5, calibrated_at: 777 });
+});
+
+test('rooms: list, create, update', () => {
+  expect(repo.listRooms()).toHaveLength(1);
+  const r = repo.createRoom({ name: 'HQ', width_m: 10, depth_m: 5, height_m: 3, open_time: '09:00', close_time: '17:00', open_days: '1,2' });
+  expect(repo.getRoom(r.id).name).toBe('HQ');
+  expect(repo.updateRoom(r.id, { name: 'HQ2', width_m: 12 })).toMatchObject({ name: 'HQ2', width_m: 12 });
+  expect(repo.getRoom(9999)).toBeUndefined();
+});
+
+test('AC units: create within room, out_of_room, soft delete', () => {
+  const ac = repo.createAcUnit({ roomId: 1, code: 'AC-5', name: 'แอร์ 5', x_m: 1, y_m: 1 });
+  expect(repo.listAcUnits(1)).toHaveLength(5);
+  expect(() => repo.createAcUnit({ roomId: 1, code: 'AC-6', name: 'x', x_m: 99, y_m: 1 })).toThrow('out_of_room');
+  expect(() => repo.updateAcUnit(ac.id, { y_m: 7 })).toThrow('out_of_room');
+  expect(repo.updateAcUnit(ac.id, { x_m: 2 }).x_m).toBe(2);
+  repo.deleteAcUnit(ac.id);
+  expect(repo.listAcUnits(1)).toHaveLength(4);
+  expect(db.prepare('SELECT active FROM ac_units WHERE id=?').get(ac.id).active).toBe(0);
+});

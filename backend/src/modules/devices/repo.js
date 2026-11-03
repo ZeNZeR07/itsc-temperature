@@ -1,0 +1,125 @@
+const GATEWAY_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const ROOM_COLS = ['name', 'site', 'width_m', 'depth_m', 'height_m', 'open_time', 'close_time', 'open_days',
+  'plan2d_path', 'model3d_path'];
+
+function patchSql(table, allowed, patch) {
+  const cols = Object.keys(patch).filter((k) => allowed.includes(k) && patch[k] !== undefined);
+  return { cols, sql: `UPDATE ${table} SET ${cols.map((c) => `${c} = @${c}`).join(', ')} WHERE id = @id` };
+}
+
+export function createDevicesRepo(db, { clock }) {
+  const q = {
+    gwByTopic: db.prepare('SELECT * FROM gateways WHERE topic = ?'),
+    gwInsert: db.prepare('INSERT INTO gateways(topic, name, online, last_seen) VALUES (?, ?, 0, ?)'),
+    gwSeen: db.prepare('UPDATE gateways SET last_seen = ? WHERE id = ?'),
+    gwOnline: db.prepare('UPDATE gateways SET online = ?, last_seen = ? WHERE topic = ?'),
+    gwList: db.prepare('SELECT * FROM gateways ORDER BY id'),
+    sensorByMac: db.prepare('SELECT * FROM sensors WHERE mac = ?'),
+    sensorById: db.prepare('SELECT * FROM sensors WHERE id = ?'),
+    sensorInsert: db.prepare("INSERT INTO sensors(mac, name, gateway_id, state) VALUES (?, ?, ?, 'unassigned')"),
+    sensorGw: db.prepare('UPDATE sensors SET gateway_id = ? WHERE id = ?'),
+    sensorOffset: db.prepare('UPDATE sensors SET offset_c = ?, calibrated_at = ? WHERE id = ?'),
+    roomById: db.prepare('SELECT * FROM rooms WHERE id = ?'),
+    roomList: db.prepare('SELECT * FROM rooms ORDER BY id'),
+    roomInsert: db.prepare(`INSERT INTO rooms(name, site, width_m, depth_m, height_m, open_time, close_time, open_days)
+      VALUES (@name, @site, @width_m, @depth_m, @height_m, @open_time, @close_time, @open_days)`),
+    acById: db.prepare('SELECT * FROM ac_units WHERE id = ?'),
+    acList: db.prepare('SELECT * FROM ac_units WHERE room_id = ? AND active = 1 ORDER BY x_m, id'),
+    acInsert: db.prepare('INSERT INTO ac_units(room_id, code, name, x_m, y_m) VALUES (?, ?, ?, ?, ?)'),
+    acDelete: db.prepare('UPDATE ac_units SET active = 0 WHERE id = ?'),
+  };
+
+  const getSensor = (id) => q.sensorById.get(id);
+  const getRoom = (id) => q.roomById.get(id);
+
+  function checkInRoom(roomId, x, y) {
+    if (x == null || y == null) return;
+    const room = getRoom(roomId);
+    if (!room || x < 0 || y < 0 || x > room.width_m || y > room.depth_m) throw new Error('out_of_room');
+  }
+
+  return {
+    touchGateway(topic) {
+      if (typeof topic !== 'string' || !GATEWAY_RE.test(topic)) throw new Error('invalid_gateway');
+      const now = clock.now();
+      let gw = q.gwByTopic.get(topic);
+      if (!gw) q.gwInsert.run(topic, topic, now);
+      else q.gwSeen.run(now, gw.id);
+      return q.gwByTopic.get(topic);
+    },
+    setGatewayOnline(topic, online) {
+      q.gwOnline.run(online ? 1 : 0, clock.now(), topic);
+      return q.gwByTopic.get(topic);
+    },
+    listGateways: () => q.gwList.all(),
+
+    ensureSensor({ mac, gatewayId, label }) {
+      const existing = q.sensorByMac.get(mac);
+      if (existing) {
+        if (existing.gateway_id !== gatewayId) q.sensorGw.run(gatewayId, existing.id);
+        return getSensor(existing.id);
+      }
+      const info = q.sensorInsert.run(mac, label ?? mac, gatewayId);
+      return getSensor(Number(info.lastInsertRowid));
+    },
+    getSensor,
+    listSensors({ roomId, state } = {}) {
+      const where = [];
+      const args = [];
+      if (roomId !== undefined) { where.push('room_id = ?'); args.push(roomId); }
+      if (state !== undefined) { where.push('state = ?'); args.push(state); }
+      const sql = `SELECT * FROM sensors${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id`;
+      return db.prepare(sql).all(...args);
+    },
+    updateSensor(id, patch) {
+      const cur = getSensor(id);
+      if (!cur) throw new Error('not_found');
+      const next = { ...cur };
+      if (patch.name !== undefined) next.name = patch.name;
+      if (patch.roomId !== undefined) next.room_id = patch.roomId;
+      if (patch.x_m !== undefined) next.x_m = patch.x_m;
+      if (patch.y_m !== undefined) next.y_m = patch.y_m;
+      if (patch.state !== undefined) next.state = patch.state;
+      if (next.state === 'active' && next.room_id == null) throw new Error('sensor_needs_room');
+      if (next.room_id != null) checkInRoom(next.room_id, next.x_m, next.y_m);
+      db.prepare('UPDATE sensors SET name=?, room_id=?, x_m=?, y_m=?, state=? WHERE id=?')
+        .run(next.name, next.room_id, next.x_m, next.y_m, next.state, id);
+      return getSensor(id);
+    },
+    setSensorOffset(id, offsetC, at) {
+      q.sensorOffset.run(offsetC, at, id);
+    },
+
+    listRooms: () => q.roomList.all(),
+    getRoom,
+    createRoom(r) {
+      const info = q.roomInsert.run({ site: null, ...r });
+      return getRoom(Number(info.lastInsertRowid));
+    },
+    updateRoom(id, patch) {
+      const { cols, sql } = patchSql('rooms', [...ROOM_COLS, 'builtin_scene', 'model3d_scale', 'model3d_rotation_y',
+        'model3d_offset_x', 'model3d_offset_z'], patch);
+      if (cols.length) db.prepare(sql).run({ ...patch, id });
+      return getRoom(id);
+    },
+
+    listAcUnits: (roomId) => q.acList.all(roomId),
+    getAcUnit: (id) => q.acById.get(id),
+    createAcUnit({ roomId, code, name, x_m, y_m }) {
+      checkInRoom(roomId, x_m, y_m);
+      return q.acById.get(Number(q.acInsert.run(roomId, code, name ?? code, x_m, y_m).lastInsertRowid));
+    },
+    updateAcUnit(id, patch) {
+      const cur = q.acById.get(id);
+      if (!cur) throw new Error('not_found');
+      const next = { ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
+      checkInRoom(cur.room_id, next.x_m, next.y_m);
+      db.prepare('UPDATE ac_units SET code=?, name=?, x_m=?, y_m=?, active=? WHERE id=?')
+        .run(next.code, next.name, next.x_m, next.y_m, next.active, id);
+      return q.acById.get(id);
+    },
+    deleteAcUnit(id) {
+      q.acDelete.run(id);
+    },
+  };
+}
