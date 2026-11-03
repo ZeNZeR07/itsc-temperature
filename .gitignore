@@ -7,4 +7,6 @@ infra/nginx/certs/
 infra/mosquitto/passwd
 infra/mosquitto/acl
 .superpowers/
-.superpowers/
+e2e/.tmp/
+test-results/
+playwright-report/

@@ -21,5 +21,11 @@ test('MQTT_ENABLED=false disables mqtt', () => expect(loadConfig({ MQTT_ENABLED:
 
 test('invalid PORT throws naming the variable', () => expect(() => loadConfig({ PORT: 'abc' })).toThrow(/PORT/));
 
+test('production allows http PUBLIC_BASE_URL only for localhost (local e2e runs)', () => {
+  expect(loadConfig({ NODE_ENV: 'production', PUBLIC_BASE_URL: 'http://localhost:3999' }).publicBaseUrl).toBe('http://localhost:3999');
+  expect(loadConfig({ NODE_ENV: 'production', PUBLIC_BASE_URL: 'http://127.0.0.1:3999' }).nodeEnv).toBe('production');
+  expect(() => loadConfig({ NODE_ENV: 'production', PUBLIC_BASE_URL: 'http://localhost.evil.com' })).toThrow(/PUBLIC_BASE_URL/);
+});
+
 test('production requires https PUBLIC_BASE_URL', () =>
   expect(() => loadConfig({ NODE_ENV: 'production', PUBLIC_BASE_URL: 'http://x' })).toThrow(/PUBLIC_BASE_URL/));

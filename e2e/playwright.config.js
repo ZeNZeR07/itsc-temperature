@@ -1,0 +1,21 @@
+import { defineConfig } from '@playwright/test';
+
+export const BASE_URL = 'http://localhost:3999';
+
+export default defineConfig({
+  testDir: './tests',
+  globalSetup: './global-setup.js',
+  // One shared backend + database, so run serially.
+  workers: 1,
+  fullyParallel: false,
+  timeout: 60_000,
+  expect: { timeout: 20_000 },
+  reporter: [['list']],
+  use: {
+    baseURL: BASE_URL,
+    locale: 'th-TH',
+    trace: 'retain-on-failure',
+    acceptDownloads: true,
+  },
+  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+});

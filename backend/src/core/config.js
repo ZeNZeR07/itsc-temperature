@@ -29,7 +29,8 @@ export function loadConfig(env = process.env) {
     throw new Error(`Invalid environment variable(s): ${names}`);
   }
   const e = parsed.data;
-  if (e.NODE_ENV === 'production' && !e.PUBLIC_BASE_URL.startsWith('https://')) {
+  const isLocalHttp = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(e.PUBLIC_BASE_URL);
+  if (e.NODE_ENV === 'production' && !e.PUBLIC_BASE_URL.startsWith('https://') && !isLocalHttp) {
     throw new Error('Invalid environment variable(s): PUBLIC_BASE_URL must be https in production');
   }
   return {
