@@ -1,0 +1,121 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { validate } from '../../core/http.js';
+
+const id = z.coerce.number().int().positive();
+const idParams = z.object({ id });
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const openDays = z.string().regex(/^[1-7](,[1-7])*$/);
+const size = z.number().positive().max(1000);
+const coord = z.number().min(0).max(1000);
+
+const sensorPatch = z.strictObject({
+  name: z.string().trim().min(1).max(64).optional(),
+  roomId: id.nullable().optional(),
+  x_m: coord.nullable().optional(),
+  y_m: coord.nullable().optional(),
+  state: z.enum(['unassigned', 'active', 'disabled']).optional(),
+}).refine((b) => Object.keys(b).length > 0, 'at least one field is required');
+
+const roomFields = {
+  name: z.string().trim().min(1).max(100),
+  site: z.string().trim().max(100).nullable(),
+  width_m: size,
+  depth_m: size,
+  height_m: size,
+  open_time: hhmm,
+  close_time: hhmm,
+  open_days: openDays,
+};
+const roomCreate = z.strictObject({ ...roomFields, site: roomFields.site.optional() });
+const roomPatch = z.strictObject(Object.fromEntries(Object.entries(roomFields).map(([k, v]) => [k, v.optional()])))
+  .refine((b) => Object.keys(b).length > 0, 'at least one field is required');
+
+const acCreate = z.strictObject({
+  code: z.string().trim().min(1).max(16),
+  name: z.string().trim().min(1).max(64).optional(),
+  x_m: coord,
+  y_m: coord,
+});
+const acPatch = z.strictObject({
+  code: z.string().trim().min(1).max(16).optional(),
+  name: z.string().trim().min(1).max(64).optional(),
+  x_m: coord.optional(),
+  y_m: coord.optional(),
+  active: z.union([z.literal(0), z.literal(1)]).optional(),
+}).refine((b) => Object.keys(b).length > 0, 'at least one field is required');
+
+const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found']);
+
+export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }) {
+  const router = Router();
+  const admin = [requireAuth, requireRole('admin')];
+  const log = (req, action, detail) => audit.write({ userId: req.user.id, ip: req.ip ?? null, action, detail });
+
+  // Wraps a handler so repo errors map to 400 (known codes) / 404 (not_found).
+  const guard = (fn) => (req, res, next) => {
+    try {
+      fn(req, res, next);
+    } catch (err) {
+      if (REPO_ERRORS.has(err.message)) return res.status(400).json({ error: err.message });
+      if (err.message === 'not_found') return res.status(404).json({ error: 'not_found' });
+      next(err);
+    }
+  };
+  const roomOr404 = (req, res) => {
+    const room = devices.getRoom(req.valid.params.id);
+    if (!room) res.status(404).json({ error: 'not_found' });
+    return room;
+  };
+
+  router.get('/sensors', requireAuth, (req, res) => res.json({ sensors: devices.listSensors() }));
+  router.get('/gateways', requireAuth, (req, res) => res.json({ gateways: devices.listGateways() }));
+  router.get('/rooms', requireAuth, (req, res) => res.json({ rooms: devices.listRooms() }));
+  router.get('/rooms/:id', requireAuth, validate({ params: idParams }), (req, res) => {
+    const room = roomOr404(req, res);
+    if (room) res.json({ room });
+  });
+  router.get('/rooms/:id/ac-units', requireAuth, validate({ params: idParams }), (req, res) => {
+    if (roomOr404(req, res)) res.json({ acUnits: devices.listAcUnits(req.valid.params.id) });
+  });
+
+  router.patch('/sensors/:id', ...admin, validate({ params: idParams, body: sensorPatch }), guard((req, res) => {
+    const b = req.valid.body;
+    if (b.roomId != null && !devices.getRoom(b.roomId)) throw new Error('room_not_found');
+    const sensor = devices.updateSensor(req.valid.params.id, b);
+    log(req, 'devices.sensor.update', { id: sensor.id, fields: Object.keys(b) });
+    res.json({ sensor });
+  }));
+
+  router.post('/rooms', ...admin, validate({ body: roomCreate }), (req, res) => {
+    const room = devices.createRoom(req.valid.body);
+    log(req, 'devices.room.create', { id: room.id, name: room.name });
+    res.status(201).json({ room });
+  });
+  router.patch('/rooms/:id', ...admin, validate({ params: idParams, body: roomPatch }), (req, res) => {
+    if (!roomOr404(req, res)) return;
+    const room = devices.updateRoom(req.valid.params.id, req.valid.body);
+    log(req, 'devices.room.update', { id: room.id, fields: Object.keys(req.valid.body) });
+    res.json({ room });
+  });
+
+  router.post('/rooms/:id/ac-units', ...admin, validate({ params: idParams, body: acCreate }), guard((req, res) => {
+    if (!roomOr404(req, res)) return;
+    const ac = devices.createAcUnit({ roomId: req.valid.params.id, ...req.valid.body });
+    log(req, 'devices.ac.create', { id: ac.id, roomId: ac.room_id, code: ac.code });
+    res.status(201).json({ acUnit: ac });
+  }));
+  router.patch('/ac-units/:id', ...admin, validate({ params: idParams, body: acPatch }), guard((req, res) => {
+    const ac = devices.updateAcUnit(req.valid.params.id, req.valid.body);
+    log(req, 'devices.ac.update', { id: ac.id, fields: Object.keys(req.valid.body) });
+    res.json({ acUnit: ac });
+  }));
+  router.delete('/ac-units/:id', ...admin, validate({ params: idParams }), (req, res) => {
+    if (!devices.getAcUnit(req.valid.params.id)) return res.status(404).json({ error: 'not_found' });
+    devices.deleteAcUnit(req.valid.params.id);
+    log(req, 'devices.ac.delete', { id: req.valid.params.id });
+    res.status(204).end();
+  });
+
+  return router;
+}

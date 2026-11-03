@@ -15,6 +15,7 @@ import { createSettingsRoutes } from './modules/settings/routes.js';
 import { createAuditLog } from './modules/audit/log.js';
 import { systemClock } from './core/clock.js';
 import { createDevicesRepo } from './modules/devices/repo.js';
+import { createDevicesRoutes } from './modules/devices/routes.js';
 import { createReadingsRepo } from './modules/readings/repo.js';
 import { createReadingsRoutes } from './modules/readings/routes.js';
 
@@ -58,6 +59,7 @@ export function createApp({ db, config, logger, bcryptRounds = 12, clock = syste
   api.use('/settings', createSettingsRoutes({ settings }));
   api.use('/users', createUsersRoutes({ users, sessions, audit, requireAuth, requireRole }));
   api.use(createReadingsRoutes({ readings, requireAuth }));
+  api.use(createDevicesRoutes({ devices, audit, requireAuth, requireRole }));
   api.use(notFound);
 
   app.use('/api', api);
