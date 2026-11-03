@@ -4,14 +4,38 @@ export const LEAVE_CONFIRM = 'มีการแก้ไขผังที่�
 
 const browserConfirm = (m) => window.confirm(m);
 
+// ---- browser Back/Forward ----------------------------------------------------------------------------
+// The router reacts to popstate by rendering the other page, which unmounts the plan (and any listener it
+// added) before a later listener could ask. Browsers call the listeners of an event fired at window in the
+// order they were added, so this one is added when the module loads, before <BrowserRouter> subscribes.
+// When the user says no, the event is stopped so the router never sees it, and the history step is undone
+// with history.go(); the popstate caused by that step is swallowed too.
+let guard = null; // { confirm, here } while a page has unsaved changes
+let undoing = false;
+
+function onPopState(e) {
+  if (undoing) {
+    undoing = false;
+    e.stopImmediatePropagation();
+    return;
+  }
+  if (!guard || guard.confirm(LEAVE_CONFIRM)) return;
+  e.stopImmediatePropagation();
+  // react-router keeps the position in the history stack as history.state.idx; use it to undo the exact step
+  const to = e.state?.idx;
+  const delta = typeof guard.here === 'number' && typeof to === 'number' ? to - guard.here : -1;
+  if (delta === 0) return;
+  undoing = true;
+  window.history.go(-delta);
+}
+if (typeof window !== 'undefined') window.addEventListener('popstate', onPopState, true);
+
 /**
  * While `dirty`, leaving the page asks first:
  * - reload/close: beforeunload;
  * - clicks on in-app links (react-router <Link>/<NavLink> render <a href>): a capture-phase click listener on the
  *   document runs before React's own handler, so a cancelled click never reaches the router;
- * - the browser Back/Forward buttons: a capture-phase popstate listener on window runs before the router's
- *   (non-capture) one. When the user says no, the event is stopped so the router never sees it, and the history
- *   step is undone with history.go(); the popstate that step causes is swallowed too.
+ * - the browser Back/Forward buttons: see onPopState above.
  */
 export function useUnsavedGuard(dirty, confirm = browserConfirm) {
   useEffect(() => {
@@ -33,32 +57,14 @@ export function useUnsavedGuard(dirty, confirm = browserConfirm) {
         e.stopPropagation();
       }
     };
-
-    // react-router keeps the position in the history stack as history.state.idx; use it to undo the exact step.
-    const here = window.history.state?.idx;
-    let undoing = false;
-    const onPopState = (e) => {
-      if (undoing) {
-        undoing = false;
-        e.stopImmediatePropagation();
-        return;
-      }
-      if (confirm(LEAVE_CONFIRM)) return;
-      e.stopImmediatePropagation();
-      const to = e.state?.idx;
-      const delta = typeof here === 'number' && typeof to === 'number' ? to - here : -1;
-      if (delta === 0) return;
-      undoing = true;
-      window.history.go(-delta);
-    };
-
+    const mine = { confirm, here: window.history.state?.idx };
+    guard = mine;
     window.addEventListener('beforeunload', onBeforeUnload);
     document.addEventListener('click', onClick, true);
-    window.addEventListener('popstate', onPopState, true);
     return () => {
+      if (guard === mine) guard = null;
       window.removeEventListener('beforeunload', onBeforeUnload);
       document.removeEventListener('click', onClick, true);
-      window.removeEventListener('popstate', onPopState, true);
     };
   }, [dirty, confirm]);
 }

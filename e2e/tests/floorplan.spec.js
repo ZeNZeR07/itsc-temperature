@@ -146,6 +146,35 @@ test.describe('admin', () => {
     // put it back
     await page.request.patch(`/api/ac-units/${ac1.id}`, { data: { x_m: 2.985 } });
   });
+
+  test('browser Back with unsaved changes asks first; no keeps the draft, yes leaves without saving', async ({ page }) => {
+    const answers = [false, true];
+    const dialogs = [];
+    page.on('dialog', (d) => {
+      dialogs.push(d.message());
+      return answers.shift() ? d.accept() : d.dismiss();
+    });
+    await page.goto('/history');
+    await page.getByRole('navigation', { name: 'เมนูหลัก' }).getByRole('link', { name: 'ผังห้อง' }).click();
+    await expect(page).toHaveURL(/\/floorplan$/);
+    await page.getByTestId('ac-pin').first().click();
+    const panel = page.getByRole('complementary', { name: 'รายละเอียดที่เลือก' });
+    await panel.getByLabel('x (ม.)').fill('4.5');
+    await panel.getByLabel('x (ม.)').press('Enter');
+    await expect(page.getByText('มีการเปลี่ยนแปลง 1 รายการที่ยังไม่บันทึก')).toBeVisible();
+
+    await page.evaluate(() => window.history.back());
+    await expect.poll(() => dialogs.length).toBe(1);
+    expect(dialogs[0]).toContain('ยังไม่บันทึก');
+    await expect(page).toHaveURL(/\/floorplan$/);
+    await expect(page.getByText('มีการเปลี่ยนแปลง 1 รายการที่ยังไม่บันทึก')).toBeVisible();
+
+    await page.evaluate(() => window.history.back());
+    await expect(page).toHaveURL(/\/history$/);
+    expect(dialogs).toHaveLength(2);
+    const ac1 = (await (await page.request.get('/api/rooms/1/ac-units')).json()).acUnits.find((a) => a.code === 'AC-1');
+    expect(ac1.x_m).toBe(2.985);
+  });
 });
 
 test.describe('viewer', () => {
