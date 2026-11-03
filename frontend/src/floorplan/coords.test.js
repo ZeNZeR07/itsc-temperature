@@ -1,6 +1,6 @@
 import { test, expect, describe } from 'vitest';
 import {
-  round2, clampToRoom, pixelToMetres, clientToNdc, rayFloorHit, floorHitToMetres, isNearRoom, isClick, metresToWorld,
+  round2, clampToRoom, pixelToMetres, clientToNdc, rayFloorHit, floorHitToMetres, isNearRoom, isClick, metresToWorld, pickSensorOnRay,
 } from './coords.js';
 
 const room = { width_m: 23.88, depth_m: 6.31 };
@@ -68,6 +68,29 @@ describe('3D: ray -> floor -> metres', () => {
     expect(isNearRoom(room, { x: -2, z: 1 })).toBe(false);
     expect(isNearRoom(room, { x: 1, z: 40 })).toBe(false);
     expect(isNearRoom(room, null)).toBe(false);
+  });
+});
+
+describe('3D: pickSensorOnRay', () => {
+  const sensors = [
+    { sensorId: 1, x_m: 6, y_m: 3 },
+    { sensorId: 2, x_m: 12, y_m: 3 },
+    { sensorId: 3, x_m: null, y_m: null },
+  ];
+
+  test('returns the sensor whose sphere the ray passes through', () => {
+    const ray = { origin: { x: 12, y: 10, z: 3 }, direction: { x: 0, y: -1, z: 0 } };
+    expect(pickSensorOnRay(ray, sensors, 1.2, 0.35)?.sensorId).toBe(2);
+  });
+
+  test('picks the nearest sphere when two are on the ray', () => {
+    const ray = { origin: { x: 0, y: 1.2, z: 3 }, direction: { x: 1, y: 0, z: 0 } };
+    expect(pickSensorOnRay(ray, sensors, 1.2, 0.35)?.sensorId).toBe(1);
+  });
+
+  test('misses -> null; sensors without coordinates are ignored; spheres behind the camera too', () => {
+    expect(pickSensorOnRay({ origin: { x: 9, y: 10, z: 3 }, direction: { x: 0, y: -1, z: 0 } }, sensors, 1.2, 0.35)).toBeNull();
+    expect(pickSensorOnRay({ origin: { x: 12, y: 0, z: 3 }, direction: { x: 0, y: -1, z: 0 } }, sensors, 1.2, 0.35)).toBeNull();
   });
 });
 

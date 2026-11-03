@@ -52,6 +52,34 @@ export function isNearRoom(room, hit, margin = NEAR_ROOM_M) {
   return hit.x >= -margin && hit.x <= room.width_m + margin && hit.z >= -margin && hit.z <= room.depth_m + margin;
 }
 
+// 3D: distance along the ray to the sphere (centre c, radius r), or null if missed / behind the origin.
+function raySphere(origin, direction, c, r) {
+  const len = Math.hypot(direction.x, direction.y, direction.z) || 1;
+  const d = { x: direction.x / len, y: direction.y / len, z: direction.z / len };
+  const o = { x: origin.x - c.x, y: origin.y - c.y, z: origin.z - c.z };
+  const b = o.x * d.x + o.y * d.y + o.z * d.z;
+  const disc = b * b - (o.x * o.x + o.y * o.y + o.z * o.z - r * r);
+  if (disc < 0) return null;
+  const s = Math.sqrt(disc);
+  const t = -b - s >= 0 ? -b - s : -b + s;
+  return t >= 0 ? t : null;
+}
+
+// 3D: the nearest sensor (drawn as a sphere at height `height`) that the pointer ray goes through.
+export function pickSensorOnRay(ray, sensors, height, radius) {
+  let best = null;
+  let bestT = Infinity;
+  for (const s of sensors) {
+    if (s.x_m == null || s.y_m == null) continue;
+    const t = raySphere(ray.origin, ray.direction, { x: s.x_m, y: height, z: s.y_m }, radius);
+    if (t != null && t < bestT) {
+      best = s;
+      bestT = t;
+    }
+  }
+  return best;
+}
+
 // A press + release that barely moved is a click; anything more is an orbit/pan drag.
 export function isClick(down, up, threshold = CLICK_PX) {
   if (!down || !up) return false;
