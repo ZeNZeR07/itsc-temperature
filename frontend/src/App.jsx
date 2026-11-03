@@ -11,6 +11,7 @@ import RulesPage from './pages/admin/RulesPage.jsx';
 import TelegramPage from './pages/admin/TelegramPage.jsx';
 import SystemPage from './pages/admin/SystemPage.jsx';
 import AuditPage from './pages/admin/AuditPage.jsx';
+import FloorplanPage from './pages/FloorplanPage.jsx';
 import HistoryPage from './pages/HistoryPage.jsx';
 import CalibrationPage from './pages/CalibrationPage.jsx';
 import DevicesPage from './pages/admin/DevicesPage.jsx';
@@ -34,6 +35,7 @@ function Router() {
         <Route path="/admin/telegram" element={<TelegramPage />} />
         <Route path="/admin/system" element={<SystemPage />} />
         <Route path="/admin/audit" element={<AuditPage />} />
+        <Route path="/floorplan" element={<FloorplanPage />} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/calibration" element={<CalibrationPage />} />
         <Route path="/admin/devices" element={<DevicesPage />} />

@@ -238,7 +238,8 @@ export default function RoomsPage() {
             <span className="text-sm text-slate-500">
               {room.width_m} × {room.depth_m} × {room.height_m} ม. · เปิด {room.open_time}–{room.close_time}
             </span>
-            <button type="button" onClick={() => setEditing((e) => !e)} className="rounded border px-2 py-0.5 text-sm ml-auto">
+            <a href={`/floorplan?roomId=${room.id}`} className="rounded border px-2 py-0.5 text-sm ml-auto">แก้ไขผัง</a>
+            <button type="button" onClick={() => setEditing((e) => !e)} className="rounded border px-2 py-0.5 text-sm">
               {editing ? 'ปิดฟอร์ม' : 'แก้ไขห้อง'}
             </button>
           </div>
