@@ -26,7 +26,7 @@ export async function startRuntime({ db, config, logger, bus, clock }) {
     db, clock, dir: path.join(config.dataDir, 'backups'), timezone: config.timezone, logger,
   });
   const incidents = createIncidentsService({ db, bus, clock });
-  const rules = createRulesEngine({ db, bus, clock, settings, devices });
+  const rules = createRulesEngine({ db, bus, clock, settings, devices, timezone: config.timezone });
   const notifier = createNotifier({ db, bus, clock, settings, config, logger, incidents });
   const estimator = createEstimator({ db, bus, devices, settings });
   const ingest = config.mqttEnabled ? createIngestService({ config, devices, bus, clock, logger }) : null;
