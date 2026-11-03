@@ -2,7 +2,12 @@ import { pathToFileURL } from 'node:url';
 import { loadConfig } from './core/config.js';
 import { createLogger } from './core/logger.js';
 import { openDb, runMigrations } from './core/db.js';
-import { createApp } from './app.js';
+import http from 'node:http';
+import { createAppContext } from './app.js';
+import { createEventBus } from './core/eventBus.js';
+import { systemClock } from './core/clock.js';
+import { attachSocket } from './modules/realtime/socket.js';
+import { startRuntime } from './runtime.js';
 import { createUsersRepo } from './modules/auth/users.js';
 
 export async function startServer(env = process.env, { logger } = {}) {
@@ -17,17 +22,24 @@ export async function startServer(env = process.env, { logger } = {}) {
     logger.warn('No users exist yet: every login-protected endpoint will answer 401. Run `npm run create-admin -w backend -- --username <name>` to create the first admin.');
   }
 
-  const app = createApp({ db, config, logger });
+  const { app, services } = createAppContext({ db, config, logger });
+  const bus = createEventBus();
   const server = await new Promise((resolve, reject) => {
-    const s = app.listen(config.port, () => resolve(s));
+    const s = http.createServer(app);
     s.once('error', reject);
+    s.listen(config.port, () => resolve(s));
   });
   const port = server.address().port;
   logger.info({ port }, 'server listening');
 
+  const io = attachSocket(server, { sessions: services.sessions, users: services.users, bus, publicBaseUrl: config.publicBaseUrl });
+  const runtime = await startRuntime({ db, config, logger, bus, clock: systemClock, io });
+
   return {
     port,
     async close() {
+      await runtime.stop();
+      await new Promise((resolve) => io.close(() => resolve()));
       await new Promise((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections?.();

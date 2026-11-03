@@ -18,7 +18,7 @@ function spyLogger() {
 test('first run with no users: warns to run create-admin and every protected endpoint is 401 — Review Focus 5', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'itsc-srv-'));
   const logger = spyLogger();
-  const srv = await startServer({ DB_PATH: path.join(dir, 'a.sqlite'), PORT: '0', COOKIE_SECURE: 'false' }, { logger });
+  const srv = await startServer({ DB_PATH: path.join(dir, 'a.sqlite'), PORT: '0', COOKIE_SECURE: 'false', MQTT_ENABLED: 'false', DATA_DIR: dir }, { logger });
   cleanups.push(async () => {
     await srv.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -38,7 +38,7 @@ test('first run with no users: warns to run create-admin and every protected end
 
 test('does not warn when a user exists', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'itsc-srv-'));
-  const env = { DB_PATH: path.join(dir, 'b.sqlite'), PORT: '0', COOKIE_SECURE: 'false' };
+  const env = { DB_PATH: path.join(dir, 'b.sqlite'), PORT: '0', COOKIE_SECURE: 'false', MQTT_ENABLED: 'false', DATA_DIR: dir };
   const { openDb, runMigrations } = await import('../src/core/db.js');
   const { createUsersRepo } = await import('../src/modules/auth/users.js');
   const db = openDb(env.DB_PATH);

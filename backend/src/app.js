@@ -16,7 +16,11 @@ import { createAuditLog } from './modules/audit/log.js';
 
 const FRONTEND_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
 
-export function createApp({ db, config, logger, bcryptRounds = 12 }) {
+export function createApp(opts) {
+  return createAppContext(opts).app;
+}
+
+export function createAppContext({ db, config, logger, bcryptRounds = 12 }) {
   const audit = createAuditLog(db);
   const settings = createSettingsRepo(db);
   const users = createUsersRepo(db, { rounds: bcryptRounds });
@@ -64,5 +68,5 @@ export function createApp({ db, config, logger, bcryptRounds = 12 }) {
   }
 
   app.use(createErrorHandler(logger));
-  return app;
+  return { app, services: { audit, settings, users, sessions, auth, requireAuth, requireRole } };
 }
