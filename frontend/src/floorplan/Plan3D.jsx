@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Html, OrbitControls, useGLTF } from '@react-three/drei';
 import { formatTemp } from '../lib/format.js';
+import { cameraFor, VIEWS } from './camera3d.js';
 import { gridToCanvas } from './heatColor.js';
 import { buildCoWorkingScene } from './scenes/coWorkingScene.js';
 
@@ -20,22 +21,6 @@ export function hasWebGL() {
   } catch {
     return false;
   }
-}
-
-const VIEWS = [
-  ['oblique', 'มุมเฉียง'],
-  ['top', 'มุมบน'],
-  ['front', 'ด้านหน้า'],
-];
-
-function cameraFor(view, room) {
-  const w = room.width_m;
-  const d = room.depth_m;
-  const h = room.height_m ?? 3;
-  const target = [w / 2, h / 3, d / 2];
-  if (view === 'top') return { position: [w / 2, Math.max(w, d) * 1.1, d / 2 + 0.01], target };
-  if (view === 'front') return { position: [w / 2, 1.6, -Math.max(w * 0.5, 6)], target };
-  return { position: [w * 0.5, h * 3.2, -d * 1.6], target };
 }
 
 function CameraRig({ view, room }) {
@@ -187,7 +172,7 @@ export default function Plan3D({ room, acUnits = [], sensors = [], heatmap = nul
       <div ref={overlayRef} style={{ position: 'relative', width: '100%', height: 480 }} className="rounded border border-slate-300 bg-slate-100">
         <Canvas camera={{ position, fov: 45, near: 0.1, far: 200 }}>
           <ambientLight intensity={0.8} />
-          <directionalLight position={[10, 20, -5]} intensity={0.8} />
+          <directionalLight position={[room.width_m / 2, 20, room.depth_m + 10]} intensity={0.8} />
           <Suspense fallback={null}>
             <SceneBoundary fallback={auto}>
               {mode === 'glb' && <GlbScene room={room} />}
