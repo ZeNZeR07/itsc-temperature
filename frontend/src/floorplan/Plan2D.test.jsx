@@ -110,3 +110,89 @@ test('read-only plan ignores clicks', () => {
   fireEvent.click(container.querySelector('svg'), { clientX: 10, clientY: 10 });
   expect(onPlace).not.toHaveBeenCalled();
 });
+
+const RECT = { left: 0, top: 0, width: 955, height: 252.4, right: 955, bottom: 252.4 };
+
+test('editing mode shows a 1 m grid and metre rulers on both axes; read-only does not', () => {
+  const { container, rerender } = render(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} />);
+  expect(screen.queryByTestId('grid-1m')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('ruler-x')).not.toBeInTheDocument();
+  rerender(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} showGrid />);
+  const grid = screen.getByTestId('grid-1m');
+  // 23.88 x 6.31 m -> inner lines at x = 1..23 and y = 1..6
+  expect(grid.querySelectorAll('line[data-axis="x"]')).toHaveLength(23);
+  expect(grid.querySelectorAll('line[data-axis="y"]')).toHaveLength(6);
+  const rx = screen.getByTestId('ruler-x');
+  const ry = screen.getByTestId('ruler-y');
+  expect(rx).toHaveTextContent('0');
+  expect(rx).toHaveTextContent('23');
+  expect(rx).toHaveTextContent('ม.');
+  expect(ry).toHaveTextContent('6');
+  // the plan itself keeps its metre viewBox so clicks still map to metres
+  expect(container.querySelector('svg').getAttribute('viewBox')).toBe('0 0 23.88 6.31');
+});
+
+test('draft pins (not saved yet) are drawn with a dashed outline', () => {
+  render(
+    <Plan2D
+      room={room}
+      acUnits={[{ ...acUnits[0], draft: true }, acUnits[1]]}
+      sensors={[{ ...sensors[0], draft: true }, sensors[1]]}
+      tMin={18} tMax={26}
+    />,
+  );
+  const [a1, a2] = screen.getAllByTestId('ac-pin');
+  expect(a1).toHaveAttribute('data-draft', 'true');
+  expect(a1.querySelector('rect').getAttribute('stroke-dasharray')).toBeTruthy();
+  expect(a2).toHaveAttribute('data-draft', 'false');
+  expect(a2.querySelector('rect').getAttribute('stroke-dasharray')).toBeNull();
+  const [s1] = screen.getAllByTestId('sensor-pin');
+  expect(s1.querySelector('circle').getAttribute('stroke-dasharray')).toBeTruthy();
+});
+
+test('clicking a pin selects it (not while placing); the selected pin is highlighted', () => {
+  const onSelect = vi.fn();
+  const onPlace = vi.fn();
+  const props = { room, acUnits, sensors, tMin: 18, tMax: 26, onSelect, onPlace };
+  const { rerender } = render(<Plan2D {...props} />);
+  fireEvent.click(screen.getAllByTestId('ac-pin')[2]);
+  expect(onSelect).toHaveBeenCalledWith({ kind: 'ac', id: 3 });
+  fireEvent.click(screen.getAllByTestId('sensor-pin')[0]);
+  expect(onSelect).toHaveBeenLastCalledWith({ kind: 'sensor', id: 1 });
+  rerender(<Plan2D {...props} selected={{ kind: 'ac', id: 3 }} />);
+  expect(screen.getAllByTestId('ac-pin')[2]).toHaveAttribute('data-selected', 'true');
+  expect(screen.getAllByTestId('ac-pin')[0]).toHaveAttribute('data-selected', 'false');
+  // while placing, a click on a pin places instead of selecting
+  onSelect.mockClear();
+  const { container } = render(<Plan2D {...props} editable />);
+  vi.spyOn(container.querySelector('svg'), 'getBoundingClientRect').mockReturnValue(RECT);
+  fireEvent.click(within(container).getAllByTestId('ac-pin')[0], { clientX: 100, clientY: 100 });
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(onPlace).toHaveBeenCalled();
+});
+
+test('a drag with the move tool does not also select the pin', () => {
+  const onSelect = vi.fn();
+  const onMove = vi.fn();
+  const { container } = render(<Plan2D room={room} acUnits={[]} sensors={sensors} tMin={18} tMax={26} draggable onMove={onMove} onSelect={onSelect} />);
+  const svg = container.querySelector('svg');
+  vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(RECT);
+  const pin = screen.getAllByTestId('sensor-pin')[0];
+  fireEvent.pointerDown(pin, { clientX: 240, clientY: 120 });
+  fireEvent.pointerMove(svg, { clientX: 477.5, clientY: 126.2 });
+  fireEvent.pointerUp(svg);
+  fireEvent.click(pin);
+  expect(onMove).toHaveBeenCalled();
+  expect(onSelect).not.toHaveBeenCalled();
+  // a press without moving is a click: it selects
+  fireEvent.pointerDown(pin, { clientX: 240, clientY: 120 });
+  fireEvent.pointerUp(svg);
+  fireEvent.click(pin);
+  expect(onSelect).toHaveBeenCalledWith({ kind: 'sensor', id: 1 });
+});
+
+test('a fixed marker shows where the AC being added will go', () => {
+  render(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} marker={{ x_m: 5, y_m: 2 }} />);
+  const m = screen.getByTestId('pending-marker');
+  expect(m.querySelector('rect').getAttribute('x')).toBe(String(5 - 0.42));
+});
