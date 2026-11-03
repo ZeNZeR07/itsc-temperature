@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useMemo, useState } from 'react';
+import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Html, OrbitControls, useGLTF } from '@react-three/drei';
@@ -123,12 +123,15 @@ function HeatFloor({ room, heatmap, tMin, tMax }) {
 
 const label = { fontSize: 12, background: 'rgba(255,255,255,.85)', padding: '1px 4px', borderRadius: 4, whiteSpace: 'nowrap', pointerEvents: 'none' };
 
-function Pins({ room, acUnits, sensors }) {
+// drei <Html> re-creates its React root whenever its DOM target changes, and r3f swaps the default target
+// (canvas parent -> events.connected) right after mount. The deferred unmount of the old root then wipes the
+// first label (AC-1 went blank). A fixed portal keeps the target stable so every label mounts exactly once.
+function Pins({ room, acUnits, sensors, portal }) {
   const h = room.height_m ?? 3;
   return (
     <>
       {acUnits.map((a) => (
-        <Html key={`ac-${a.id}`} position={[a.x_m, h - 0.35, a.y_m]} center>
+        <Html key={`ac-${a.id}`} portal={portal} position={[a.x_m, h - 0.35, a.y_m]} center>
           <div style={label}>
             {a.code} {a.est_temp != null ? `${formatTemp(a.est_temp)} (${Math.round((a.confidence ?? 0) * 100)}%)` : 'ไม่มีข้อมูล'}
           </div>
@@ -144,7 +147,7 @@ function Pins({ room, acUnits, sensors }) {
                 <sphereGeometry args={[0.15, 16, 16]} />
                 <meshStandardMaterial color={!s.online ? '#94a3b8' : out ? '#dc2626' : '#16a34a'} />
               </mesh>
-              <Html center position={[0, 0.3, 0]}>
+              <Html portal={portal} center position={[0, 0.3, 0]}>
                 <div style={label} className={out ? 'animate-blink' : undefined}>
                   {s.name} {s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}
                 </div>
@@ -159,6 +162,7 @@ function Pins({ room, acUnits, sensors }) {
 export default function Plan3D({ room, acUnits = [], sensors = [], heatmap = null, tMin, tMax, onUnsupported }) {
   const supported = useMemo(() => hasWebGL(), []);
   const [view, setView] = useState('oblique');
+  const overlayRef = useRef(null);
   const mode = pickSceneMode(room);
 
   useEffect(() => {
@@ -180,7 +184,7 @@ export default function Plan3D({ room, acUnits = [], sensors = [], heatmap = nul
           </button>
         ))}
       </div>
-      <div style={{ width: '100%', height: 480 }} className="rounded border border-slate-300 bg-slate-100">
+      <div ref={overlayRef} style={{ position: 'relative', width: '100%', height: 480 }} className="rounded border border-slate-300 bg-slate-100">
         <Canvas camera={{ position, fov: 45, near: 0.1, far: 200 }}>
           <ambientLight intensity={0.8} />
           <directionalLight position={[10, 20, -5]} intensity={0.8} />
@@ -192,7 +196,7 @@ export default function Plan3D({ room, acUnits = [], sensors = [], heatmap = nul
             </SceneBoundary>
           </Suspense>
           <HeatFloor room={room} heatmap={heatmap} tMin={tMin} tMax={tMax} />
-          <Pins room={room} acUnits={acUnits} sensors={sensors} />
+          <Pins room={room} acUnits={acUnits} sensors={sensors} portal={overlayRef} />
           <OrbitControls makeDefault />
           <CameraRig view={view} room={room} />
         </Canvas>

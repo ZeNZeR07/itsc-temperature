@@ -17,5 +17,6 @@ export default defineConfig({
     trace: 'retain-on-failure',
     acceptDownloads: true,
   },
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+  // SwiftShader gives headless Chromium a software WebGL so the 3D view really renders.
+  projects: [{ name: 'chromium', use: { browserName: 'chromium', launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } } }],
 });
