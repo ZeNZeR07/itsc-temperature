@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import DevicesPage from './DevicesPage.jsx';
 import RoomsPage from './RoomsPage.jsx';
 import UsersPage from './UsersPage.jsx';
+import { Toaster } from '../../components/Toast.jsx';
 
 const res = (status, body) => ({
   ok: status < 400,
@@ -115,6 +116,8 @@ test('UsersPage maps cannot_modify_self and username_taken to Thai', async () =>
   render(<UsersPage />);
   const row = (await screen.findByLabelText('สิทธิ์ admin')).closest('tr');
   await user.click(within(row).getByRole('button', { name: 'ปิดบัญชี' }));
+  // deactivating now asks for confirmation first
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดบัญชี' }));
   expect(await screen.findByText('ไม่สามารถเปลี่ยนสิทธิ์หรือปิดบัญชีของตัวเองได้')).toBeInTheDocument();
 
   await user.type(screen.getByLabelText('ชื่อผู้ใช้'), 'staff1');
@@ -122,4 +125,69 @@ test('UsersPage maps cannot_modify_self and username_taken to Thai', async () =>
   await user.type(screen.getByLabelText('รหัสผ่าน'), 'longenough123');
   await user.click(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' }));
   expect(await screen.findByText('ชื่อผู้ใช้นี้ถูกใช้แล้ว')).toBeInTheDocument();
+});
+
+test('UsersPage asks before deactivating; cancel sends nothing', async () => {
+  const user = userEvent.setup();
+  render(<UsersPage />);
+  const row = (await screen.findByLabelText('สิทธิ์ staff1')).closest('tr');
+  await user.click(within(row).getByRole('button', { name: 'ปิดบัญชี' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('staff1');
+  await user.click(screen.getByRole('button', { name: 'ยกเลิก' }));
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  await user.click(within(row).getByRole('button', { name: 'ปิดบัญชี' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดบัญชี' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/users/2', body: { active: false } }));
+});
+
+test('UsersPage confirms a role change before sending it', async () => {
+  const user = userEvent.setup();
+  render(<UsersPage />);
+  await user.selectOptions(await screen.findByLabelText('สิทธิ์ staff1'), 'admin');
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'เปลี่ยนสิทธิ์' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/users/2', body: { role: 'admin' } }));
+});
+
+test('UsersPage resets a password in a dialog with Thai validation, then toasts', async () => {
+  const user = userEvent.setup();
+  render(<><UsersPage /><Toaster /></>);
+  const row = (await screen.findByLabelText('สิทธิ์ staff1')).closest('tr');
+  await user.click(within(row).getByRole('button', { name: 'รีเซ็ตรหัส' }));
+  const dialog = screen.getByRole('dialog');
+  await user.type(within(dialog).getByLabelText('รหัสผ่านใหม่'), 'short');
+  await user.click(within(dialog).getByRole('button', { name: 'บันทึกรหัสผ่าน' }));
+  expect(within(dialog).getByText('รหัสผ่านต้องมีอย่างน้อย 10 ตัวอักษร')).toBeInTheDocument();
+  await user.clear(within(dialog).getByLabelText('รหัสผ่านใหม่'));
+  await user.type(within(dialog).getByLabelText('รหัสผ่านใหม่'), 'longenough123');
+  await user.type(within(dialog).getByLabelText('ยืนยันรหัสผ่านใหม่'), 'different123');
+  await user.click(within(dialog).getByRole('button', { name: 'บันทึกรหัสผ่าน' }));
+  expect(within(dialog).getByText('รหัสผ่านทั้งสองช่องไม่ตรงกัน')).toBeInTheDocument();
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  await user.clear(within(dialog).getByLabelText('ยืนยันรหัสผ่านใหม่'));
+  await user.type(within(dialog).getByLabelText('ยืนยันรหัสผ่านใหม่'), 'longenough123');
+  await user.click(within(dialog).getByRole('button', { name: 'บันทึกรหัสผ่าน' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/users/2', body: { password: 'longenough123' } }));
+  expect(await screen.findByRole('status')).toHaveTextContent('เปลี่ยนรหัสผ่านของ staff1 แล้ว');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('UsersPage create form shows Thai errors under the fields and does not POST', async () => {
+  const user = userEvent.setup();
+  render(<UsersPage />);
+  await screen.findByText('staff1');
+  await user.type(screen.getByLabelText('ชื่อผู้ใช้'), 'New User');
+  await user.type(screen.getByLabelText('ชื่อที่แสดง'), 'x');
+  await user.type(screen.getByLabelText('รหัสผ่าน'), 'short');
+  await user.click(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' }));
+  expect(screen.getByLabelText('ชื่อผู้ใช้')).toHaveAccessibleDescription(/ใช้ได้เฉพาะ a-z ตัวพิมพ์เล็ก/);
+  expect(screen.getByLabelText('ชื่อผู้ใช้')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('รหัสผ่าน')).toHaveAccessibleDescription(/รหัสผ่านต้องมีอย่างน้อย 10 ตัวอักษร/);
+  expect(calls.some((c) => c.method === 'POST')).toBe(false);
+});
+
+test('UsersPage shows account state as a badge', async () => {
+  render(<UsersPage />);
+  const row = (await screen.findByLabelText('สิทธิ์ staff1')).closest('tr');
+  expect(within(row).getByText('ใช้งาน')).toHaveAttribute('data-tone', 'ok');
 });

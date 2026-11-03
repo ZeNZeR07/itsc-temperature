@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 // Modal confirmation in Thai. Escape / ยกเลิก / clicking the backdrop cancel.
-export function ConfirmDialog({ title, message, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', tone = 'danger', onConfirm, onCancel, children }) {
+export function ConfirmDialog({
+  title, message, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', tone = 'danger', busy = false, autoFocusConfirm = true,
+  onConfirm, onCancel, children,
+}) {
   const titleId = useId();
   const confirmRef = useRef(null);
   useEffect(() => {
-    confirmRef.current?.focus();
+    if (autoFocusConfirm) confirmRef.current?.focus();
     const onKey = (e) => e.key === 'Escape' && onCancel();
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onCancel]);
   const btn = tone === 'danger' ? 'bg-red-600 hover:bg-red-700' : 'bg-sky-600 hover:bg-sky-700';
   return (
@@ -21,7 +25,7 @@ export function ConfirmDialog({ title, message, confirmLabel = 'ยืนยั�
           <button type="button" onClick={onCancel} className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50">
             {cancelLabel}
           </button>
-          <button ref={confirmRef} type="button" onClick={onConfirm} className={`rounded-md px-3 py-1.5 font-medium text-white ${btn}`}>
+          <button ref={confirmRef} type="button" disabled={busy} onClick={onConfirm} className={`rounded-md px-3 py-1.5 font-medium text-white disabled:opacity-50 ${btn}`}>
             {confirmLabel}
           </button>
         </div>
