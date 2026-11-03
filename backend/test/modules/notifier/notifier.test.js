@@ -25,7 +25,7 @@ test('opened message matches the template exactly', () => {
   ].join('\n'));
 });
 
-test('recovered/reminder icons, AC confidence line and zone codes', () => {
+test('recovered/reminder icons, AC estimate value (~, no confidence %) and zone codes', () => {
   const inc = {
     id: 9, type: 'ac_zone_hotter', target_kind: 'ac_zone', trigger_value: 28, opened_at: OPENED, closed_at: OPENED + 3600000,
     detail: { codes: 'AC-2–AC-3', confidence: 0.704 },
@@ -35,13 +35,24 @@ test('recovered/reminder icons, AC confidence line and zone codes', () => {
     '🟢 กลับสู่ปกติ: โซนแอร์ร้อนกว่าโซนอื่น',
     'ห้อง: R',
     'โซนแอร์: AC-2–AC-3',
-    'ค่า: 28.0 °C',
+    'ค่าประมาณ: ~28.0 °C (จากเซนเซอร์ใกล้เคียง)',
     'สถานะ: กลับสู่ปกติ',
     'เวลา: 3/11/2569 15:05',
-    'ความมั่นใจ: 70%',
     'ดูรายละเอียด: https://x/incidents/9',
   ]);
   expect(formatIncidentMessage(inc, null, 'reminder', { baseUrl: 'https://x' })).toMatch(/^🔁 /);
+});
+
+test('every AC rule message shows the value as an estimate and never a percentage', () => {
+  for (const type of ['ac_zone_hotter', 'ac_baseline_dev', 'ac_slow_cooldown']) {
+    const inc = { id: 3, type, target_kind: 'ac', trigger_value: 24.24, opened_at: OPENED, detail: { codes: 'AC-1', confidence: 0.5 } };
+    const t = formatIncidentMessage(inc, { name: 'AC-1', roomName: 'R' }, 'opened', { baseUrl: 'https://x' });
+    expect(t).toContain('ค่าประมาณ: ~24.2 °C (จากเซนเซอร์ใกล้เคียง)');
+    expect(t).not.toMatch(/ค่า: /);
+    expect(t).not.toMatch(/%|ความมั่นใจ/);
+  }
+  const noValue = { id: 4, type: 'ac_zone_hotter', target_kind: 'ac', trigger_value: null, opened_at: OPENED, detail: {} };
+  expect(formatIncidentMessage(noValue, null, 'opened', { baseUrl: 'https://x' })).toContain('ค่าประมาณ: ~ ข้อมูลไม่พอ');
 });
 
 function setup(opts = {}) {

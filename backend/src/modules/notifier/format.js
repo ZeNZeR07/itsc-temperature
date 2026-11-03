@@ -35,6 +35,14 @@ function formatValue(incident) {
   }
 }
 
+// AC units have no sensor of their own: their value is always an estimate from nearby sensors.
+const isAcRule = (type) => type.startsWith('ac_');
+function estimateLine(incident) {
+  const v = incident.trigger_value;
+  if (v === null || v === undefined) return 'ค่าประมาณ: ~ ข้อมูลไม่พอ';
+  return `ค่าประมาณ: ~${Number(v).toFixed(1)} °C (จากเซนเซอร์ใกล้เคียง)`;
+}
+
 export function incidentTitle(type) {
   return TITLES[type] ?? type;
 }
@@ -50,13 +58,10 @@ export function formatIncidentMessage(incident, target, kind, { baseUrl, timezon
     `${ICONS[kind] ?? ICONS.opened} ${title}`,
     `ห้อง: ${target?.roomName ?? '-'}`,
     `${TARGET_LABELS[incident.target_kind] ?? 'เป้าหมาย'}: ${targetName}`,
-    `ค่า: ${formatValue(incident)}`,
+    isAcRule(incident.type) ? estimateLine(incident) : `ค่า: ${formatValue(incident)}`,
     `สถานะ: ${STATUS[kind] ?? STATUS.opened}`,
     `เวลา: ${formatThaiDateTime(at, timezone)}`,
   ];
-  if (incident.type.startsWith('ac_') && typeof incident.detail?.confidence === 'number') {
-    lines.push(`ความมั่นใจ: ${Math.round(incident.detail.confidence * 100)}%`);
-  }
   lines.push(`ดูรายละเอียด: ${baseUrl.replace(/\/$/, '')}/incidents/${incident.id}`);
   return lines.join('\n');
 }
