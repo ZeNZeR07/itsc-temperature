@@ -1,0 +1,99 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { validate } from '../../core/http.js';
+import { sensorIdList, isRangeError } from '../readings/routes.js';
+import { toCsv } from './csv.js';
+import { buildSummaryPdf } from './pdf.js';
+
+const ms = z.coerce.number().int().nonnegative();
+const csvQuery = z.object({
+  roomId: z.coerce.number().int().positive().optional(),
+  sensorIds: sensorIdList.optional(),
+  from: ms,
+  to: ms,
+  bucket: z.enum(['auto', 'raw', '1m', '1h']).default('auto'),
+}).refine((q) => q.roomId !== undefined || q.sensorIds !== undefined, 'roomId or sensorIds is required');
+
+const COLUMNS = [
+  { key: 'time', header: 'ts_iso' },
+  { key: 'sensorId', header: 'sensor_id' },
+  { key: 'sensorName', header: 'sensor_name' },
+  { key: 'avg', header: 'avg' },
+  { key: 'min', header: 'min' },
+  { key: 'max', header: 'max' },
+];
+
+// ISO timestamp in business time (+07:00) so spreadsheets show local time.
+const isoBangkok = (ms) => new Date(ms + 7 * 3600_000).toISOString().replace('Z', '+07:00');
+
+const DAY = 24 * 3600_000;
+const MAX_PDF_RANGE_MS = 92 * DAY;
+const pdfQuery = z.object({ roomId: z.coerce.number().int().positive(), from: ms, to: ms })
+  .refine((q) => q.to > q.from, 'invalid_range')
+  .refine((q) => q.to - q.from <= MAX_PDF_RANGE_MS, 'range_too_large');
+const round1 = (v) => Math.round(v * 10) / 10;
+
+export function createReportsRoutes({ readings, devices, audit, requireAuth, requireRole, db, settings, clock = { now: () => Date.now() }, timezone = 'Asia/Bangkok' }) {
+  const router = Router();
+  const qPer = db.prepare(`SELECT SUM(avg * samples) / SUM(samples) AS avg, MIN(min) AS min, MAX(max) AS max,
+    COUNT(*) AS n, SUM(CASE WHEN avg >= @lo AND avg <= @hi THEN 1 ELSE 0 END) AS ok
+    FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to`);
+  const qDaily = db.prepare(`SELECT (ts_min + 25200000) / 86400000 AS day, SUM(avg * samples) / SUM(samples) AS avg, MIN(min) AS min, MAX(max) AS max
+    FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY day ORDER BY day`);
+  const qInc = db.prepare(`SELECT i.id, i.type, i.state, i.opened_at, i.closed_at, COALESCE(s.name, a.name) AS target
+    FROM incidents i
+    LEFT JOIN sensors s ON i.target_kind = 'sensor' AND s.id = i.target_id
+    LEFT JOIN ac_units a ON i.target_kind IN ('ac','ac_zone') AND a.id = i.target_id
+    WHERE i.opened_at >= @from AND i.opened_at <= @to AND (s.room_id = @room OR a.room_id = @room)
+    ORDER BY i.opened_at`);
+  const fmtDay = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
+
+  router.get('/reports/summary.pdf', requireAuth, requireRole('staff', 'admin'), validate({ query: pdfQuery }), async (req, res) => {
+    const { roomId, from, to } = req.valid.query;
+    const room = devices.getRoom(roomId);
+    if (!room) return res.status(404).json({ error: 'room_not_found' });
+    const tempMin = settings.get('temp_min');
+    const tempMax = settings.get('temp_max');
+    const perSensor = [];
+    const daily = [];
+    for (const s of devices.listSensors({ roomId })) {
+      const r = qPer.get({ id: s.id, from, to, lo: tempMin, hi: tempMax });
+      perSensor.push({ sensorId: s.id, name: s.name, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: r.n ? round1((r.ok / r.n) * 100) : null });
+      for (const d of qDaily.all({ id: s.id, from, to })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: s.name, avg: round1(d.avg), min: d.min, max: d.max });
+    }
+    daily.sort((a, b) => a.date.localeCompare(b.date) || a.sensorId - b.sensorId);
+    const incidents = qInc.all({ from, to, room: roomId });
+    const buf = await buildSummaryPdf({ room, from, to, tempMin, tempMax, perSensor, daily, incidents, generatedBy: req.user.username ?? String(req.user.id), timezone, now: clock.now() });
+    audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'reports.export', detail: { kind: 'summary.pdf', roomId, from, to, incidents: incidents.length } });
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', `attachment; filename="summary-${roomId}-${from}-${to}.pdf"`);
+    res.send(buf);
+  });
+
+  router.get('/reports/readings.csv', requireAuth, requireRole('staff', 'admin'), validate({ query: csvQuery }), (req, res) => {
+    const { roomId, from, to, bucket } = req.valid.query;
+    const known = new Map(devices.listSensors().map((s) => [s.id, s]));
+    let sensorIds = req.valid.query.sensorIds ?? devices.listSensors({ roomId }).map((s) => s.id);
+    sensorIds = sensorIds.filter((id) => known.has(id) && (roomId === undefined || known.get(id).room_id === roomId));
+    let data;
+    try {
+      data = readings.history({ sensorIds, from, to, bucket });
+    } catch (err) {
+      if (isRangeError(err)) return res.status(400).json({ error: err.message });
+      throw err;
+    }
+    const rows = data.series.flatMap((s) => s.points.map((p) => ({
+      time: isoBangkok(p.ts), sensorId: s.sensorId, sensorName: known.get(s.sensorId).name,
+      avg: p.avg, min: p.min, max: p.max,
+    })));
+    audit.write({
+      userId: req.user.id, ip: req.ip ?? null, action: 'reports.export',
+      detail: { kind: 'readings.csv', roomId: roomId ?? null, sensorIds, from, to, bucket: data.bucket, rows: rows.length },
+    });
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="readings-${from}-${to}.csv"`);
+    res.send(toCsv(rows, COLUMNS));
+  });
+
+  return router;
+}

@@ -1,0 +1,75 @@
+import { test, expect, beforeEach } from 'vitest';
+import request from 'supertest';
+import { createFakeClock } from '../../src/core/clock.js';
+import { makeApp, seedUsers, loginCookie, addSensor, addRaw } from './helpers.js';
+
+const NOW = 1_800_000_000_000;
+const HOUR = 3600_000;
+let app, db, admin, staff, viewer, s1;
+
+beforeEach(async () => {
+  let users;
+  ({ app, db, users } = makeApp({}, undefined, createFakeClock(NOW)));
+  await seedUsers(users);
+  admin = await loginCookie(app, 'admin');
+  staff = await loginCookie(app, 'staff');
+  viewer = await loginCookie(app, 'viewer');
+  s1 = addSensor(db, { mac: 'aa', name: '=HYPERLINK("x")' });
+  addRaw(db, s1, NOW - 1000, 24.5);
+});
+
+const url = (q = '') => `/api/reports/readings.csv?roomId=1&from=${NOW - HOUR}&to=${NOW}${q}`;
+
+test('viewer gets 403, anonymous 401', async () => {
+  expect((await request(app).get(url())).status).toBe(401);
+  expect((await request(app).get(url()).set('Cookie', viewer)).status).toBe(403);
+});
+
+test('staff exports CSV with headers, sanitised cells, filename and audit', async () => {
+  const r = await request(app).get(url()).set('Cookie', staff);
+  expect(r.status).toBe(200);
+  expect(r.headers['content-type']).toMatch(/text\/csv/);
+  expect(r.headers['content-disposition']).toBe(`attachment; filename="readings-${NOW - HOUR}-${NOW}.csv"`);
+  const lines = r.text.split('\r\n');
+  expect(lines[0]).toBe('﻿ts_iso,sensor_id,sensor_name,avg,min,max');
+  expect(lines[1]).toContain(`${s1},"'=HYPERLINK(""x"")",24.5,24.5,24.5`);
+  expect(lines[1]).toMatch(/\+07:00,/);
+  const a = db.prepare("SELECT detail FROM audit_log WHERE action = 'reports.export'").all();
+  expect(a).toHaveLength(1);
+  expect(JSON.parse(a[0].detail).rows).toBe(1);
+});
+
+test('requires roomId or sensorIds; range limits are reused', async () => {
+  expect((await request(app).get(`/api/reports/readings.csv?from=1&to=2`).set('Cookie', admin)).status).toBe(400);
+  const big = await request(app).get(url(`&bucket=raw`).replace(`from=${NOW - HOUR}`, `from=${NOW - 25 * HOUR}`)).set('Cookie', admin);
+  expect(big.status).toBe(400);
+  expect(big.body.error).toBe('range_too_large_for_raw');
+});
+
+const DAY = 24 * HOUR;
+const pdfUrl = (days) => `/api/reports/summary.pdf?roomId=1&from=${NOW - days * DAY}&to=${NOW}`;
+const binary = (res, cb) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); };
+
+test('summary.pdf: viewer 403, 93 days 400, unknown room 404', async () => {
+  expect((await request(app).get(pdfUrl(1)).set('Cookie', viewer)).status).toBe(403);
+  expect((await request(app).get(pdfUrl(93)).set('Cookie', staff)).status).toBe(400);
+  expect((await request(app).get(pdfUrl(1).replace('roomId=1', 'roomId=999')).set('Cookie', staff)).status).toBe(404);
+});
+
+test('summary.pdf: staff gets a PDF and an audit entry', async () => {
+  const r = await request(app).get(pdfUrl(92)).set('Cookie', staff).buffer(true).parse(binary);
+  expect(r.status).toBe(200);
+  expect(r.headers['content-type']).toMatch(/application\/pdf/);
+  expect(r.headers['content-disposition']).toMatch(/attachment; filename="summary-1-/);
+  expect(r.body.subarray(0, 4).toString()).toBe('%PDF');
+  const a = db.prepare("SELECT detail FROM audit_log WHERE action = 'reports.export'").all();
+  expect(a).toHaveLength(1);
+  expect(JSON.parse(a[0].detail).kind).toBe('summary.pdf');
+});
+
+test('sensorIds outside the requested room are skipped', async () => {
+  const other = addSensor(db, { mac: 'zz', roomId: null, state: 'unassigned', x: null, y: null });
+  addRaw(db, other, NOW - 500, 30);
+  const r = await request(app).get(url(`&sensorIds=${s1},${other}`)).set('Cookie', admin);
+  expect(r.text.split('\r\n').filter(Boolean)).toHaveLength(2);
+});
