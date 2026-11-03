@@ -18,7 +18,7 @@ export const ADMIN_GROUPS = [
     label: 'ศูนย์และเซนเซอร์',
     items: [
       { to: '/admin/rooms', label: 'ตั้งค่าศูนย์' },
-      { to: '/calibration', label: 'สอบเทียบเซนเซอร์' },
+      { to: '/admin/sensors', label: 'เซนเซอร์' },
     ],
   },
   {

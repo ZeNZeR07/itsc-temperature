@@ -1,0 +1,231 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { apiFetch } from '../../api.js';
+import { errorMessage } from '../../lib/errors.js';
+import { formatDateTime, formatTemp, formatTime } from '../../lib/format.js';
+import { formatMac } from '../../lib/mac.js';
+import PageHeader from '../../components/PageHeader.jsx';
+import Notice from '../../components/Notice.jsx';
+import LoadingState from '../../components/LoadingState.jsx';
+import EmptyState from '../../components/EmptyState.jsx';
+import StatusBadge from '../../components/StatusBadge.jsx';
+import Field, { inputClass } from '../../components/Field.jsx';
+import { toast } from '../../components/Toast.jsx';
+import { Wizard, Compare } from '../CalibrationPage.jsx';
+import { STATE_LABEL } from './SensorsPage.jsx';
+
+const TABS = [
+  { id: 'info', label: 'ข้อมูลเซนเซอร์' },
+  { id: 'raw', label: 'ข้อมูลดิบ' },
+  { id: 'calibration', label: 'สอบเทียบ' },
+];
+const SESSION_LABEL = { open: 'กำลังทำ', applied: 'นำไปใช้แล้ว', discarded: 'ยกเลิก' };
+const btn = 'rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50';
+const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
+const n2 = (v) => (v == null ? '-' : Number(v).toFixed(2));
+
+function InfoTab({ sensor, rooms, onSaved }) {
+  const [name, setName] = useState(sensor.name);
+  const [roomId, setRoomId] = useState(sensor.room_id != null ? String(sensor.room_id) : '');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const dirty = name.trim() !== sensor.name || roomId !== (sensor.room_id != null ? String(sensor.room_id) : '');
+
+  async function patch(body, msg) {
+    setBusy(true);
+    setError(null);
+    try {
+      const d = await apiFetch(`/api/sensors/${sensor.id}`, { method: 'PATCH', body });
+      toast(msg);
+      onSaved(d.sensor);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save(e) {
+    e.preventDefault();
+    if (!name.trim()) return setError('กรุณาตั้งชื่อเซนเซอร์');
+    const body = { name: name.trim(), roomId: roomId ? Number(roomId) : null };
+    if (sensor.state !== 'disabled') body.state = roomId ? 'active' : 'unassigned';
+    patch(body, 'บันทึกแล้ว');
+  }
+
+  const disabled = sensor.state === 'disabled';
+  return (
+    <form onSubmit={save} className="bg-white rounded-xl shadow p-4 space-y-3">
+      {error && <Notice tone="error">{error}</Notice>}
+      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+        <div><dt className="text-slate-500">MAC</dt><dd className="font-mono">{formatMac(sensor.mac)}</dd></div>
+        <div><dt className="text-slate-500">สถานะ</dt><dd>{STATE_LABEL[sensor.state] ?? sensor.state}</dd></div>
+        <div><dt className="text-slate-500">offset</dt><dd>{`${n2(sensor.offset_c ?? 0)} °C`}</dd></div>
+        <div><dt className="text-slate-500">ตำแหน่งบนผัง</dt><dd>{sensor.x_m != null ? `x ${n2(sensor.x_m)} · y ${n2(sensor.y_m)} m` : 'ยังไม่วาง'}</dd></div>
+      </dl>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="ชื่อเซนเซอร์"><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></Field>
+        <Field label="ศูนย์">
+          <select className={inputClass} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+            <option value="">-- ยังไม่ระบุศูนย์ --</option>
+            {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={btn} disabled={!dirty || busy}>บันทึก</button>
+        {sensor.room_id != null && <Link to={`/floorplan?roomId=${sensor.room_id}&placeSensor=${sensor.id}`} className={btnGhost}>วางบนผัง</Link>}
+        <button type="button" className={btnGhost} disabled={busy}
+          onClick={() => patch({ state: disabled ? (sensor.room_id != null ? 'active' : 'unassigned') : 'disabled' }, disabled ? 'เปิดใช้งานแล้ว' : 'ปิดใช้งานแล้ว')}>
+          {disabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน (ไม่ใช้ค่าจากตัวนี้)'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function RawTab({ sensorId }) {
+  const [hours, setHours] = useState('1');
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState(null);
+  const load = useCallback(() => {
+    setError(null);
+    return apiFetch(`/api/sensors/${sensorId}/raw?hours=${hours}`)
+      .then((d) => setRows(d.rows ?? []))
+      .catch((err) => setError(errorMessage(err)));
+  }, [sensorId, hours]);
+  useEffect(() => { load(); }, [load]);
+
+  const chart = (rows ?? []).slice().reverse();
+  return (
+    <section className="bg-white rounded-xl shadow p-4 space-y-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-sm">ช่วงเวลา
+          <select aria-label="ช่วงเวลา" className="ml-2 rounded-md border border-slate-300 px-2 py-1" value={hours} onChange={(e) => setHours(e.target.value)}>
+            <option value="1">1 ชั่วโมง</option><option value="6">6 ชั่วโมง</option><option value="24">24 ชั่วโมง</option>
+          </select>
+        </label>
+        <button type="button" className={btnGhost} onClick={load}>รีเฟรช</button>
+      </div>
+      <p className="text-xs text-slate-500">ค่าดิบ = ค่าที่เซนเซอร์ส่งมาก่อนบวก offset · ค่าที่ใช้ = ค่าดิบ + offset (ใช้แสดงผลและแจ้งเตือน)</p>
+      {error && <Notice tone="error" onRetry={load}>{error}</Notice>}
+      {rows === null ? (!error && <LoadingState />) : rows.length === 0 ? (
+        <EmptyState title="ยังไม่มีข้อมูลในช่วงนี้">ตรวจว่าเซนเซอร์อยู่ใกล้ gateway และมีแบตเตอรี่</EmptyState>
+      ) : (
+        <>
+          <div style={{ width: '100%', height: 220 }}>
+            <ResponsiveContainer>
+              <LineChart data={chart}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="ts" tickFormatter={formatTime} minTickGap={24} />
+                <YAxis domain={['auto', 'auto']} unit="°C" width={56} />
+                <Tooltip labelFormatter={formatTime} formatter={(v) => formatTemp(v)} />
+                <Legend />
+                <Line dataKey="temp_raw" name="ค่าดิบ" stroke="#94a3b8" dot={false} />
+                <Line dataKey="temp" name="ค่าที่ใช้" stroke="#0284c7" dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="overflow-x-auto max-h-80">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-slate-500"><th>เวลา</th><th>ค่าดิบ (°C)</th><th>ค่าที่ใช้ (°C)</th><th>ความชื้น (%RH)</th><th>แบตเตอรี่</th><th>สัญญาณ (dBm)</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.ts} className="border-t">
+                    <td>{formatDateTime(r.ts)}</td><td>{n2(r.temp_raw)}</td><td>{n2(r.temp)}</td>
+                    <td>{r.humidity ?? '-'}</td><td>{r.battery != null ? `${r.battery}%` : '-'}</td><td>{r.rssi ?? '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-slate-500">{`${rows.length} แถว (ล่าสุดอยู่บนสุด)`}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function CalibrationTab({ sensor, allSensors, onApplied }) {
+  const [sessions, setSessions] = useState(null);
+  const [showCompare, setShowCompare] = useState(false);
+  const loadSessions = useCallback(() => apiFetch(`/api/calibration/sessions?sensorId=${sensor.id}`)
+    .then((d) => setSessions(d.sessions ?? [])).catch(() => setSessions([])), [sensor.id]);
+  useEffect(() => { loadSessions(); }, [loadSessions]);
+
+  if (sensor.state === 'disabled') return <Notice tone="warning">เซนเซอร์นี้ปิดใช้งานอยู่ — เปิดใช้งานก่อนจึงจะสอบเทียบได้</Notice>;
+  return (
+    <div className="space-y-4">
+      <Wizard sensors={[sensor]} initialSensorId={sensor.id} onApplied={() => { loadSessions(); onApplied(); }} />
+      <section className="bg-white rounded-xl shadow p-4">
+        <h2 className="font-medium mb-2">ประวัติการสอบเทียบ</h2>
+        {sessions === null ? <LoadingState /> : sessions.length === 0 ? <p className="text-sm text-slate-500">ยังไม่เคยสอบเทียบ</p> : (
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-slate-500"><th>เริ่มเมื่อ</th><th>ผล</th><th>offset</th><th>ความคลาดเคลื่อน</th></tr></thead>
+            <tbody>
+              {sessions.map((s) => (
+                <tr key={s.id} className="border-t">
+                  <td>{formatDateTime(s.started_at)}</td>
+                  <td><StatusBadge tone={s.status === 'applied' ? 'ok' : 'neutral'}>{SESSION_LABEL[s.status] ?? s.status}</StatusBadge></td>
+                  <td>{s.result_offset != null ? `${n2(s.result_offset)} °C` : '-'}</td>
+                  <td>{s.result_error != null ? `${n2(s.result_error)} °C` : '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      <button type="button" className={btnGhost} aria-expanded={showCompare} onClick={() => setShowCompare((v) => !v)}>
+        {showCompare ? 'ซ่อนการเปรียบเทียบ' : 'เปรียบเทียบกับเซนเซอร์อื่นที่วางชิดกัน'}
+      </button>
+      {showCompare && <Compare sensors={allSensors} />}
+    </div>
+  );
+}
+
+export default function SensorDetailPage() {
+  const { id } = useParams();
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'info';
+  const [sensors, setSensors] = useState(null);
+  const [rooms, setRooms] = useState([]);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(() => {
+    setError(null);
+    return Promise.all([apiFetch('/api/sensors'), apiFetch('/api/rooms')])
+      .then(([s, r]) => { setSensors(s.sensors ?? []); setRooms(r.rooms ?? []); })
+      .catch(() => setError('โหลดข้อมูลเซนเซอร์ไม่สำเร็จ'));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const sensor = sensors?.find((s) => String(s.id) === id);
+  const tabClass = (t) => `px-3 py-1 rounded-t border-b-2 ${tab === t ? 'border-sky-600 font-medium' : 'border-transparent text-slate-500'}`;
+
+  return (
+    <div className="space-y-4">
+      <Link to="/admin/sensors" className="text-sm text-sky-700 underline">← กลับไปรายการเซนเซอร์</Link>
+      {error && <Notice tone="error" onRetry={load}>{error}</Notice>}
+      {sensors === null ? (!error && <LoadingState />) : !sensor ? (
+        <EmptyState title="ไม่พบเซนเซอร์นี้">อาจถูกลบหรือ id ไม่ถูกต้อง</EmptyState>
+      ) : (
+        <>
+          <PageHeader title={sensor.name} description={`MAC ${formatMac(sensor.mac)} · ${rooms.find((r) => r.id === sensor.room_id)?.name ?? 'ยังไม่ระบุศูนย์'}`} />
+          <div role="tablist" className="flex gap-2">
+            {TABS.map((t) => (
+              <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} className={tabClass(t.id)}
+                onClick={() => setParams(t.id === 'info' ? {} : { tab: t.id }, { replace: true })}>{t.label}</button>
+            ))}
+          </div>
+          {tab === 'info' && <InfoTab key={`${sensor.id}-${sensor.name}-${sensor.room_id}-${sensor.state}`} sensor={sensor} rooms={rooms}
+            onSaved={(s) => setSensors((all) => all.map((x) => (x.id === s.id ? s : x)))} />}
+          {tab === 'raw' && <RawTab sensorId={sensor.id} />}
+          {tab === 'calibration' && (
+            <CalibrationTab sensor={sensor} allSensors={sensors.filter((s) => s.state !== 'disabled')} onApplied={load} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}

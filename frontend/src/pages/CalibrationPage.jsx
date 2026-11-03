@@ -14,11 +14,11 @@ const MIN_POINTS = 5;
 const COLORS = ['#0284c7', '#16a34a', '#9333ea', '#ea580c', '#0d9488'];
 const fmt2 = (v) => (v == null ? 'ไม่มีข้อมูล' : Number(v).toFixed(2));
 
-function Wizard({ sensors }) {
+export function Wizard({ sensors, initialSensorId, onApplied }) {
   const [params] = useSearchParams();
-  // ?sensorId= (from ตั้งค่าศูนย์ → Calibration) pre-selects that sensor when it is in the list.
+  // initialSensorId (sensor detail page) or ?sensorId= pre-selects that sensor when it is in the list.
   const [sensorId, setSensorId] = useState(() => {
-    const wanted = params.get('sensorId');
+    const wanted = initialSensorId != null ? String(initialSensorId) : params.get('sensorId');
     return wanted && sensors.some((s) => String(s.id) === wanted) ? wanted : '';
   });
   const [session, setSession] = useState(null);
@@ -70,6 +70,7 @@ function Wizard({ sensors }) {
       await apiFetch(`/api/calibration/sessions/${session.id}/${action}`, { method: 'POST' });
       setDone(action === 'apply' ? 'นำค่า offset ไปใช้แล้ว' : 'ยกเลิก Calibration แล้ว');
       setSession(null);
+      onApplied?.(action);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -173,7 +174,7 @@ function Wizard({ sensors }) {
 }
 
 
-function Compare({ sensors }) {
+export function Compare({ sensors }) {
   const [selected, setSelected] = useState([]);
   const [hours, setHours] = useState(2);
   const [series, setSeries] = useState(null);

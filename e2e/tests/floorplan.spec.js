@@ -34,6 +34,19 @@ test.describe('admin', () => {
     }
   });
 
+  test('3D AC labels show only an estimate (~ °C / ~ ข้อมูลไม่พอ / ไม่มีข้อมูล), never a % figure', async ({ page }) => {
+    await page.goto('/floorplan');
+    await page.getByRole('button', { name: '3D', exact: true }).click();
+    for (const code of ['AC-1', 'AC-2', 'AC-3', 'AC-4']) {
+      const label = page.getByText(new RegExp(`^${code}\\s`));
+      await expect(label).toBeVisible();
+      const text = await label.innerText();
+      // the e2e DB may have no fresh readings yet, so 'ไม่มีข้อมูล' is also valid; a bare temperature or % is not
+      expect(text, `${code}: ${text}`).toMatch(new RegExp(`^${code}\\s+(~|ไม่มีข้อมูล)`));
+      expect(text, `${code}: ${text}`).not.toMatch(/%/);
+    }
+  });
+
   test('3D keeps the 2D orientation: AC-1 is drawn left of AC-4', async ({ page }) => {
     await page.goto('/floorplan');
     await page.getByRole('button', { name: '3D', exact: true }).click();

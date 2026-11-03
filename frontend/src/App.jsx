@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext.jsx';
 import { disconnectSocket } from './hooks/useSocket.js';
 import AppLayout from './layout/AppLayout.jsx';
@@ -13,10 +13,18 @@ import SystemPage from './pages/admin/SystemPage.jsx';
 import AuditPage from './pages/admin/AuditPage.jsx';
 import FloorplanPage from './pages/FloorplanPage.jsx';
 import HistoryPage from './pages/HistoryPage.jsx';
-import CalibrationPage from './pages/CalibrationPage.jsx';
+import SensorsPage from './pages/admin/SensorsPage.jsx';
+import SensorDetailPage from './pages/admin/SensorDetailPage.jsx';
 import RoomsPage from './pages/admin/RoomsPage.jsx';
 import CentrePage from './pages/admin/CentrePage.jsx';
 import UsersPage from './pages/admin/UsersPage.jsx';
+
+// old สอบเทียบ page → เซนเซอร์ (?sensorId= opens that sensor's calibration tab)
+export function CalibrationRedirect() {
+  const [params] = useSearchParams();
+  const id = params.get('sensorId');
+  return <Navigate to={id && /^\d+$/.test(id) ? `/admin/sensors/${id}?tab=calibration` : '/admin/sensors'} replace />;
+}
 
 function Router() {
   const { user, loading } = useAuth();
@@ -37,9 +45,11 @@ function Router() {
         <Route path="/admin/audit" element={<AuditPage />} />
         <Route path="/floorplan" element={<FloorplanPage />} />
         <Route path="/history" element={<HistoryPage />} />
-        <Route path="/calibration" element={<CalibrationPage />} />
-        {/* sensor settings moved into each centre (ตั้งค่าศูนย์); keep the old address working */}
-        <Route path="/admin/devices" element={<Navigate to="/admin/rooms" replace />} />
+        {/* old addresses keep working */}
+        <Route path="/calibration" element={<CalibrationRedirect />} />
+        <Route path="/admin/devices" element={<Navigate to="/admin/sensors" replace />} />
+        <Route path="/admin/sensors" element={<SensorsPage />} />
+        <Route path="/admin/sensors/:id" element={<SensorDetailPage />} />
         <Route path="/admin/rooms" element={<RoomsPage />} />
         <Route path="/admin/rooms/:id" element={<CentrePage />} />
         <Route path="/admin/users" element={<UsersPage />} />

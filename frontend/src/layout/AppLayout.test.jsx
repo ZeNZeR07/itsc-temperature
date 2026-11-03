@@ -43,7 +43,7 @@ test('viewer on an admin route sees the forbidden message', () => {
 test('admin sees admin menus and the page', () => {
   renderAs('admin');
   expect(screen.getByText('จัดการ')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'สอบเทียบเซนเซอร์' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'เซนเซอร์' })).toBeInTheDocument();
   expect(screen.getByText('หน้าตั้งค่าศูนย์')).toBeInTheDocument();
   expect(screen.getByText('เชื่อมต่อแล้ว')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'ออกจากระบบ' })).toBeInTheDocument();
@@ -55,7 +55,7 @@ test('menu labels are Thai and admin items are grouped', () => {
   const admin = screen.getByRole('navigation', { name: 'เมนูจัดการ' });
   const group = (name) => within(admin).getByRole('group', { name });
   // sensor settings live inside each centre's settings now, so there is no separate อุปกรณ์ item
-  expect(within(group('ศูนย์และเซนเซอร์')).getAllByRole('link').map((a) => a.textContent)).toEqual(['ตั้งค่าศูนย์', 'สอบเทียบเซนเซอร์']);
+  expect(within(group('ศูนย์และเซนเซอร์')).getAllByRole('link').map((a) => a.textContent)).toEqual(['ตั้งค่าศูนย์', 'เซนเซอร์']);
   expect(within(admin).queryByRole('link', { name: 'อุปกรณ์' })).not.toBeInTheDocument();
   expect(within(group('การแจ้งเตือน')).getAllByRole('link').map((a) => a.textContent)).toEqual(['กฎแจ้งเตือน', 'Telegram']);
   expect(within(group('ระบบ')).getAllByRole('link').map((a) => a.textContent)).toEqual(['ผู้ใช้', 'สถานะระบบ', 'บันทึกการใช้งาน']);

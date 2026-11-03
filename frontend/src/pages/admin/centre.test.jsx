@@ -294,7 +294,7 @@ test('centre sensors show name, MAC, latest value, connection, battery and state
 test('centre sensors link to Calibration (?sensorId=) and the floor plan (?roomId=)', async () => {
   renderAt('/admin/rooms/1');
   const sec = await section('เซนเซอร์ของศูนย์');
-  expect(await within(sec).findByRole('link', { name: 'Calibration โต๊ะกลาง' })).toHaveAttribute('href', '/calibration?sensorId=2');
+  expect(await within(sec).findByRole('link', { name: 'Calibration โต๊ะกลาง' })).toHaveAttribute('href', '/admin/sensors/2?tab=calibration');
   expect(within(sec).getByRole('link', { name: 'วางบนผัง โต๊ะกลาง' })).toHaveAttribute('href', '/floorplan?roomId=1&placeSensor=2');
 });
 
@@ -353,7 +353,7 @@ test('new sensors: เพิ่มเข้าศูนย์นี้ sets name
   }));
   const prompt = await within(sec).findByText('เพิ่ม “หน้าประตู” เข้าITSC Corner Co-Workingแล้ว');
   const box = prompt.closest('[role="status"]');
-  expect(within(box).getByRole('link', { name: 'Calibration (ไม่บังคับ)' })).toHaveAttribute('href', '/calibration?sensorId=1');
+  expect(within(box).getByRole('link', { name: 'Calibration (ไม่บังคับ)' })).toHaveAttribute('href', '/admin/sensors/1?tab=calibration');
   await user.click(within(box).getByRole('link', { name: 'วางบนผังตอนนี้' }));
   expect(screen.getByTestId('where')).toHaveTextContent('/floorplan?roomId=1&placeSensor=1');
 });

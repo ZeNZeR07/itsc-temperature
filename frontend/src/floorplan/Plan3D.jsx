@@ -2,7 +2,7 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Html, OrbitControls, useGLTF } from '@react-three/drei';
-import { ESTIMATE_NOTE, formatEstimate } from '../lib/format.js';
+import { ESTIMATE_NOTE, formatEstimate, formatTemp } from '../lib/format.js';
 import { cameraFor, VIEWS } from './camera3d.js';
 import { clientToNdc, metresToWorld, pickPinOnRay, rayFloorHit, rayPlaneHit } from './coords.js';
 import { createFloorEditor } from './floorEditor.js';
