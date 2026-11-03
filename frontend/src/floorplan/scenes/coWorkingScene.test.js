@@ -101,3 +101,9 @@ test('drops the fake heatmap: no textured materials', () => {
     if (o.material) expect(o.material.map ?? null).toBeNull();
   });
 });
+
+test('{ acUnits: false } leaves the AC cassettes out (Plan3D draws ACs from the data so they can be moved)', () => {
+  const g = buildCoWorkingScene(THREE, { acUnits: false });
+  for (let i = 1; i <= 4; i += 1) expect(g.getObjectByName(`ac-${i}`)).toBeUndefined();
+  expect(g.getObjectByName('glass-wall')).toBeTruthy();
+});

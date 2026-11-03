@@ -1,7 +1,16 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { apiFetch } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import AcPlaceForm from '../floorplan/AcPlaceForm.jsx';
+import { ESC_HINT, toolHint, toolsFor } from '../floorplan/editorTools.js';
+import {
+  applyDraft, canRedo, canUndo, draftReducer, initialDraft, listChanges, nextAcDefaults, summarize,
+} from '../floorplan/floorDraft.js';
+import Legend from '../floorplan/Legend.jsx';
+import PinPanel from '../floorplan/PinPanel.jsx';
 import Plan2D from '../floorplan/Plan2D.jsx';
+import { failureMessage, saveChanges } from '../floorplan/saveDraft.js';
+import { LEAVE_CONFIRM, useUnsavedGuard } from '../floorplan/useUnsavedGuard.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
@@ -9,15 +18,11 @@ import { errorMessage } from '../lib/errors.js';
 // three.js is large: only load it when someone opens the 3D view.
 const Plan3D = lazy(() => import('../floorplan/Plan3D.jsx'));
 
-const TOOLS = [
-  ['place-ac', 'วางแอร์'],
-  ['place-sensor', 'วางเซนเซอร์'],
-  ['move', 'เลื่อน'],
-];
+const metres = (v) => Number(v).toFixed(2);
+const isTyping = (el) => el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
 export default function FloorplanPage() {
   const { user } = useAuth();
-  const isAdmin = user.role === 'admin';
   const settings = usePublicSettings();
   const params = new URLSearchParams(window.location.search);
 
@@ -31,8 +36,19 @@ export default function FloorplanPage() {
   const [tool, setTool] = useState(null);
   const [pickSensor, setPickSensor] = useState('');
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [pointer, setPointer] = useState(null);
   const [mode, setMode] = useState('2d');
   const [no3d, setNo3d] = useState(false);
+  const [draft, dispatch] = useReducer(draftReducer, undefined, initialDraft);
+  const [selected, setSelected] = useState(null);
+  const [pendingAc, setPendingAc] = useState(null);
+
+  const tools = toolsFor(user.role, mode);
+  const isAdmin = toolsFor(user.role, '2d').length > 0;
+  const activeTool = tools.some(([id]) => id === tool) ? tool : null;
 
   const loadRooms = useCallback(
     () =>
@@ -50,22 +66,26 @@ export default function FloorplanPage() {
   }, [loadRooms]);
 
   const loadSensors = useCallback(() => {
-    if (roomId == null) return;
-    apiFetch(`/api/readings/latest?roomId=${roomId}`).then((d) => setSensors(d.sensors ?? [])).catch(() => {});
-    if (isAdmin) apiFetch('/api/sensors').then((d) => setAllSensors(d.sensors ?? [])).catch(() => {});
+    if (roomId == null) return Promise.resolve();
+    return Promise.all([
+      apiFetch(`/api/readings/latest?roomId=${roomId}`).then((d) => setSensors(d.sensors ?? [])).catch(() => {}),
+      isAdmin ? apiFetch('/api/sensors').then((d) => setAllSensors(d.sensors ?? [])).catch(() => {}) : null,
+    ]);
   }, [roomId, isAdmin]);
 
   const loadAcs = useCallback(() => {
-    if (roomId == null) return;
-    apiFetch(`/api/rooms/${roomId}/ac-units`).then((d) => setAcUnits((d.acUnits ?? []).filter((a) => a.active !== 0))).catch(() => {});
+    if (roomId == null) return Promise.resolve();
+    return apiFetch(`/api/rooms/${roomId}/ac-units`).then((d) => setAcUnits((d.acUnits ?? []).filter((a) => a.active !== 0))).catch(() => {});
   }, [roomId]);
 
   const loadEstimates = useCallback(() => {
-    if (roomId == null) return;
-    apiFetch(`/api/rooms/${roomId}/estimates/latest`)
-      .then((d) => setEstimates(Object.fromEntries((d.acUnits ?? []).map((a) => [a.acId, a]))))
-      .catch(() => setEstimates({}));
-    apiFetch(`/api/rooms/${roomId}/heatmap`).then(setHeatmap).catch(() => setHeatmap(null));
+    if (roomId == null) return Promise.resolve();
+    return Promise.all([
+      apiFetch(`/api/rooms/${roomId}/estimates/latest`)
+        .then((d) => setEstimates(Object.fromEntries((d.acUnits ?? []).map((a) => [a.acId, a]))))
+        .catch(() => setEstimates({})),
+      apiFetch(`/api/rooms/${roomId}/heatmap`).then(setHeatmap).catch(() => setHeatmap(null)),
+    ]);
   }, [roomId]);
 
   useEffect(() => {
@@ -74,6 +94,7 @@ export default function FloorplanPage() {
     loadEstimates();
   }, [loadSensors, loadAcs, loadEstimates]);
 
+  // Live data only updates the server copy; the draft is applied on top, so it never moves a draft pin.
   useSocket('estimates:updated', (e) => {
     if (e.roomId === roomId) loadEstimates();
   });
@@ -96,72 +117,230 @@ export default function FloorplanPage() {
     loadEstimates();
   });
 
+  // ---- draft -------------------------------------------------------------------------------------------
+  const view = useMemo(() => applyDraft(draft.present, { acUnits, sensors, sensorInfo: allSensors }), [draft.present, acUnits, sensors, allSensors]);
+  const changes = useMemo(() => listChanges(draft.present, roomId), [draft.present, roomId]);
+  const dirty = changes.length > 0;
+  useUnsavedGuard(isAdmin && dirty);
+
   const room = rooms.find((r) => r.id === roomId);
   const acPins = useMemo(
-    () => acUnits.map((a) => ({ ...a, est_temp: estimates[a.id]?.est_temp ?? null, confidence: estimates[a.id]?.confidence ?? null })),
-    [acUnits, estimates],
+    () => view.acs.map((a) => ({ ...a, est_temp: estimates[a.id]?.est_temp ?? null, confidence: estimates[a.id]?.confidence ?? null })),
+    [view.acs, estimates],
   );
+  const activeCodes = view.acs.map((a) => a.code);
   const pickable = allSensors.filter((s) => s.room_id === roomId || s.state === 'unassigned');
 
-  async function guarded(fn) {
+  // server copies, used as the "before" of an item the first time the draft touches it
+  const baseAc = (id) => acUnits.find((a) => a.id === id);
+  const baseSensor = (id) => {
+    const info = allSensors.find((s) => s.id === id);
+    const live = sensors.find((s) => s.sensorId === id);
+    if (!info && !live) return undefined;
+    return { id, name: info?.name ?? live?.name, x_m: info?.x_m ?? live?.x_m ?? null, y_m: info?.y_m ?? live?.y_m ?? null, room_id: info?.room_id ?? roomId, state: info?.state ?? 'active' };
+  };
+
+  const selectedItem = selected
+    ? selected.kind === 'ac'
+      ? acPins.find((a) => a.id === selected.id)
+      : view.sensors.find((s) => s.sensorId === selected.id && s.x_m != null)
+    : null;
+
+  const leaveTool = useCallback(() => {
+    setTool(null);
+    setPickSensor('');
+    setPointer(null);
+    setPendingAc(null);
+  }, []);
+
+  function clearMessages() {
     setError(null);
-    try {
-      await fn();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
+    setNotice(null);
+    setToast(null);
   }
 
+  function undo() {
+    clearMessages();
+    dispatch({ type: 'undo' });
+  }
+  function redo() {
+    clearMessages();
+    dispatch({ type: 'redo' });
+  }
+
+  // Esc: close the AC form first, then leave the tool, then drop the selection.
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y: undo / redo (not while typing in a field, where the browser's own undo applies).
+  const keyState = useRef({});
+  keyState.current = { pendingAc, activeTool, selected, isAdmin };
+  useEffect(() => {
+    const onKey = (e) => {
+      const k = keyState.current;
+      if (e.key === 'Escape') {
+        if (k.pendingAc) setPendingAc(null);
+        else if (k.activeTool) leaveTool();
+        else if (k.selected) setSelected(null);
+        return;
+      }
+      if (!k.isAdmin || !(e.ctrlKey || e.metaKey) || isTyping(e.target)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [leaveTool]);
+
+  function selectTool(id) {
+    clearMessages();
+    setPointer(null);
+    setPendingAc(null);
+    setSelected(null);
+    setTool((t) => (t === id ? null : id));
+  }
+
+  function switchMode(id) {
+    setMode(id);
+    setPointer(null);
+    if (id === '3d') setNo3d(false);
+    // keep the tool if the other view has it too, otherwise leave it
+    if (!toolsFor(user.role, id).some(([t]) => t === tool)) setTool(null);
+  }
+
+  function switchRoom(id) {
+    if (id === roomId) return;
+    if (dirty && !window.confirm(LEAVE_CONFIRM)) return;
+    dispatch({ type: 'reset' });
+    setSelected(null);
+    setPendingAc(null);
+    setPointer(null);
+    clearMessages();
+    setSensors([]);
+    setAcUnits([]);
+    setRoomId(id);
+  }
+
+  const draftText = (what, { x_m, y_m }) => `${what} ที่ x ${metres(x_m)} ม., y ${metres(y_m)} ม. แล้ว (ยังไม่บันทึก)`;
+
   function onPlace({ x_m, y_m }) {
-    if (tool === 'place-sensor') {
+    clearMessages();
+    if (activeTool === 'place-sensor') {
       if (!pickSensor) {
         setError('เลือกเซนเซอร์ที่จะวางก่อน');
         return;
       }
-      guarded(async () => {
-        await apiFetch(`/api/sensors/${pickSensor}`, { method: 'PATCH', body: { roomId, x_m, y_m, state: 'active' } });
-        setPickSensor('');
-        loadSensors();
-      });
-    } else if (tool === 'place-ac') {
-      const n = acUnits.map((a) => Number(/(\d+)$/.exec(a.code)?.[1] ?? 0)).reduce((m, v) => Math.max(m, v), 0) + 1;
-      guarded(async () => {
-        await apiFetch(`/api/rooms/${roomId}/ac-units`, { method: 'POST', body: { code: `AC-${n}`, x_m, y_m } });
-        loadAcs();
-      });
+      const sensor = allSensors.find((s) => String(s.id) === String(pickSensor));
+      if (!sensor) return;
+      dispatch({ type: 'placeSensor', sensor, roomId, x_m, y_m });
+      setPickSensor('');
+      setNotice(draftText(`วาง ${sensor.name}`, { x_m, y_m }));
+    } else if (activeTool === 'place-ac') {
+      setPendingAc({ x_m, y_m });
     }
   }
 
-  function onMove({ kind, id, x_m, y_m }) {
-    guarded(async () => {
-      if (kind === 'sensor') await apiFetch(`/api/sensors/${id}`, { method: 'PATCH', body: { x_m, y_m } });
-      else await apiFetch(`/api/ac-units/${id}`, { method: 'PATCH', body: { x_m, y_m } });
-      loadSensors();
-      loadAcs();
-    });
+  function confirmAc({ code, name }) {
+    const p = pendingAc;
+    dispatch({ type: 'placeAc', code, name, x_m: p.x_m, y_m: p.y_m });
+    setPendingAc(null);
+    setNotice(draftText(`เพิ่มแอร์ ${code}`, p));
   }
+
+  function onMove({ kind, id, x_m, y_m }) {
+    clearMessages();
+    dispatch({ type: 'move', kind, id, x_m, y_m, current: kind === 'ac' ? baseAc(id) : baseSensor(id) });
+  }
+
+  function onSelect(pin) {
+    if (!isAdmin) return;
+    setSelected(pin);
+  }
+
+  function updateSelected(fields) {
+    const { kind, id } = selected;
+    clearMessages();
+    if (kind === 'ac') dispatch({ type: 'updateFields', kind, id, fields, current: baseAc(id) });
+    else dispatch({ type: 'move', kind, id, x_m: fields.x_m ?? selectedItem.x_m, y_m: fields.y_m ?? selectedItem.y_m, current: baseSensor(id) });
+  }
+
+  function removeSelected() {
+    const { kind, id } = selected;
+    clearMessages();
+    if (kind === 'ac') dispatch({ type: 'disableAc', id, current: baseAc(id) });
+    else dispatch({ type: 'removeSensorFromPlan', id, current: baseSensor(id) });
+    setSelected(null);
+  }
+
+  function resetDraft() {
+    if (!dirty) return;
+    if (!window.confirm(`ยกเลิกการแก้ไขทั้งหมด ${changes.length} รายการ? ผังจะกลับไปเหมือนที่บันทึกไว้ล่าสุด`)) return;
+    clearMessages();
+    dispatch({ type: 'reset' });
+    setSelected(null);
+    setPendingAc(null);
+  }
+
+  async function saveDraft() {
+    if (!dirty || saving) return;
+    const summary = summarize(changes);
+    if (!window.confirm(`บันทึกการเปลี่ยนแปลงต่อไปนี้ลงระบบ?\n${summary}`)) return;
+    clearMessages();
+    setSaving(true);
+    const result = await saveChanges(changes, apiFetch);
+    // reload first, then drop the saved items from the draft, so pins do not flash back to old positions
+    await Promise.all([loadSensors(), loadAcs(), loadEstimates()]);
+    dispatch({ type: 'committed', keys: result.saved.map((c) => c.key) });
+    setSaving(false);
+    if (result.ok) {
+      setSelected(null);
+      setToast(`บันทึกการเปลี่ยนแปลงแล้ว: ${summary}`);
+    } else {
+      setError(failureMessage(result));
+    }
+  }
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   async function uploadPlan(e) {
     const file = e.target.files?.[0];
     if (!file) return;
     const fd = new FormData();
     fd.append('file', file);
-    await guarded(async () => {
+    clearMessages();
+    setSaving(true);
+    try {
       const res = await fetch(`/api/rooms/${roomId}/plan2d`, { method: 'POST', body: fd, credentials: 'include' });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
         throw Object.assign(new Error('upload'), { body });
       }
       await loadRooms();
-    });
+      setNotice('อัปโหลดรูปผังแล้ว');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   }
+
+  const hint = toolHint(activeTool, mode, { hasPick: !!pickSensor });
+  const placedIds = new Set(view.sensors.filter((s) => s.x_m != null).map((s) => s.sensorId));
+  const showGrid = isAdmin && !!room && (!!activeTool || !!selectedItem || !!pendingAc || !room.plan2d_path);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-semibold">ผังห้อง</h1>
         {rooms.length > 0 && (
-          <select aria-label="เลือกห้อง" value={roomId ?? ''} onChange={(e) => setRoomId(Number(e.target.value))} className="rounded border px-2 py-1">
+          <select aria-label="เลือกห้อง" value={roomId ?? ''} onChange={(e) => switchRoom(Number(e.target.value))} className="rounded border px-2 py-1">
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>{r.name}</option>
             ))}
@@ -173,10 +352,7 @@ export default function FloorplanPage() {
               key={id}
               type="button"
               aria-pressed={mode === id}
-              onClick={() => {
-                setMode(id);
-                if (id === '3d') setNo3d(false);
-              }}
+              onClick={() => switchMode(id)}
               className={`rounded border px-3 py-1 ${mode === id ? 'bg-sky-600 text-white' : 'bg-white'}`}
             >
               {text}
@@ -186,69 +362,178 @@ export default function FloorplanPage() {
       </div>
       {no3d && <p role="alert" className="rounded bg-amber-50 text-amber-800 p-3">เบราว์เซอร์นี้ไม่รองรับมุมมอง 3D</p>}
 
-      {isAdmin && room && mode === '2d' && (
-        <div className="bg-white rounded-xl shadow p-3 flex flex-wrap items-center gap-2" role="toolbar" aria-label="เครื่องมือแก้ไขผัง">
-          {TOOLS.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={tool === id}
-              onClick={() => setTool((t) => (t === id ? null : id))}
-              className={`rounded border px-3 py-1 ${tool === id ? 'bg-sky-600 text-white' : ''}`}
-            >
-              {label}
+      {tools.length > 0 && room && (
+        <div className="bg-white rounded-xl shadow p-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="เครื่องมือแก้ไขผัง">
+            <span className="text-sm text-slate-500">แก้ไขผัง ({mode === '3d' ? '3D' : '2D'}):</span>
+            {tools.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={activeTool === id}
+                onClick={() => selectTool(id)}
+                className={`rounded border px-3 py-1 ${activeTool === id ? 'bg-sky-600 text-white' : ''}`}
+              >
+                {label}
+              </button>
+            ))}
+            {activeTool === 'place-sensor' && (
+              <label className="text-sm flex items-center gap-1">เซนเซอร์ที่จะวาง
+                <select value={pickSensor} onChange={(e) => setPickSensor(e.target.value)} className="rounded border px-2 py-1">
+                  <option value="">-- เลือก --</option>
+                  {pickable.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                      {s.state === 'unassigned' && !placedIds.has(s.id) ? ' (ยังไม่ผูก)' : placedIds.has(s.id) ? ' (วางแล้ว)' : ' (ยังไม่วาง)'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {activeTool && (
+              <button type="button" onClick={leaveTool} className="rounded border px-3 py-1 text-slate-700">
+                ยกเลิก
+              </button>
+            )}
+            {mode === '2d' && (
+              <label className="text-sm ml-auto">
+                <span className="mr-1">อัปโหลดรูปผัง (PNG/JPG ≤ 10 MB)</span>
+                <input type="file" accept="image/png,image/jpeg" onChange={uploadPlan} aria-label="อัปโหลดรูปผัง" />
+              </label>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2" role="group" aria-label="ฉบับร่างการแก้ไข">
+            <button type="button" onClick={undo} disabled={!canUndo(draft)} title="Ctrl+Z" className="rounded border px-3 py-1 disabled:opacity-40">
+              ย้อนกลับ
             </button>
-          ))}
-          {tool === 'place-sensor' && (
-            <label className="text-sm flex items-center gap-1">เซนเซอร์ที่จะวาง
-              <select value={pickSensor} onChange={(e) => setPickSensor(e.target.value)} className="rounded border px-2 py-1">
-                <option value="">-- เลือก --</option>
-                {pickable.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}{s.state === 'unassigned' ? ' (ยังไม่ผูก)' : ''}</option>
-                ))}
-              </select>
-            </label>
+            <button type="button" onClick={redo} disabled={!canRedo(draft)} title="Ctrl+Shift+Z หรือ Ctrl+Y" className="rounded border px-3 py-1 disabled:opacity-40">
+              ทำซ้ำ
+            </button>
+            <button type="button" onClick={resetDraft} disabled={!dirty} className="rounded border px-3 py-1 text-red-700 disabled:opacity-40">
+              ยกเลิกการแก้ไขทั้งหมด
+            </button>
+            <button
+              type="button"
+              onClick={saveDraft}
+              disabled={!dirty || saving}
+              className="rounded bg-green-700 px-4 py-1 font-medium text-white disabled:bg-slate-300"
+            >
+              บันทึก
+            </button>
+            <span className={`text-sm ${dirty ? 'font-medium text-fuchsia-800' : 'text-slate-500'}`}>
+              {dirty ? `มีการเปลี่ยนแปลง ${changes.length} รายการที่ยังไม่บันทึก` : 'ไม่มีการเปลี่ยนแปลงที่ยังไม่บันทึก'}
+            </span>
+          </div>
+
+          {pendingAc && (
+            <AcPlaceForm
+              key={`${pendingAc.x_m},${pendingAc.y_m}`}
+              position={pendingAc}
+              defaults={nextAcDefaults(view.acs)}
+              existingCodes={activeCodes}
+              onConfirm={confirmAc}
+              onCancel={() => setPendingAc(null)}
+            />
           )}
-          <label className="text-sm ml-auto">
-            <span className="mr-1">อัปโหลดรูปผัง (PNG/JPG ≤ 10 MB)</span>
-            <input type="file" accept="image/png,image/jpeg" onChange={uploadPlan} aria-label="อัปโหลดรูปผัง" />
-          </label>
+
+          {hint ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded bg-sky-50 px-3 py-2 text-sm text-sky-900">
+              <span className="font-medium">{hint}</span>
+              <span className="text-sky-700">{ESC_HINT}</span>
+              {pointer && (
+                <span data-testid="pointer-readout" className="ml-auto font-mono">
+                  x {metres(pointer.x_m)} ม. · y {metres(pointer.y_m)} ม.
+                </span>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500">
+              เลือกเครื่องมือเพื่อแก้ไขผัง หรือคลิกที่หมุดแอร์/เซนเซอร์เพื่อดูและแก้ตำแหน่งแบบตัวเลข · การแก้ไขจะยังไม่ถูกบันทึกจนกว่าจะกด บันทึก
+            </p>
+          )}
         </div>
       )}
       {error && <p role="alert" className="text-red-600">{error}</p>}
+      {(saving || notice) && !error && !toast && (
+        <p role="status" className="text-green-700">{saving ? 'กำลังบันทึก...' : notice}</p>
+      )}
+      {toast && (
+        <div role="status" data-testid="toast" className="fixed bottom-4 right-4 z-50 rounded-lg bg-green-700 px-4 py-3 text-white shadow-lg">
+          {toast}
+        </div>
+      )}
+
+      {isAdmin && room && mode === '2d' && !room.plan2d_path && (
+        <p role="note" className="rounded border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+          ห้องนี้ยังไม่มีรูปผัง: อัปโหลดรูปผัง (PNG/JPG) ด้วยปุ่มด้านบน หรือใช้เครื่องมือ <b>วางแอร์</b> คลิกวางบนตารางได้เลย
+          (ตาราง 1 ช่อง = 1 เมตร, ไม้บรรทัดด้านบน/ซ้ายเป็นเมตร) แล้วกด <b>บันทึก</b>
+        </p>
+      )}
 
       {room && settings && (
-        <section className="bg-white rounded-xl shadow p-3">
-          {mode === '3d' ? (
-            <Suspense fallback={<p className="text-slate-500">กำลังโหลดมุมมอง 3D...</p>}>
-              <Plan3D
+        <section className="bg-white rounded-xl shadow p-3 space-y-2">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+            <div className="min-w-0 flex-1">
+              {mode === '3d' ? (
+                <Suspense fallback={<p className="text-slate-500">กำลังโหลดมุมมอง 3D...</p>}>
+                  <Plan3D
+                    room={room}
+                    acUnits={acPins}
+                    sensors={view.sensors}
+                    heatmap={heatmap}
+                    tMin={settings.temp_min}
+                    tMax={settings.temp_max}
+                    tool={activeTool}
+                    onPlace={onPlace}
+                    onMove={onMove}
+                    onPointer={setPointer}
+                    selectable={isAdmin}
+                    selected={selectedItem ? selected : null}
+                    onSelect={onSelect}
+                    marker={pendingAc}
+                    onUnsupported={() => {
+                      setNo3d(true);
+                      setMode('2d');
+                    }}
+                  />
+                </Suspense>
+              ) : (
+                <Plan2D
+                  room={room}
+                  acUnits={acPins}
+                  sensors={view.sensors}
+                  heatmap={heatmap}
+                  tMin={settings.temp_min}
+                  tMax={settings.temp_max}
+                  planUrl={room.plan2d_path ? `/api/rooms/${room.id}/plan2d?v=${encodeURIComponent(room.plan2d_path)}` : null}
+                  editable={activeTool === 'place-ac' || activeTool === 'place-sensor'}
+                  draggable={activeTool === 'move'}
+                  onPlace={onPlace}
+                  onMove={onMove}
+                  onPointer={setPointer}
+                  onSelect={isAdmin ? onSelect : undefined}
+                  selected={selectedItem ? selected : null}
+                  showGrid={showGrid}
+                  marker={pendingAc}
+                />
+              )}
+            </div>
+            {isAdmin && selectedItem && (
+              <PinPanel
+                key={`${selected.kind}:${selected.id}:${selectedItem.x_m}:${selectedItem.y_m}:${selectedItem.code ?? ''}:${selectedItem.name}`}
+                kind={selected.kind}
+                item={selectedItem}
                 room={room}
-                acUnits={acPins}
-                sensors={sensors}
-                heatmap={heatmap}
-                tMin={settings.temp_min}
-                tMax={settings.temp_max}
-                onUnsupported={() => {
-                  setNo3d(true);
-                  setMode('2d');
-                }}
+                existingCodes={activeCodes}
+                onUpdate={updateSelected}
+                onDisable={removeSelected}
+                onRemove={removeSelected}
+                onClose={() => setSelected(null)}
               />
-            </Suspense>
-          ) : (
-          <Plan2D
-            room={room}
-            acUnits={acPins}
-            sensors={sensors}
-            heatmap={heatmap}
-            tMin={settings.temp_min}
-            tMax={settings.temp_max}
-            planUrl={room.plan2d_path ? `/api/rooms/${room.id}/plan2d?v=${encodeURIComponent(room.plan2d_path)}` : null}
-            editable={isAdmin && (tool === 'place-ac' || tool === 'place-sensor')}
-            draggable={isAdmin && tool === 'move'}
-            onPlace={onPlace}
-            onMove={onMove}
-          />
-          )}
+            )}
+          </div>
+          <Legend tMin={settings.temp_min} tMax={settings.temp_max} />
         </section>
       )}
     </div>

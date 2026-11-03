@@ -16,7 +16,8 @@ const WHT = 0xf4f6fa;
 const METAL = 0x555b6b;
 const DARK = 0x15171f;
 
-export function buildCoWorkingScene(THREE) {
+// `acUnits: false` leaves out the four ceiling cassettes, for callers that draw ACs from the database instead.
+export function buildCoWorkingScene(THREE, { acUnits = true } = {}) {
   const { width: W, depth: D, height: H } = ROOM;
   const root = new THREE.Group();
   root.name = 'co-working';
@@ -193,7 +194,7 @@ export function buildCoWorkingScene(THREE) {
   });
 
   // Four 4-way ceiling cassettes on the room centre line, equally spaced.
-  AC_X.forEach((x, i) => {
+  if (acUnits) AC_X.forEach((x, i) => {
     const g = group(`ac-${i + 1}`, root, x, 0, AC_Z);
     box(0.84, 0.2, 0.84, 0xf2f4f8, 0, H - 0.2, 0, g);
     box(0.92, 0.04, 0.92, 0xe3e7ee, 0, H - 0.24, 0, g);
