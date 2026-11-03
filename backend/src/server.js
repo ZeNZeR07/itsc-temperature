@@ -22,8 +22,8 @@ export async function startServer(env = process.env, { logger } = {}) {
     logger.warn('No users exist yet: every login-protected endpoint will answer 401. Run `npm run create-admin -w backend -- --username <name>` to create the first admin.');
   }
 
-  const { app, services } = createAppContext({ db, config, logger });
   const bus = createEventBus();
+  const { app, services } = createAppContext({ db, config, logger, bus, clock: systemClock });
   const server = await new Promise((resolve, reject) => {
     const s = http.createServer(app);
     s.once('error', reject);
@@ -34,6 +34,7 @@ export async function startServer(env = process.env, { logger } = {}) {
 
   const io = attachSocket(server, { sessions: services.sessions, users: services.users, bus, publicBaseUrl: config.publicBaseUrl });
   const runtime = await startRuntime({ db, config, logger, bus, clock: systemClock, io });
+  services.attachNotifier(runtime.services.notifier);
 
   return {
     port,

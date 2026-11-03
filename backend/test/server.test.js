@@ -53,3 +53,28 @@ test('does not warn when a user exists', async () => {
   });
   expect(logger.warn).not.toHaveBeenCalled();
 });
+
+test('started server wires the live Telegram sender into POST /api/notifier/test', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'itsc-srv-'));
+  const env = { DB_PATH: path.join(dir, 'c.sqlite'), PORT: '0', COOKIE_SECURE: 'false', MQTT_ENABLED: 'false', DATA_DIR: dir };
+  const { openDb, runMigrations } = await import('../src/core/db.js');
+  const { createUsersRepo } = await import('../src/modules/auth/users.js');
+  const db = openDb(env.DB_PATH);
+  runMigrations(db);
+  await createUsersRepo(db, { rounds: 4 }).create({ username: 'admin', displayName: 'A', password: 'long-enough-pw', role: 'admin' });
+  db.close();
+  const srv = await startServer(env, { logger: spyLogger() });
+  cleanups.push(async () => {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${srv.port}`;
+  const login = await fetch(`${base}/api/auth/login`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'long-enough-pw' }),
+  });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const post = await fetch(`${base}/api/notifier/test`, { method: 'POST', headers: { cookie } });
+  expect(await post.json()).toEqual({ ok: false, error: 'token_missing' });
+  expect((await fetch(`${base}/api/incidents`, { headers: { cookie } })).status).toBe(200);
+  expect((await fetch(`${base}/api/rules`, { headers: { cookie } })).status).toBe(200);
+});

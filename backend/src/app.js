@@ -19,6 +19,8 @@ import { createDevicesRepo } from './modules/devices/repo.js';
 import { createIncidentsService } from './modules/incidents/service.js';
 import { createIncidentsRoutes } from './modules/incidents/routes.js';
 import { createRulesRoutes } from './modules/rules/routes.js';
+import { createNotificationQueue } from './modules/notifier/queue.js';
+import { createNotifierRoutes } from './modules/notifier/routes.js';
 
 const FRONTEND_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
 
@@ -37,6 +39,9 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   const devices = createDevicesRepo(db, { clock });
   // Not started here: the runtime owns the rule/reminder subscriptions, routes only use transitions.
   const incidents = createIncidentsService({ db, bus, clock });
+  // The queue is a stateless DB wrapper; the sender only exists once the runtime has started.
+  const notifierQueue = createNotificationQueue({ db, clock });
+  let notifierSender = null;
 
   const app = express();
   app.disable('x-powered-by');
@@ -67,6 +72,9 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   api.use('/users', createUsersRoutes({ users, sessions, audit, requireAuth, requireRole }));
   api.use('/incidents', createIncidentsRoutes({ incidents, audit, requireAuth, requireRole }));
   api.use('/rules', createRulesRoutes({ db, audit, requireAuth, requireRole }));
+  api.use('/notifier', createNotifierRoutes({
+    settings, queue: notifierQueue, config, audit, getSender: () => notifierSender, requireAuth, requireRole,
+  }));
   api.use(notFound);
 
   app.use('/api', api);
@@ -80,5 +88,6 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   }
 
   app.use(createErrorHandler(logger));
-  return { app, services: { audit, settings, users, sessions, auth, requireAuth, requireRole, devices, incidents, bus, clock } };
+  return { app, services: { audit, settings, users, sessions, auth, requireAuth, requireRole, devices, incidents, bus, clock,
+      attachNotifier: ({ sender }) => { notifierSender = sender; } } };
 }
