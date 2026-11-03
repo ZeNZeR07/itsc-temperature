@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../api.js';
 import { errorMessage } from '../lib/errors.js';
-import { formatDateTime } from '../lib/format.js';
+import { formatDateTime, formatTemp, formatTime } from '../lib/format.js';
+import PageHeader from '../components/PageHeader.jsx';
+import Notice from '../components/Notice.jsx';
+import LoadingState from '../components/LoadingState.jsx';
+import { useConfirm } from '../components/ConfirmDialog.jsx';
+import { toast } from '../components/Toast.jsx';
 
 const MIN_POINTS = 5;
 const COLORS = ['#0284c7', '#16a34a', '#9333ea', '#ea580c', '#0d9488'];
@@ -14,6 +19,8 @@ function Wizard({ sensors }) {
   const [ref, setRef] = useState('');
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
+  const [confirm, confirmDialog] = useConfirm();
+  const chosen = sensors.find((s) => String(s.id) === sensorId);
 
   async function start() {
     setError(null);
@@ -35,12 +42,23 @@ function Wizard({ sensors }) {
         body: { referenceTemp: Number(ref) },
       });
       setSession(d.session);
+      setRef('');
+      toast(`บันทึกจุดที่ ${d.session?.points?.length ?? ''} แล้ว`);
     } catch (err) {
       setError(errorMessage(err));
     }
   }
 
   async function finish(action) {
+    if (action === 'discard') {
+      const ok = await confirm({
+        title: 'ยกเลิก session นี้?',
+        message: `จุดที่บันทึกไว้ ${session?.points?.length ?? 0} จุดจะถูกทิ้ง และ offset ของเซนเซอร์จะไม่เปลี่ยน`,
+        confirmLabel: 'ทิ้ง session นี้',
+        cancelLabel: 'กลับไปทำต่อ',
+      });
+      if (!ok) return;
+    }
     setError(null);
     try {
       await apiFetch(`/api/calibration/sessions/${session.id}/${action}`, { method: 'POST' });
@@ -56,8 +74,9 @@ function Wizard({ sensors }) {
 
   return (
     <div className="space-y-4">
-      {done && <p role="status" className="rounded bg-green-50 text-green-800 p-2">{done}</p>}
-      {error && <p role="alert" className="text-red-600">{error}</p>}
+      {done && <Notice tone="success"><span role="status">{done}</span></Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {confirmDialog}
 
       <section className="bg-white rounded-xl shadow p-4">
         <h2 className="font-medium mb-2">ขั้น 1: เลือกเซนเซอร์</h2>
@@ -74,7 +93,10 @@ function Wizard({ sensors }) {
             เริ่ม Calibration
           </button>
         </div>
-        <p className="text-xs text-slate-500 mt-1">ไม่จำเป็นต้อง Calibration — เซนเซอร์ใช้งานได้ทันทีด้วย offset = 0</p>
+        {chosen && <p className="text-sm mt-2">{`offset ปัจจุบัน: ${fmt2(chosen.offset_c ?? 0)} °C`}</p>}
+        <p className="text-xs text-slate-500 mt-1">
+          ไม่จำเป็นต้อง Calibration — เซนเซอร์ใช้งานได้ทันทีด้วย offset = 0 · offset คือค่าที่ระบบบวกเพิ่มให้ค่าจากเซนเซอร์ก่อนแสดงผล
+        </p>
       </section>
 
       {session && (
@@ -93,7 +115,7 @@ function Wizard({ sensors }) {
             </form>
             {n > 0 && (
               <table className="w-full text-sm mt-2">
-                <thead><tr className="text-left text-slate-500"><th>เวลา</th><th>reference</th><th>เซนเซอร์ (raw)</th></tr></thead>
+                <thead><tr className="text-left text-slate-500"><th>เวลา</th><th>reference (เทอร์โมมิเตอร์อ้างอิง)</th><th>เซนเซอร์ (raw = ค่าดิบก่อนปรับ)</th></tr></thead>
                 <tbody>
                   {session.points.map((p) => (
                     <tr key={p.id} className="border-t">
@@ -110,11 +132,16 @@ function Wizard({ sensors }) {
           <section className="bg-white rounded-xl shadow p-4">
             <h2 className="font-medium mb-2">ขั้น 3: ผลลัพธ์</h2>
             {result ? (
-              <ul className="text-sm space-y-1">
-                <li>ความคลาดเคลื่อนเฉลี่ย: {fmt2(result.meanError)} °C</li>
-                <li>SD: {fmt2(result.sd)}</li>
-                <li>offset ที่แนะนำ: {fmt2(result.suggestedOffset)} °C</li>
-              </ul>
+              <>
+                <ul className="text-sm space-y-1">
+                  <li>ความคลาดเคลื่อนเฉลี่ย: {fmt2(result.meanError)} °C</li>
+                  <li>SD: {fmt2(result.sd)}</li>
+                  <li className="font-medium">offset ที่แนะนำ: {fmt2(result.suggestedOffset)} °C</li>
+                </ul>
+                <p className="text-xs text-slate-500 mt-2">
+                  ความคลาดเคลื่อน = ค่าเซนเซอร์ − ค่าอ้างอิง · SD (ส่วนเบี่ยงเบนมาตรฐาน) ยิ่งน้อยยิ่งคงที่ ถ้าเกิน 0.3 °C ควรตรวจการวางเทอร์โมมิเตอร์ · offset ที่แนะนำ = −ความคลาดเคลื่อนเฉลี่ย
+                </p>
+              </>
             ) : (
               <p className="text-slate-500">ยังไม่มีข้อมูล</p>
             )}
@@ -125,8 +152,13 @@ function Wizard({ sensors }) {
             <button type="button" disabled={n < MIN_POINTS} onClick={() => finish('apply')} className="rounded bg-green-600 text-white px-3 py-1 disabled:opacity-50">
               นำไปใช้
             </button>
-            <button type="button" onClick={() => finish('discard')} className="rounded border px-3 py-1">ยกเลิก</button>
+            <button type="button" onClick={() => finish('discard')} className="rounded border border-red-300 text-red-700 px-3 py-1">ยกเลิก session</button>
             <button type="button" onClick={() => setSession(null)} className="rounded border px-3 py-1">ข้าม (ใช้ offset = 0)</button>
+            <ul className="w-full text-xs text-slate-500 list-disc pl-5">
+              <li>นำไปใช้ — ตั้ง offset ของเซนเซอร์เป็นค่าที่แนะนำ (ต้องมีอย่างน้อย {MIN_POINTS} จุด)</li>
+              <li>ยกเลิก session — ทิ้งจุดที่บันทึก ไม่เปลี่ยน offset</li>
+              <li>ข้าม — ปิดหน้าตัวช่วยนี้ไปก่อน ไม่เปลี่ยน offset</li>
+            </ul>
           </section>
         </>
       )}
@@ -134,8 +166,6 @@ function Wizard({ sensors }) {
   );
 }
 
-const hhmm = (ms) =>
-  new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
 
 function Compare({ sensors }) {
   const [selected, setSelected] = useState([]);
@@ -191,9 +221,9 @@ function Compare({ sensors }) {
           <ResponsiveContainer>
             <LineChart data={rows}>
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="ts" tickFormatter={hhmm} />
-              <YAxis domain={['auto', 'auto']} unit="°C" />
-              <Tooltip labelFormatter={hhmm} />
+              <XAxis dataKey="ts" tickFormatter={formatTime} minTickGap={24} />
+              <YAxis domain={['auto', 'auto']} unit="°C" width={56} />
+              <Tooltip labelFormatter={formatTime} formatter={(v) => formatTemp(v)} />
               <Legend />
               {series.map((s, i) => (
                 <Line
@@ -215,12 +245,15 @@ function Compare({ sensors }) {
 
 export default function CalibrationPage() {
   const [tab, setTab] = useState('wizard');
-  const [sensors, setSensors] = useState([]);
+  const [sensors, setSensors] = useState(null);
+  const [error, setError] = useState(null);
 
-  const load = useCallback(
-    () => apiFetch('/api/sensors').then((d) => setSensors((d.sensors ?? []).filter((s) => s.state !== 'disabled'))).catch(() => {}),
-    [],
-  );
+  const load = useCallback(() => {
+    setError(null);
+    return apiFetch('/api/sensors')
+      .then((d) => setSensors((d.sensors ?? []).filter((s) => s.state !== 'disabled')))
+      .catch(() => setError('โหลดรายชื่อเซนเซอร์ไม่สำเร็จ'));
+  }, []);
   useEffect(() => {
     load();
   }, [load]);
@@ -229,16 +262,26 @@ export default function CalibrationPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold">Calibration</h1>
+      <PageHeader
+        title="สอบเทียบเซนเซอร์ (Calibration)"
+        description="เทียบค่าเซนเซอร์กับเทอร์โมมิเตอร์อ้างอิงเพื่อหาค่า offset หรือเปรียบเทียบเซนเซอร์ที่วางชิดกัน"
+      />
+      {error && <Notice tone="error" onRetry={load}>{error}</Notice>}
       <div role="tablist" className="flex gap-2">
         <button role="tab" type="button" aria-selected={tab === 'wizard'} className={tabClass('wizard')} onClick={() => setTab('wizard')}>
-          Calibration
+          สอบเทียบ
         </button>
         <button role="tab" type="button" aria-selected={tab === 'compare'} className={tabClass('compare')} onClick={() => setTab('compare')}>
           เปรียบเทียบเซนเซอร์
         </button>
       </div>
-      {tab === 'wizard' ? <Wizard sensors={sensors} /> : <Compare sensors={sensors} />}
+      {sensors === null ? (
+        !error && <LoadingState />
+      ) : tab === 'wizard' ? (
+        <Wizard sensors={sensors} />
+      ) : (
+        <Compare sensors={sensors} />
+      )}
     </div>
   );
 }

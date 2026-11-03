@@ -57,6 +57,7 @@ export function useConfirm() {
       title={req.title}
       message={req.message}
       confirmLabel={req.confirmLabel}
+      cancelLabel={req.cancelLabel}
       tone={req.tone}
       onConfirm={() => close(true)}
       onCancel={onCancel}
