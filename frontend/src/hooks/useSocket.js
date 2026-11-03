@@ -49,7 +49,12 @@ function subscribe(l) {
   return () => listeners.delete(l);
 }
 
+// Also makes sure the app-wide socket exists: the layout shows this status on every page,
+// including pages that never subscribe to an event (otherwise it would read "ขาดการเชื่อมต่อ").
 export function useSocketStatus() {
+  useEffect(() => {
+    getSocket();
+  }, []);
   return useSyncExternalStore(subscribe, () => state);
 }
 

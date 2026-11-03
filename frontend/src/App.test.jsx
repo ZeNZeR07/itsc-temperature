@@ -33,11 +33,12 @@ test('unauthenticated users see the login page', async () => {
   expect(await screen.findByText('เข้าสู่ระบบ ITSC')).toBeInTheDocument();
 });
 
-test('viewer: name + role in top bar, no จัดการ/Calibration in the DOM', async () => {
+test('viewer: name + role in top bar, no จัดการ/สอบเทียบเซนเซอร์ in the DOM', async () => {
   mockMe({ id: 3, username: 'v', displayName: 'นพคุณ ชมภูไชยเกิด', role: 'viewer', active: true });
   const { container } = render(<App />);
   expect(await screen.findByText('นพคุณ ชมภูไชยเกิด (ผู้เข้าชม)')).toBeInTheDocument();
   expect(container.textContent).not.toContain('จัดการ');
+  expect(container.textContent).not.toContain('สอบเทียบ');
   expect(container.textContent).not.toContain('Calibration');
 });
 
