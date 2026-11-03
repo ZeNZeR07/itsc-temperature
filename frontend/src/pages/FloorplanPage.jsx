@@ -459,7 +459,7 @@ export default function FloorplanPage() {
         <p role="status" className="text-green-700">{saving ? 'กำลังบันทึก...' : notice}</p>
       )}
       {toast && (
-        <div role="status" className="fixed bottom-4 right-4 z-50 rounded-lg bg-green-700 px-4 py-3 text-white shadow-lg">
+        <div role="status" data-testid="toast" className="fixed bottom-4 right-4 z-50 rounded-lg bg-green-700 px-4 py-3 text-white shadow-lg">
           {toast}
         </div>
       )}
