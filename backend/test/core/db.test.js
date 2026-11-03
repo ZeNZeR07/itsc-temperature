@@ -77,3 +77,34 @@ test('sensor state and incident state constraints', () => {
   expect(() => db.prepare("insert into sensors(mac,state) values('aa','weird')").run()).toThrow();
   expect(() => db.prepare("insert into incidents(type,target_kind,target_id,state,opened_at) values('t','sensor',1,'weird',1)").run()).toThrow();
 });
+
+test('004_room_hours: seeded Co-Working becomes Mon-Fri 08:00-20:00, closed Sat/Sun', () => {
+  const db = fresh();
+  const rows = db.prepare('select weekday, open_time, close_time from room_hours where room_id = 1 order by weekday').all();
+  expect(rows).toEqual([1, 2, 3, 4, 5].map((weekday) => ({ weekday, open_time: '08:00', close_time: '20:00' })));
+});
+
+test('004_room_hours migrates every existing room and rejects bad weekdays / duplicates', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const migDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migrations');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-'));
+  for (const f of fs.readdirSync(migDir).filter((f) => f < '004')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
+  const db = openDb(':memory:');
+  runMigrations(db, tmp);
+  const add = db.prepare('INSERT INTO rooms(id, name, width_m, depth_m, height_m, open_time, close_time, open_days) VALUES (?, ?, 5, 5, 3, ?, ?, ?)');
+  add.run(2, 'Weekend', '09:00', '13:00', '6,7');
+  add.run(3, 'No days', '09:00', '13:00', '');
+  add.run(4, 'Dup days', '07:30', '16:30', '1,1,3');
+  expect(runMigrations(db)).toEqual(['004_room_hours.sql']);
+  const of = (id) => db.prepare('select weekday, open_time, close_time from room_hours where room_id = ? order by weekday').all(id);
+  expect(of(2)).toEqual([{ weekday: 6, open_time: '09:00', close_time: '13:00' }, { weekday: 7, open_time: '09:00', close_time: '13:00' }]);
+  expect(of(3)).toEqual([]);
+  expect(of(4).map((r) => r.weekday)).toEqual([1, 3]);
+  const ins = db.prepare('INSERT INTO room_hours(room_id, weekday, open_time, close_time) VALUES (?, ?, ?, ?)');
+  expect(() => ins.run(2, 8, '08:00', '09:00')).toThrow();
+  expect(() => ins.run(2, 6, '08:00', '09:00')).toThrow();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

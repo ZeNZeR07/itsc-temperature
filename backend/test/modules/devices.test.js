@@ -84,7 +84,7 @@ test('listSensors filters; setSensorOffset stores offset and time', () => {
 
 test('rooms: list, create, update', () => {
   expect(repo.listRooms()).toHaveLength(1);
-  const r = repo.createRoom({ name: 'HQ', width_m: 10, depth_m: 5, height_m: 3, open_time: '09:00', close_time: '17:00', open_days: '1,2' });
+  const r = repo.createRoom({ name: 'HQ', width_m: 10, depth_m: 5, height_m: 3, hours: [{ weekday: 1, open_time: '09:00', close_time: '17:00' }] });
   expect(repo.getRoom(r.id).name).toBe('HQ');
   expect(repo.updateRoom(r.id, { name: 'HQ2', width_m: 12 })).toMatchObject({ name: 'HQ2', width_m: 12 });
   expect(repo.getRoom(9999)).toBeUndefined();
@@ -113,5 +113,38 @@ describe('gateway online tracking', () => {
     devices.touchGateway('gw_back');
     devices.setGatewayOnline('gw_back', false);
     expect(devices.touchGateway('gw_back').online).toBe(1);
+  });
+});
+
+describe('room hours', () => {
+  const WEEKDAYS = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, open_time: '08:00', close_time: '20:00' }));
+
+  test('getRoom/listRooms include hours sorted by weekday and hide the legacy columns', () => {
+    const room = repo.getRoom(1);
+    expect(room.hours).toEqual(WEEKDAYS);
+    expect(room).not.toHaveProperty('open_time');
+    expect(room).not.toHaveProperty('close_time');
+    expect(room).not.toHaveProperty('open_days');
+    expect(repo.listRooms()[0].hours).toEqual(WEEKDAYS);
+  });
+
+  test('setRoomHours replaces the whole set; empty = closed every day', () => {
+    const next = [{ weekday: 6, open_time: '09:00', close_time: '13:00' }, { weekday: 1, open_time: '07:00', close_time: '18:00' }];
+    expect(repo.setRoomHours(1, next).hours).toEqual([next[1], next[0]]);
+    expect(repo.setRoomHours(1, []).hours).toEqual([]);
+  });
+
+  test('setRoomHours is atomic: an invalid row leaves the old set', () => {
+    expect(() => repo.setRoomHours(1, [
+      { weekday: 1, open_time: '08:00', close_time: '12:00' },
+      { weekday: 2, open_time: '12:00', close_time: '08:00' },
+    ])).toThrow('close_before_open');
+    expect(repo.getRoom(1).hours).toEqual(WEEKDAYS);
+  });
+
+  test('createRoom accepts optional hours', () => {
+    const r = repo.createRoom({ name: 'Sat', width_m: 5, depth_m: 5, height_m: 3, hours: [{ weekday: 6, open_time: '09:00', close_time: '13:00' }] });
+    expect(r.hours).toEqual([{ weekday: 6, open_time: '09:00', close_time: '13:00' }]);
+    expect(repo.createRoom({ name: 'None', width_m: 5, depth_m: 5, height_m: 3 }).hours).toEqual([]);
   });
 });

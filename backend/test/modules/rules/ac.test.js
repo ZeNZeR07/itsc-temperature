@@ -74,7 +74,7 @@ function setup() {
     eng.evaluateEstimates({ roomId: 1, tsMin });
   };
   const only = (key) => signals.filter((s) => s.ruleKey === key);
-  return { db, acs, eng, signals, feed, only, ins };
+  return { db, acs, eng, signals, feed, only, ins, devices };
 }
 
 test('engine A: one AC 1.6 hotter for 30 min in open hours -> single ac trigger; none outside hours', () => {
@@ -163,4 +163,51 @@ test('disabled AC rules emit nothing', () => {
   e.db.prepare("UPDATE alert_rules SET enabled = 0 WHERE rule_key LIKE 'ac_%'").run();
   for (let i = 0; i < 40; i++) e.feed(TUE_10_BKK + i * MIN, [24, 27, 24, 24]);
   expect(e.signals).toHaveLength(0);
+});
+
+// Per-weekday opening hours (room_hours, migration 004). 2026-11-07 is a Saturday, 2026-11-08 a Sunday.
+const SAT = (hh, mm = 0) => Date.UTC(2026, 10, 7, hh - 7, mm);
+const SUN_10_BKK = Date.UTC(2026, 10, 8, 3, 0);
+function withSaturday(e) {
+  e.devices.setRoomHours(1, [
+    ...[1, 2, 3, 4, 5].map((weekday) => ({ weekday, open_time: '08:00', close_time: '20:00' })),
+    { weekday: 6, open_time: '09:00', close_time: '13:00' },
+  ]);
+  return e;
+}
+
+test('hours: weekday 08:00-20:00 - rule A runs at 19:00, not at 20:00 (closing time)', () => {
+  const e = setup();
+  const t19 = Date.UTC(2026, 10, 3, 12, 0); // Tue 19:00
+  for (let i = 0; i < 30; i++) e.feed(t19 + i * MIN, [24, 25.6, 24, 24]);
+  expect(e.only('ac_zone_hotter')).toHaveLength(1);
+  const late = setup();
+  const t20 = Date.UTC(2026, 10, 3, 13, 0); // Tue 20:00 = closing time
+  for (let i = 0; i < 40; i++) late.feed(t20 + i * MIN, [24, 25.6, 24, 24]);
+  expect(late.only('ac_zone_hotter')).toHaveLength(0);
+});
+
+test('hours: Saturday 09:00-13:00 - A runs inside, not after 13:00; C evaluates at 10:00 (open + 60)', () => {
+  const a = withSaturday(setup());
+  for (let i = 0; i < 30; i++) a.feed(SAT(10) + i * MIN, [24, 25.6, 24, 24]);
+  expect(a.only('ac_zone_hotter')).toHaveLength(1);
+
+  const after = withSaturday(setup());
+  for (let i = 0; i < 40; i++) after.feed(SAT(13) + i * MIN, [24, 25.6, 24, 24]);
+  expect(after.only('ac_zone_hotter')).toHaveLength(0);
+
+  const c = withSaturday(setup());
+  c.feed(SAT(9), [25, 25, 27.5, 25]); // 09:00 is the opening minute on Saturday, not open + 60
+  expect(c.only('ac_slow_cooldown')).toHaveLength(0);
+  c.feed(SAT(10), [25, 25, 27.5, 25]);
+  expect(c.only('ac_slow_cooldown')).toEqual([expect.objectContaining({ targetId: c.acs[2].id, signal: 'trigger' })]);
+});
+
+test('hours: a closed Sunday runs neither A nor C', () => {
+  const e = withSaturday(setup());
+  for (let i = 0; i < 40; i++) e.feed(SUN_10_BKK + i * MIN, [24, 25.6, 24, 24]);
+  expect(e.only('ac_zone_hotter')).toHaveLength(0);
+  const c = withSaturday(setup());
+  c.feed(Date.UTC(2026, 10, 8, 2, 0), [25, 25, 27.5, 25]); // Sun 09:00
+  expect(c.only('ac_slow_cooldown')).toHaveLength(0);
 });

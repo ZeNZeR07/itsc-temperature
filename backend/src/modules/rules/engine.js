@@ -1,6 +1,7 @@
 import { tempOutOfRange, sensorOffline, gatewayOffline, lowBattery } from './evaluators.js';
 import { acZoneHotter, acBaselineDev, acSlowCooldown } from './acEvaluators.js';
-import { zonedParts, parseHHMM } from '../../core/time.js';
+import { zonedParts } from '../../core/time.js';
+import { isOpenAt, minutesSinceOpen } from '../devices/hours.js';
 
 export function createRulesEngine({ db, bus, clock, settings, devices, timezone = 'Asia/Bangkok' }) {
   const clockTz = timezone;
@@ -55,17 +56,12 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   }
 
+  // Opening hours come from room.hours (room_hours, per weekday) via the shared hours helper.
   function openInfo(room, ms) {
-    const tz = clockTz;
-    const p = zonedParts(ms, tz);
-    const open = parseHHMM(room.open_time);
-    const close = parseHHMM(room.close_time);
-    const days = String(room.open_days ?? '').split(',');
-    const isOpenDay = days.includes(String(p.weekday));
-    const mod = p.hour * 60 + p.minute;
+    const p = zonedParts(ms, clockTz);
     return {
-      withinOpenHours: isOpenDay && open !== null && close !== null && mod >= open && mod < close,
-      minutesSinceOpen: isOpenDay && open !== null ? mod - open : null,
+      withinOpenHours: isOpenAt(room.hours, ms, clockTz),
+      minutesSinceOpen: minutesSinceOpen(room.hours, ms, clockTz),
       date: `${p.year}-${p.month}-${p.day}`,
     };
   }

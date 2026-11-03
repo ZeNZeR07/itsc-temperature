@@ -62,20 +62,68 @@ test('sensor PATCH errors: out_of_room, sensor_needs_room, bad name, unknown roo
   expect(audits('devices.sensor.update')).toHaveLength(0);
 });
 
-test('rooms: create validates HH:MM and open_days, patch updates, audit written', async () => {
-  const good = { name: 'ห้อง HQ', width_m: 10, depth_m: 8, height_m: 3, open_time: '08:30', close_time: '17:00', open_days: '1,2,3,4,5' };
+test('rooms: create with optional per-weekday hours, legacy single-time fields rejected, patch updates, audit written', async () => {
+  const good = { name: 'ห้อง HQ', width_m: 10, depth_m: 8, height_m: 3, hours: [{ weekday: 6, open_time: '09:00', close_time: '13:00' }] };
   const r = await as(admin, 'post', '/api/rooms', good);
   expect(r.status).toBe(201);
-  expect(r.body.room).toMatchObject({ name: 'ห้อง HQ', open_time: '08:30' });
-  for (const bad of [{ open_time: '8:30' }, { close_time: '25:00' }, { open_days: '8' }, { open_days: '1,,2' }, { width_m: 0 }]) {
-    expect((await as(admin, 'post', '/api/rooms', { ...good, ...bad })).status).toBe(400);
+  expect(r.body.room).toMatchObject({ name: 'ห้อง HQ', hours: [{ weekday: 6, open_time: '09:00', close_time: '13:00' }] });
+  const noHours = await as(admin, 'post', '/api/rooms', { name: 'x', width_m: 1, depth_m: 1, height_m: 1 });
+  expect(noHours.status).toBe(201);
+  expect(noHours.body.room.hours).toEqual([]);
+  for (const bad of [{ open_time: '08:30' }, { close_time: '17:00' }, { open_days: '1,2' }, { width_m: 0 },
+    { hours: [{ weekday: 1, open_time: '18:00', close_time: '08:00' }] }]) {
+    const b = await as(admin, 'post', '/api/rooms', { ...good, ...bad });
+    expect(b.status).toBe(400);
+    expect(b.body.error).toBe('validation_error');
   }
-  const p = await as(admin, 'patch', `/api/rooms/${r.body.room.id}`, { close_time: '18:00' });
-  expect(p.body.room.close_time).toBe('18:00');
+  const p = await as(admin, 'patch', `/api/rooms/${r.body.room.id}`, { name: 'HQ 2' });
+  expect(p.body.room).toMatchObject({ name: 'HQ 2', hours: good.hours });
   expect((await as(admin, 'patch', '/api/rooms/999', { name: 'x' })).status).toBe(404);
-  expect((await as(admin, 'patch', '/api/rooms/1', { open_days: 'mon' })).status).toBe(400);
-  expect(audits('devices.room.create')).toHaveLength(1);
+  expect((await as(admin, 'patch', '/api/rooms/1', { open_days: '1' })).status).toBe(400);
+  expect((await as(admin, 'patch', '/api/rooms/1', { close_time: '18:00' })).status).toBe(400);
+  expect(audits('devices.room.create')).toHaveLength(2);
   expect(audits('devices.room.update')).toHaveLength(1);
+});
+
+test('GET rooms include hours sorted by weekday', async () => {
+  const mf = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, open_time: '08:00', close_time: '20:00' }));
+  expect((await as(viewer, 'get', '/api/rooms')).body.rooms[0].hours).toEqual(mf);
+  const one = (await as(viewer, 'get', '/api/rooms/1')).body.room;
+  expect(one.hours).toEqual(mf);
+  expect(one).not.toHaveProperty('open_time');
+});
+
+test('PUT /api/rooms/:id/hours replaces the week in one go, validates, admin-only, audited', async () => {
+  const week = [
+    { weekday: 6, open_time: '09:00', close_time: '13:00' },
+    { weekday: 1, open_time: '07:30', close_time: '18:00' },
+  ];
+  for (const cookie of [staff, viewer]) expect((await as(cookie, 'put', '/api/rooms/1/hours', { hours: week })).status).toBe(403);
+  const r = await as(admin, 'put', '/api/rooms/1/hours', { hours: week });
+  expect(r.status).toBe(200);
+  expect(r.body.room.hours).toEqual([week[1], week[0]]);
+  expect(audits('devices.room.hours')).toHaveLength(1);
+  expect(JSON.parse(audits('devices.room.hours')[0].detail)).toMatchObject({ id: 1, weekdays: [1, 6] });
+
+  const bads = [
+    { hours: [{ weekday: 1, open_time: '20:00', close_time: '08:00' }] },
+    { hours: [{ weekday: 1, open_time: '08:00', close_time: '08:00' }] },
+    { hours: [{ weekday: 1, open_time: '8:00', close_time: '20:00' }] },
+    { hours: [{ weekday: 0, open_time: '08:00', close_time: '20:00' }] },
+    { hours: [{ weekday: 8, open_time: '08:00', close_time: '20:00' }] },
+    { hours: [{ weekday: 2, open_time: '08:00', close_time: '20:00' }, { weekday: 2, open_time: '09:00', close_time: '10:00' }] },
+    { hours: [{ weekday: 1, open_time: '08:00', close_time: '20:00', extra: 1 }] },
+    {},
+  ];
+  for (const bad of bads) {
+    const b = await as(admin, 'put', '/api/rooms/1/hours', bad);
+    expect(b.status).toBe(400);
+    expect(b.body.error).toBe('validation_error');
+  }
+  expect((await as(viewer, 'get', '/api/rooms/1')).body.room.hours).toEqual([week[1], week[0]]);
+  expect((await as(admin, 'put', '/api/rooms/1/hours', { hours: [] })).body.room.hours).toEqual([]);
+  expect((await as(admin, 'put', '/api/rooms/999/hours', { hours: [] })).status).toBe(404);
+  expect(audits('devices.room.hours')).toHaveLength(2);
 });
 
 test('AC units: create, out_of_room, patch, soft delete', async () => {
@@ -97,4 +145,20 @@ test('AC units: create, out_of_room, patch, soft delete', async () => {
   expect(audits('devices.ac.create')).toHaveLength(1);
   expect(audits('devices.ac.update')).toHaveLength(1);
   expect(audits('devices.ac.delete')).toHaveLength(1);
+});
+
+test('GET /api/sensors filters by roomId and state', async () => {
+  const bound = addSensor(db, { mac: 'bb', roomId: 1, state: 'active', x: 1, y: 1 });
+  expect((await as(viewer, 'get', '/api/sensors?roomId=1')).body.sensors.map((s) => s.id)).toEqual([bound]);
+  expect((await as(viewer, 'get', '/api/sensors?state=unassigned')).body.sensors.map((s) => s.id)).toEqual([sid]);
+  expect((await as(viewer, 'get', '/api/sensors?roomId=1&state=unassigned')).body.sensors).toEqual([]);
+  expect((await as(viewer, 'get', '/api/sensors')).body.sensors).toHaveLength(2);
+  expect((await as(viewer, 'get', '/api/sensors?state=nope')).status).toBe(400);
+});
+
+test('"ย้ายออกจากศูนย์": PATCH roomId null + state unassigned clears the room and position', async () => {
+  const bound = addSensor(db, { mac: 'cc', roomId: 1, state: 'active', x: 2, y: 2 });
+  const r = await as(admin, 'patch', `/api/sensors/${bound}`, { roomId: null, x_m: null, y_m: null, state: 'unassigned' });
+  expect(r.status).toBe(200);
+  expect(r.body.sensor).toMatchObject({ room_id: null, x_m: null, y_m: null, state: 'unassigned' });
 });
