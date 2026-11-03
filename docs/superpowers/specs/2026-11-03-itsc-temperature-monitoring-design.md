@@ -42,6 +42,7 @@
 | ความคลาดเคลื่อน ≤ 5% (9.1.4) | ≤ ±0.5 °C หลัง calibration (และยังรายงานเป็น % ได้) | % ของอุณหภูมิไม่มีความหมายทางมาตรวิทยา |
 | mockup มีปุ่ม "แจ้งเตือน LINE" | ใช้ Telegram เท่านั้น | ตรงกับเนื้อหาเอกสาร |
 | ผู้ใช้เก็บใน `auth-config.json` (ต้นแบบ) | เก็บในตาราง `users` | ตรงกับข้อ 9.2.1.5 |
+| เวลาเปิด-ปิดศูนย์ชุดเดียวทุกวัน | ตั้งเวลาเปิด-ปิดแยกได้ทุกวันในสัปดาห์ (ตาราง `room_hours`) และการตั้งค่าเซนเซอร์อยู่ในหน้า "ตั้งค่าศูนย์" | ผู้ใช้ขอเพิ่ม (2026-11-03): เวลาเปิดศูนย์แต่ละวันไม่เท่ากัน |
 
 ---
 
@@ -123,7 +124,8 @@ Mosquitto ปิด anonymous ใช้ user แยกสำหรับ gateway
 ### 4.1 อุปกรณ์และผัง
 | ตาราง | คอลัมน์หลัก |
 |---|---|
-| `rooms` | id, name, site, width_m, depth_m, height_m, plan2d_path, model3d_path (nullable), open_time, close_time, open_days |
+| `rooms` | id, name, site, width_m, depth_m, height_m, plan2d_path, model3d_path (nullable) |
+| `room_hours` | room_id, weekday (1=จันทร์ … 7=อาทิตย์), open_time, close_time — เวลาเปิด-ปิดแยกรายวัน วันที่ไม่มีแถว = ปิด |
 | `ac_units` | id, room_id, code, name, x_m, y_m, active |
 | `gateways` | id, topic (unique), name, online, last_seen |
 | `sensors` | id, mac (unique), name, room_id (nullable), x_m, y_m, gateway_id, offset_c (default 0), calibrated_at, state (`unassigned`/`active`/`disabled`) |
