@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import FloorplanPage from './FloorplanPage.jsx';
 
 let authUser;
+let estimates;
 const handlers = {};
 vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: authUser }) }));
 vi.mock('../hooks/useSocket.js', () => ({
@@ -24,6 +25,7 @@ beforeEach(() => {
   authUser = { id: 1, role: 'admin' };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   vi.spyOn(window, 'confirm').mockReturnValue(true);
+  estimates = {};
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method, body: init.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
@@ -39,7 +41,7 @@ beforeEach(() => {
       ] });
     }
     if (url === '/api/rooms/1/ac-units') return res(200, { acUnits: [{ id: 1, code: 'AC-1', x_m: 2.985, y_m: 3.155, active: 1 }] });
-    if (url === '/api/rooms/1/estimates/latest') return res(200, { tsMin: 1, acUnits: [{ acId: 1, est_temp: 24.5, confidence: 0.5 }] });
+    if (url === '/api/rooms/1/estimates/latest') return res(200, { tsMin: 1, acUnits: [{ acId: 1, est_temp: 24.5, confidence: 0.5, ...estimates }] });
     if (url.startsWith('/api/rooms/1/heatmap')) return res(200, { cols: 0, rows: 0, cell: 0.25, values: [] });
     return res(200, {});
   }));
@@ -131,4 +133,15 @@ test('estimates:updated reloads estimates', async () => {
   const n = calls.filter((c) => c.url === '/api/rooms/1/estimates/latest').length;
   await act(async () => handlers['estimates:updated']({ roomId: 1, tsMin: 2 }));
   await waitFor(() => expect(calls.filter((c) => c.url === '/api/rooms/1/estimates/latest').length).toBeGreaterThan(n));
+});
+
+test('AC pins show the live estimate with ~ (no %), and ~ ข้อมูลไม่พอ when the server says it is not enough', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  const { unmount } = render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  await waitFor(() => expect(screen.getByTestId('ac-pin')).toHaveTextContent('~24.5 °C'));
+  expect(screen.getByTestId('ac-pin').textContent).not.toMatch(/%/);
+  unmount();
+  estimates = { enough: false };
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  await waitFor(() => expect(screen.getByTestId('ac-pin')).toHaveTextContent('~ ข้อมูลไม่พอ'));
 });

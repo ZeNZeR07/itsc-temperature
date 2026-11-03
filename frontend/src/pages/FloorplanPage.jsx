@@ -127,7 +127,12 @@ export default function FloorplanPage() {
 
   const room = rooms.find((r) => r.id === roomId);
   const acPins = useMemo(
-    () => view.acs.map((a) => ({ ...a, est_temp: estimates[a.id]?.est_temp ?? null, confidence: estimates[a.id]?.confidence ?? null })),
+    () => view.acs.map((a) => ({
+      ...a,
+      est_temp: estimates[a.id]?.est_temp ?? null,
+      confidence: estimates[a.id]?.confidence ?? null,
+      enough: estimates[a.id]?.enough ?? null,
+    })),
     [view.acs, estimates],
   );
   const activeCodes = view.acs.map((a) => a.code);
