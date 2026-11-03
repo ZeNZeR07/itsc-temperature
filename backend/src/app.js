@@ -18,6 +18,7 @@ import { systemClock } from './core/clock.js';
 import { createDevicesRepo } from './modules/devices/repo.js';
 import { createIncidentsService } from './modules/incidents/service.js';
 import { createIncidentsRoutes } from './modules/incidents/routes.js';
+import { createAnalysisRoutes } from './modules/analysis/routes.js';
 import { createRulesRoutes } from './modules/rules/routes.js';
 import { createNotificationQueue } from './modules/notifier/queue.js';
 import { createNotifierRoutes } from './modules/notifier/routes.js';
@@ -72,6 +73,8 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   api.use('/users', createUsersRoutes({ users, sessions, audit, requireAuth, requireRole }));
   api.use('/incidents', createIncidentsRoutes({ incidents, audit, requireAuth, requireRole }));
   api.use('/rules', createRulesRoutes({ db, audit, requireAuth, requireRole }));
+  // Mounted on /rooms alongside other agents' room routers; Express falls through on unmatched paths.
+  api.use('/rooms', createAnalysisRoutes({ db, devices, settings, clock, requireAuth }));
   api.use('/notifier', createNotifierRoutes({
     settings, queue: notifierQueue, config, audit, getSender: () => notifierSender, requireAuth, requireRole,
   }));
