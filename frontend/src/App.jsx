@@ -5,6 +5,9 @@ import { disconnectSocket } from './hooks/useSocket.js';
 import AppLayout from './layout/AppLayout.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import DevicesPage from './pages/admin/DevicesPage.jsx';
+import RoomsPage from './pages/admin/RoomsPage.jsx';
+import UsersPage from './pages/admin/UsersPage.jsx';
 
 function Router() {
   const { user, loading } = useAuth();
@@ -17,6 +20,9 @@ function Router() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/admin/devices" element={<DevicesPage />} />
+        <Route path="/admin/rooms" element={<RoomsPage />} />
+        <Route path="/admin/users" element={<UsersPage />} />
       </Route>
     </Routes>
   );
