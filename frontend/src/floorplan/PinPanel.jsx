@@ -73,7 +73,7 @@ export default function PinPanel({ kind, item, room, existingCodes = [], onUpdat
           {input('name', 'ชื่อแอร์', { maxLength: 64 })}
         </>
       ) : (
-        <p className="text-sm text-slate-600">ชื่อเซนเซอร์แก้ได้ที่ จัดการ &gt; อุปกรณ์</p>
+        <p className="text-sm text-slate-600">ชื่อเซนเซอร์แก้ได้ที่ จัดการ &gt; ตั้งค่าศูนย์</p>
       )}
       <div className="grid grid-cols-2 gap-2">
         {input('x', 'x (ม.)', { type: 'number', step: '0.01', min: 0, max: room.width_m, inputMode: 'decimal' })}

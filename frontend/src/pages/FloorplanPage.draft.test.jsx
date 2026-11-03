@@ -307,6 +307,15 @@ describe('side panel', () => {
     expect(writes().map((c) => [c.method, c.url])).toEqual([['DELETE', '/api/ac-units/1']]);
   });
 
+  test('the sensor panel points to ตั้งค่าศูนย์ for renaming (the อุปกรณ์ menu no longer exists)', async () => {
+    const user = userEvent.setup();
+    await open2d();
+    await user.click(screen.getAllByTestId('sensor-pin')[0]);
+    const panel = screen.getByRole('complementary', { name: 'รายละเอียดที่เลือก' });
+    expect(panel).toHaveTextContent('ชื่อเซนเซอร์แก้ได้ที่ จัดการ > ตั้งค่าศูนย์');
+    expect(panel).not.toHaveTextContent('อุปกรณ์');
+  });
+
   test('a sensor can be taken off the plan (PATCH x/y null on save)', async () => {
     const user = userEvent.setup();
     await open2d();
