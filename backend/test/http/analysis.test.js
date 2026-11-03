@@ -39,9 +39,25 @@ test('estimates/latest returns the newest minute with one entry per active AC', 
   expect(res.body.acUnits).toHaveLength(acs.length);
   expect(res.body.acUnits[0]).toEqual({
     acId: acs[0].id, code: acs[0].code, name: acs[0].name, x_m: acs[0].x_m, y_m: acs[0].y_m,
-    est_temp: 24, confidence: expect.any(Number),
+    est_temp: 24, confidence: expect.any(Number), enough: true,
   });
   expect(res.body.acUnits.every((a) => a.est_temp === 24 && a.confidence >= 0 && a.confidence <= 1)).toBe(true);
+});
+
+test('estimates/latest marks an AC too far from every sensor as not enough data (rules min_confidence)', async () => {
+  const e = await setup(); // the only sensor sits at x=3 m: next to AC-1, ~6 m or more from the others
+  e.addMin(e.sensor.id, e.tsMin, 24);
+  e.estimator.onMinute({ tsMin: e.tsMin });
+  let acs = (await e.get('viewer', '/api/rooms/1/estimates/latest')).body.acUnits;
+  expect(acs.map((a) => a.enough)).toEqual([true, false, false, false]);
+  // Lowest min_confidence of the AC rules decides: if any AC rule would still use the estimate, show a number.
+  const setMin = (key, v) => {
+    const row = e.db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?').get(key);
+    e.db.prepare('UPDATE alert_rules SET params = ? WHERE rule_key = ?').run(JSON.stringify({ ...JSON.parse(row.params), min_confidence: v }), key);
+  };
+  setMin('ac_baseline_dev', 0);
+  acs = (await e.get('viewer', '/api/rooms/1/estimates/latest')).body.acUnits;
+  expect(acs.every((a) => a.enough)).toBe(true);
 });
 
 test('Review Focus 4: a room with no sensor data has no estimates (not 0 °C)', async () => {
