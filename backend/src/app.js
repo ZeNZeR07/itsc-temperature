@@ -13,16 +13,22 @@ import { createUsersRoutes } from './modules/users/routes.js';
 import { createSettingsRepo } from './modules/settings/repo.js';
 import { createSettingsRoutes } from './modules/settings/routes.js';
 import { createAuditLog } from './modules/audit/log.js';
+import { systemClock } from './core/clock.js';
+import { createDevicesRepo } from './modules/devices/repo.js';
+import { createReadingsRepo } from './modules/readings/repo.js';
+import { createReadingsRoutes } from './modules/readings/routes.js';
 
 const FRONTEND_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
 
-export function createApp({ db, config, logger, bcryptRounds = 12 }) {
+export function createApp({ db, config, logger, bcryptRounds = 12, clock = systemClock }) {
   const audit = createAuditLog(db);
   const settings = createSettingsRepo(db);
   const users = createUsersRepo(db, { rounds: bcryptRounds });
   const sessions = createSessionsRepo(db);
   const auth = createAuthService({ users, sessions, audit, rounds: bcryptRounds });
   const { requireAuth, requireRole } = createAuthMiddleware({ users, sessions });
+  const devices = createDevicesRepo(db, { clock });
+  const readings = createReadingsRepo({ db, settings, clock });
 
   const app = express();
   app.disable('x-powered-by');
@@ -51,6 +57,7 @@ export function createApp({ db, config, logger, bcryptRounds = 12 }) {
   api.use('/auth', createAuthRoutes({ auth, requireAuth, config }));
   api.use('/settings', createSettingsRoutes({ settings }));
   api.use('/users', createUsersRoutes({ users, sessions, audit, requireAuth, requireRole }));
+  api.use(createReadingsRoutes({ readings, requireAuth }));
   api.use(notFound);
 
   app.use('/api', api);

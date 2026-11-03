@@ -1,0 +1,108 @@
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+export const MAX_POINTS = 10_000;
+export const MAX_RAW_RANGE_MS = DAY;
+export const MAX_RANGE_MS = 400 * DAY;
+
+export function createReadingsRepo({ db, settings, clock }) {
+  const q = {
+    sensors: db.prepare('SELECT * FROM sensors ORDER BY id'),
+    sensorsByRoom: db.prepare('SELECT * FROM sensors WHERE room_id = ? ORDER BY id'),
+    lastRaw: db.prepare('SELECT ts, temp, humidity, battery, rssi FROM readings_raw WHERE sensor_id = ? ORDER BY ts DESC LIMIT 1'),
+    rule: db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?'),
+    raw: db.prepare('SELECT ts, temp FROM readings_raw WHERE sensor_id = ? AND ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT ?'),
+    m1: db.prepare('SELECT ts_min AS ts, avg, min, max, samples FROM readings_1m WHERE sensor_id = ? AND ts_min >= ? AND ts_min <= ? ORDER BY ts_min DESC LIMIT ?'),
+    h1: db.prepare(`SELECT (ts_min / ${HOUR}) * ${HOUR} AS ts, SUM(avg * samples) / SUM(samples) AS avg, MIN(min) AS min, MAX(max) AS max
+      FROM readings_1m WHERE sensor_id = ? AND ts_min >= ? AND ts_min <= ?
+      GROUP BY ts_min / ${HOUR} ORDER BY ts DESC LIMIT ?`),
+    inRange24: db.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN avg >= ? AND avg <= ? THEN 1 ELSE 0 END) AS ok
+      FROM readings_1m WHERE sensor_id = ? AND ts_min >= ?`),
+    openIncidents: db.prepare("SELECT COUNT(*) AS n FROM incidents WHERE state IN ('open','technician_requested')"),
+    openIncidentsRoom: db.prepare(`SELECT COUNT(*) AS n FROM incidents i WHERE i.state IN ('open','technician_requested') AND (
+      (i.target_kind = 'sensor' AND i.target_id IN (SELECT id FROM sensors WHERE room_id = @room))
+      OR (i.target_kind IN ('ac','ac_zone') AND i.target_id IN (SELECT id FROM ac_units WHERE room_id = @room)))`),
+  };
+
+  const round2 = (v) => Math.round(v * 100) / 100;
+
+  function offlineAfterMs() {
+    const row = q.rule.get('sensor_offline');
+    const after = row ? JSON.parse(row.params).after_s : undefined;
+    return (Number.isFinite(after) ? after : 180) * 1000;
+  }
+
+  function sensorsOf(roomId) {
+    return roomId === undefined ? q.sensors.all() : q.sensorsByRoom.all(roomId);
+  }
+
+  function latest({ roomId } = {}) {
+    const now = clock.now();
+    const tMin = settings.get('temp_min');
+    const tMax = settings.get('temp_max');
+    const offlineMs = offlineAfterMs();
+    const sensors = sensorsOf(roomId).filter((s) => s.state !== 'disabled').map((s) => {
+      const r = q.lastRaw.get(s.id);
+      return {
+        sensorId: s.id, name: s.name, roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m,
+        ts: r?.ts ?? null, temp: r?.temp ?? null, humidity: r?.humidity ?? null,
+        battery: r?.battery ?? null, rssi: r?.rssi ?? null,
+        online: r ? now - r.ts <= offlineMs : false,
+        inRange: r ? r.temp >= tMin && r.temp <= tMax : null,
+      };
+    });
+    return { sensors };
+  }
+
+  // Returns { bucket, series, truncated }. Throws Error(code) for invalid ranges.
+  function history({ sensorIds, from, to, bucket = 'auto' }) {
+    if (!(to > from)) throw new Error('invalid_range');
+    const range = to - from;
+    if (range > MAX_RANGE_MS) throw new Error('range_too_large');
+    let b = bucket;
+    if (b === 'auto') b = range <= 6 * HOUR ? 'raw' : range <= 7 * DAY ? '1m' : '1h';
+    if (b === 'raw' && range > MAX_RAW_RANGE_MS) throw new Error('range_too_large_for_raw');
+    const stmt = b === 'raw' ? q.raw : b === '1m' ? q.m1 : q.h1;
+    let truncated = false;
+    const series = sensorIds.map((sensorId) => {
+      // newest first so the LIMIT drops the oldest points; one extra row detects truncation.
+      const rows = stmt.all(sensorId, from, to, MAX_POINTS + 1);
+      if (rows.length > MAX_POINTS) { rows.pop(); truncated = true; }
+      rows.reverse();
+      const points = b === 'raw'
+        ? rows.map((r) => ({ ts: r.ts, avg: r.temp, min: r.temp, max: r.temp }))
+        : rows.map((r) => ({ ts: r.ts, avg: round2(r.avg), min: r.min, max: r.max }));
+      return { sensorId, points };
+    });
+    return { bucket: b, series, truncated };
+  }
+
+  function summary({ roomId } = {}) {
+    const now = clock.now();
+    const tMin = settings.get('temp_min');
+    const tMax = settings.get('temp_max');
+    const sensors = latest({ roomId }).sensors;
+    const online = sensors.filter((s) => s.online);
+    const avgTemp = online.length ? round2(online.reduce((a, s) => a + s.temp, 0) / online.length) : null;
+    let n = 0;
+    let ok = 0;
+    for (const s of sensors) {
+      const r = q.inRange24.get(tMin, tMax, s.sensorId, now - DAY);
+      n += r.n;
+      ok += r.ok ?? 0;
+    }
+    const stamps = sensors.map((s) => s.ts).filter((t) => t != null);
+    const open = roomId === undefined ? q.openIncidents.get() : q.openIncidentsRoom.get({ room: roomId });
+    return {
+      avgTemp,
+      onlineSensors: online.length,
+      totalSensors: sensors.length,
+      inRangePct24h: n ? round2((ok / n) * 100) : null,
+      openIncidents: open.n,
+      lastUpdate: stamps.length ? Math.max(...stamps) : null,
+      tempMin: tMin,
+      tempMax: tMax,
+    };
+  }
+
+  return { latest, history, summary };
+}
