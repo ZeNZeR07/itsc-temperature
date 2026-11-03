@@ -1,0 +1,36 @@
+// Which floor-plan editing tools a user gets, and the step hint shown for each one.
+// Only admins edit (spec §8). In 3D only sensors are placed/moved: AC units are drawn by the room's scene
+// (the built-in co-working model has them fixed), so they are positioned in 2D.
+
+const ALL_TOOLS = {
+  'place-ac': 'วางแอร์',
+  'place-sensor': 'วางเซนเซอร์',
+  move: 'เลื่อน',
+};
+const BY_MODE = {
+  '2d': ['place-ac', 'place-sensor', 'move'],
+  '3d': ['place-sensor', 'move'],
+};
+
+export const canEdit = (role) => role === 'admin';
+
+export function toolsFor(role, mode) {
+  if (!canEdit(role)) return [];
+  return (BY_MODE[mode] ?? []).map((id) => [id, ALL_TOOLS[id]]);
+}
+
+export const ESC_HINT = 'กด Esc หรือปุ่ม ยกเลิก เพื่อออกจากเครื่องมือ';
+
+export function toolHint(tool, mode, { hasPick = false } = {}) {
+  const surface = mode === '3d' ? 'พื้นห้อง' : 'ผัง';
+  if (tool === 'place-sensor') {
+    return hasPick ? `ขั้นที่ 2: คลิกบน${surface}เพื่อวางเซนเซอร์ที่เลือก` : 'ขั้นที่ 1: เลือกเซนเซอร์จากรายการ “เซนเซอร์ที่จะวาง”';
+  }
+  if (tool === 'place-ac') return 'คลิกบนผังตรงตำแหน่งแอร์ตัวใหม่ ระบบจะตั้งรหัส AC-n ให้อัตโนมัติ';
+  if (tool === 'move') {
+    return mode === '3d'
+      ? 'ลากจุดเซนเซอร์ไปตามพื้นห้อง แล้วปล่อยเพื่อบันทึก (ลากพื้นที่ว่างเพื่อหมุนมุมกล้อง)'
+      : 'ลากแอร์หรือเซนเซอร์ไปยังตำแหน่งใหม่ แล้วปล่อยเพื่อบันทึก';
+  }
+  return null;
+}
