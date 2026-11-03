@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../api.js';
 import { errorMessage } from '../lib/errors.js';
@@ -14,7 +15,12 @@ const COLORS = ['#0284c7', '#16a34a', '#9333ea', '#ea580c', '#0d9488'];
 const fmt2 = (v) => (v == null ? 'ไม่มีข้อมูล' : Number(v).toFixed(2));
 
 function Wizard({ sensors }) {
-  const [sensorId, setSensorId] = useState('');
+  const [params] = useSearchParams();
+  // ?sensorId= (from ตั้งค่าศูนย์ → Calibration) pre-selects that sensor when it is in the list.
+  const [sensorId, setSensorId] = useState(() => {
+    const wanted = params.get('sensorId');
+    return wanted && sensors.some((s) => String(s.id) === wanted) ? wanted : '';
+  });
   const [session, setSession] = useState(null);
   const [ref, setRef] = useState('');
   const [error, setError] = useState(null);

@@ -1,5 +1,6 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import CalibrationPage from './CalibrationPage.jsx';
 import { Toaster } from '../components/Toast.jsx';
@@ -8,6 +9,9 @@ vi.mock('recharts', () => {
   const Box = ({ children }) => <div>{children}</div>;
   return { ResponsiveContainer: Box, LineChart: Box, Line: Box, XAxis: Box, YAxis: Box, Tooltip: Box, CartesianGrid: Box, Legend: Box };
 });
+
+// The page reads ?sensorId= from the URL, so it renders inside a router.
+const render = (ui, path = '/calibration') => rtlRender(<MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>);
 
 const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
 const calls = [];
@@ -132,4 +136,18 @@ test('comparison tab loads /api/calibration/compare', async () => {
   await user.click(await screen.findByLabelText('โต๊ะกลาง'));
   await user.click(screen.getByRole('button', { name: 'แสดงกราฟ' }));
   await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/calibration/compare'))).toBe(true));
+});
+
+test('?sensorId= pre-selects that sensor (link from ตั้งค่าศูนย์)', async () => {
+  render(<CalibrationPage />, '/calibration?sensorId=2');
+  await screen.findByRole('option', { name: 'โต๊ะกลาง' });
+  await waitFor(() => expect(screen.getByLabelText('เลือกเซนเซอร์')).toHaveValue('2'));
+  expect(screen.getByText('offset ปัจจุบัน: 0.00 °C')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'เริ่ม Calibration' })).toBeEnabled();
+});
+
+test('an unknown ?sensorId= is ignored', async () => {
+  render(<CalibrationPage />, '/calibration?sensorId=99');
+  await screen.findByRole('option', { name: 'โต๊ะกลาง' });
+  expect(screen.getByLabelText('เลือกเซนเซอร์')).toHaveValue('');
 });
