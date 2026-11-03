@@ -137,6 +137,33 @@ test('TelegramPage shows token status, pending count and saves chat id', async (
   expect(calls.find((c) => c.method === 'PUT').body).toEqual({ chatId: '-100999' });
 });
 
+test('TelegramPage validates the chat id in Thai under the field and explains where to find it', async () => {
+  const user = userEvent.setup();
+  render(<TelegramPage />);
+  const input = await screen.findByLabelText('Chat ID');
+  expect(input).toHaveAccessibleDescription(/@userinfobot|getUpdates/);
+  await user.clear(input);
+  await user.type(input, 'my group');
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  expect(input).toHaveAccessibleDescription(/ต้องเป็นตัวเลข/);
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+});
+
+test('TelegramPage translates known test-send errors to Thai', async () => {
+  const user = userEvent.setup();
+  overrides['POST /api/notifier/test'] = res(200, { ok: false, error: 'chat_id_missing' });
+  render(<TelegramPage />);
+  await screen.findByText('ตั้งค่า token แล้ว');
+  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
+  expect(await screen.findByText(/ส่งไม่สำเร็จ: ยังไม่ได้ตั้ง Chat ID/)).toBeInTheDocument();
+});
+
+test('TelegramPage disables the test button when the bot token is missing', async () => {
+  overrides['GET /api/notifier/settings'] = res(200, { chatId: '', tokenConfigured: false, pending: 0 });
+  render(<TelegramPage />);
+  expect(await screen.findByRole('button', { name: 'ส่งข้อความทดสอบ' })).toBeDisabled();
+});
+
 test('test message success and failure are both reported', async () => {
   const user = userEvent.setup();
   render(<TelegramPage />);
