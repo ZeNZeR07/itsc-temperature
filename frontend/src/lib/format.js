@@ -1,24 +1,84 @@
 const TZ = 'Asia/Bangkok';
+export const NO_DATA = 'ไม่มีข้อมูล';
+
+const missing = (v) => v === null || v === undefined || Number.isNaN(v);
 
 export function formatTemp(v) {
-  if (v === null || v === undefined || Number.isNaN(v)) return 'ไม่มีข้อมูล';
+  if (missing(v)) return NO_DATA;
   return `${Number(v).toFixed(1)} °C`;
+}
+
+// '18.0–26.0 °C' — the in-range band shown next to dashboards and rules.
+export function formatRange(min, max) {
+  if (missing(min) || missing(max)) return NO_DATA;
+  return `${Number(min).toFixed(1)}–${Number(max).toFixed(1)} °C`;
+}
+
+export function formatPercent(v, digits = 0) {
+  if (missing(v)) return NO_DATA;
+  return `${Number(v).toFixed(digits)}%`;
+}
+
+function bkkParts(ms, opts) {
+  const parts = new Intl.DateTimeFormat('en-GB-u-ca-buddhist', { timeZone: TZ, hourCycle: 'h23', ...opts }).formatToParts(
+    new Date(ms),
+  );
+  const get = (t) => parts.find((p) => p.type === t)?.value;
+  return get;
 }
 
 // '3/11/2569 14:05' — Buddhist year, Asia/Bangkok.
 export function formatDateTime(ms) {
-  if (ms === null || ms === undefined) return 'ไม่มีข้อมูล';
-  const parts = new Intl.DateTimeFormat('en-GB-u-ca-buddhist', {
-    timeZone: TZ,
-    day: 'numeric',
-    month: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(ms));
-  const get = (t) => parts.find((p) => p.type === t).value;
+  if (missing(ms)) return NO_DATA;
+  const get = bkkParts(ms, { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   return `${Number(get('day'))}/${Number(get('month'))}/${get('year')} ${get('hour')}:${get('minute')}`;
+}
+
+// '14:05' — chart ticks and "read at" labels.
+export function formatTime(ms) {
+  if (missing(ms)) return NO_DATA;
+  const get = bkkParts(ms, { hour: '2-digit', minute: '2-digit' });
+  return `${get('hour')}:${get('minute')}`;
+}
+
+// '3/11 14:05' — chart ticks spanning several days.
+export function formatDayTime(ms) {
+  if (missing(ms)) return NO_DATA;
+  const get = bkkParts(ms, { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return `${Number(get('day'))}/${Number(get('month'))} ${get('hour')}:${get('minute')}`;
+}
+
+// '3/11/2569'. Accepts epoch ms or a 'YYYY-MM-DD' calendar date (as produced by <input type="date">).
+export function formatDate(v) {
+  if (missing(v) || v === '') return NO_DATA;
+  const ms = typeof v === 'string' ? Date.parse(`${v}T12:00:00+07:00`) : v;
+  if (Number.isNaN(ms)) return NO_DATA;
+  const get = bkkParts(ms, { day: 'numeric', month: 'numeric', year: 'numeric' });
+  return `${Number(get('day'))}/${Number(get('month'))}/${get('year')}`;
+}
+
+// '5 นาทีที่แล้ว'
+export function formatAgo(ms, now = Date.now()) {
+  if (missing(ms)) return NO_DATA;
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 60) return 'เมื่อสักครู่';
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} นาทีที่แล้ว`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} ชั่วโมงที่แล้ว`;
+  return `${Math.floor(h / 24)} วันที่แล้ว`;
+}
+
+// Seconds → '3 นาที' / '1 ชั่วโมง 30 นาที'.
+export function formatDuration(sec) {
+  if (missing(sec)) return NO_DATA;
+  const s = Math.round(sec);
+  if (s < 60) return `${s} วินาที`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} นาที`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return rest ? `${h} ชั่วโมง ${rest} นาที` : `${h} ชั่วโมง`;
 }
 
 const ROLE_LABEL = { admin: 'admin', staff: 'เจ้าหน้าที่', viewer: 'ผู้เข้าชม' };

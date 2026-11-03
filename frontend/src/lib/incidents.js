@@ -1,3 +1,5 @@
+import { formatDuration, formatTemp } from './format.js';
+
 export const TYPE_TITLE = {
   temp_out_of_range: 'อุณหภูมินอกเกณฑ์',
   sensor_offline: 'เซนเซอร์หยุดส่งข้อมูล',
@@ -26,3 +28,35 @@ export const ACTION_LABEL = {
 
 export const typeTitle = (t) => TYPE_TITLE[t] ?? t;
 export const stateLabel = (s) => STATE_LABEL[s] ?? s;
+
+const STATE_TONE = { open: 'danger', technician_requested: 'warning', auto_resolved: 'ok', resolved: 'ok' };
+export const stateTone = (s) => STATE_TONE[s] ?? 'neutral';
+
+// Same units as the Telegram message (backend notifier/format.js).
+export function formatTriggerValue(type, v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return '-';
+  switch (type) {
+    case 'sensor_offline':
+    case 'gateway_offline':
+      return `ไม่มีข้อมูลมา ${formatDuration(v)}`;
+    case 'low_battery':
+      return `${Math.round(v)}%`;
+    default:
+      return formatTemp(v);
+  }
+}
+
+export function targetName(incident) {
+  return incident.target?.name ?? incident.detail?.codes ?? '-';
+}
+
+// Plain-Thai guidance per state, following the state machine in spec §5.4.
+const NEXT_STEP = {
+  open:
+    'ตรวจสอบหน้างาน ถ้าต้องให้ช่างมาแก้ กด “แจ้งช่าง” (ระบบจะหยุดแจ้งเตือนซ้ำ และจะไม่ปิดเหตุการณ์เองจนกว่าจะกด “ซ่อมแล้ว”) ถ้าแก้เองเสร็จแล้วกด “ซ่อมแล้ว” ได้เลย ถ้าค่ากลับปกติเอง ระบบจะปิดให้อัตโนมัติ',
+  technician_requested:
+    'แจ้งช่างแล้ว รอช่างดำเนินการ เมื่อซ่อมเสร็จให้กด “ซ่อมแล้ว” — ระบบจะไม่ปิดเหตุการณ์นี้เองแม้ค่ากลับปกติ',
+  auto_resolved: 'ค่ากลับสู่ปกติแล้ว ระบบปิดเหตุการณ์ให้อัตโนมัติ ไม่ต้องดำเนินการเพิ่ม',
+  resolved: 'ปิดเหตุการณ์แล้ว ถ้ายังผิดปกติอยู่ ระบบจะเปิดเหตุการณ์ใหม่ในรอบตรวจถัดไป',
+};
+export const nextStep = (s) => NEXT_STEP[s] ?? '';
