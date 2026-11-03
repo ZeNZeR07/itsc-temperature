@@ -1,0 +1,325 @@
+# ITSC Temperature Monitoring — Design Spec
+
+- **วันที่:** 2026-11-03
+- **อ้างอิง:** แบบเสนอโครงงาน CE02 "ระบบตรวจสอบอุณหภูมิและแจ้งเตือนแบบเรียลไทม์สำหรับศูนย์บริการ ITSC" (23-10-69)
+- **ข้อมูลประกอบ:** ต้นแบบ `temperature-app` (ใช้อ้างอิงเท่านั้น ไม่นำโค้ดมาใช้), โมเดล `ITSC Corner โมเดล 3D 360°.html`
+- **สถานะ:** รอผู้ใช้ตรวจ spec
+
+---
+
+## 1. เป้าหมายและขอบเขต
+
+### 1.1 เป้าหมาย
+แทนที่การจดอุณหภูมิด้วยมือของเจ้าหน้าที่ ITSC Corner ด้วยระบบ IoT ที่
+1. วัดอุณหภูมิอัตโนมัติด้วยเซนเซอร์จำนวนน้อยที่สุด
+2. แสดงผลแบบเรียลไทม์บนเว็บ (อัปเดต ≤ 1 นาที) พร้อมผังห้อง 2D/3D
+3. แจ้งเตือนผ่าน Telegram เมื่ออุณหภูมินอกเกณฑ์ 18–26 °C, อุปกรณ์หยุดส่งข้อมูล หรือแอร์มีแนวโน้มผิดปกติ
+4. ติดตามเหตุการณ์จนซ่อมเสร็จ (แจ้งช่าง → ซ่อมแล้ว)
+5. ระบบ**ไม่ควบคุม**แอร์ (เฝ้าดูและแจ้งเตือนเท่านั้น)
+
+### 1.2 ขอบเขตเวอร์ชันแรก
+| หัวข้อ | กำหนด |
+|---|---|
+| พื้นที่ติดตั้งจริง | ITSC Corner Co-Working Space (TLIC ชั้น 1) ขนาด 23.88 × 6.31 × 3.2 ม. ตามแปลน A-02 |
+| แอร์ | 4-way ceiling cassette 4 ตัว อยู่บนแนวกึ่งกลางห้อง ระยะห่างเท่ากัน |
+| เซนเซอร์ | Xiaomi Mijia LYWSD03MMC จำนวน 3 ตัว |
+| Gateway | ESP32 + Tasmota (MI32 BLE driver) |
+| หลายห้อง | รองรับในฐานข้อมูลและ UI (เพิ่มห้อง HQ ภายหลังผ่านหน้า admin) |
+| ผู้ใช้ | admin / เจ้าหน้าที่ / ผู้เข้าชม |
+| การใช้งาน | ผ่านเว็บเบราว์เซอร์เท่านั้น |
+
+### 1.3 นอกขอบเขต
+- การสั่งเปิด/ปิด/ปรับแอร์
+- การบันทึกอุณหภูมิด้วยมือ (ยกเลิกทั้งหมด)
+- การสั่งงานผ่าน Telegram (Telegram เป็นการแจ้งเตือนทางเดียว)
+- Mobile app
+
+### 1.4 การตัดสินใจที่ต่างจากเอกสารเสนอโครงงาน
+| เอกสารเดิม | spec นี้ | เหตุผล |
+|---|---|---|
+| เจ้าหน้าที่ "เพิ่ม/แก้ไขข้อมูลอุณหภูมิ" (9.2.1.4) | ค่าจากเซนเซอร์แก้ไม่ได้ เจ้าหน้าที่ทำได้เฉพาะการรับทราบเหตุการณ์ ใส่หมายเหตุ และ export | ความน่าเชื่อถือของข้อมูล และเลิกจดมือแล้ว |
+| แจ้งเตือนครั้งเดียว ไม่แจ้งซ้ำ (9.2.1.3 ข้อ 5) | ค่าเริ่มต้นยังแจ้งครั้งเดียว แต่ตั้งการแจ้งซ้ำได้ต่อกฎ (จำนวนครั้งและระยะห่าง) | ผู้ใช้ต้องการให้ตั้งค่าได้ |
+| ความคลาดเคลื่อน ≤ 5% (9.1.4) | ≤ ±0.5 °C หลัง calibration (และยังรายงานเป็น % ได้) | % ของอุณหภูมิไม่มีความหมายทางมาตรวิทยา |
+| mockup มีปุ่ม "แจ้งเตือน LINE" | ใช้ Telegram เท่านั้น | ตรงกับเนื้อหาเอกสาร |
+| ผู้ใช้เก็บใน `auth-config.json` (ต้นแบบ) | เก็บในตาราง `users` | ตรงกับข้อ 9.2.1.5 |
+
+---
+
+## 2. สถาปัตยกรรม
+
+### 2.1 ภาพรวม
+```
+LYWSD03MMC ×3 ──BLE──► ESP32 Tasmota (MI32) ──MQTT──► Mosquitto
+                                                        │
+┌──────────── backend (Node.js/Express, 1 container) ───┴───────────┐
+│ ingest → calibration → storage ──► realtime (Socket.IO)            │
+│                          │                                         │
+│                          └─► analysis (ทุก 1 นาที) ─► incidents ─► notifier (Telegram)
+│ floorplan · auth · reports · api (REST)                             │
+└────────────────────────────────────────────────────────────────────┘
+          ▲ HTTPS (Nginx reverse proxy)
+React/Vite SPA
+```
+
+### 2.2 แนวทาง: Modular monolith
+Backend เป็น process เดียว (เพราะ SQLite เหมาะกับผู้เขียนคนเดียว) แบ่งเป็นโมดูลที่สื่อสารกันผ่าน event bus ภายใน process เท่านั้น ห้ามเรียกฐานข้อมูลของโมดูลอื่นโดยตรง
+
+| โมดูล | หน้าที่ | input → output |
+|---|---|---|
+| `ingest` | subscribe MQTT, แปลง payload Tasmota เป็น `Reading`, ตรวจและกรองชื่อ/ค่า, ลงทะเบียน MAC ใหม่เป็นสถานะ "ยังไม่ผูก", ติดตาม LWT ของ gateway | MQTT → `reading.received`, `gateway.status` |
+| `calibration` | ใช้ offset ต่อเซนเซอร์ (ไม่มี = 0), จัดการ calibration session | `reading.received` → `reading.corrected` |
+| `storage` | เขียน raw แบบ batch, aggregate รายนาที, retention, CSV snapshot, backup ทุกคืน | `reading.corrected` → DB, `minute.closed` |
+| `analysis` | IDW หาค่าประมาณที่ตำแหน่งแอร์, ประเมินกฎทั้งหมด | `minute.closed` → `rule.triggered` / `rule.cleared` |
+| `incidents` | state machine ของเหตุการณ์, กันเปิดเหตุการณ์ซ้ำ, ตั้งเวลาแจ้งซ้ำ | `rule.*`, การกดของผู้ใช้ → `incident.*` |
+| `notifier` | คิว Telegram, จำกัดอัตราส่ง, retry | `incident.*` → Telegram Bot API |
+| `floorplan` | ห้อง, ไฟล์ผัง 2D/3D, พิกัดแอร์/เซนเซอร์ | REST |
+| `auth` | login, session, RBAC, audit log | REST middleware |
+| `reports` | query ประวัติ, export PDF/CSV | REST |
+| `api` / `realtime` | REST routes, Socket.IO broadcast | — |
+
+### 2.3 Repository
+```
+itsc-temperature/
+├── backend/        Node.js 22 + Express 5, better-sqlite3, mqtt, socket.io, zod, bcrypt, pdfmake
+│   ├── src/modules/<module>/   (index.js, service.js, routes.js, *.test.js)
+│   ├── src/core/              (event bus, config, db, logger)
+│   └── migrations/            (NNN_name.sql)
+├── frontend/       React 19 + Vite, Tailwind, Recharts, three.js (@react-three/fiber)
+├── simulator/      ส่ง payload รูปแบบ Tasmota จริง + scenario (แอร์เสีย, offline, แบตต่ำ)
+├── infra/          docker-compose.yml, mosquitto/, nginx/, .env.example
+└── docs/           specs, plans, คู่มือติดตั้ง Tasmota/เซนเซอร์
+```
+ใช้ git ตั้งแต่วันแรก และมี test อัตโนมัติ (ต้นแบบไม่มีทั้งสองอย่าง)
+
+### 2.4 Deploy
+- docker-compose บน server ของ ITSC: `mosquitto`, `backend`, `nginx`
+- Volume: `data/` (SQLite, snapshots, uploads, backups)
+- HTTPS ด้วย cert ของ ITSC ที่ Nginx และ backend ฟังเฉพาะเครือข่ายภายใน
+- ตั้งค่าทั้งหมดผ่าน `.env` (เช่น MQTT credentials, Telegram token, session secret, base URL)
+
+---
+
+## 3. ข้อมูลจากอุปกรณ์
+
+### 3.1 Tasmota
+- `TelePeriod 60` และ BLE ส่งค่าตามรอบที่ Tasmota รายงาน
+- Topic: `tele/<gateway>/SENSOR` และ `tele/<gateway>/LWT`
+- ตัวอย่าง payload (จากต้นแบบ):
+  ```json
+  {"Time":"2026-07-30T10:00:00","MI_A4C1384167E1":{"mac":"a4c1384167e1","Temperature":24.7,"Humidity":55.1,"Battery":88,"RSSI":-71}}
+  ```
+- **Parser:** วนทุก key ที่เป็น object และมี `Temperature` → `Reading { mac, gateway, ts, temp_raw, humidity, battery, rssi }`
+  - MAC เป็นตัวระบุหลัก (normalize เป็นตัวพิมพ์เล็ก ไม่มี `:`) ส่วนชื่อที่แสดงมาจาก `sensors.name` ไม่ใช้ key ของ payload
+  - ปฏิเสธค่าที่ไม่ใช่ตัวเลข หรืออยู่นอก −10…60 °C (ช่วงวัดตามเอกสาร 9.1.1 พร้อมเผื่อ) โดย log และนับจำนวนไว้
+- **ความเสี่ยง:** LYWSD03MMC ที่ใช้ firmware โรงงานเข้ารหัสข้อมูล ต้องใช้ bind key หรือแฟลช pvvx/ATC และต้องบันทึกวิธีที่ใช้ไว้ใน `docs/`
+
+### 3.2 MQTT security
+Mosquitto ปิด anonymous ใช้ user แยกสำหรับ gateway และ backend และมี ACL ให้ gateway publish ได้เฉพาะ `tele/<ตัวเอง>/#`
+
+---
+
+## 4. ฐานข้อมูล (SQLite, WAL mode)
+
+### 4.1 อุปกรณ์และผัง
+| ตาราง | คอลัมน์หลัก |
+|---|---|
+| `rooms` | id, name, site, width_m, depth_m, height_m, plan2d_path, model3d_path (nullable), open_time, close_time, open_days |
+| `ac_units` | id, room_id, code, name, x_m, y_m, active |
+| `gateways` | id, topic (unique), name, online, last_seen |
+| `sensors` | id, mac (unique), name, room_id (nullable), x_m, y_m, gateway_id, offset_c (default 0), calibrated_at, state (`unassigned`/`active`/`disabled`) |
+
+### 4.2 ข้อมูลอุณหภูมิ
+| ตาราง | คอลัมน์ | เก็บนาน |
+|---|---|---|
+| `readings_raw` | ts, sensor_id, temp_raw, temp, humidity, battery, rssi | 30 วัน |
+| `readings_1m` | ts_min, sensor_id, avg, min, max, avg_humidity, samples | 365 วัน |
+| `ac_estimates_1m` | ts_min, ac_id, est_temp, confidence (0–1) | 365 วัน |
+
+index: `(sensor_id, ts)`, `(ts)`, unique `(sensor_id, ts_min)`, unique `(ac_id, ts_min)`
+
+### 4.3 กฎ เหตุการณ์ และ calibration
+| ตาราง | คอลัมน์หลัก |
+|---|---|
+| `alert_rules` | rule_key, enabled, params (JSON), repeat_max, repeat_interval_min |
+| `incidents` | id, type, target_kind, target_id, state, opened_at, closed_at, trigger_value, notify_count, last_notified_at |
+| `incident_events` | id, incident_id, at, actor_user_id (nullable = ระบบ), action, note (เพิ่มได้อย่างเดียว) |
+| `calibration_sessions` | id, sensor_id, started_by, started_at, status (`open`/`applied`/`discarded`), result_offset, result_error |
+| `calibration_points` | id, session_id, at, reference_temp, sensor_temp |
+
+### 4.4 ผู้ใช้และระบบ
+| ตาราง | คอลัมน์หลัก |
+|---|---|
+| `users` | id, username (unique), display_name, password_hash (bcrypt), role, active, failed_logins, locked_until |
+| `sessions` | id (random 256-bit), user_id, created_at, expires_at |
+| `audit_log` | id, at, user_id, ip, action, detail (JSON) |
+| `settings` | key, value (JSON) เช่น temp_min=18, temp_max=26, telegram_chat_id, snapshot_interval_s=300, snapshot_max_files=2000 |
+
+### 4.5 หลักการ
+- ไม่มี endpoint ไหนแก้หรือลบ `readings_*` ได้
+- ทุก query ต้องมีช่วงเวลาหรือ LIMIT กำกับ และถ้าช่วงเวลาเกิน 1 วันให้ใช้ `readings_1m`
+- เปลี่ยน schema ผ่าน migration ที่มีเลขลำดับเท่านั้น
+- ค่าเกณฑ์อยู่ใน `settings` ที่เดียว และ frontend อ่านผ่าน `GET /api/settings/public`
+
+---
+
+## 5. การไหลของข้อมูลและการวิเคราะห์
+
+### 5.1 ทุก reading
+1. `ingest` → `Reading`
+2. `calibration`: `temp = temp_raw + offset_c`
+3. `storage` เขียน batch (flush ทุก 1 วินาทีหรือทุก 100 แถว)
+4. `realtime` broadcast `reading:new` (ข้อมูลล่าสุดของเซนเซอร์นั้น)
+5. ถ้า MAC ยังไม่รู้จัก → สร้าง `sensors` สถานะ `unassigned` และแจ้ง admin บน UI (ยังไม่เข้ากฎ)
+
+### 5.2 ทุก 1 นาที (`minute.closed`)
+1. aggregate `readings_1m`
+2. คำนวณ IDW ต่อห้องที่ตำแหน่งแอร์แต่ละตัว
+   - `est = Σ(wᵢ·Tᵢ)/Σwᵢ`, `wᵢ = 1/dᵢ^p` โดย p = 2 (ตั้งค่าได้) และใช้เฉพาะเซนเซอร์ที่ online
+   - ถ้า dᵢ < 0.3 ม. ใช้ค่าเซนเซอร์นั้นตรง ๆ
+   - `confidence = clamp(1 − d_min / 6 ม., 0, 1)`
+   - เขียนลง `ac_estimates_1m`
+3. ประเมินกฎทั้งหมดที่ enabled
+4. ทุก 300 วินาที: เขียน CSV snapshot และถ้าเกิน 2,000 ไฟล์ให้ลบไฟล์เก่าสุด
+
+### 5.3 กฎแจ้งเตือน (ทุกกฎเปิด/ปิดและปรับพารามิเตอร์ได้ในหน้า admin)
+| rule_key | เป้าหมาย | เงื่อนไขเริ่มต้น | หายเมื่อ |
+|---|---|---|---|
+| `temp_out_of_range` | เซนเซอร์ | `avg` นอก [temp_min, temp_max] ติดต่อกัน ≥ 3 นาที | อยู่ในเกณฑ์ติดต่อกัน ≥ 3 นาที |
+| `sensor_offline` | เซนเซอร์ | ไม่มีข้อมูล > 180 วินาที | มีข้อมูลใหม่ |
+| `gateway_offline` | gateway | LWT = `Offline` หรือไม่มีข้อความ > 180 วินาที | LWT = `Online` |
+| `low_battery` | เซนเซอร์ | battery < 20% | battery ≥ 25% |
+| `ac_zone_hotter` (A) | แอร์ | `est − median(est ของแอร์อื่นในห้อง)` ≥ 1.5 °C นาน ≥ 30 นาที ในเวลาเปิดศูนย์ | < 1.0 °C นาน 10 นาที |
+| `ac_baseline_dev` (B) | แอร์ | `est − baseline` ≥ 2.0 °C นาน ≥ 30 นาที โดย baseline = ค่าเฉลี่ยของ ±15 นาทีรอบเวลาเดียวกันใน 7 วันก่อน (ต้องมีข้อมูล ≥ 3 วัน มิฉะนั้นไม่ประเมิน) | < 1.0 °C นาน 10 นาที |
+| `ac_slow_cooldown` (C) | แอร์ | ที่ open_time + 60 นาที `est` > temp_max ขณะที่ค่ากลางของแอร์อื่น ≤ temp_max | ประเมินวันละครั้ง (ปิดอัตโนมัติเมื่อ est ≤ temp_max) |
+
+**ข้อจำกัด:** มีเซนเซอร์ 3 ตัวต่อแอร์ 4 ตัว กฎ A/B/C จึงใช้เฉพาะแอร์ที่ `confidence` ≥ 0.3 (ตั้งค่าได้) ข้อความแจ้งเตือนต้องระบุความมั่นใจ และถ้าแอร์ข้างเคียงถูก trigger พร้อมกันให้รวมเป็นเหตุการณ์เดียวว่า "โซนแอร์ X–Y น่าสงสัย"
+
+### 5.4 State machine ของเหตุการณ์
+1 คู่ (type, target) มีเหตุการณ์ที่ยังไม่ปิดได้ครั้งละ 1 รายการ
+
+```
+            rule.triggered
+   (none) ─────────────────► OPEN ──notify #1──►
+                              │  ├─ repeat: ทุก repeat_interval_min จนครบ repeat_max (ค่าเริ่มต้น 0)
+                              │  ├─ rule.cleared ──► AUTO_RESOLVED (ส่ง "กลับสู่ปกติ" 1 ครั้ง)
+                              │  └─ ผู้ใช้กด "แจ้งช่าง" ──► TECHNICIAN_REQUESTED
+                              ▼
+                   TECHNICIAN_REQUESTED  (เงียบ: ไม่แจ้งซ้ำ ไม่ปิดเองแม้ค่ากลับปกติ)
+                              │  ผู้ใช้กด "ซ่อมแล้ว"
+                              ▼
+                           RESOLVED ──► เฝ้าดูตามปกติ (ถ้าผิดปกติอีก = เหตุการณ์ใหม่)
+```
+- ทุก transition บันทึกใน `incident_events` (actor, note)
+- เมื่อกด "ซ่อมแล้ว" แต่เงื่อนไขยังเป็นจริง ระบบเปิดเหตุการณ์ใหม่ในรอบประเมินถัดไป
+- ผู้ที่กดปุ่มได้คือเจ้าหน้าที่และ admin
+
+### 5.5 Telegram
+- ส่งเข้า group เดียว (`settings.telegram_chat_id`) และ token อยู่ใน `.env`
+- รูปแบบข้อความ: ประเภทเหตุการณ์, วันที่, เวลา, ชื่อเซนเซอร์/แอร์, ห้อง, ค่า, สถานะ, ความมั่นใจ (เฉพาะกฎแอร์), ลิงก์ `https://<base>/incidents/<id>`
+- คิว: ส่งไม่เกิน 1 ข้อความต่อวินาที และไม่เกิน 20 ข้อความต่อนาทีต่อกลุ่ม ถ้าเจอ 429 หรือ 5xx ให้ retry แบบ exponential backoff (สูงสุด 10 นาที) ข้อความไม่หายเมื่อ restart เพราะคิวเก็บใน DB
+- หน้า admin มีปุ่ม "ส่งข้อความทดสอบ"
+
+---
+
+## 6. Calibration
+1. admin เลือกเซนเซอร์ แล้วเปิด session
+2. วาง reference thermometer ให้ชิดเซนเซอร์ และบันทึกค่า reference หลายจุด (≥ 5 จุด ห่างกัน ≥ 5 นาที) ระบบจับคู่กับค่าเฉลี่ย raw ของเซนเซอร์ ±1 นาทีรอบเวลาบันทึก
+3. ระบบแสดงความคลาดเคลื่อนเฉลี่ย, SD และ offset ที่แนะนำ (= −mean error) ซึ่งเป็นขั้นหาค่าคลาดเคลื่อนตาม VIM [7]
+4. admin กด "นำไปใช้" เพื่อตั้ง `offset_c` (ขั้น adjustment) หรือ "ยกเลิก"
+5. **กดข้ามได้:** เซนเซอร์ใช้งานได้ทันทีด้วย offset = 0
+6. ค่า raw เก็บไว้เสมอ ทำให้คำนวณย้อนหลังได้
+
+หน้าเดียวกันใช้เปรียบเทียบเซนเซอร์หลายยี่ห้อได้ (เอกสาร 10.4.1) โดยแสดงกราฟ raw ของเซนเซอร์ที่วางชิดกันเทียบกับ reference
+
+---
+
+## 7. ผังห้อง 2D/3D
+- **เพิ่มห้อง (admin):** ใส่ชื่อ, ขนาด (ม.) และเวลาเปิด-ปิด
+  - ผัง 2D: อัปโหลด PNG/JPG (≤ 10 MB) หรือไม่อัปก็ได้ ซึ่งระบบจะวาดสี่เหลี่ยมตามขนาดห้องให้
+  - 3D: อัปโหลด `.glb` (≤ 30 MB, ไม่บังคับ)
+- **วางตำแหน่ง:** คลิกหรือลากบนผัง 2D เพื่อวางแอร์และเซนเซอร์ ระบบเก็บพิกัดเป็นเมตร (x จากซ้าย, y จากบน) ทำให้ 2D และ 3D ใช้พิกัดชุดเดียวกัน
+- **มุมมอง 3D:**
+  - ถ้ามี `.glb` ใช้ไฟล์นั้น (admin ตั้ง scale/การหมุนให้ตรงกับขนาดห้อง)
+  - ถ้าไม่มี สร้างอัตโนมัติจาก 2D: พื้น + ผนังโปร่ง + กล่องแอร์ที่เพดาน + จุดเซนเซอร์
+- **Heatmap:** IDW บน grid 0.25 ม. ไล่สีน้ำเงิน → เขียว → เหลือง → ส้ม ตามเกณฑ์ และจุดที่นอกเกณฑ์จะกะพริบ
+- **ห้องแรก (seed):** Co-Working 23.88 × 6.31 × 3.2 ม. แอร์ 4 ตัวที่ x = 2.985, 8.955, 14.925, 20.895 ม., y = 3.155 ม. ฉาก 3D เริ่มต้นแปลงจากโมเดล three.js ที่ผู้ใช้ให้มา ส่วนตำแหน่งเซนเซอร์ 3 ตัวให้ admin วางเองหลังติดตั้ง
+
+---
+
+## 8. หน้าเว็บ
+| หน้า | ผู้เข้าชม | เจ้าหน้าที่ | admin | เนื้อหา |
+|---|:-:|:-:|:-:|---|
+| เข้าสู่ระบบ | ✓ | ✓ | ✓ | ไม่มีการสมัครเอง |
+| Dashboard | ✓ | ✓ | ✓ | KPI (เฉลี่ย, ออนไลน์ n/N, เหตุการณ์เปิด, อัปเดตล่าสุด), ผังห้องสด, กราฟแนวโน้ม, กราฟสัดส่วนในเกณฑ์/นอกเกณฑ์, ตาราง |
+| ผังห้อง 2D/3D | ✓ | ✓ | ✓ | สลับมุมมอง, heatmap, ค่าประมาณที่แอร์ + confidence |
+| เหตุการณ์ (ดู) | ✓ | ✓ | ✓ | รายการพร้อมตัวกรอง, หน้ารายละเอียด + timeline |
+| เหตุการณ์ (กดปุ่ม/หมายเหตุ) | | ✓ | ✓ | แจ้งช่าง / ซ่อมแล้ว / หมายเหตุ |
+| ประวัติ | ✓ | ✓ | ✓ | กรองวันที่/ห้อง/เซนเซอร์/สถานะ, กราฟ, ตาราง |
+| Export PDF/CSV | | ✓ | ✓ | PDF ทำฝั่ง server (pdfmake + ฟอนต์ Sarabun) |
+| Calibration | | | ✓ | ตามหัวข้อ 6 |
+| จัดการห้อง/อุปกรณ์ | | | ✓ | ห้อง, ผัง, แอร์, เซนเซอร์ (รายการ MAC ที่ยังไม่ผูก), gateway |
+| กฎแจ้งเตือน + Telegram | | | ✓ | เปิด/ปิด, พารามิเตอร์, แจ้งซ้ำ, ทดสอบส่ง |
+| ผู้ใช้ | | | ✓ | เพิ่ม/ปิดบัญชี/เปลี่ยน role/รีเซ็ตรหัส |
+| สถานะระบบ + audit log | | | ✓ | MQTT, gateway, DB size, คิว Telegram, backup ล่าสุด |
+
+ข้อมูลสดมาทาง Socket.IO และถ้าหลุดจะ fallback เป็น polling ทุก 30 วินาที
+
+---
+
+## 9. ความปลอดภัย
+ปิดทุกข้อที่พบใน `SECURITY_AUDIT_REPORT.md` ของต้นแบบ:
+- bcrypt cost 12, ล็อกบัญชี 15 นาทีหลังใส่รหัสผิด 5 ครั้ง, จำกัดอัตรา `/api/login` ต่อ IP
+- Cookie `HttpOnly; Secure; SameSite=Lax` และ session หมดอายุ 12 ชั่วโมง
+- CORS อนุญาตเฉพาะ origin ตัวเอง และ endpoint ที่เปลี่ยนข้อมูลตรวจ `Origin`
+- RBAC บังคับที่ server ทุก route (ไม่ fail-open) ส่วน UI แสดงปุ่มตามสิทธิ์ (conditional render ไม่ใช่ซ่อนด้วย CSS)
+- ตรวจทุก request body/query ด้วย zod และกรองชื่อจาก MQTT
+- ไม่ใช้ `dangerouslySetInnerHTML` และ CSV export ใส่ `'` นำหน้าเซลล์ที่ขึ้นต้นด้วย `= + - @`
+- ตรวจ MIME/magic bytes และขนาดของไฟล์อัปโหลด และตั้งชื่อไฟล์ใหม่เป็น uuid
+- audit log บันทึก login (สำเร็จ/ล้มเหลว), การเปลี่ยนแปลงข้อมูลอุปกรณ์/กฎ/ผู้ใช้, การกดปุ่มเหตุการณ์ และการ export
+- ไม่มี credentials hardcode และไม่มี debug log ใน production
+
+---
+
+## 10. การรับมือข้อผิดพลาด
+| สถานการณ์ | การรับมือ |
+|---|---|
+| MQTT หลุด | reconnect อัตโนมัติ (backoff), สถานะแสดงบน UI, ถ้าหลุดเกิน 180 วินาทีเปิดเหตุการณ์ `gateway_offline` |
+| payload ผิดรูปแบบ | ข้าม, log, นับในหน้าสถานะระบบ |
+| เขียน DB ไม่ได้ | log error และ retry batch ถัดไป ถ้า buffer > 10,000 แถวให้ทิ้งแถวเก่าสุดและแจ้ง admin |
+| Telegram ส่งไม่ได้ | คิวใน DB + backoff และแสดงจำนวนค้างบนหน้าสถานะ |
+| IDW ไม่มีเซนเซอร์ online ในห้อง | ไม่คำนวณ ไม่ประเมินกฎ A/B/C และแสดง "ไม่มีข้อมูล" |
+| backend restart | session เก็บใน DB จึงไม่มีใครถูก logout, คิว Telegram ไม่หาย, สถานะกฎคำนวณใหม่จากข้อมูล 60 นาทีล่าสุด |
+
+---
+
+## 11. การทดสอบ
+- **Unit (Vitest):** Tasmota parser, IDW + confidence, กฎทั้ง 7 ข้อ (ใช้ข้อมูลจำลองตามเวลา), state machine ของเหตุการณ์ + การแจ้งซ้ำ, การคำนวณ calibration, RBAC middleware, CSV escaping
+- **Integration:** simulator → Mosquitto (container) → backend → DB → REST/Socket.IO
+- **E2E (Playwright):** login → เห็นค่าสด → simulator ทำให้แอร์เสีย → เหตุการณ์เปิด (mock Telegram) → แจ้งช่าง → ซ่อมแล้ว, admin วางเซนเซอร์บนผัง, export PDF ภาษาไทย
+- **หน้างาน:** ติดตั้งจริงในห้อง Co-Working, วัดเทียบกับ reference, เก็บข้อเสนอแนะจากเจ้าหน้าที่ (เอกสาร 10.6–10.7)
+- **เกณฑ์ผ่าน:**
+  - dashboard อัปเดต ≤ 60 วินาทีหลัง Tasmota ส่ง
+  - Telegram ส่งออก ≤ 10 วินาทีหลังเหตุการณ์เปิด
+  - ความคลาดเคลื่อนหลัง calibration ≤ ±0.5 °C
+
+---
+
+## 12. ลำดับการสร้าง (สอดคล้องกับตารางแผนในเอกสารข้อ 11)
+| Milestone | ช่วง | สิ่งที่ได้ |
+|---|---|---|
+| M0 รากฐาน | พ.ย.–ธ.ค. 69 | repo, docker-compose, กำหนดรูปแบบ payload, simulator, migrations, auth + users |
+| M1 ข้อมูลสด | ธ.ค. 69–ม.ค. 70 | ingest, storage, realtime, Dashboard พื้นฐาน, หน้า Calibration/เปรียบเทียบเซนเซอร์ |
+| M2 แจ้งเตือน | ก.พ. 70 | incidents, notifier, กฎ out_of_range/offline/battery, การแจ้งซ้ำ |
+| M3 ผังห้อง | มี.ค. 70 | ตัวแก้ไขผัง 2D, IDW, heatmap, มุมมอง 3D (สร้างอัตโนมัติ / .glb) |
+| M4 วิเคราะห์แอร์ + รายงาน | เม.ย.–มิ.ย. 70 | กฎ A/B/C, ประวัติ, PDF/CSV, ทดสอบหน้างาน |
+| M5 ปรับปรุง | มิ.ย.–ส.ค. 70 | แก้ข้อผิดพลาด, ปรับความปลอดภัย, คู่มือ, รายงานโครงงาน |
+
+แต่ละ milestone จะมี implementation plan แยก และ M0 เป็นแผนแรก
+
+---
+
+## 13. คำถามที่ยังเปิดอยู่ (ไม่บล็อก M0)
+1. ตำแหน่งติดตั้งเซนเซอร์ 3 ตัวในห้อง Co-Working (admin วางบนผังหลังติดตั้ง แต่ควรเลือกตำแหน่งที่ให้ confidence ของแอร์ทั้ง 4 ตัว ≥ 0.3)
+2. เวลาเปิด-ปิดศูนย์จริง (ใช้กับกฎ A และ C)
+3. ชื่อโดเมนและ cert บน server ของ ITSC
+4. วิธีที่ใช้ถอดรหัส LYWSD03MMC (bind key หรือ custom firmware)
