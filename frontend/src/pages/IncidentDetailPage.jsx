@@ -126,7 +126,7 @@ export default function IncidentDetailPage() {
         className={`rounded-lg border-l-4 px-4 py-3 text-sm ${stillActive ? 'border-amber-500 bg-amber-50 text-amber-950' : 'border-green-600 bg-green-50 text-green-900'}`}
       >
         <p className="font-semibold">{stillActive ? 'ต้องทำอะไรต่อ' : 'สถานะ'}</p>
-        <p>{nextStep(incident.state)}</p>
+        <p>{nextStep(incident.state, user.role)}</p>
       </section>
 
       <section className="bg-white rounded-xl shadow p-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">

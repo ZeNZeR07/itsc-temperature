@@ -27,6 +27,15 @@ function mockMe(user) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+test('an unknown address shows ไม่พบหน้านี้ with a way back, not a blank page', async () => {
+  mockMe({ id: 3, username: 'v', displayName: 'Viewer', role: 'viewer', active: true });
+  window.history.pushState({}, '', '/settings');
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'ไม่พบหน้านี้' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'กลับหน้าภาพรวม' })).toHaveAttribute('href', '/');
+  window.history.pushState({}, '', '/');
+});
+
 test('unauthenticated users see the login page', async () => {
   mockMe(null);
   render(<App />);

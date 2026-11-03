@@ -46,7 +46,7 @@ function ProblemSummary({ sensors }) {
         </div>
       )}
       <p className="text-xs text-slate-500">
-        ดูรายละเอียดและกดแจ้งช่างได้ที่ <Link to="/incidents?state=open" className="text-sky-700 underline">เหตุการณ์</Link>
+        ดูรายละเอียดและกดแจ้งช่างได้ที่ <Link to="/incidents?state=active" className="text-sky-700 underline">เหตุการณ์</Link>
       </p>
     </div>
   );
@@ -217,18 +217,23 @@ export default function DashboardPage() {
       {list.length > 0 && <ProblemSummary sensors={list} />}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <KpiCard label="อุณหภูมิเฉลี่ย" value={formatTemp(summary?.avgTemp ?? null)} />
+        <KpiCard
+          label="อุณหภูมิเฉลี่ย"
+          value={formatTemp(summary?.avgTemp ?? null)}
+          hint={summary && summary.avgTemp == null && summary.totalSensors > 0 && summary.onlineSensors === 0 ? 'ไม่มีเซนเซอร์ออนไลน์' : undefined}
+        />
         <KpiCard
           label="เซนเซอร์ออนไลน์"
           value={summary ? `${summary.onlineSensors}/${summary.totalSensors}` : NO_DATA}
           tone={summary && summary.onlineSensors < summary.totalSensors ? 'danger' : 'neutral'}
         />
         <KpiCard
-          label="เหตุการณ์ที่เปิดอยู่"
+          label="เหตุการณ์ที่ยังไม่ปิด"
           value={openIncidents == null ? NO_DATA : String(openIncidents)}
           tone={openIncidents > 0 ? 'danger' : 'neutral'}
           hint={openIncidents > 0 ? 'กดเพื่อดูและจัดการ' : undefined}
-          to="/incidents?state=open"
+          // same set the number counts: open + แจ้งช่างแล้ว in this centre
+          to={`/incidents?state=active${roomId != null ? `&roomId=${roomId}` : ''}`}
         />
         <KpiCard
           label="อัปเดตล่าสุด"
@@ -254,7 +259,7 @@ export default function DashboardPage() {
         </section>
         <section className="bg-white rounded-xl shadow p-4">
           <h2 className="font-medium mb-2">สัดส่วนเวลาที่อยู่ในเกณฑ์ (24 ชั่วโมง)</h2>
-          <RangePie pct={summary?.inRangePct24h ?? null} />
+          <RangePie pct={summary?.inRangePct24h ?? null} incomplete={!!summary && summary.onlineSensors < summary.totalSensors} />
         </section>
       </div>
 

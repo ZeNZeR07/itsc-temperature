@@ -50,7 +50,11 @@ export function createFloorplanRoutes({ devices, audit, config, requireAuth, req
       if (!store.exists(name)) return res.status(404).json({ error: 'not_found' });
       res.set('Content-Type', store.mimeOf(name));
       res.set('X-Content-Type-Options', 'nosniff');
-      res.sendFile(store.pathOf(name), { headers: { 'Content-Type': store.mimeOf(name) } });
+      // dotfiles: 'allow' — the data dir may live under a dot-folder (e.g. preview .pv/data); `send` would 404 it.
+      // The name itself is a server-generated random file name, so this cannot expose other dotfiles.
+      res.sendFile(store.pathOf(name), { dotfiles: 'allow', headers: { 'Content-Type': store.mimeOf(name) } }, (err) => {
+        if (err && !res.headersSent) res.status(err.status === 404 ? 404 : 500).json({ error: err.status === 404 ? 'not_found' : 'internal_error' });
+      });
     });
 
     router.delete(`/rooms/:id/${kind}`, ...admin, validate({ params: idParams }), (req, res) => {

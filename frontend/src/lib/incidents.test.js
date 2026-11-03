@@ -32,3 +32,10 @@ test('nextStep explains what staff should do in every state', () => {
   }
   expect(nextStep('technician_requested')).toContain('ซ่อมแล้ว');
 });
+
+test('nextStep tells viewers who acts, not which button to press', () => {
+  expect(nextStep('technician_requested', 'viewer')).not.toMatch(/กด/);
+  expect(nextStep('open', 'viewer')).toMatch(/เจ้าหน้าที่/);
+  expect(nextStep('technician_requested', 'staff')).toMatch(/กด “ซ่อมแล้ว”/);
+  expect(nextStep('resolved', 'viewer')).toMatch(/ปิดเหตุการณ์แล้ว/);
+});

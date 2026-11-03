@@ -82,6 +82,15 @@ test('list filters by state, type and room; bad filter → 400', async () => {
   expect((await e.get('viewer', '/api/incidents?state=bogus')).status).toBe(400);
 });
 
+test('state=active lists open and technician_requested together (what the dashboard counts)', async () => {
+  const e = await setup();
+  await e.post('staff', `${e.base}/request-technician`, {});
+  expect((await e.get('viewer', '/api/incidents?state=open')).body.incidents).toHaveLength(0);
+  expect((await e.get('viewer', '/api/incidents?state=active&roomId=1')).body.incidents).toHaveLength(1);
+  await e.post('staff', `${e.base}/resolve`, {});
+  expect((await e.get('viewer', '/api/incidents?state=active')).body.incidents).toHaveLength(0);
+});
+
 test('changes made over HTTP are emitted as incident.changed on the shared bus', async () => {
   const e = await setup();
   const seen = [];

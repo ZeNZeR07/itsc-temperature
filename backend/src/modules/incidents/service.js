@@ -128,7 +128,8 @@ export function createIncidentsService({ db, bus, clock }) {
     list({ state, type, roomId, from, to, limit = 50, before } = {}) {
       const where = [];
       const args = {};
-      if (state) { where.push('i.state = @state'); args.state = state; }
+      if (state === 'active') where.push("i.state IN ('open','technician_requested')");
+      else if (state) { where.push('i.state = @state'); args.state = state; }
       if (type) { where.push('i.type = @type'); args.type = type; }
       if (roomId !== undefined) { where.push(`${ROOM_EXPR} = @roomId`); args.roomId = roomId; }
       if (from !== undefined) { where.push('i.opened_at >= @from'); args.from = from; }

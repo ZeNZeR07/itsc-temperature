@@ -8,7 +8,8 @@ const noteField = z.string().trim().min(1).max(1000);
 const actionBody = z.preprocess((v) => v ?? {}, z.strictObject({ note: noteField.optional() }));
 const noteBody = z.strictObject({ note: noteField });
 const listQuery = z.object({
-  state: z.enum(STATES).optional(),
+  // 'active' = not closed yet (open + technician_requested) — the same set the dashboard card counts
+  state: z.enum([...STATES, 'active']).optional(),
   type: z.string().min(1).max(64).optional(),
   roomId: z.coerce.number().int().positive().optional(),
   from: z.coerce.number().int().optional(),

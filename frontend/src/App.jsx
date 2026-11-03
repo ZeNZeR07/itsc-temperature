@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext.jsx';
 import { disconnectSocket } from './hooks/useSocket.js';
 import AppLayout from './layout/AppLayout.jsx';
@@ -18,6 +18,16 @@ import SensorDetailPage from './pages/admin/SensorDetailPage.jsx';
 import RoomsPage from './pages/admin/RoomsPage.jsx';
 import CentrePage from './pages/admin/CentrePage.jsx';
 import UsersPage from './pages/admin/UsersPage.jsx';
+
+function NotFound() {
+  return (
+    <div className="space-y-3 py-8 text-center">
+      <h1 className="text-xl font-semibold">ไม่พบหน้านี้</h1>
+      <p className="text-slate-600">ที่อยู่นี้ไม่มีในระบบ หรือลิงก์อาจพิมพ์ผิด</p>
+      <Link to="/" className="inline-block rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700">กลับหน้าภาพรวม</Link>
+    </div>
+  );
+}
 
 // old สอบเทียบ page → เซนเซอร์ (?sensorId= opens that sensor's calibration tab)
 export function CalibrationRedirect() {
@@ -53,6 +63,7 @@ function Router() {
         <Route path="/admin/rooms" element={<RoomsPage />} />
         <Route path="/admin/rooms/:id" element={<CentrePage />} />
         <Route path="/admin/users" element={<UsersPage />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   );

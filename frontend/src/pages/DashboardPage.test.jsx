@@ -88,7 +88,7 @@ test('shows the four KPI cards', async () => {
   expect(await screen.findByText('อุณหภูมิเฉลี่ย')).toBeInTheDocument();
   expect(screen.getByText('เซนเซอร์ออนไลน์')).toBeInTheDocument();
   expect(await screen.findByText('2/3')).toBeInTheDocument();
-  expect(screen.getByText('เหตุการณ์ที่เปิดอยู่')).toBeInTheDocument();
+  expect(screen.getByText('เหตุการณ์ที่ยังไม่ปิด')).toBeInTheDocument();
   expect(screen.getByText('อัปเดตล่าสุด')).toBeInTheDocument();
 });
 
@@ -126,9 +126,10 @@ test('shows the in-range threshold from settings', async () => {
 
 test('open incidents KPI links to the incidents page and is highlighted', async () => {
   render(<DashboardPage />);
-  const kpi = (await screen.findByText('เหตุการณ์ที่เปิดอยู่')).closest('[data-testid="kpi"]');
+  const kpi = (await screen.findByText('เหตุการณ์ที่ยังไม่ปิด')).closest('[data-testid="kpi"]');
   await within(kpi).findByText('1');
-  expect(within(kpi).getByRole('link')).toHaveAttribute('href', '/incidents?state=open');
+  // the link lists exactly what the card counts: open + แจ้งช่างแล้ว, this centre only
+  expect(within(kpi).getByRole('link').getAttribute('href')).toMatch(/^\/incidents\?state=active&roomId=\d+$/);
   expect(kpi).toHaveAttribute('data-tone', 'danger');
 });
 

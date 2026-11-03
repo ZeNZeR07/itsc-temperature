@@ -38,6 +38,22 @@ test('migration 003 adds scene columns and seeds room 1 as co_working', () => {
   expect(room.model3d_offset_z).toBe(0);
 });
 
+test('plan image is served when the data dir sits under a dot-folder (e.g. preview .pv/data)', async () => {
+  const dotDir = fs.mkdtempSync(path.join(os.tmpdir(), 'itsc-fp-'));
+  const nested = path.join(dotDir, '.pv', 'data');
+  fs.mkdirSync(nested, { recursive: true });
+  let users;
+  const ctx = makeApp({ dataDir: nested });
+  users = ctx.users;
+  await seedUsers(users);
+  const cookie = await loginCookie(ctx.app, 'admin');
+  expect((await request(ctx.app).post('/api/rooms/1/plan2d').set('Cookie', cookie).attach('file', PNG, 'plan.png')).status).toBe(200);
+  const g = await request(ctx.app).get('/api/rooms/1/plan2d').set('Cookie', cookie).buffer(true).parse(binary);
+  expect(g.status).toBe(200);
+  expect(Buffer.compare(g.body, PNG)).toBe(0);
+  fs.rmSync(dotDir, { recursive: true, force: true });
+});
+
 test('text file named .png is rejected with 400 invalid_file_type', async () => {
   const r = await upload('plan2d', Buffer.from('hello, not an image'), 'plan.png');
   expect(r.status).toBe(400);

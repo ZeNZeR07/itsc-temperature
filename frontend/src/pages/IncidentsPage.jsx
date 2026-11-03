@@ -17,6 +17,7 @@ export default function IncidentsPage() {
   const [params, setParams] = useSearchParams();
   const state = params.get('state') ?? '';
   const type = params.get('type') ?? '';
+  const roomId = /^\d+$/.test(params.get('roomId') ?? '') ? params.get('roomId') : '';
   const [incidents, setIncidents] = useState(null);
   const [error, setError] = useState(null);
 
@@ -31,13 +32,14 @@ export default function IncidentsPage() {
     const q = new URLSearchParams({ limit: String(LIMIT) });
     if (state) q.set('state', state);
     if (type) q.set('type', type);
+    if (roomId) q.set('roomId', roomId);
     return apiFetch(`/api/incidents?${q}`)
       .then((d) => {
         setIncidents(d.incidents ?? []);
         setError(null);
       })
       .catch(() => setError('โหลดรายการเหตุการณ์ไม่สำเร็จ'));
-  }, [state, type]);
+  }, [state, type, roomId]);
 
   useEffect(() => {
     setError(null);
@@ -58,6 +60,7 @@ export default function IncidentsPage() {
         <label className="text-sm">สถานะ
           <select value={state} onChange={setFilter('state')} className={sel}>
             <option value="">ทั้งหมด</option>
+            <option value="active">ยังไม่ปิด (เปิดอยู่ + แจ้งช่างแล้ว)</option>
             {Object.entries(STATE_LABEL).map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}

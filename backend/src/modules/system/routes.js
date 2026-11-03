@@ -20,7 +20,20 @@ export function createSystemRoutes({ db, audit, settings, config, clock, getRunt
     raw24h: db.prepare('SELECT COUNT(*) AS c FROM readings_raw WHERE ts > ?'),
     m1: db.prepare('SELECT COUNT(*) AS c FROM readings_1m'),
     gateways: db.prepare('SELECT id, topic, name, online, last_seen FROM gateways ORDER BY id'),
+    gwRule: db.prepare("SELECT params FROM alert_rules WHERE rule_key = 'gateway_offline'"),
   };
+
+  // The DB flag only flips on an MQTT LWT; if the broker itself dies no LWT arrives, so also treat a gateway
+  // as offline once its last message is older than the gateway_offline rule (same threshold as the incident).
+  function gatewaysNow() {
+    let afterS = 180;
+    try { const p = JSON.parse(q.gwRule.get()?.params ?? '{}'); if (Number.isFinite(p.after_s)) afterS = p.after_s; } catch { /* default */ }
+    const now = clock.now();
+    return q.gateways.all().map((g) => {
+      const stale = g.last_seen == null || now - g.last_seen > afterS * 1000;
+      return { ...g, online: Boolean(g.online) && !stale, stale };
+    });
+  }
 
   router.get('/system/status', ...admin, (req, res) => {
     const rt = getRuntime() ?? {};
@@ -35,7 +48,7 @@ export function createSystemRoutes({ db, audit, settings, config, clock, getRunt
         rejected: mqtt?.rejected ?? 0,
         invalid: mqtt?.invalid ?? 0,
       },
-      gateways: q.gateways.all(),
+      gateways: gatewaysNow(),
       db: {
         sizeBytes: q.pageCount.get().page_count * q.pageSize.get().page_size,
         rawRows: q.raw24h.get(clock.now() - DAY_MS).c, // last 24 hours only

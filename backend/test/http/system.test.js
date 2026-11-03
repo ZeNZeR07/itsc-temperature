@@ -46,6 +46,16 @@ test('admin gets every status key, with runtime services attached', async () => 
   expect(JSON.stringify(res.body)).not.toContain('"T"');
 });
 
+test('a gateway whose last message is older than the gateway_offline rule is reported offline even if the DB flag says online', async () => {
+  const e = await makePipelineApp();
+  const now = e.clock.now();
+  e.services.attachRuntime({ ingest: { status: () => ({ connected: true }) } });
+  e.db.prepare('UPDATE gateways SET online = 1, last_seen = ?').run(now - 60_000);
+  expect((await status(e, 'admin')).body.gateways[0].online).toBe(true);
+  e.db.prepare('UPDATE gateways SET online = 1, last_seen = ?').run(now - 34 * 60_000);
+  expect((await status(e, 'admin')).body.gateways[0]).toMatchObject({ online: false, stale: true });
+});
+
 test('status degrades safely before the runtime is attached', async () => {
   const e = await makePipelineApp();
   const res = await status(e, 'admin');

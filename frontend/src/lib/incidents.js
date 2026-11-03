@@ -65,4 +65,9 @@ const NEXT_STEP = {
   auto_resolved: 'ค่ากลับสู่ปกติแล้ว ระบบปิดเหตุการณ์ให้อัตโนมัติ ไม่ต้องดำเนินการเพิ่ม',
   resolved: 'ปิดเหตุการณ์แล้ว ถ้ายังผิดปกติอยู่ ระบบจะเปิดเหตุการณ์ใหม่ในรอบตรวจถัดไป',
 };
-export const nextStep = (s) => NEXT_STEP[s] ?? '';
+// Viewers have no action buttons, so tell them who acts instead of which button to press.
+const VIEWER_NEXT_STEP = {
+  open: 'เจ้าหน้าที่จะตรวจสอบหน้างานและแจ้งช่างถ้าจำเป็น ถ้าค่ากลับปกติเอง ระบบจะปิดให้อัตโนมัติ',
+  technician_requested: 'แจ้งช่างแล้ว รอช่างดำเนินการ เจ้าหน้าที่จะปิดเหตุการณ์เมื่อซ่อมเสร็จ',
+};
+export const nextStep = (s, role) => (role === 'viewer' && VIEWER_NEXT_STEP[s]) || NEXT_STEP[s] || '';
