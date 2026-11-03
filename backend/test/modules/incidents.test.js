@@ -1,0 +1,160 @@
+import { test, expect } from 'vitest';
+import { openDb, runMigrations } from '../../src/core/db.js';
+import { createEventBus } from '../../src/core/eventBus.js';
+import { createFakeClock } from '../../src/core/clock.js';
+import { createDevicesRepo } from '../../src/modules/devices/repo.js';
+import { createIncidentsService } from '../../src/modules/incidents/service.js';
+
+function setup() {
+  const db = openDb(':memory:');
+  runMigrations(db);
+  const bus = createEventBus();
+  const clock = createFakeClock(Date.UTC(2026, 10, 3, 3, 0, 0));
+  const devices = createDevicesRepo(db, { clock });
+  const s = devices.ensureSensor({ mac: 'a4c1384167e1', gatewayId: devices.touchGateway('gw').id, label: 'โต๊ะกลาง' });
+  devices.updateSensor(s.id, { roomId: 1, state: 'active' });
+  const notes = [];
+  const changes = [];
+  bus.on('incident.notify', (p) => notes.push(p));
+  bus.on('incident.changed', (p) => changes.push(p));
+  const mk = () => { const svc = createIncidentsService({ db, bus, clock }); svc.start(); return svc; };
+  const sig = (signal, over = {}) => bus.emit('rule.signal', { ruleKey: 'temp_out_of_range', targetKind: 'sensor', targetId: s.id, signal, value: 28, detail: {}, ...over });
+  const user = db.prepare("INSERT INTO users(username, display_name, password_hash, role) VALUES ('u','ช่าง','x','staff')").run().lastInsertRowid;
+  return { db, bus, clock, s, notes, changes, mk, sig, user: Number(user) };
+}
+
+test('trigger opens an incident once and notifies; duplicate triggers do nothing', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger'); e.sig('trigger'); e.sig('trigger');
+  const list = svc.list();
+  expect(list).toHaveLength(1);
+  expect(list[0]).toMatchObject({ state: 'open', type: 'temp_out_of_range', trigger_value: 28, notify_count: 1 });
+  expect(list[0].target).toMatchObject({ name: 'โต๊ะกลาง', roomId: 1 });
+  expect(e.notes).toEqual([{ incidentId: list[0].id, kind: 'opened' }]);
+});
+
+test('clear auto-resolves an open incident with a recovered notice', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger'); e.sig('clear');
+  const inc = svc.list()[0];
+  expect(inc.state).toBe('auto_resolved');
+  expect(inc.closed_at).not.toBeNull();
+  expect(e.notes.map((n) => n.kind)).toEqual(['opened', 'recovered']);
+});
+
+test('clear does not touch technician_requested; resolve closes it', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger');
+  const id = svc.list()[0].id;
+  svc.requestTechnician(id, e.user, 'โทรแล้ว');
+  e.sig('clear');
+  expect(svc.get(id).state).toBe('technician_requested');
+  expect(e.notes.map((n) => n.kind)).toEqual(['opened']);
+  svc.resolve(id, e.user);
+  expect(svc.get(id).state).toBe('resolved');
+  expect(svc.get(id).events.map((x) => x.action)).toEqual(['opened', 'technician_requested', 'resolved']);
+  expect(svc.get(id).events[1]).toMatchObject({ note: 'โทรแล้ว', actor_user_id: e.user, actor_name: 'ช่าง' });
+});
+
+test('invalid transitions throw', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger'); e.sig('clear');
+  const id = svc.list()[0].id;
+  expect(() => svc.resolve(id, e.user)).toThrow('invalid_transition');
+  expect(() => svc.requestTechnician(id, e.user)).toThrow('invalid_transition');
+  e.sig('trigger');
+  const id2 = svc.list()[0].id;
+  svc.requestTechnician(id2, e.user);
+  expect(() => svc.requestTechnician(id2, e.user)).toThrow('invalid_transition');
+});
+
+test('after resolve a new trigger opens a new incident with a new id', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger');
+  const first = svc.list()[0].id;
+  svc.resolve(first, e.user);
+  e.sig('trigger');
+  const all = svc.list();
+  expect(all).toHaveLength(2);
+  expect(all[0].id).not.toBe(first);
+  expect(all[0].state).toBe('open');
+});
+
+test('notes are validated and recorded', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger');
+  const id = svc.list()[0].id;
+  expect(() => svc.addNote(id, e.user, '')).toThrow();
+  expect(() => svc.addNote(id, e.user, 'x'.repeat(1001))).toThrow();
+  svc.addNote(id, e.user, 'ตรวจแล้ว');
+  expect(svc.get(id).events.at(-1)).toMatchObject({ action: 'note', note: 'ตรวจแล้ว' });
+});
+
+test('reminders: repeat_max=2 every 30 min gives exactly 2 reminders in 90 min', async () => {
+  const e = setup();
+  e.db.prepare("UPDATE alert_rules SET repeat_max = 2, repeat_interval_min = 30 WHERE rule_key = 'temp_out_of_range'").run();
+  const svc = e.mk();
+  e.sig('trigger');
+  await e.clock.advance(90 * 60000);
+  expect(e.notes.filter((n) => n.kind === 'reminder')).toHaveLength(2);
+  expect(svc.list()[0].notify_count).toBe(3);
+});
+
+test('default repeat_max=0 never reminds; technician request stops reminders', async () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger');
+  await e.clock.advance(120 * 60000);
+  expect(e.notes.filter((n) => n.kind === 'reminder')).toHaveLength(0);
+
+  e.db.prepare("UPDATE alert_rules SET repeat_max = 5, repeat_interval_min = 30 WHERE rule_key = 'temp_out_of_range'").run();
+  await e.clock.advance(30 * 60000);
+  expect(e.notes.filter((n) => n.kind === 'reminder')).toHaveLength(1);
+  svc.requestTechnician(svc.list()[0].id, e.user);
+  await e.clock.advance(120 * 60000);
+  expect(e.notes.filter((n) => n.kind === 'reminder')).toHaveLength(1);
+});
+
+test('restart: new service on the same db does not duplicate or re-notify (Review Focus 2)', () => {
+  const e = setup();
+  e.mk();
+  e.sig('trigger');
+  expect(e.notes).toHaveLength(1);
+  const e2 = e.mk(); // second service instance listening too
+  e2.stop();
+  // simulate restart: fresh bus, fresh service, same db
+  const bus2 = createEventBus();
+  const notes2 = [];
+  bus2.on('incident.notify', (p) => notes2.push(p));
+  const svc2 = createIncidentsService({ db: e.db, bus: bus2, clock: e.clock });
+  svc2.start();
+  bus2.emit('rule.signal', { ruleKey: 'temp_out_of_range', targetKind: 'sensor', targetId: e.s.id, signal: 'trigger', value: 28, detail: {} });
+  expect(svc2.list()).toHaveLength(1);
+  expect(notes2).toHaveLength(0);
+});
+
+test('list filters by state, type, room and paginates', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger');
+  e.sig('trigger', { ruleKey: 'low_battery' });
+  expect(svc.list({ type: 'low_battery' })).toHaveLength(1);
+  expect(svc.list({ state: 'resolved' })).toHaveLength(0);
+  expect(svc.list({ roomId: 1 })).toHaveLength(2);
+  expect(svc.list({ roomId: 999 })).toHaveLength(0);
+  expect(svc.list({ limit: 1 })).toHaveLength(1);
+  expect(svc.get(9999)).toBeNull();
+});
+
+test('changes emit incident.changed with id and state', () => {
+  const e = setup();
+  e.mk();
+  e.sig('trigger');
+  expect(e.changes[0]).toMatchObject({ state: 'open' });
+});
