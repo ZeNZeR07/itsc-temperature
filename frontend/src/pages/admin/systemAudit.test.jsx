@@ -113,3 +113,32 @@ test('AuditPage loads 100 rows then loads more using the last id as cursor', asy
   // short page => no more to load
   expect(screen.queryByRole('button', { name: 'โหลดเพิ่ม' })).not.toBeInTheDocument();
 });
+
+test('SystemPage lists every gateway with online state and last-seen time (moved from the devices page)', async () => {
+  const old = Date.UTC(2026, 10, 3, 3, 0);
+  status.gateways = [
+    { id: 1, topic: 'sim_gw', online: 1, last_seen: Date.now() },
+    { id: 2, topic: 'gw_floor2', online: 0, last_seen: old },
+    { id: 3, topic: 'gw_new', online: 0, last_seen: null },
+  ];
+  render(<SystemPage />);
+  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  expect(card).toHaveAttribute('data-ok', 'false');
+  expect(within(card).getByText('ออนไลน์ 1/3')).toBeInTheDocument();
+  const row = (topic) => within(card).getByText(topic).closest('tr');
+  expect(within(row('sim_gw')).getByText('ออนไลน์')).toHaveAttribute('data-tone', 'ok');
+  expect(within(row('sim_gw')).getByText(/เมื่อสักครู่|นาทีที่แล้ว/)).toBeInTheDocument();
+  expect(within(row('gw_floor2')).getByText('ออฟไลน์')).toHaveAttribute('data-tone', 'danger');
+  expect(row('gw_floor2')).toHaveTextContent(/3\/11\//);
+  expect(within(row('gw_new')).getByText('ยังไม่เคยส่งข้อมูล')).toBeInTheDocument();
+});
+
+test('AuditPage names the weekly-hours change in Thai', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url) => {
+    if (url === '/api/users') return res(200, { users: [] });
+    if (url.startsWith('/api/audit')) return res(200, { entries: [{ id: 1, at: Date.now(), user_id: null, ip: null, action: 'devices.room.hours', detail: { id: 1, weekdays: [1, 6] } }] });
+    return res(200, {});
+  }));
+  render(<AuditPage />);
+  expect(await screen.findByText('แก้ไขเวลาเปิด-ปิดศูนย์')).toBeInTheDocument();
+});

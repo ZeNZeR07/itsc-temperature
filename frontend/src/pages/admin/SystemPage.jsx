@@ -5,6 +5,7 @@ import { formatAgo, formatDateTime, formatTime } from '../../lib/format.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
+import StatusBadge from '../../components/StatusBadge.jsx';
 
 const nf = new Intl.NumberFormat('en-US');
 const mb = (b) => `${(b / 1024 / 1024).toFixed(1)} MB`;
@@ -109,9 +110,28 @@ export default function SystemPage() {
         <Card title="Gateway" ok={ok.Gateway}>
           <p>ออนไลน์ {gwOnline}/{s.gateways.length}</p>
           {s.gateways.length === 0 && <p>ยังไม่มี gateway ส่งข้อมูลเข้ามา</p>}
-          {s.gateways.map((g) => (
-            <p key={g.id}>{g.topic}: {g.online ? 'ออนไลน์' : 'ออฟไลน์'}</p>
-          ))}
+          {s.gateways.length > 0 && (
+            <table className="data-table mt-1">
+              <thead>
+                <tr><th>Topic</th><th>สถานะ</th><th>เห็นล่าสุด</th></tr>
+              </thead>
+              <tbody>
+                {s.gateways.map((g) => (
+                  <tr key={g.id}>
+                    <td className="break-all">{g.topic}</td>
+                    <td><StatusBadge tone={g.online ? 'ok' : 'danger'}>{g.online ? 'ออนไลน์' : 'ออฟไลน์'}</StatusBadge></td>
+                    <td>
+                      {g.last_seen ? (
+                        <span title={formatDateTime(g.last_seen)}>{`${formatDateTime(g.last_seen)} (${formatAgo(g.last_seen)})`}</span>
+                      ) : (
+                        'ยังไม่เคยส่งข้อมูล'
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </Card>
         <Card title="ฐานข้อมูล" ok={ok['ฐานข้อมูล']}>
           <p>ขนาดไฟล์ {mb(s.db.sizeBytes)}</p>
