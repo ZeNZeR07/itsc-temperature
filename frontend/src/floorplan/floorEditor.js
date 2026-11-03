@@ -6,7 +6,10 @@ const PLACE_TOOLS = new Set(['place-sensor', 'place-ac']);
  * Framework-free state machine behind 3D editing. The 3D layer feeds it pointer events plus the point where
  * the pointer ray meets the floor plane (`hit` = {x, z} or null); it decides when to place, drag and save.
  *  - placing tool: hover -> ghost `pointer`; a click (not an orbit drag) on the floor -> onPlace({x_m, y_m}).
- *  - 'move' tool: startDrag(sensor) -> pointerMove(hit)* -> pointerUp -> onMove({kind, id, x_m, y_m}).
+ *  - 'move' tool: startDrag(pin) -> pointerMove(hit)* -> pointerUp -> onMove({kind, id, x_m, y_m}); a press on a
+ *    pin that does not move selects it instead (onSelect({kind, id})).
+ *  - no placing tool: pointerDown(ev, pin) + a click -> onSelect({kind, id}).
+ * A pin is {kind: 'ac' | 'sensor', id, x_m, y_m}; a plain sensor ({sensorId, ...}) is accepted too.
  * onChange({pointer, drag}) fires whenever the visible state changes.
  */
 export function createFloorEditor(options) {
@@ -34,14 +37,16 @@ export function createFloorEditor(options) {
       }
     },
 
-    pointerDown(ev) {
-      down = ev.button === 0 || ev.button == null ? { clientX: ev.clientX, clientY: ev.clientY } : null;
+    pointerDown(ev, pin = null) {
+      down = ev.button === 0 || ev.button == null ? { clientX: ev.clientX, clientY: ev.clientY, pin } : null;
     },
 
-    startDrag(sensor) {
+    startDrag(pin) {
       if (opts.tool !== 'move') return false;
       down = null;
-      set({ drag: { kind: 'sensor', id: sensor.sensorId, x_m: sensor.x_m, y_m: sensor.y_m, moved: false }, pointer: { x_m: sensor.x_m, y_m: sensor.y_m } });
+      const kind = pin.kind ?? 'sensor';
+      const id = pin.id ?? pin.sensorId;
+      set({ drag: { kind, id, x_m: pin.x_m, y_m: pin.y_m, moved: false }, pointer: { x_m: pin.x_m, y_m: pin.y_m } });
       return true;
     },
 
@@ -62,12 +67,23 @@ export function createFloorEditor(options) {
       if (state.drag) {
         const d = state.drag;
         set({ drag: null, pointer: null });
-        if (d.moved) opts.onMove?.({ kind: d.kind, id: d.id, x_m: d.x_m, y_m: d.y_m });
-        return 'drop';
+        if (d.moved) {
+          opts.onMove?.({ kind: d.kind, id: d.id, x_m: d.x_m, y_m: d.y_m });
+          return 'drop';
+        }
+        opts.onSelect?.({ kind: d.kind, id: d.id });
+        return 'select';
       }
-      if (placing() && isClick(start, ev) && isNearRoom(opts.room, hit)) {
-        opts.onPlace?.(floorHitToMetres(opts.room, hit));
-        return 'place';
+      if (placing()) {
+        if (isClick(start, ev) && isNearRoom(opts.room, hit)) {
+          opts.onPlace?.(floorHitToMetres(opts.room, hit));
+          return 'place';
+        }
+        return null;
+      }
+      if (start?.pin && isClick(start, ev)) {
+        opts.onSelect?.({ kind: start.pin.kind, id: start.pin.id });
+        return 'select';
       }
       return null;
     },

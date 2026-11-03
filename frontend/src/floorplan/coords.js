@@ -30,12 +30,17 @@ export function clientToNdc(rect, clientX, clientY) {
   };
 }
 
-// 3D: where a ray meets the floor plane y = 0, or null if it never does.
-export function rayFloorHit(origin, direction) {
+// 3D: where a ray meets the horizontal plane y = height, or null if it never does.
+export function rayPlaneHit(origin, direction, height) {
   if (Math.abs(direction.y) < 1e-9) return null;
-  const t = -origin.y / direction.y;
+  const t = (height - origin.y) / direction.y;
   if (t < 0) return null;
   return { x: origin.x + direction.x * t, z: origin.z + direction.z * t };
+}
+
+// 3D: where a ray meets the floor plane y = 0, or null if it never does.
+export function rayFloorHit(origin, direction) {
+  return rayPlaneHit(origin, direction, 0);
 }
 
 export function floorHitToMetres(room, hit) {
@@ -77,6 +82,23 @@ export function pickSensorOnRay(ray, sensors, height, radius) {
       bestT = t;
     }
   }
+  return best;
+}
+
+// 3D: the nearest AC (sphere around the ceiling unit) or sensor the ray goes through, as {kind, id, x_m, y_m}.
+export function pickPinOnRay(ray, { acs = [], sensors = [] }, { acHeight, sensorHeight, acRadius, sensorRadius }) {
+  let best = null;
+  let bestT = Infinity;
+  const consider = (kind, id, x_m, y_m, h, r) => {
+    if (x_m == null || y_m == null) return;
+    const t = raySphere(ray.origin, ray.direction, { x: x_m, y: h, z: y_m }, r);
+    if (t != null && t < bestT) {
+      best = { kind, id, x_m, y_m };
+      bestT = t;
+    }
+  };
+  for (const a of acs) consider('ac', a.id, a.x_m, a.y_m, acHeight, acRadius);
+  for (const s of sensors) consider('sensor', s.sensorId, s.x_m, s.y_m, sensorHeight, sensorRadius);
   return best;
 }
 

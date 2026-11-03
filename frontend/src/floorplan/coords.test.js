@@ -1,6 +1,7 @@
 import { test, expect, describe } from 'vitest';
 import {
   round2, clampToRoom, pixelToMetres, clientToNdc, rayFloorHit, floorHitToMetres, isNearRoom, isClick, metresToWorld, pickSensorOnRay,
+  rayPlaneHit, pickPinOnRay,
 } from './coords.js';
 
 const room = { width_m: 23.88, depth_m: 6.31 };
@@ -91,6 +92,34 @@ describe('3D: pickSensorOnRay', () => {
   test('misses -> null; sensors without coordinates are ignored; spheres behind the camera too', () => {
     expect(pickSensorOnRay({ origin: { x: 9, y: 10, z: 3 }, direction: { x: 0, y: -1, z: 0 } }, sensors, 1.2, 0.35)).toBeNull();
     expect(pickSensorOnRay({ origin: { x: 12, y: 0, z: 3 }, direction: { x: 0, y: -1, z: 0 } }, sensors, 1.2, 0.35)).toBeNull();
+  });
+});
+
+describe('3D: ACs at ceiling height', () => {
+  test('rayPlaneHit meets a horizontal plane at the given height (AC drag follows the cursor)', () => {
+    expect(rayPlaneHit({ x: 0, y: 5, z: 0 }, { x: 1, y: -1, z: 0.5 }, 3)).toEqual({ x: 2, z: 1 });
+    expect(rayPlaneHit({ x: 0, y: 5, z: 0 }, { x: 1, y: 0, z: 0 }, 3)).toBeNull();
+    expect(rayPlaneHit({ x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 }, 3)).toBeNull();
+  });
+
+  const acs = [{ id: 1, x_m: 3, y_m: 3 }, { id: 'new-1', x_m: 9, y_m: 3 }];
+  const sensors = [{ sensorId: 7, x_m: 9, y_m: 3 }];
+  const opts = { acHeight: 3.1, sensorHeight: 1.2, acRadius: 0.55, sensorRadius: 0.35 };
+
+  test('pickPinOnRay finds an AC near the ceiling', () => {
+    const ray = { origin: { x: 3, y: 10, z: 3 }, direction: { x: 0, y: -1, z: 0 } };
+    expect(pickPinOnRay(ray, { acs, sensors }, opts)).toEqual({ kind: 'ac', id: 1, x_m: 3, y_m: 3 });
+  });
+
+  test('looking down on an AC above a sensor picks the AC (it is nearer the camera)', () => {
+    const ray = { origin: { x: 9, y: 10, z: 3 }, direction: { x: 0, y: -1, z: 0 } };
+    expect(pickPinOnRay(ray, { acs, sensors }, opts)).toMatchObject({ kind: 'ac', id: 'new-1' });
+  });
+
+  test('a ray at desk height picks the sensor; a miss is null', () => {
+    const ray = { origin: { x: 0, y: 1.2, z: 3 }, direction: { x: 1, y: 0, z: 0 } };
+    expect(pickPinOnRay(ray, { acs, sensors }, opts)).toEqual({ kind: 'sensor', id: 7, x_m: 9, y_m: 3 });
+    expect(pickPinOnRay({ origin: { x: 20, y: 10, z: 3 }, direction: { x: 0, y: -1, z: 0 } }, { acs, sensors }, opts)).toBeNull();
   });
 });
 

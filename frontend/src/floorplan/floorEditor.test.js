@@ -8,8 +8,9 @@ function setup(tool) {
   const onPlace = vi.fn();
   const onMove = vi.fn();
   const onChange = vi.fn();
-  const ed = createFloorEditor({ room, tool, onPlace, onMove, onChange });
-  return { ed, onPlace, onMove, onChange };
+  const onSelect = vi.fn();
+  const ed = createFloorEditor({ room, tool, onPlace, onMove, onChange, onSelect });
+  return { ed, onPlace, onMove, onChange, onSelect };
 }
 const at = (clientX, clientY, button = 0) => ({ clientX, clientY, button });
 
@@ -124,6 +125,46 @@ describe('moving', () => {
     ed.pointerUp(at(0, 0), { x: 8, z: 2 });
     expect(onMove).not.toHaveBeenCalled();
     expect(ed.state).toEqual({ pointer: null, drag: null });
+  });
+});
+
+describe('ACs and selection', () => {
+  const ac = { kind: 'ac', id: 3, x_m: 14.925, y_m: 3.155 };
+
+  test('an AC is dragged like a sensor and reported with kind ac', () => {
+    const { ed, onMove } = setup('move');
+    expect(ed.startDrag(ac)).toBe(true);
+    expect(ed.state.drag).toMatchObject({ kind: 'ac', id: 3 });
+    ed.pointerMove({ x: 12.004, z: 2.5 });
+    ed.pointerUp(at(0, 0), { x: 12.004, z: 2.5 });
+    expect(onMove).toHaveBeenCalledWith({ kind: 'ac', id: 3, x_m: 12, y_m: 2.5 });
+  });
+
+  test('with the move tool, a press on a pin without moving selects it', () => {
+    const { ed, onMove, onSelect } = setup('move');
+    ed.startDrag(ac);
+    expect(ed.pointerUp(at(0, 0), { x: 1, z: 1 })).toBe('select');
+    expect(onMove).not.toHaveBeenCalled();
+    expect(onSelect).toHaveBeenCalledWith({ kind: 'ac', id: 3 });
+  });
+
+  test('without a tool, clicking a pin selects it; an orbit drag that starts on a pin does not', () => {
+    const { ed, onSelect, onPlace } = setup(null);
+    ed.pointerDown(at(10, 10), { kind: 'sensor', id: 7 });
+    expect(ed.pointerUp(at(11, 10), { x: 1, z: 1 })).toBe('select');
+    expect(onSelect).toHaveBeenCalledWith({ kind: 'sensor', id: 7 });
+    ed.pointerDown(at(10, 10), { kind: 'sensor', id: 7 });
+    ed.pointerUp(at(90, 40), { x: 1, z: 1 });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onPlace).not.toHaveBeenCalled();
+  });
+
+  test('a placing tool places even when the click is on a pin', () => {
+    const { ed, onSelect, onPlace } = setup('place-ac');
+    ed.pointerDown(at(10, 10), { kind: 'sensor', id: 7 });
+    expect(ed.pointerUp(at(10, 10), { x: 4, z: 2 })).toBe('place');
+    expect(onPlace).toHaveBeenCalledWith({ x_m: 4, y_m: 2 });
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });
 
