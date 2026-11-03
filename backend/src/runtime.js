@@ -7,6 +7,10 @@ import { createRetention } from './modules/storage/retention.js';
 import { createSnapshotWriter } from './modules/storage/snapshots.js';
 import { createBackupJob } from './modules/storage/backup.js';
 import { createIngestService } from './modules/ingest/service.js';
+import { createIncidentsService } from './modules/incidents/service.js';
+import { createRulesEngine } from './modules/rules/engine.js';
+import { createNotifier } from './modules/notifier/index.js';
+import { createEstimator } from './modules/analysis/estimator.js';
 
 // Wires every background service. Later tasks add rules, incidents, notifier and estimator here.
 export async function startRuntime({ db, config, logger, bus, clock }) {
@@ -21,12 +25,17 @@ export async function startRuntime({ db, config, logger, bus, clock }) {
   const backup = createBackupJob({
     db, clock, dir: path.join(config.dataDir, 'backups'), timezone: config.timezone, logger,
   });
+  const incidents = createIncidentsService({ db, bus, clock });
+  const rules = createRulesEngine({ db, bus, clock, settings, devices });
+  const notifier = createNotifier({ db, bus, clock, settings, config, logger, incidents });
+  const estimator = createEstimator({ db, bus, devices, settings });
   const ingest = config.mqttEnabled ? createIngestService({ config, devices, bus, clock, logger }) : null;
 
-  const services = { settings, devices, rawWriter, aggregator, retention, snapshots, backup, ingest };
+  const services = { settings, devices, rawWriter, aggregator, retention, snapshots, backup, incidents, rules, notifier, estimator, ingest };
   const started = [];
-  // Start order: rawWriter -> aggregator -> retention -> snapshots -> backup -> ingest.
-  for (const s of [rawWriter, aggregator, retention, snapshots, backup, ingest]) {
+  // Order: storage first, then consumers (incidents before rules so no signal is missed,
+  // notifier before incidents so no notify is missed), ingest last.
+  for (const s of [rawWriter, aggregator, retention, snapshots, backup, notifier, incidents, rules, estimator, ingest]) {
     if (!s) continue;
     await s.start();
     started.push(s);
