@@ -5,3 +5,16 @@
 body {
   @apply font-sans text-slate-800 antialiased;
 }
+
+@keyframes blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Blinking is disabled for users who prefer reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .animate-blink {
+    animation: blink 1.2s ease-in-out infinite;
+  }
+}

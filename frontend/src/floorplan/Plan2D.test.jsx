@@ -1,0 +1,65 @@
+import { test, expect, vi, afterEach, beforeEach } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import Plan2D from './Plan2D.jsx';
+
+const room = { id: 1, name: 'ห้อง', width_m: 23.88, depth_m: 6.31, plan2d_path: null };
+const acUnits = [1, 2, 3, 4].map((n) => ({ id: n, code: `AC-${n}`, x_m: 2.985 + (n - 1) * 5.97, y_m: 3.155, est_temp: 24.2, confidence: 0.62 }));
+const sensors = [
+  { sensorId: 1, name: 'โต๊ะกลาง', x_m: 6, y_m: 3, temp: 27.1, online: true, inRange: false },
+  { sensorId: 2, name: 'ประตู', x_m: 12, y_m: 3, temp: 24.0, online: true, inRange: true },
+  { sensorId: 3, name: 'ไม่มีพิกัด', x_m: null, y_m: null, temp: 24.0, online: true, inRange: true },
+];
+
+beforeEach(() => {
+  // jsdom has no canvas; the component must cope.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+});
+afterEach(() => vi.restoreAllMocks());
+
+test('renders 4 AC pins and only sensors that have coordinates', () => {
+  render(<Plan2D room={room} acUnits={acUnits} sensors={sensors} tMin={18} tMax={26} />);
+  expect(screen.getAllByTestId('ac-pin')).toHaveLength(4);
+  expect(screen.getAllByTestId('sensor-pin')).toHaveLength(2);
+});
+
+test('AC pin shows estimate and confidence percent', () => {
+  render(<Plan2D room={room} acUnits={acUnits} sensors={[]} tMin={18} tMax={26} />);
+  const pin = screen.getAllByTestId('ac-pin')[0];
+  expect(within(pin).getByText('AC-1')).toBeInTheDocument();
+  expect(within(pin).getByText(/24\.2 °C/)).toBeInTheDocument();
+  expect(within(pin).getByText(/62%/)).toBeInTheDocument();
+});
+
+test('AC with no estimate shows ไม่มีข้อมูล, never 0', () => {
+  render(<Plan2D room={room} acUnits={[{ ...acUnits[0], est_temp: null, confidence: null }]} sensors={[]} tMin={18} tMax={26} />);
+  expect(screen.getByTestId('ac-pin').textContent).toContain('ไม่มีข้อมูล');
+  expect(screen.getByTestId('ac-pin').textContent).not.toContain('0.0');
+});
+
+test('out-of-range sensor blinks, in-range does not', () => {
+  render(<Plan2D room={room} acUnits={[]} sensors={sensors} tMin={18} tMax={26} />);
+  const pins = screen.getAllByTestId('sensor-pin');
+  expect(pins[0].querySelector('circle').getAttribute('class')).toContain('animate-blink');
+  expect(pins[1].querySelector('circle').getAttribute('class') ?? '').not.toContain('animate-blink');
+});
+
+test('uses a viewBox in metres', () => {
+  const { container } = render(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} />);
+  expect(container.querySelector('svg').getAttribute('viewBox')).toBe('0 0 23.88 6.31');
+});
+
+test('editable click converts pixels to metres (centre of 955px = 11.94 m)', () => {
+  const onPlace = vi.fn();
+  const { container } = render(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} editable onPlace={onPlace} />);
+  const svg = container.querySelector('svg');
+  vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 955, height: 252.4, right: 955, bottom: 252.4 });
+  fireEvent.click(svg, { clientX: 477.5, clientY: 126.2 });
+  expect(onPlace).toHaveBeenCalledWith({ x_m: 11.94, y_m: 3.16 });
+});
+
+test('read-only plan ignores clicks', () => {
+  const onPlace = vi.fn();
+  const { container } = render(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} onPlace={onPlace} />);
+  fireEvent.click(container.querySelector('svg'), { clientX: 10, clientY: 10 });
+  expect(onPlace).not.toHaveBeenCalled();
+});

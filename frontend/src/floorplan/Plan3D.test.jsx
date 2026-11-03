@@ -1,0 +1,37 @@
+import { test, expect, vi, afterEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import Plan3D, { pickSceneMode, hasWebGL } from './Plan3D.jsx';
+
+afterEach(() => vi.restoreAllMocks());
+
+test('a room with a .glb model uses it, even if a builtin scene is also set', () => {
+  expect(pickSceneMode({ model3d_path: 'abc.glb', builtin_scene: 'co_working' })).toBe('glb');
+});
+
+test('builtin_scene co_working is used when there is no model', () => {
+  expect(pickSceneMode({ model3d_path: null, builtin_scene: 'co_working' })).toBe('co_working');
+});
+
+test('otherwise the scene is auto-generated from the room size', () => {
+  expect(pickSceneMode({ model3d_path: null, builtin_scene: null })).toBe('auto');
+  expect(pickSceneMode({})).toBe('auto');
+});
+
+test('hasWebGL is false when no GL context can be created', () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  expect(hasWebGL()).toBe(false);
+});
+
+test('without WebGL the Thai fallback message is shown and onUnsupported fires', () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  const onUnsupported = vi.fn();
+  render(
+    <Plan3D
+      room={{ id: 1, width_m: 23.88, depth_m: 6.31, height_m: 3.2 }}
+      acUnits={[]} sensors={[]} heatmap={null} tMin={18} tMax={26}
+      onUnsupported={onUnsupported}
+    />,
+  );
+  expect(screen.getByText('เบราว์เซอร์นี้ไม่รองรับมุมมอง 3D')).toBeInTheDocument();
+  expect(onUnsupported).toHaveBeenCalled();
+});
