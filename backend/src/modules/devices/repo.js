@@ -10,8 +10,9 @@ function patchSql(table, allowed, patch) {
 export function createDevicesRepo(db, { clock }) {
   const q = {
     gwByTopic: db.prepare('SELECT * FROM gateways WHERE topic = ?'),
-    gwInsert: db.prepare('INSERT INTO gateways(topic, name, online, last_seen) VALUES (?, ?, 0, ?)'),
-    gwSeen: db.prepare('UPDATE gateways SET last_seen = ? WHERE id = ?'),
+    // Any message from a gateway proves it is connected (Tasmota only publishes while online), so touching marks it online.
+    gwInsert: db.prepare('INSERT INTO gateways(topic, name, online, last_seen) VALUES (?, ?, 1, ?)'),
+    gwSeen: db.prepare('UPDATE gateways SET last_seen = ?, online = 1 WHERE id = ?'),
     gwOnline: db.prepare('UPDATE gateways SET online = ?, last_seen = ? WHERE topic = ?'),
     gwList: db.prepare('SELECT * FROM gateways ORDER BY id'),
     sensorByMac: db.prepare('SELECT * FROM sensors WHERE mac = ?'),

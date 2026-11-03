@@ -1,4 +1,4 @@
-import { test, expect, beforeEach } from 'vitest';
+import { describe, test, expect, beforeEach } from 'vitest';
 import { openDb, runMigrations } from '../../src/core/db.js';
 import { createFakeClock } from '../../src/core/clock.js';
 import { createDevicesRepo } from '../../src/modules/devices/repo.js';
@@ -99,4 +99,19 @@ test('AC units: create within room, out_of_room, soft delete', () => {
   repo.deleteAcUnit(ac.id);
   expect(repo.listAcUnits(1)).toHaveLength(4);
   expect(db.prepare('SELECT active FROM ac_units WHERE id=?').get(ac.id).active).toBe(0);
+});
+
+describe('gateway online tracking', () => {
+  test('a gateway that sends SENSOR data is online even if its LWT was missed', () => {
+    const db = openDb(':memory:'); runMigrations(db);
+    const devices = createDevicesRepo(db, { clock: { now: () => 1000 } });
+    expect(devices.touchGateway('gw_online_test').online).toBe(1);
+  });
+  test('a SENSOR message after LWT Offline brings the gateway back online', () => {
+    const db = openDb(':memory:'); runMigrations(db);
+    const devices = createDevicesRepo(db, { clock: { now: () => 1000 } });
+    devices.touchGateway('gw_back');
+    devices.setGatewayOnline('gw_back', false);
+    expect(devices.touchGateway('gw_back').online).toBe(1);
+  });
 });
