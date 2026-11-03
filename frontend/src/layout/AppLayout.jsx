@@ -15,10 +15,9 @@ const MENU = [
 // Admin-only pages, grouped by what the admin is trying to do.
 export const ADMIN_GROUPS = [
   {
-    label: 'อุปกรณ์และห้อง',
+    label: 'ศูนย์และเซนเซอร์',
     items: [
-      { to: '/admin/devices', label: 'อุปกรณ์' },
-      { to: '/admin/rooms', label: 'ห้อง/แอร์' },
+      { to: '/admin/rooms', label: 'ตั้งค่าศูนย์' },
       { to: '/calibration', label: 'สอบเทียบเซนเซอร์' },
     ],
   },

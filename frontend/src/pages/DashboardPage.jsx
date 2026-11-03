@@ -202,7 +202,7 @@ export default function DashboardPage() {
     return (
       <div className="space-y-4">
         {header}
-        <EmptyState title="ยังไม่มีห้อง">ผู้ดูแลระบบต้องเพิ่มห้องก่อน (หน้า ห้อง/แอร์)</EmptyState>
+        <EmptyState title="ยังไม่มีห้อง">ผู้ดูแลระบบต้องเพิ่มศูนย์ก่อน (เมนู ตั้งค่าศูนย์)</EmptyState>
       </div>
     );
   }
@@ -238,7 +238,7 @@ export default function DashboardPage() {
       </div>
 
       {list.length === 0 ? (
-        <EmptyState title="ยังไม่มีเซนเซอร์ในห้องนี้">ผู้ดูแลระบบต้องผูกเซนเซอร์กับห้องนี้ก่อน (หน้า อุปกรณ์)</EmptyState>
+        <EmptyState title="ยังไม่มีเซนเซอร์ในห้องนี้">ผู้ดูแลระบบต้องเพิ่มเซนเซอร์เข้าศูนย์นี้ก่อน (เมนู ตั้งค่าศูนย์)</EmptyState>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {ordered.map((s) => (

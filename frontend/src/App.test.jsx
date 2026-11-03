@@ -62,3 +62,12 @@ test('logout returns to the login page', async () => {
   await userEvent.setup().click(await screen.findByRole('button', { name: 'ออกจากระบบ' }));
   expect(await screen.findByText('เข้าสู่ระบบ ITSC')).toBeInTheDocument();
 });
+
+test('the old /admin/devices address redirects to ตั้งค่าศูนย์ (/admin/rooms)', async () => {
+  mockMe({ id: 1, username: 'a', displayName: 'Admin', role: 'admin', active: true });
+  window.history.pushState({}, '', '/admin/devices');
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'ตั้งค่าศูนย์' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/admin/rooms');
+  window.history.pushState({}, '', '/');
+});

@@ -11,13 +11,14 @@ vi.mock('../hooks/useSocket.js', () => ({
   useSocketStatus: () => ({ connected: true, fallbackPolling: false }),
 }));
 
-function renderAs(role, path = '/admin/devices') {
+function renderAs(role, path = '/admin/rooms') {
   globalThis.__user = { user: { displayName: 'ทดสอบ', role }, logout: vi.fn() };
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route element={<AppLayout />}>
-          <Route path="/admin/devices" element={<p>หน้าอุปกรณ์</p>} />
+          <Route path="/admin/rooms" element={<p>หน้าตั้งค่าศูนย์</p>} />
+          <Route path="/admin/rooms/:id" element={<p>หน้าศูนย์ 1</p>} />
           <Route path="/history" element={<p>หน้าประวัติ</p>} />
         </Route>
       </Routes>
@@ -36,14 +37,14 @@ test('viewer does not get จัดการ or สอบเทียบเซ�
 test('viewer on an admin route sees the forbidden message', () => {
   renderAs('viewer');
   expect(screen.getByText('ไม่มีสิทธิ์เข้าถึงหน้านี้')).toBeInTheDocument();
-  expect(screen.queryByText('หน้าอุปกรณ์')).not.toBeInTheDocument();
+  expect(screen.queryByText('หน้าตั้งค่าศูนย์')).not.toBeInTheDocument();
 });
 
 test('admin sees admin menus and the page', () => {
   renderAs('admin');
   expect(screen.getByText('จัดการ')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'สอบเทียบเซนเซอร์' })).toBeInTheDocument();
-  expect(screen.getByText('หน้าอุปกรณ์')).toBeInTheDocument();
+  expect(screen.getByText('หน้าตั้งค่าศูนย์')).toBeInTheDocument();
   expect(screen.getByText('เชื่อมต่อแล้ว')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'ออกจากระบบ' })).toBeInTheDocument();
 });
@@ -53,20 +54,28 @@ test('menu labels are Thai and admin items are grouped', () => {
   for (const en of ['Dashboard', 'Calibration', 'Audit log']) expect(container.textContent).not.toContain(en);
   const admin = screen.getByRole('navigation', { name: 'เมนูจัดการ' });
   const group = (name) => within(admin).getByRole('group', { name });
-  expect(within(group('อุปกรณ์และห้อง')).getAllByRole('link').map((a) => a.textContent)).toEqual(['อุปกรณ์', 'ห้อง/แอร์', 'สอบเทียบเซนเซอร์']);
+  // sensor settings live inside each centre's settings now, so there is no separate อุปกรณ์ item
+  expect(within(group('ศูนย์และเซนเซอร์')).getAllByRole('link').map((a) => a.textContent)).toEqual(['ตั้งค่าศูนย์', 'สอบเทียบเซนเซอร์']);
+  expect(within(admin).queryByRole('link', { name: 'อุปกรณ์' })).not.toBeInTheDocument();
   expect(within(group('การแจ้งเตือน')).getAllByRole('link').map((a) => a.textContent)).toEqual(['กฎแจ้งเตือน', 'Telegram']);
   expect(within(group('ระบบ')).getAllByRole('link').map((a) => a.textContent)).toEqual(['ผู้ใช้', 'สถานะระบบ', 'บันทึกการใช้งาน']);
 });
 
 test('the current page is marked active', () => {
   renderAs('admin');
-  expect(screen.getByRole('link', { name: 'อุปกรณ์' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: 'ตั้งค่าศูนย์' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: 'ภาพรวม' })).not.toHaveAttribute('aria-current');
+});
+
+test('ตั้งค่าศูนย์ stays active on a single centre page', () => {
+  renderAs('admin', '/admin/rooms/1');
+  expect(screen.getByText('หน้าศูนย์ 1')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'ตั้งค่าศูนย์' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('mobile menu button toggles the menu and closes after navigating', async () => {
   const user = userEvent.setup();
-  renderAs('staff', '/admin/devices');
+  renderAs('staff', '/admin/rooms');
   const btn = screen.getByRole('button', { name: 'เมนู' });
   expect(btn).toHaveAttribute('aria-expanded', 'false');
   await user.click(btn);
