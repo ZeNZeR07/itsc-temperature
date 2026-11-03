@@ -207,3 +207,33 @@ test('a 409 from the server is shown in Thai', async () => {
   await user.click(screen.getByRole('button', { name: 'ซ่อมแล้ว' }));
   expect(await screen.findByText('ไม่สามารถทำรายการนี้ในสถานะปัจจุบัน')).toBeInTheDocument();
 });
+
+const NOTE = '~ = ค่าประมาณจากเซนเซอร์ใกล้เคียง (แอร์ไม่มีเซนเซอร์ของตัวเอง)';
+const acIncident = {
+  ...base, type: 'ac_zone_hotter', target_kind: 'ac', trigger_value: 26.04, detail: { codes: 'AC-2', confidence: 0.5 },
+  target: { name: 'AC-2', roomId: 1, roomName: 'ห้อง 1' },
+};
+
+test('list: an AC incident shows its value as an estimate (~) with the explanation, never a percentage', async () => {
+  listBody = { incidents: [{ ...acIncident, id: 11 }] };
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const cell = await screen.findByText('~26.0 °C');
+  expect(cell).toHaveAttribute('title', NOTE);
+  expect(screen.getByText(NOTE)).toBeInTheDocument();
+  expect(screen.queryByText(/\d+%/)).not.toBeInTheDocument();
+});
+
+test('list: the ~ explanation is not shown when no AC incident is listed', async () => {
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  await screen.findAllByText('27.4 °C');
+  expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+});
+
+test('detail: an AC incident shows ~value with the explanation and no ความมั่นใจ / %', async () => {
+  incident = { ...acIncident };
+  renderDetail();
+  expect(await screen.findByText('~26.0 °C')).toBeInTheDocument();
+  expect(screen.getByText(NOTE)).toBeInTheDocument();
+  expect(screen.queryByText(/ความมั่นใจ/)).not.toBeInTheDocument();
+  expect(screen.queryByText('50%')).not.toBeInTheDocument();
+});

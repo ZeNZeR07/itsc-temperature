@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
-import { formatAgo, formatDateTime } from '../lib/format.js';
-import { STATE_LABEL, TYPE_TITLE, formatTriggerValue, stateLabel, stateTone, targetName, typeTitle } from '../lib/incidents.js';
+import { ESTIMATE_NOTE, formatAgo, formatDateTime } from '../lib/format.js';
+import { STATE_LABEL, TYPE_TITLE, formatTriggerValue, isAcIncident, stateLabel, stateTone, targetName, typeTitle } from '../lib/incidents.js';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import LoadingState from '../components/LoadingState.jsx';
@@ -94,7 +94,7 @@ export default function IncidentsPage() {
                     </td>
                     <td data-label="เป้าหมาย">{targetName(i)}</td>
                     <td data-label="ห้อง">{i.target?.roomName ?? '-'}</td>
-                    <td data-label="ค่า">{formatTriggerValue(i.type, i.trigger_value)}</td>
+                    <td data-label="ค่า" title={isAcIncident(i.type) ? ESTIMATE_NOTE : undefined}>{formatTriggerValue(i.type, i.trigger_value)}</td>
                     <td data-label="เปิดเมื่อ">
                       {formatDateTime(i.opened_at)}
                       <span className="block text-xs text-slate-500">{formatAgo(i.opened_at)}</span>
@@ -104,6 +104,7 @@ export default function IncidentsPage() {
                 ))}
               </tbody>
             </table>
+            {incidents.some((i) => isAcIncident(i.type)) && <p className="mt-2 text-xs text-slate-500">{ESTIMATE_NOTE}</p>}
             <p className="mt-2 text-xs text-slate-500">
               {incidents.length >= LIMIT ? `แสดง ${LIMIT} รายการล่าสุด ใช้ตัวกรองเพื่อหาเหตุการณ์ที่เก่ากว่า` : `ทั้งหมด ${incidents.length} รายการ`}
             </p>

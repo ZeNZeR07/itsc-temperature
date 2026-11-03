@@ -1,4 +1,4 @@
-import { formatDuration, formatTemp } from './format.js';
+import { formatDuration, formatEstimate, formatTemp } from './format.js';
 
 export const TYPE_TITLE = {
   temp_out_of_range: 'อุณหภูมินอกเกณฑ์',
@@ -32,6 +32,8 @@ export const stateLabel = (s) => STATE_LABEL[s] ?? s;
 const STATE_TONE = { open: 'danger', technician_requested: 'warning', auto_resolved: 'ok', resolved: 'ok' };
 export const stateTone = (s) => STATE_TONE[s] ?? 'neutral';
 
+export const isAcIncident = (type) => typeof type === 'string' && type.startsWith('ac_');
+
 // Same units as the Telegram message (backend notifier/format.js).
 export function formatTriggerValue(type, v) {
   if (v === null || v === undefined || Number.isNaN(v)) return '-';
@@ -41,6 +43,10 @@ export function formatTriggerValue(type, v) {
       return `ไม่มีข้อมูลมา ${formatDuration(v)}`;
     case 'low_battery':
       return `${Math.round(v)}%`;
+    case 'ac_zone_hotter':
+    case 'ac_baseline_dev':
+    case 'ac_slow_cooldown':
+      return formatEstimate(v);
     default:
       return formatTemp(v);
   }

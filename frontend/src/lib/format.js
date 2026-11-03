@@ -8,6 +8,17 @@ export function formatTemp(v) {
   return `${Number(v).toFixed(1)} °C`;
 }
 
+// AC units have no sensor of their own: their temperature is always an IDW estimate from nearby sensors.
+export const ESTIMATE_NOTE = '~ = ค่าประมาณจากเซนเซอร์ใกล้เคียง (แอร์ไม่มีเซนเซอร์ของตัวเอง)';
+export const ESTIMATE_NOT_ENOUGH = '~ ข้อมูลไม่พอ';
+
+// '~24.2 °C'; '~ ข้อมูลไม่พอ' when the AC is too far from every sensor (enough === false); 'ไม่มีข้อมูล' when no estimate.
+export function formatEstimate(v, enough = true) {
+  if (missing(v)) return NO_DATA;
+  if (enough === false) return ESTIMATE_NOT_ENOUGH;
+  return `~${Number(v).toFixed(1)} °C`;
+}
+
 // '18.0–26.0 °C' — the in-range band shown next to dashboards and rules.
 export function formatRange(min, max) {
   if (missing(min) || missing(max)) return NO_DATA;

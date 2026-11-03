@@ -1,4 +1,4 @@
-import { formatTemp } from '../lib/format.js';
+import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
 import { heatColor } from './heatColor.js';
 
 const dot = (color) => ({ display: 'inline-block', width: 12, height: 12, borderRadius: 9999, background: color, border: '1px solid #fff', boxShadow: '0 0 0 1px #cbd5e1' });
@@ -13,7 +13,7 @@ export default function Legend({ tMin, tMax }) {
       <li className="flex items-center gap-1"><span style={dot('#94a3b8')} />เซนเซอร์ออฟไลน์</li>
       <li className="flex items-center gap-1">
         <span style={{ display: 'inline-block', width: 14, height: 14, background: '#e2e8f0', border: '1px solid #334155', borderRadius: 2 }} />
-        แอร์ (ค่าประมาณ · ความมั่นใจ)
+        แอร์ ({ESTIMATE_NOTE})
       </li>
       <li className="flex items-center gap-1">
         <span>heatmap:</span>

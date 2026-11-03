@@ -6,7 +6,9 @@ test('formatTriggerValue uses the unit of the rule, not always °C', () => {
   expect(formatTriggerValue('low_battery', 15)).toBe('15%');
   expect(formatTriggerValue('sensor_offline', 240)).toBe('ไม่มีข้อมูลมา 4 นาที');
   expect(formatTriggerValue('gateway_offline', 45)).toBe('ไม่มีข้อมูลมา 45 วินาที');
-  expect(formatTriggerValue('ac_zone_hotter', 1.83)).toBe('1.8 °C');
+  expect(formatTriggerValue('ac_zone_hotter', 1.83)).toBe('~1.8 °C');
+  expect(formatTriggerValue('ac_baseline_dev', 26.04)).toBe('~26.0 °C');
+  expect(formatTriggerValue('ac_slow_cooldown', 27.5)).toBe('~27.5 °C');
   expect(formatTriggerValue('low_battery', null)).toBe('-');
 });
 

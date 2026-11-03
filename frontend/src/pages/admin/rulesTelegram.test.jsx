@@ -174,3 +174,15 @@ test('test message success and failure are both reported', async () => {
   await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
   expect(await screen.findByText(/ส่งไม่สำเร็จ: no_chat_id/)).toBeInTheDocument();
 });
+
+test('RulesPage describes min_confidence in plain Thai (distance to a sensor), without percent jargon', async () => {
+  overrides['GET /api/rules'] = res(200, { rules: [
+    { rule_key: 'ac_zone_hotter', enabled: 1, params: { delta_c: 1.5, duration_min: 30, clear_delta_c: 1, clear_min: 10, min_confidence: 0.3 }, repeat_max: 0, repeat_interval_min: 30 },
+  ] });
+  render(<RulesPage />);
+  const card = await cardOf('โซนแอร์ร้อนกว่าโซนอื่น');
+  const field = within(card).getByLabelText('ความใกล้เซนเซอร์ขั้นต่ำ (0–1)');
+  expect(field).toHaveAccessibleDescription(/ใช้กฎนี้เฉพาะแอร์ที่อยู่ใกล้เซนเซอร์พอ/);
+  expect(field).toHaveAccessibleDescription(/ห่างจากแอร์ไม่เกิน 4\.2 ม\./);
+  expect(card.textContent).not.toMatch(/ความมั่นใจ|30%/);
+});

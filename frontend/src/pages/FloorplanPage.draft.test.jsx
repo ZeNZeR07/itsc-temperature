@@ -4,6 +4,7 @@ import { test, expect, vi, afterEach, beforeEach, describe } from 'vitest';
 import { render, screen, waitFor, act, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import FloorplanPage from './FloorplanPage.jsx';
 
 let authUser;
@@ -78,7 +79,7 @@ afterEach(() => {
 });
 
 async function open2d() {
-  const view = render(<FloorplanPage />);
+  const view = render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
   await screen.findByTestId('sensor-pin');
   return view;
@@ -307,12 +308,12 @@ describe('side panel', () => {
     expect(writes().map((c) => [c.method, c.url])).toEqual([['DELETE', '/api/ac-units/1']]);
   });
 
-  test('the sensor panel points to ตั้งค่าศูนย์ for renaming (the อุปกรณ์ menu no longer exists)', async () => {
+  test('the sensor panel points to จัดการ > เซนเซอร์ for renaming (the new sensor page)', async () => {
     const user = userEvent.setup();
     await open2d();
     await user.click(screen.getAllByTestId('sensor-pin')[0]);
     const panel = screen.getByRole('complementary', { name: 'รายละเอียดที่เลือก' });
-    expect(panel).toHaveTextContent('ชื่อเซนเซอร์แก้ได้ที่ จัดการ > ตั้งค่าศูนย์');
+    expect(panel).toHaveTextContent('ชื่อเซนเซอร์แก้ได้ที่ จัดการ > เซนเซอร์');
     expect(panel).not.toHaveTextContent('อุปกรณ์');
   });
 
@@ -468,7 +469,7 @@ describe('coming from ตั้งค่าศูนย์ (วางบนผ�
 describe('new room without a plan image', () => {
   test('2D shows an empty-state hint, the 1 m grid and rulers', async () => {
     rooms = [ROOM2];
-    render(<FloorplanPage />);
+    render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
     const note = await screen.findByRole('note');
     expect(note).toHaveTextContent('ห้องนี้ยังไม่มีรูปผัง');
     expect(note).toHaveTextContent('อัปโหลดรูปผัง (PNG/JPG)');

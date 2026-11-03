@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { formatTemp } from '../lib/format.js';
+import { ESTIMATE_NOTE, formatEstimate, formatTemp } from '../lib/format.js';
 import { pixelToMetres } from './coords.js';
 import { gridToDataUrl } from './heatColor.js';
 
@@ -143,7 +143,6 @@ export default function Plan2D({
 
       {acUnits.map((ac) => {
         const { x, y } = pos('ac', ac.id, ac.x_m, ac.y_m);
-        const has = ac.est_temp != null;
         return (
           <g
             key={ac.id}
@@ -154,6 +153,7 @@ export default function Plan2D({
             onClick={onPinClick('ac', ac.id)}
             className={draggable ? 'cursor-move' : onSelect && !editable ? 'cursor-pointer' : ''}
           >
+            <title>{`${ac.code}: ${ESTIMATE_NOTE}`}</title>
             <rect
               x={x - AC_SIZE / 2} y={y - AC_SIZE / 2} width={AC_SIZE} height={AC_SIZE} rx="0.08"
               fill={ac.draft ? '#fae8ff' : '#e2e8f0'}
@@ -163,7 +163,7 @@ export default function Plan2D({
             />
             <text x={x} y={y + FONT / 3} fontSize={FONT} textAnchor="middle" fill="#0f172a" fontWeight="bold">{ac.code}</text>
             <text x={x} y={y + AC_SIZE / 2 + FONT * 1.1} fontSize={FONT} textAnchor="middle" fill="#0f172a">
-              {has ? `${formatTemp(ac.est_temp)} · ${Math.round((ac.confidence ?? 0) * 100)}%` : 'ไม่มีข้อมูล'}
+              {formatEstimate(ac.est_temp, ac.enough)}
             </text>
           </g>
         );

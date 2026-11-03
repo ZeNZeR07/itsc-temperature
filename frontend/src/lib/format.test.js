@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import {
   formatTemp, formatDateTime, roleLabel, formatTime, formatDayTime, formatDate, formatPercent, formatAgo, formatRange,
-  formatDuration,
+  formatDuration, formatEstimate, ESTIMATE_NOTE,
 } from './format.js';
 
 const T = Date.UTC(2026, 10, 3, 7, 5); // 14:05 Bangkok
@@ -64,4 +64,13 @@ test('roleLabel', () => {
   expect(roleLabel('admin')).toBe('admin');
   expect(roleLabel('staff')).toBe('เจ้าหน้าที่');
   expect(roleLabel('viewer')).toBe('ผู้เข้าชม');
+});
+
+test('formatEstimate: AC values are estimates with ~ and never a percentage', () => {
+  expect(formatEstimate(24.24)).toBe('~24.2 °C');
+  expect(formatEstimate(24.25, true)).toBe('~24.3 °C');
+  expect(formatEstimate(24.2, false)).toBe('~ ข้อมูลไม่พอ');
+  expect(formatEstimate(null)).toBe('ไม่มีข้อมูล');
+  expect(formatEstimate(undefined, false)).toBe('ไม่มีข้อมูล');
+  expect(ESTIMATE_NOTE).toBe('~ = ค่าประมาณจากเซนเซอร์ใกล้เคียง (แอร์ไม่มีเซนเซอร์ของตัวเอง)');
 });

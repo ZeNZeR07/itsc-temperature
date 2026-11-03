@@ -22,12 +22,24 @@ test('renders 4 AC pins and only sensors that have coordinates', () => {
   expect(screen.getAllByTestId('sensor-pin')).toHaveLength(2);
 });
 
-test('AC pin shows estimate and confidence percent', () => {
+test('AC pin shows the estimate with ~ and no confidence percent; its tooltip explains ~', () => {
   render(<Plan2D room={room} acUnits={acUnits} sensors={[]} tMin={18} tMax={26} />);
   const pin = screen.getAllByTestId('ac-pin')[0];
   expect(within(pin).getByText('AC-1')).toBeInTheDocument();
-  expect(within(pin).getByText(/24\.2 °C/)).toBeInTheDocument();
-  expect(within(pin).getByText(/62%/)).toBeInTheDocument();
+  expect(within(pin).getByText('~24.2 °C')).toBeInTheDocument();
+  expect(pin.textContent).not.toMatch(/%/);
+  expect(pin.querySelector('title').textContent).toContain('~ = ค่าประมาณจากเซนเซอร์ใกล้เคียง (แอร์ไม่มีเซนเซอร์ของตัวเอง)');
+});
+
+test('AC too far from every sensor shows ~ ข้อมูลไม่พอ instead of a number', () => {
+  render(<Plan2D room={room} acUnits={[{ ...acUnits[0], enough: false }]} sensors={[]} tMin={18} tMax={26} />);
+  expect(screen.getByTestId('ac-pin').textContent).toContain('~ ข้อมูลไม่พอ');
+  expect(screen.getByTestId('ac-pin').textContent).not.toContain('24.2');
+});
+
+test('sensor pins keep the measured value without ~', () => {
+  render(<Plan2D room={room} acUnits={[]} sensors={sensors} tMin={18} tMax={26} />);
+  for (const pin of screen.getAllByTestId('sensor-pin')) expect(pin.textContent).not.toContain('~');
 });
 
 test('AC with no estimate shows ไม่มีข้อมูล, never 0', () => {

@@ -1,6 +1,7 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import FloorplanPage from './FloorplanPage.jsx';
 
 let authUser;
@@ -56,7 +57,7 @@ function mockRect(container) {
 
 test('viewer sees the plan but no editor toolbar', async () => {
   authUser = { id: 3, role: 'viewer' };
-  render(<FloorplanPage />);
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
   expect(screen.queryByRole('button', { name: 'วางเซนเซอร์' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'วางแอร์' })).not.toBeInTheDocument();
@@ -64,7 +65,7 @@ test('viewer sees the plan but no editor toolbar', async () => {
 
 test('admin places a sensor: after บันทึก, PATCH with x_m = 11.94 and the chosen sensor', async () => {
   const user = userEvent.setup();
-  const { container } = render(<FloorplanPage />);
+  const { container } = render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
   await user.click(screen.getByRole('button', { name: 'วางเซนเซอร์' }));
   await user.selectOptions(await screen.findByLabelText('เซนเซอร์ที่จะวาง'), '9');
@@ -81,7 +82,7 @@ test('admin places a sensor: after บันทึก, PATCH with x_m = 11.94 an
 
 test('2D: step hint for placing, live x/y while hovering, Esc leaves the tool', async () => {
   const user = userEvent.setup();
-  const { container } = render(<FloorplanPage />);
+  const { container } = render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
   await user.click(screen.getByRole('button', { name: 'วางเซนเซอร์' }));
   await user.selectOptions(await screen.findByLabelText('เซนเซอร์ที่จะวาง'), '9');
@@ -95,7 +96,7 @@ test('2D: step hint for placing, live x/y while hovering, Esc leaves the tool', 
 
 test('admin places an AC: the form suggests the next code; บันทึก POSTs it', async () => {
   const user = userEvent.setup();
-  const { container } = render(<FloorplanPage />);
+  const { container } = render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
   await user.click(screen.getByRole('button', { name: 'วางแอร์' }));
   fireEvent.click(mockRect(container), { clientX: 100, clientY: 50 });
@@ -109,7 +110,7 @@ test('admin places an AC: the form suggests the next code; บันทึก PO
 
 test('switching to 3D without WebGL shows the Thai message and falls back to 2D', async () => {
   const user = userEvent.setup();
-  render(<FloorplanPage />);
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
   await user.click(screen.getByRole('button', { name: '3D' }));
   // the lazily imported 3D bundle (three + drei) is slow to load in jsdom
@@ -125,7 +126,7 @@ test('switching to 3D without WebGL shows the Thai message and falls back to 2D'
 }, 30000);
 
 test('estimates:updated reloads estimates', async () => {
-  render(<FloorplanPage />);
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
   const n = calls.filter((c) => c.url === '/api/rooms/1/estimates/latest').length;
   await act(async () => handlers['estimates:updated']({ roomId: 1, tsMin: 2 }));

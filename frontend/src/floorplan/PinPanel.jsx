@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ESTIMATE_NOTE, formatEstimate, formatTemp } from '../lib/format.js';
 import { round2 } from './coords.js';
 import { validateAcFields } from './AcPlaceForm.jsx';
 
@@ -69,11 +71,24 @@ export default function PinPanel({ kind, item, room, existingCodes = [], onUpdat
       </div>
       {isAc ? (
         <>
+          {!item.draft && (
+            <div className="text-sm">
+              <p>
+                อุณหภูมิที่แอร์ (ค่าประมาณ): <span data-testid="ac-estimate" className="font-medium">{formatEstimate(item.est_temp, item.enough)}</span>
+              </p>
+              <p className="text-xs text-slate-500">{ESTIMATE_NOTE}</p>
+            </div>
+          )}
           {input('code', 'รหัสแอร์', { maxLength: 16 })}
           {input('name', 'ชื่อแอร์', { maxLength: 64 })}
         </>
       ) : (
-        <p className="text-sm text-slate-600">ชื่อเซนเซอร์แก้ได้ที่ จัดการ &gt; ตั้งค่าศูนย์</p>
+        <>
+          {item.temp !== undefined && <p className="text-sm">อุณหภูมิที่วัดได้: <span className="font-medium">{formatTemp(item.temp)}</span></p>}
+          <p className="text-sm text-slate-600">
+            ชื่อเซนเซอร์แก้ได้ที่ <Link to={`/admin/sensors/${item.sensorId}`} className="text-sky-700 underline">จัดการ &gt; เซนเซอร์</Link>
+          </p>
+        </>
       )}
       <div className="grid grid-cols-2 gap-2">
         {input('x', 'x (ม.)', { type: 'number', step: '0.01', min: 0, max: room.width_m, inputMode: 'decimal' })}

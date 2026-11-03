@@ -35,3 +35,10 @@ test('without WebGL the Thai fallback message is shown and onUnsupported fires',
   expect(screen.getByText('เบราว์เซอร์นี้ไม่รองรับมุมมอง 3D')).toBeInTheDocument();
   expect(onUnsupported).toHaveBeenCalled();
 });
+
+test('3D AC label shows ~estimate (no %), ~ ข้อมูลไม่พอ when too far, ไม่มีข้อมูล without an estimate', async () => {
+  const { acLabelText } = await import('./Plan3D.jsx');
+  expect(acLabelText({ code: 'AC-1', est_temp: 24.24, confidence: 0.62 })).toBe('AC-1 ~24.2 °C');
+  expect(acLabelText({ code: 'AC-2', est_temp: 24.24, confidence: 0.1, enough: false })).toBe('AC-2 ~ ข้อมูลไม่พอ');
+  expect(acLabelText({ code: 'AC-3', est_temp: null })).toBe('AC-3 ไม่มีข้อมูล');
+});

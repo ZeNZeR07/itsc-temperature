@@ -6,8 +6,8 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { useSocket } from '../hooks/useSocket.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
-import { formatAgo, formatDateTime, formatPercent, formatTemp, formatTime } from '../lib/format.js';
-import { ACTION_LABEL, formatTriggerValue, nextStep, stateLabel, stateTone, targetName, typeTitle } from '../lib/incidents.js';
+import { ESTIMATE_NOTE, formatAgo, formatDateTime, formatTemp, formatTime } from '../lib/format.js';
+import { ACTION_LABEL, formatTriggerValue, isAcIncident, nextStep, stateLabel, stateTone, targetName, typeTitle } from '../lib/incidents.js';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import LoadingState from '../components/LoadingState.jsx';
@@ -133,12 +133,13 @@ export default function IncidentDetailPage() {
         <div><p className="text-slate-500">สถานะ</p><StatusBadge data-testid="state" tone={stateTone(incident.state)}>{stateLabel(incident.state)}</StatusBadge></div>
         <div><p className="text-slate-500">เป้าหมาย</p><p className="font-medium">{targetName(incident)}</p></div>
         <div><p className="text-slate-500">ห้อง</p><p>{incident.target?.roomName ?? '-'}</p></div>
-        <div><p className="text-slate-500">ค่าที่ทำให้เกิดเหตุ</p><p className="font-medium">{formatTriggerValue(incident.type, incident.trigger_value)}</p></div>
+        <div>
+          <p className="text-slate-500">{isAcIncident(incident.type) ? 'ค่าประมาณที่ทำให้เกิดเหตุ' : 'ค่าที่ทำให้เกิดเหตุ'}</p>
+          <p className="font-medium">{formatTriggerValue(incident.type, incident.trigger_value)}</p>
+          {isAcIncident(incident.type) && <p className="text-xs text-slate-500">{ESTIMATE_NOTE}</p>}
+        </div>
         <div><p className="text-slate-500">เปิดเมื่อ</p><p>{formatDateTime(incident.opened_at)}</p></div>
         {incident.closed_at && <div><p className="text-slate-500">ปิดเมื่อ</p><p>{formatDateTime(incident.closed_at)}</p></div>}
-        {incident.detail?.confidence != null && (
-          <div><p className="text-slate-500">ความมั่นใจ</p><p>{formatPercent(incident.detail.confidence * 100)}</p></div>
-        )}
       </section>
 
       {canAct && (

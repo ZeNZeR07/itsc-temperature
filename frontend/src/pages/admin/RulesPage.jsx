@@ -20,12 +20,23 @@ const PARAMS = {
   duration_min: { label: 'นานอย่างน้อย (นาที)', kind: 'int', hint: () => 'นาที — ต้องร้อนกว่าต่อเนื่องนานเท่านี้จึงแจ้ง' },
   clear_delta_c: { label: 'กลับสู่ปกติเมื่อต่างน้อยกว่า (°C)', kind: 'pos', hint: () => '°C' },
   clear_min: { label: 'ต้องปกตินาน (นาที)', kind: 'int', hint: () => 'นาที — ต้องปกติต่อเนื่องนานเท่านี้จึงปิดเอง' },
-  min_confidence: { label: 'ความมั่นใจขั้นต่ำ (0–1)', kind: 'unit', hint: (v) => `${num(v) ? `= ${Math.round(Number(v) * 100)}% ` : ''}— ค่าประมาณที่ความมั่นใจต่ำกว่านี้จะไม่ถูกนำมาตรวจ` },
+  // Internally the estimate's confidence = 1 − (distance to the nearest sensor) / 6 m; shown here as a distance.
+  min_confidence: {
+    label: 'ความใกล้เซนเซอร์ขั้นต่ำ (0–1)',
+    kind: 'unit',
+    hint: (v) => `ใช้กฎนี้เฉพาะแอร์ที่อยู่ใกล้เซนเซอร์พอ${num(v) && Number(v) >= 0 && Number(v) <= 1 ? ` — ${v} = มีเซนเซอร์ห่างจากแอร์ไม่เกิน ${maxSensorDistance(v)} ม.` : ''} (ค่ามาก = ต้องใกล้มาก, 0 = ไม่จำกัดระยะ) แอร์ที่ไกลเซนเซอร์เกินไปจะไม่ถูกตรวจ เพราะค่าประมาณไม่น่าเชื่อถือ`,
+  },
   baseline_days: { label: 'จำนวนวันย้อนหลังของ baseline', kind: 'int', hint: () => 'วัน — ใช้ค่าเฉลี่ยของวันก่อนหน้าเป็น “ค่าปกติ”' },
   window_min: { label: 'ช่วงเวลารอบจุดเทียบ ± (นาที)', kind: 'int', hint: () => 'นาที — เทียบกับเวลาเดียวกันของวันก่อน ๆ ± ค่านี้' },
   min_days: { label: 'จำนวนวันขั้นต่ำที่ต้องมีข้อมูล', kind: 'int', hint: () => 'วัน — ถ้ามีข้อมูลน้อยกว่านี้จะยังไม่ตรวจ' },
   after_open_min: { label: 'ตรวจหลังเปิดศูนย์ (นาที)', kind: 'int', hint: () => 'นาที — ตรวจวันละครั้งหลังเวลาเปิดศูนย์' },
 };
+
+// Same scale as the backend estimator (analysis/idw.js confidence(): 1 − d / 6 m).
+const CONFIDENCE_RANGE_M = 6;
+function maxSensorDistance(v) {
+  return Number(((1 - Number(v)) * CONFIDENCE_RANGE_M).toFixed(1));
+}
 
 function num(v) {
   return v !== '' && v != null && !Number.isNaN(Number(v));

@@ -2,7 +2,7 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Html, OrbitControls, useGLTF } from '@react-three/drei';
-import { formatTemp } from '../lib/format.js';
+import { ESTIMATE_NOTE, formatEstimate } from '../lib/format.js';
 import { cameraFor, VIEWS } from './camera3d.js';
 import { clientToNdc, metresToWorld, pickPinOnRay, rayFloorHit, rayPlaneHit } from './coords.js';
 import { createFloorEditor } from './floorEditor.js';
@@ -154,6 +154,11 @@ function AcUnits3D({ room, acUnits, drag, selected }) {
   });
 }
 
+// 'AC-1 ~24.2 °C' — AC units have no sensor, so their value is always an estimate (never a confidence %).
+export function acLabelText(a) {
+  return `${a.code} ${formatEstimate(a.est_temp, a.enough)}`;
+}
+
 // drei <Html> re-creates its React root whenever its DOM target changes, and r3f swaps the default target
 // (canvas parent -> events.connected) right after mount. The deferred unmount of the old root then wipes the
 // first label (AC-1 went blank). A fixed portal keeps the target stable so every label mounts exactly once.
@@ -166,8 +171,8 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected }) {
         const sel = selected?.kind === 'ac' && selected.id === a.id;
         return (
           <Html key={`ac-${a.id}`} portal={portal} position={[dragging ? drag.x_m : a.x_m, h - 0.35, dragging ? drag.y_m : a.y_m]} center>
-            <div style={labelStyle(a.draft, sel)} data-testid="ac-label-3d">
-              {a.code} {a.est_temp != null ? `${formatTemp(a.est_temp)} (${Math.round((a.confidence ?? 0) * 100)}%)` : 'ไม่มีข้อมูล'}
+            <div style={labelStyle(a.draft, sel)} data-testid="ac-label-3d" title={ESTIMATE_NOTE}>
+              {acLabelText(a)}
               {a.draft ? DRAFT_TAG : ''}
             </div>
           </Html>

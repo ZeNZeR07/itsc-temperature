@@ -3,6 +3,7 @@
 import { test, expect, vi, afterEach, beforeEach, describe } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import FloorplanPage from './FloorplanPage.jsx';
 
 let authUser;
@@ -60,7 +61,7 @@ afterEach(() => {
 });
 
 async function open3d(user) {
-  render(<FloorplanPage />);
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
   await user.click(screen.getByRole('button', { name: '3D' }));
   await screen.findByTestId('plan3d');
@@ -70,7 +71,7 @@ describe.each(['viewer', 'staff'])('%s', (role) => {
   test('sees no editing tools in 2D or 3D, and the 3D view is read-only', async () => {
     authUser = { id: 3, role };
     const user = userEvent.setup();
-    render(<FloorplanPage />);
+    render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
     await screen.findByTestId('ac-pin');
     expect(screen.queryByRole('toolbar', { name: 'เครื่องมือแก้ไขผัง' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '3D' }));
@@ -177,7 +178,7 @@ test('the ยกเลิก button leaves the current tool', async () => {
 
 test('the chosen tool is kept when switching between 2D and 3D (both views have the same tools)', async () => {
   const user = userEvent.setup();
-  render(<FloorplanPage />);
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
   await user.click(screen.getByRole('button', { name: 'วางแอร์' }));
   await user.click(screen.getByRole('button', { name: '3D' }));
@@ -190,7 +191,7 @@ test('the chosen tool is kept when switching between 2D and 3D (both views have 
 
 test('a colour legend is shown in both modes', async () => {
   const user = userEvent.setup();
-  render(<FloorplanPage />);
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
   const legend = screen.getByRole('list', { name: 'คำอธิบายสี' });
   for (const t of ['ในเกณฑ์', 'นอกเกณฑ์', 'ออฟไลน์', 'แอร์']) expect(legend).toHaveTextContent(t);
