@@ -25,18 +25,26 @@ export function hasWebGL() {
   }
 }
 
-function CameraRig({ view, room }) {
+// `nonce` changes on every view-button click, so clicking the current view again resets an orbited camera.
+function CameraRig({ view, room, nonce }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls);
   useEffect(() => {
     const { position, target } = cameraFor(view, room);
+    const damping = controls?.enableDamping;
+    if (controls) {
+      // flush leftover orbit inertia first, otherwise damping keeps turning the camera after the reset
+      controls.enableDamping = false;
+      controls.update();
+    }
     camera.position.set(...position);
     camera.lookAt(...target);
     if (controls) {
       controls.target.set(...target);
       controls.update();
+      controls.enableDamping = damping;
     }
-  }, [view, room, camera, controls]);
+  }, [view, room, camera, controls, nonce]);
   return null;
 }
 
@@ -110,6 +118,7 @@ function HeatFloor({ room, heatmap, tMin, tMax }) {
 
 const SENSOR_HEIGHT = 1.2; // sensor spheres float at desk height above their floor position
 const PICK_RADIUS = 0.35; // a bit larger than the sphere so it is easy to grab
+const GHOST = '#d946ef'; // placement/drag marker: a colour not used by any legend entry
 
 const label = { fontSize: 12, background: 'rgba(255,255,255,.85)', padding: '1px 4px', borderRadius: 4, whiteSpace: 'nowrap', pointerEvents: 'none' };
 
@@ -138,7 +147,7 @@ function Pins({ room, acUnits, sensors, portal, drag, movable }) {
             <group key={`s-${s.sensorId}`} position={metresToWorld(x, y, SENSOR_HEIGHT)}>
               <mesh>
                 <sphereGeometry args={[movable ? 0.2 : 0.15, 16, 16]} />
-                <meshStandardMaterial color={!s.online ? '#94a3b8' : out ? '#dc2626' : '#16a34a'} emissive={dragging ? '#0284c7' : '#000000'} emissiveIntensity={dragging ? 0.6 : 0} />
+                <meshStandardMaterial color={!s.online ? '#94a3b8' : out ? '#dc2626' : '#16a34a'} emissive={dragging ? GHOST : '#000000'} emissiveIntensity={dragging ? 0.6 : 0} />
               </mesh>
               {movable && (
                 // stem down to the floor so it is clear where on the floor the sensor stands
@@ -165,19 +174,25 @@ function GroundMarker({ pointer, drag }) {
   const [x, , z] = metresToWorld(pointer.x_m, pointer.y_m);
   return (
     <group position={[x, 0.05, z]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.22, 0.32, 32]} />
-        <meshBasicMaterial color="#0284c7" transparent opacity={0.9} depthTest={false} side={THREE.DoubleSide} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
+        <ringGeometry args={[0.32, 0.45, 40]} />
+        <meshBasicMaterial color={GHOST} transparent opacity={0.95} depthTest={false} side={THREE.DoubleSide} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.22, 32]} />
-        <meshBasicMaterial color="#0284c7" transparent opacity={0.25} depthTest={false} side={THREE.DoubleSide} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
+        <circleGeometry args={[0.32, 40]} />
+        <meshBasicMaterial color={GHOST} transparent opacity={0.3} depthTest={false} side={THREE.DoubleSide} />
       </mesh>
       {!drag && (
-        <mesh position={[0, SENSOR_HEIGHT - 0.05, 0]}>
-          <sphereGeometry args={[0.15, 16, 16]} />
-          <meshBasicMaterial color="#0284c7" transparent opacity={0.45} />
-        </mesh>
+        <>
+          <mesh position={[0, (SENSOR_HEIGHT - 0.05) / 2, 0]}>
+            <cylinderGeometry args={[0.015, 0.015, SENSOR_HEIGHT - 0.05, 6]} />
+            <meshBasicMaterial color={GHOST} transparent opacity={0.7} />
+          </mesh>
+          <mesh position={[0, SENSOR_HEIGHT - 0.05, 0]}>
+            <sphereGeometry args={[0.17, 16, 16]} />
+            <meshBasicMaterial color={GHOST} transparent opacity={0.55} />
+          </mesh>
+        </>
       )}
     </group>
   );
@@ -267,6 +282,7 @@ export default function Plan3D({
 }) {
   const supported = useMemo(() => hasWebGL(), []);
   const [view, setView] = useState('oblique');
+  const [viewNonce, setViewNonce] = useState(0);
   const [edit, setEdit] = useState({ pointer: null, drag: null });
   const overlayRef = useRef(null);
   const mode = pickSceneMode(room);
@@ -304,14 +320,26 @@ export default function Plan3D({
   const { position } = cameraFor('oblique', room);
   return (
     <div className="space-y-2">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {VIEWS.map(([id, text]) => (
-          <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`rounded border px-3 py-1 text-sm ${view === id ? 'bg-sky-600 text-white' : 'bg-white'}`}>
+          <button
+            key={id}
+            type="button"
+            aria-pressed={view === id}
+            title="คลิกอีกครั้งเพื่อกลับไปมุมนี้"
+            onClick={() => {
+              setView(id);
+              setViewNonce((n) => n + 1);
+            }}
+            className={`rounded border px-3 py-1 text-sm ${view === id ? 'bg-sky-600 text-white' : 'bg-white'}`}
+          >
             {text}
           </button>
         ))}
+        <span className="text-xs text-slate-500">ลากเพื่อหมุน · คลิกขวาลากเพื่อเลื่อน · เลื่อนล้อเมาส์เพื่อซูม</span>
       </div>
-      <div ref={overlayRef} style={{ position: 'relative', width: '100%', height: 480 }} className="rounded border border-slate-300 bg-slate-100">
+      {/* no text selection while dragging; labels of points outside the view must not spill onto the page */}
+      <div ref={overlayRef} style={{ position: 'relative', width: '100%', height: 480, overflow: 'hidden', userSelect: 'none', touchAction: 'none' }} className="rounded border border-slate-300 bg-slate-100">
         <Canvas camera={{ position, fov: 45, near: 0.1, far: 200 }}>
           <ambientLight intensity={0.8} />
           <directionalLight position={[room.width_m / 2, 20, room.depth_m + 10]} intensity={0.8} />
@@ -326,7 +354,7 @@ export default function Plan3D({
           <Pins room={room} acUnits={acUnits} sensors={sensors} portal={overlayRef} drag={edit.drag} movable={tool === 'move'} />
           <GroundMarker pointer={edit.pointer} drag={edit.drag} />
           <OrbitControls makeDefault />
-          <CameraRig view={view} room={room} />
+          <CameraRig view={view} room={room} nonce={viewNonce} />
           <FloorEditLayer editor={editor} container={overlayRef} sensors={sensors} tool={tool} />
         </Canvas>
       </div>

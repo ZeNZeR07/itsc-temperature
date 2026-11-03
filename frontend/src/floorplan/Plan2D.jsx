@@ -6,6 +6,7 @@ import { gridToDataUrl } from './heatColor.js';
 const AC_SIZE = 0.84;
 const SENSOR_R = 0.25;
 const FONT = 0.34;
+const GHOST = '#d946ef'; // same placement-marker colour as the 3D view
 
 /**
  * Room plan in metres (viewBox = room size, x from left, y from top).
@@ -133,9 +134,9 @@ export default function Plan2D({
 
       {editable && hover && (
         <g data-testid="place-ghost" pointerEvents="none">
-          <line x1={hover.x_m} y1={0} x2={hover.x_m} y2={room.depth_m} stroke="#0284c7" strokeWidth="0.02" strokeDasharray="0.1 0.1" />
-          <line x1={0} y1={hover.y_m} x2={room.width_m} y2={hover.y_m} stroke="#0284c7" strokeWidth="0.02" strokeDasharray="0.1 0.1" />
-          <circle cx={hover.x_m} cy={hover.y_m} r={SENSOR_R} fill="#0284c7" fillOpacity="0.35" stroke="#0284c7" strokeWidth="0.05" />
+          <line x1={hover.x_m} y1={0} x2={hover.x_m} y2={room.depth_m} stroke={GHOST} strokeWidth="0.02" strokeDasharray="0.1 0.1" />
+          <line x1={0} y1={hover.y_m} x2={room.width_m} y2={hover.y_m} stroke={GHOST} strokeWidth="0.02" strokeDasharray="0.1 0.1" />
+          <circle cx={hover.x_m} cy={hover.y_m} r={SENSOR_R} fill={GHOST} fillOpacity="0.35" stroke={GHOST} strokeWidth="0.05" />
         </g>
       )}
     </svg>
