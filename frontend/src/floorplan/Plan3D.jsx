@@ -4,7 +4,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { Html, OrbitControls, useGLTF } from '@react-three/drei';
 import { formatTemp } from '../lib/format.js';
 import { cameraFor, VIEWS } from './camera3d.js';
-import { clientToNdc, metresToWorld, pickSensorOnRay, rayFloorHit } from './coords.js';
+import { clientToNdc, metresToWorld, pickPinOnRay, rayFloorHit, rayPlaneHit } from './coords.js';
 import { createFloorEditor } from './floorEditor.js';
 import { gridToCanvas } from './heatColor.js';
 import { buildCoWorkingScene } from './scenes/coWorkingScene.js';
@@ -48,7 +48,7 @@ function CameraRig({ view, room, nonce }) {
   return null;
 }
 
-function AutoScene({ room, acUnits }) {
+function AutoScene({ room }) {
   const { width_m: w, depth_m: d } = room;
   const h = room.height_m ?? 3;
   return (
@@ -65,18 +65,13 @@ function AutoScene({ room, acUnits }) {
         <edgesGeometry args={[new THREE.BoxGeometry(w, h, d)]} />
         <lineBasicMaterial color="#475569" />
       </lineSegments>
-      {acUnits.map((a) => (
-        <mesh key={a.id} position={[a.x_m, h - 0.1, a.y_m]}>
-          <boxGeometry args={[0.84, 0.2, 0.84]} />
-          <meshStandardMaterial color="#f8fafc" />
-        </mesh>
-      ))}
     </group>
   );
 }
 
 function CoWorkingScene() {
-  const group = useMemo(() => buildCoWorkingScene(THREE), []);
+  // ACs come from the database (AcUnits3D), so they follow placing / moving / disabling
+  const group = useMemo(() => buildCoWorkingScene(THREE, { acUnits: false }), []);
   return <primitive object={group} />;
 }
 
@@ -118,36 +113,83 @@ function HeatFloor({ room, heatmap, tMin, tMax }) {
 
 const SENSOR_HEIGHT = 1.2; // sensor spheres float at desk height above their floor position
 const PICK_RADIUS = 0.35; // a bit larger than the sphere so it is easy to grab
+const AC_PICK_RADIUS = 0.6; // around the 0.84 m ceiling cassette
 const GHOST = '#d946ef'; // placement/drag marker: a colour not used by any legend entry
+const SELECT = '#0284c7';
+const acHeight = (room) => (room.height_m ?? 3) - 0.1; // centre of a 0.2 m cassette under the ceiling
 
 const label = { fontSize: 12, background: 'rgba(255,255,255,.85)', padding: '1px 4px', borderRadius: 4, whiteSpace: 'nowrap', pointerEvents: 'none' };
+const labelStyle = (draft, sel) => ({
+  ...label,
+  border: sel ? `2px solid ${SELECT}` : draft ? `1px dashed ${GHOST}` : '1px solid transparent',
+});
+const DRAFT_TAG = ' (ยังไม่บันทึก)';
+
+// One ceiling cassette per AC from the data. Draft (unsaved) units are tinted and outlined in the ghost colour.
+function AcUnits3D({ room, acUnits, drag, selected }) {
+  const y = acHeight(room);
+  const edges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(0.9, 0.24, 0.9)), []);
+  return acUnits.map((a) => {
+    const dragging = drag?.kind === 'ac' && drag.id === a.id;
+    const sel = selected?.kind === 'ac' && selected.id === a.id;
+    const x = dragging ? drag.x_m : a.x_m;
+    const z = dragging ? drag.y_m : a.y_m;
+    return (
+      <group key={`acm-${a.id}`} position={[x, y, z]}>
+        <mesh>
+          <boxGeometry args={[0.84, 0.2, 0.84]} />
+          <meshStandardMaterial color={a.draft ? '#f5d0fe' : '#f2f4f8'} emissive={dragging ? GHOST : '#000000'} emissiveIntensity={dragging ? 0.5 : 0} />
+        </mesh>
+        <mesh position={[0, -0.105, 0]}>
+          <boxGeometry args={[0.46, 0.012, 0.46]} />
+          <meshStandardMaterial color="#2b3040" />
+        </mesh>
+        {(a.draft || sel) && (
+          <lineSegments geometry={edges}>
+            <lineBasicMaterial color={sel ? SELECT : GHOST} />
+          </lineSegments>
+        )}
+      </group>
+    );
+  });
+}
 
 // drei <Html> re-creates its React root whenever its DOM target changes, and r3f swaps the default target
 // (canvas parent -> events.connected) right after mount. The deferred unmount of the old root then wipes the
 // first label (AC-1 went blank). A fixed portal keeps the target stable so every label mounts exactly once.
-function Pins({ room, acUnits, sensors, portal, drag, movable }) {
+function Pins({ room, acUnits, sensors, portal, drag, movable, selected }) {
   const h = room.height_m ?? 3;
   return (
     <>
-      {acUnits.map((a) => (
-        <Html key={`ac-${a.id}`} portal={portal} position={[a.x_m, h - 0.35, a.y_m]} center>
-          <div style={label}>
-            {a.code} {a.est_temp != null ? `${formatTemp(a.est_temp)} (${Math.round((a.confidence ?? 0) * 100)}%)` : 'ไม่มีข้อมูล'}
-          </div>
-        </Html>
-      ))}
+      {acUnits.map((a) => {
+        const dragging = drag?.kind === 'ac' && drag.id === a.id;
+        const sel = selected?.kind === 'ac' && selected.id === a.id;
+        return (
+          <Html key={`ac-${a.id}`} portal={portal} position={[dragging ? drag.x_m : a.x_m, h - 0.35, dragging ? drag.y_m : a.y_m]} center>
+            <div style={labelStyle(a.draft, sel)} data-testid="ac-label-3d">
+              {a.code} {a.est_temp != null ? `${formatTemp(a.est_temp)} (${Math.round((a.confidence ?? 0) * 100)}%)` : 'ไม่มีข้อมูล'}
+              {a.draft ? DRAFT_TAG : ''}
+            </div>
+          </Html>
+        );
+      })}
       {sensors
         .filter((s) => s.x_m != null && s.y_m != null)
         .map((s) => {
           const out = s.online && s.inRange === false;
-          const dragging = drag?.id === s.sensorId;
+          const dragging = drag?.kind === 'sensor' && drag.id === s.sensorId;
+          const sel = selected?.kind === 'sensor' && selected.id === s.sensorId;
           const x = dragging ? drag.x_m : s.x_m;
           const y = dragging ? drag.y_m : s.y_m;
           return (
             <group key={`s-${s.sensorId}`} position={metresToWorld(x, y, SENSOR_HEIGHT)}>
               <mesh>
                 <sphereGeometry args={[movable ? 0.2 : 0.15, 16, 16]} />
-                <meshStandardMaterial color={!s.online ? '#94a3b8' : out ? '#dc2626' : '#16a34a'} emissive={dragging ? GHOST : '#000000'} emissiveIntensity={dragging ? 0.6 : 0} />
+                <meshStandardMaterial
+                  color={!s.online ? '#94a3b8' : out ? '#dc2626' : '#16a34a'}
+                  emissive={dragging || s.draft ? GHOST : sel ? SELECT : '#000000'}
+                  emissiveIntensity={dragging ? 0.6 : s.draft || sel ? 0.35 : 0}
+                />
               </mesh>
               {movable && (
                 // stem down to the floor so it is clear where on the floor the sensor stands
@@ -157,8 +199,9 @@ function Pins({ room, acUnits, sensors, portal, drag, movable }) {
                 </mesh>
               )}
               <Html portal={portal} center position={[0, 0.3, 0]}>
-                <div style={label} className={out ? 'animate-blink' : undefined}>
+                <div style={labelStyle(s.draft, sel)} className={out ? 'animate-blink' : undefined}>
                   {s.name} {s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}
+                  {s.draft ? DRAFT_TAG : ''}
                 </div>
               </Html>
             </group>
@@ -169,9 +212,10 @@ function Pins({ room, acUnits, sensors, portal, drag, movable }) {
 }
 
 // Ghost under the cursor while placing / dragging: a ring on the floor plus a faint pin.
-function GroundMarker({ pointer, drag }) {
+function GroundMarker({ pointer, drag, ac = false, room }) {
   if (!pointer) return null;
   const [x, , z] = metresToWorld(pointer.x_m, pointer.y_m);
+  const acY = acHeight(room);
   return (
     <group position={[x, 0.05, z]}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
@@ -182,7 +226,19 @@ function GroundMarker({ pointer, drag }) {
         <circleGeometry args={[0.32, 40]} />
         <meshBasicMaterial color={GHOST} transparent opacity={0.3} depthTest={false} side={THREE.DoubleSide} />
       </mesh>
-      {!drag && (
+      {!drag && ac && (
+        <>
+          <mesh position={[0, (acY - 0.15) / 2, 0]}>
+            <cylinderGeometry args={[0.015, 0.015, acY - 0.15, 6]} />
+            <meshBasicMaterial color={GHOST} transparent opacity={0.7} />
+          </mesh>
+          <mesh position={[0, acY - 0.05, 0]}>
+            <boxGeometry args={[0.84, 0.2, 0.84]} />
+            <meshBasicMaterial color={GHOST} transparent opacity={0.55} />
+          </mesh>
+        </>
+      )}
+      {!drag && !ac && (
         <>
           <mesh position={[0, (SENSOR_HEIGHT - 0.05) / 2, 0]}>
             <cylinderGeometry args={[0.015, 0.015, SENSOR_HEIGHT - 0.05, 6]} />
@@ -200,17 +256,18 @@ function GroundMarker({ pointer, drag }) {
 
 // Feeds DOM pointer events on the 3D container to the floor editor. A capture-phase pointerdown runs before
 // OrbitControls sees the event, so grabbing a sensor disables orbiting for the whole drag.
-function FloorEditLayer({ editor, container, sensors, tool }) {
+function FloorEditLayer({ editor, container, sensors, acUnits, room, tool, selectable }) {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   const controls = useThree((s) => s.controls);
   // live readings replace `sensors` every few seconds; read them through a ref so a drag is not reset
-  const sensorsRef = useRef(sensors);
-  sensorsRef.current = sensors;
+  const pinsRef = useRef({ sensors, acs: acUnits, room });
+  pinsRef.current = { sensors, acs: acUnits, room };
 
   useEffect(() => {
     const el = container.current;
-    if (!el || !tool) return undefined;
+    if (!el || (!tool && !selectable)) return undefined;
+    const placing = tool === 'place-ac' || tool === 'place-sensor';
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     const rayOf = (e) => {
@@ -219,27 +276,35 @@ function FloorEditLayer({ editor, container, sensors, tool }) {
       raycaster.setFromCamera(ndc, camera);
       return raycaster.ray;
     };
+    // a dragged AC follows the cursor on the plane at its own (ceiling) height; everything else uses the floor
     const hitOf = (e) => {
       const ray = rayOf(e);
+      if (editor.state.drag?.kind === 'ac') return rayPlaneHit(ray.origin, ray.direction, acHeight(pinsRef.current.room));
       return rayFloorHit(ray.origin, ray.direction);
     };
-    const grabbable = (e) => (tool === 'move' ? pickSensorOnRay(rayOf(e), sensorsRef.current, SENSOR_HEIGHT, PICK_RADIUS) : null);
+    const pinAt = (e) => {
+      if (placing) return null;
+      const { acs, sensors: ss, room: r } = pinsRef.current;
+      return pickPinOnRay(rayOf(e), { acs, sensors: ss }, {
+        acHeight: acHeight(r), sensorHeight: SENSOR_HEIGHT, acRadius: AC_PICK_RADIUS, sensorRadius: PICK_RADIUS,
+      });
+    };
 
     function onDown(e) {
       if (e.button !== 0) return;
-      const s = grabbable(e);
-      if (s && editor.startDrag(s)) {
+      const pin = pinAt(e);
+      if (pin && tool === 'move' && editor.startDrag(pin)) {
         if (controls) controls.enabled = false;
         el.style.cursor = 'grabbing';
         return;
       }
-      editor.pointerDown(e);
+      editor.pointerDown(e, selectable ? pin : null);
     }
     function onMove(e) {
       const dragging = !!editor.state.drag;
       if (!dragging && !el.contains(e.target)) return;
       editor.pointerMove(hitOf(e));
-      if (!dragging && tool === 'move') el.style.cursor = grabbable(e) ? 'grab' : '';
+      if (!dragging && !placing) el.style.cursor = pinAt(e) ? (tool === 'move' ? 'grab' : 'pointer') : '';
     }
     function onUp(e) {
       const wasDragging = !!editor.state.drag;
@@ -253,7 +318,7 @@ function FloorEditLayer({ editor, container, sensors, tool }) {
       editor.leave();
     }
 
-    el.style.cursor = tool === 'move' ? '' : 'crosshair';
+    el.style.cursor = placing ? 'crosshair' : '';
     el.addEventListener('pointerdown', onDown, true);
     el.addEventListener('pointerleave', onLeave);
     window.addEventListener('pointermove', onMove);
@@ -267,18 +332,19 @@ function FloorEditLayer({ editor, container, sensors, tool }) {
       if (controls) controls.enabled = true;
       editor.cancel();
     };
-  }, [editor, container, tool, camera, gl, controls]);
+  }, [editor, container, tool, selectable, camera, gl, controls]);
   return null;
 }
 
 /**
- * 3D floor plan. With `tool` = 'place-sensor' a click on the floor calls onPlace({x_m, y_m}); with 'move' a
- * sensor sphere can be dragged along the floor and onMove({kind: 'sensor', id, x_m, y_m}) fires on release.
- * onPointer({x_m, y_m} | null) reports the live ghost position.
+ * 3D floor plan. With `tool` = 'place-sensor' / 'place-ac' a click on the floor calls onPlace({x_m, y_m}); with
+ * 'move' a sensor sphere or an AC cassette can be dragged and onMove({kind, id, x_m, y_m}) fires on release.
+ * With `selectable`, clicking a pin (when not placing) calls onSelect({kind, id}); `selected` highlights it.
+ * onPointer({x_m, y_m} | null) reports the live ghost position; `marker` is the spot of an AC being added.
  */
 export default function Plan3D({
   room, acUnits = [], sensors = [], heatmap = null, tMin, tMax, onUnsupported,
-  tool = null, onPlace, onMove, onPointer,
+  tool = null, onPlace, onMove, onPointer, onSelect, selectable = false, selected = null, marker = null,
 }) {
   const supported = useMemo(() => hasWebGL(), []);
   const [view, setView] = useState('oblique');
@@ -288,7 +354,7 @@ export default function Plan3D({
   const mode = pickSceneMode(room);
 
   const latest = useRef({});
-  latest.current = { onPlace, onMove, onPointer };
+  latest.current = { onPlace, onMove, onPointer, onSelect };
   const editor = useMemo(
     () =>
       createFloorEditor({
@@ -296,6 +362,7 @@ export default function Plan3D({
         tool,
         onPlace: (p) => latest.current.onPlace?.(p),
         onMove: (m) => latest.current.onMove?.(m),
+        onSelect: (p) => latest.current.onSelect?.(p),
         onChange: (s) => {
           setEdit(s);
           latest.current.onPointer?.(s.pointer);
@@ -316,7 +383,7 @@ export default function Plan3D({
     return <p role="alert" className="rounded bg-amber-50 text-amber-800 p-3">เบราว์เซอร์นี้ไม่รองรับมุมมอง 3D</p>;
   }
 
-  const auto = <AutoScene room={room} acUnits={acUnits} />;
+  const auto = <AutoScene room={room} />;
   const { position } = cameraFor('oblique', room);
   return (
     <div className="space-y-2">
@@ -351,11 +418,12 @@ export default function Plan3D({
             </SceneBoundary>
           </Suspense>
           <HeatFloor room={room} heatmap={heatmap} tMin={tMin} tMax={tMax} />
-          <Pins room={room} acUnits={acUnits} sensors={sensors} portal={overlayRef} drag={edit.drag} movable={tool === 'move'} />
-          <GroundMarker pointer={edit.pointer} drag={edit.drag} />
+          <AcUnits3D room={room} acUnits={acUnits} drag={edit.drag} selected={selected} />
+          <Pins room={room} acUnits={acUnits} sensors={sensors} portal={overlayRef} drag={edit.drag} movable={tool === 'move'} selected={selected} />
+          <GroundMarker pointer={marker ?? edit.pointer} drag={marker ? null : edit.drag} ac={!!marker || tool === 'place-ac'} room={room} />
           <OrbitControls makeDefault />
           <CameraRig view={view} room={room} nonce={viewNonce} />
-          <FloorEditLayer editor={editor} container={overlayRef} sensors={sensors} tool={tool} />
+          <FloorEditLayer editor={editor} container={overlayRef} sensors={sensors} acUnits={acUnits} room={room} tool={tool} selectable={selectable} />
         </Canvas>
       </div>
     </div>
