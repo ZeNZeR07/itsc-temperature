@@ -6,6 +6,52 @@ body {
   @apply font-sans text-slate-800 antialiased;
 }
 
+/* Tables: consistent header/cell spacing everywhere. */
+.data-table {
+  @apply w-full text-sm;
+}
+.data-table th {
+  @apply py-2 pr-3 text-left text-xs font-medium uppercase tracking-wide text-slate-500;
+}
+.data-table td {
+  @apply py-2 pr-3 align-middle;
+}
+.data-table tbody tr {
+  @apply border-t border-slate-100;
+}
+
+/* Below 640px a .table-stack table turns each row into a card; every cell shows its
+   column name from data-label so nothing is cut off on phones. */
+@media (max-width: 639px) {
+  .table-stack thead {
+    @apply sr-only;
+  }
+  .table-stack,
+  .table-stack tbody,
+  .table-stack tr,
+  .table-stack td {
+    display: block;
+    width: 100%;
+  }
+  .table-stack tbody tr {
+    @apply border-t border-slate-200 py-2;
+  }
+  .table-stack td {
+    @apply flex items-center justify-between gap-3 py-1 pr-0 text-right;
+  }
+  .table-stack td::before {
+    content: attr(data-label);
+    @apply shrink-0 text-left text-xs font-medium text-slate-500;
+  }
+  .table-stack td:not([data-label])::before,
+  .table-stack td[data-label='']::before {
+    content: none;
+  }
+  .table-stack td:empty {
+    display: none;
+  }
+}
+
 @keyframes blink {
   50% {
     opacity: 0.45;
