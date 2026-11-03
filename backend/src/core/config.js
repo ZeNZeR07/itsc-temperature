@@ -8,6 +8,13 @@ const schema = z.object({
   DB_PATH: z.string().min(1).default('data/itsc.sqlite'),
   COOKIE_SECURE: boolStr.default(true),
   PUBLIC_BASE_URL: z.string().url().default('http://localhost:5173'),
+  MQTT_URL: z.string().min(1).default('mqtt://127.0.0.1:1883'),
+  MQTT_USERNAME: z.string().optional(),
+  MQTT_PASSWORD: z.string().optional(),
+  DATA_DIR: z.string().min(1).default('data'),
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  TZ_BUSINESS: z.string().min(1).default('Asia/Bangkok'),
+  MQTT_ENABLED: boolStr.default(true),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
@@ -32,5 +39,12 @@ export function loadConfig(env = process.env) {
     cookieSecure: e.COOKIE_SECURE,
     publicBaseUrl: e.PUBLIC_BASE_URL,
     logLevel: e.LOG_LEVEL,
+    mqttUrl: e.MQTT_URL,
+    mqttUsername: e.MQTT_USERNAME,
+    mqttPassword: e.MQTT_PASSWORD,
+    dataDir: e.DATA_DIR,
+    telegramBotToken: e.TELEGRAM_BOT_TOKEN,
+    timezone: e.TZ_BUSINESS,
+    mqttEnabled: e.MQTT_ENABLED,
   };
 }

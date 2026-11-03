@@ -8,6 +8,17 @@ test('defaults', () => {
 
 test('COOKIE_SECURE=false disables secure cookie', () => expect(loadConfig({ COOKIE_SECURE: 'false' }).cookieSecure).toBe(false));
 
+test('runtime config defaults', () => {
+  const c = loadConfig({});
+  expect(c).toMatchObject({
+    mqttUrl: 'mqtt://127.0.0.1:1883', dataDir: 'data', timezone: 'Asia/Bangkok', mqttEnabled: true,
+  });
+  expect(c.mqttUsername).toBeUndefined();
+  expect(c.telegramBotToken).toBeUndefined();
+});
+
+test('MQTT_ENABLED=false disables mqtt', () => expect(loadConfig({ MQTT_ENABLED: 'false' }).mqttEnabled).toBe(false));
+
 test('invalid PORT throws naming the variable', () => expect(() => loadConfig({ PORT: 'abc' })).toThrow(/PORT/));
 
 test('production requires https PUBLIC_BASE_URL', () =>

@@ -7,3 +7,4 @@ infra/nginx/certs/
 infra/mosquitto/passwd
 infra/mosquitto/acl
 .superpowers/
+.superpowers/
