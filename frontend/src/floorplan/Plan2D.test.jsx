@@ -57,6 +57,38 @@ test('editable click converts pixels to metres (centre of 955px = 11.94 m)', () 
   expect(onPlace).toHaveBeenCalledWith({ x_m: 11.94, y_m: 3.16 });
 });
 
+test('while placing, hovering shows a ghost marker and the live x/y in metres', () => {
+  const onPointer = vi.fn();
+  const { container } = render(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} editable onPlace={() => {}} onPointer={onPointer} />);
+  const svg = container.querySelector('svg');
+  vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 955, height: 252.4, right: 955, bottom: 252.4 });
+  fireEvent.pointerMove(svg, { clientX: 477.5, clientY: 126.2 });
+  expect(screen.getByTestId('place-ghost')).toBeInTheDocument();
+  expect(onPointer).toHaveBeenLastCalledWith({ x_m: 11.94, y_m: 3.16 });
+  fireEvent.pointerLeave(svg);
+  expect(screen.queryByTestId('place-ghost')).not.toBeInTheDocument();
+  expect(onPointer).toHaveBeenLastCalledWith(null);
+});
+
+test('read-only plan shows no ghost on hover', () => {
+  const { container } = render(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} />);
+  fireEvent.pointerMove(container.querySelector('svg'), { clientX: 10, clientY: 10 });
+  expect(screen.queryByTestId('place-ghost')).not.toBeInTheDocument();
+});
+
+test('dragging a sensor reports its live position and calls onMove on release', () => {
+  const onMove = vi.fn();
+  const onPointer = vi.fn();
+  const { container } = render(<Plan2D room={room} acUnits={[]} sensors={sensors} tMin={18} tMax={26} draggable onMove={onMove} onPointer={onPointer} />);
+  const svg = container.querySelector('svg');
+  vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 955, height: 252.4, right: 955, bottom: 252.4 });
+  fireEvent.pointerDown(screen.getAllByTestId('sensor-pin')[0], { clientX: 240, clientY: 120 });
+  fireEvent.pointerMove(svg, { clientX: 477.5, clientY: 126.2 });
+  expect(onPointer).toHaveBeenLastCalledWith({ x_m: 11.94, y_m: 3.16 });
+  fireEvent.pointerUp(svg);
+  expect(onMove).toHaveBeenCalledWith({ kind: 'sensor', id: 1, x_m: 11.94, y_m: 3.16 });
+});
+
 test('read-only plan ignores clicks', () => {
   const onPlace = vi.fn();
   const { container } = render(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} onPlace={onPlace} />);

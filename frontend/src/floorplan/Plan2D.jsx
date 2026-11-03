@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { formatTemp } from '../lib/format.js';
+import { pixelToMetres } from './coords.js';
 import { gridToDataUrl } from './heatColor.js';
 
-const round2 = (v) => Math.round(v * 100) / 100;
 const AC_SIZE = 0.84;
 const SENSOR_R = 0.25;
 const FONT = 0.34;
@@ -11,25 +11,21 @@ const FONT = 0.34;
  * Room plan in metres (viewBox = room size, x from left, y from top).
  * `editable`  -> clicks call onPlace({x_m, y_m}).
  * `draggable` -> pins can be dragged; onMove({kind, id, x_m, y_m}) on release.
+ * `onPointer`  -> live {x_m, y_m} under the cursor while placing or dragging (null when it leaves).
  */
 export default function Plan2D({
   room, acUnits = [], sensors = [], heatmap = null, tMin, tMax, planUrl = null,
-  editable = false, draggable = false, onPlace, onMove,
+  editable = false, draggable = false, onPlace, onMove, onPointer,
 }) {
   const svgRef = useRef(null);
   const [drag, setDrag] = useState(null);
+  const [hover, setHover] = useState(null);
   const justDragged = useRef(false);
 
   const heatUrl = useMemo(() => gridToDataUrl(heatmap, tMin, tMax), [heatmap, tMin, tMax]);
 
   function toMetres(e) {
-    const rect = svgRef.current.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * room.width_m;
-    const y = ((e.clientY - rect.top) / rect.height) * room.depth_m;
-    return {
-      x_m: round2(Math.min(room.width_m, Math.max(0, x))),
-      y_m: round2(Math.min(room.depth_m, Math.max(0, y))),
-    };
+    return pixelToMetres(room, svgRef.current.getBoundingClientRect(), e.clientX, e.clientY);
   }
 
   function onClick(e) {
@@ -49,12 +45,26 @@ export default function Plan2D({
   }
 
   function onPointerMove(e) {
-    if (!drag) return;
-    setDrag((d) => ({ ...d, ...toMetres(e), moved: true }));
+    if (drag) {
+      const p = toMetres(e);
+      setDrag((d) => ({ ...d, ...p, moved: true }));
+      onPointer?.(p);
+    } else if (editable) {
+      const p = toMetres(e);
+      setHover(p);
+      onPointer?.(p);
+    }
+  }
+
+  function onPointerLeave() {
+    if (hover) setHover(null);
+    if (editable || drag) onPointer?.(null);
+    endDrag();
   }
 
   function endDrag() {
     if (!drag) return;
+    if (!editable) onPointer?.(null);
     if (drag.moved) {
       justDragged.current = true;
       onMove?.({ kind: drag.kind, id: drag.id, x_m: drag.x_m, y_m: drag.y_m });
@@ -75,7 +85,7 @@ export default function Plan2D({
       onClick={onClick}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
-      onPointerLeave={endDrag}
+      onPointerLeave={onPointerLeave}
     >
       {planUrl ? (
         <image href={planUrl} x="0" y="0" width={room.width_m} height={room.depth_m} preserveAspectRatio="none" />
@@ -120,6 +130,14 @@ export default function Plan2D({
             </g>
           );
         })}
+
+      {editable && hover && (
+        <g data-testid="place-ghost" pointerEvents="none">
+          <line x1={hover.x_m} y1={0} x2={hover.x_m} y2={room.depth_m} stroke="#0284c7" strokeWidth="0.02" strokeDasharray="0.1 0.1" />
+          <line x1={0} y1={hover.y_m} x2={room.width_m} y2={hover.y_m} stroke="#0284c7" strokeWidth="0.02" strokeDasharray="0.1 0.1" />
+          <circle cx={hover.x_m} cy={hover.y_m} r={SENSOR_R} fill="#0284c7" fillOpacity="0.35" stroke="#0284c7" strokeWidth="0.05" />
+        </g>
+      )}
     </svg>
   );
 }
