@@ -1,0 +1,141 @@
+import { test, expect, vi, afterEach, beforeEach } from 'vitest';
+import { render, screen, within, act, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import IncidentsPage from './IncidentsPage.jsx';
+import IncidentDetailPage from './IncidentDetailPage.jsx';
+
+let authUser;
+const handlers = {};
+vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: authUser }) }));
+vi.mock('../hooks/useSocket.js', () => ({
+  useSocket: (event, fn) => {
+    handlers[event] = fn;
+  },
+  useSocketStatus: () => ({ connected: true, fallbackPolling: false }),
+  useFallbackPolling: () => {},
+}));
+vi.mock('recharts', () => {
+  const Box = ({ children }) => <div>{children}</div>;
+  return { ResponsiveContainer: Box, LineChart: Box, Line: Box, XAxis: Box, YAxis: Box, Tooltip: Box, CartesianGrid: Box, ReferenceLine: Box };
+});
+
+const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
+const calls = [];
+let incident;
+let listBody;
+
+const base = {
+  id: 5, type: 'temp_out_of_range', target_kind: 'sensor', target_id: 1, state: 'open',
+  opened_at: Date.UTC(2026, 10, 3, 3, 0), closed_at: null, trigger_value: 27.4, detail: {},
+  target: { name: 'โต๊ะกลาง', roomId: 1, roomName: 'ห้อง 1' },
+  events: [
+    { id: 1, at: Date.UTC(2026, 10, 3, 3, 0), actor_user_id: null, actor_name: null, action: 'opened', note: null },
+  ],
+};
+
+beforeEach(() => {
+  calls.length = 0;
+  authUser = { id: 2, role: 'staff' };
+  incident = { ...base };
+  listBody = { incidents: [
+    { ...base, id: 5, state: 'open' },
+    { ...base, id: 4, state: 'technician_requested', target: { name: 'ประตู', roomName: 'ห้อง 1' } },
+    { ...base, id: 3, state: 'auto_resolved' },
+    { ...base, id: 2, state: 'resolved' },
+  ] };
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const method = init.method ?? 'GET';
+    calls.push({ url, method, body: init.body ? JSON.parse(init.body) : undefined });
+    if (url.startsWith('/api/incidents?') || url === '/api/incidents') return res(200, listBody);
+    if (url === '/api/incidents/5' && method === 'GET') return res(200, { incident });
+    if (url.endsWith('/request-technician')) {
+      incident = { ...incident, state: 'technician_requested' };
+      return res(200, { incident });
+    }
+    if (url.endsWith('/resolve')) {
+      incident = { ...incident, state: 'resolved' };
+      return res(200, { incident });
+    }
+    if (url.endsWith('/notes')) return res(201, { ok: true });
+    if (url.startsWith('/api/readings/history')) return res(200, { bucket: 'raw', series: [] });
+    if (url === '/api/settings/public') return res(200, { temp_min: 18, temp_max: 26 });
+    return res(200, {});
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function renderDetail() {
+  return render(
+    <MemoryRouter initialEntries={['/incidents/5']}>
+      <Routes>
+        <Route path="/incidents/:id" element={<IncidentDetailPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+test('list shows Thai state labels', async () => {
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const table = await screen.findByRole('table');
+  await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(5));
+  for (const label of ['เปิดอยู่', 'แจ้งช่างแล้ว', 'กลับปกติเอง', 'ซ่อมแล้ว']) {
+    expect(within(table).getByText(label)).toBeInTheDocument();
+  }
+});
+
+test('state filter is sent to the API', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  await screen.findByText('แจ้งช่างแล้ว');
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'open');
+  await waitFor(() => expect(calls.some((c) => c.url.includes('state=open'))).toBe(true));
+});
+
+test('incident:changed reloads the list', async () => {
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  await screen.findByText('แจ้งช่างแล้ว');
+  const before = calls.filter((c) => c.url.startsWith('/api/incidents')).length;
+  await act(async () => handlers['incident:changed']({ id: 5, state: 'resolved' }));
+  await waitFor(() => expect(calls.filter((c) => c.url.startsWith('/api/incidents')).length).toBeGreaterThan(before));
+});
+
+test('viewer sees the detail but no action buttons (Review Focus 5)', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  renderDetail();
+  expect(await screen.findByText('โต๊ะกลาง')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'แจ้งช่าง' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'ซ่อมแล้ว' })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('หมายเหตุ')).not.toBeInTheDocument();
+});
+
+test('staff: แจ้งช่าง then ซ่อมแล้ว walks the states with the note', async () => {
+  const user = userEvent.setup();
+  renderDetail();
+  await user.type(await screen.findByLabelText('หมายเหตุ'), 'โทรหาช่างแล้ว');
+  await user.click(screen.getByRole('button', { name: 'แจ้งช่าง' }));
+  expect(await screen.findByText('แจ้งช่างแล้ว')).toBeInTheDocument();
+  expect(calls.find((c) => c.url.endsWith('/request-technician')).body).toEqual({ note: 'โทรหาช่างแล้ว' });
+  expect(screen.queryByRole('button', { name: 'แจ้งช่าง' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'ซ่อมแล้ว' }));
+  expect(await screen.findByText('ซ่อมแล้ว', { selector: '[data-testid="state"]' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'ซ่อมแล้ว' })).not.toBeInTheDocument();
+});
+
+test('auto_resolved incident has no action buttons even for staff', async () => {
+  incident = { ...base, state: 'auto_resolved' };
+  renderDetail();
+  await screen.findByText('โต๊ะกลาง');
+  expect(screen.queryByRole('button', { name: 'แจ้งช่าง' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'ซ่อมแล้ว' })).not.toBeInTheDocument();
+});
+
+test('a 409 from the server is shown in Thai', async () => {
+  const user = userEvent.setup();
+  fetch.mockImplementationOnce(async () => res(200, { incident })); // initial GET
+  renderDetail();
+  await screen.findByText('โต๊ะกลาง');
+  fetch.mockImplementationOnce(async () => res(409, { error: 'invalid_transition' }));
+  await user.click(screen.getByRole('button', { name: 'ซ่อมแล้ว' }));
+  expect(await screen.findByText('ไม่สามารถทำรายการนี้ในสถานะปัจจุบัน')).toBeInTheDocument();
+});

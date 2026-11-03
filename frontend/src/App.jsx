@@ -5,6 +5,10 @@ import { disconnectSocket } from './hooks/useSocket.js';
 import AppLayout from './layout/AppLayout.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import IncidentsPage from './pages/IncidentsPage.jsx';
+import IncidentDetailPage from './pages/IncidentDetailPage.jsx';
+import RulesPage from './pages/admin/RulesPage.jsx';
+import TelegramPage from './pages/admin/TelegramPage.jsx';
 import HistoryPage from './pages/HistoryPage.jsx';
 import CalibrationPage from './pages/CalibrationPage.jsx';
 import DevicesPage from './pages/admin/DevicesPage.jsx';
@@ -22,6 +26,10 @@ function Router() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/incidents" element={<IncidentsPage />} />
+        <Route path="/incidents/:id" element={<IncidentDetailPage />} />
+        <Route path="/admin/rules" element={<RulesPage />} />
+        <Route path="/admin/telegram" element={<TelegramPage />} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/calibration" element={<CalibrationPage />} />
         <Route path="/admin/devices" element={<DevicesPage />} />

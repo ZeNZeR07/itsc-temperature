@@ -1,0 +1,97 @@
+import { test, expect, vi, afterEach, beforeEach } from 'vitest';
+import { render, screen, within, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import RulesPage from './RulesPage.jsx';
+import TelegramPage from './TelegramPage.jsx';
+
+const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
+const calls = [];
+let overrides;
+
+const RULES = [
+  { rule_key: 'temp_out_of_range', enabled: 1, params: { consecutive_min: 3 }, repeat_max: 0, repeat_interval_min: 30 },
+  { rule_key: 'low_battery', enabled: 0, params: { below_pct: 20, clear_pct: 25 }, repeat_max: 2, repeat_interval_min: 60 },
+];
+
+beforeEach(() => {
+  calls.length = 0;
+  overrides = {};
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const method = init.method ?? 'GET';
+    calls.push({ url, method, body: init.body ? JSON.parse(init.body) : undefined });
+    const key = `${method} ${url}`;
+    if (overrides[key]) return overrides[key];
+    if (key === 'GET /api/rules') return res(200, { rules: RULES });
+    if (key === 'GET /api/notifier/settings') return res(200, { chatId: '-100123', tokenConfigured: true, pending: 3 });
+    if (key === 'PUT /api/notifier/settings') return res(200, { chatId: '-100999', tokenConfigured: true, pending: 3 });
+    if (key === 'POST /api/notifier/test') return res(200, { ok: true });
+    return res(200, { rule: RULES[0] });
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+test('RulesPage renders one card per rule with Thai titles', async () => {
+  render(<RulesPage />);
+  expect(await screen.findByText('อุณหภูมินอกเกณฑ์')).toBeInTheDocument();
+  expect(screen.getByText('แบตเตอรี่เซนเซอร์ต่ำ')).toBeInTheDocument();
+});
+
+test('toggling a rule sends PATCH enabled', async () => {
+  const user = userEvent.setup();
+  render(<RulesPage />);
+  const card = (await screen.findByText('แบตเตอรี่เซนเซอร์ต่ำ')).closest('[data-testid="rule-card"]');
+  await user.click(within(card).getByRole('checkbox', { name: 'เปิดใช้กฎ' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
+  expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/rules/low_battery', body: { enabled: true } });
+});
+
+test('saving a card sends params and repeat settings as numbers', async () => {
+  const user = userEvent.setup();
+  render(<RulesPage />);
+  const card = (await screen.findByText('อุณหภูมินอกเกณฑ์')).closest('[data-testid="rule-card"]');
+  const p = within(card).getByLabelText('จำนวนนาทีติดต่อกัน');
+  await user.clear(p);
+  await user.type(p, '5');
+  const r = within(card).getByLabelText('จำนวนครั้งที่แจ้งซ้ำ');
+  await user.clear(r);
+  await user.type(r, '2');
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
+  expect(calls.find((c) => c.method === 'PATCH').body).toEqual({
+    params: { consecutive_min: 5 }, repeat_max: 2, repeat_interval_min: 30,
+  });
+});
+
+test('a 400 from PATCH is shown in the card', async () => {
+  const user = userEvent.setup();
+  overrides['PATCH /api/rules/temp_out_of_range'] = res(400, { error: 'validation_error' });
+  render(<RulesPage />);
+  const card = (await screen.findByText('อุณหภูมินอกเกณฑ์')).closest('[data-testid="rule-card"]');
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  expect(await within(card).findByText('ข้อมูลที่กรอกไม่ถูกต้อง')).toBeInTheDocument();
+});
+
+test('TelegramPage shows token status, pending count and saves chat id', async () => {
+  const user = userEvent.setup();
+  render(<TelegramPage />);
+  expect(await screen.findByText('ตั้งค่า token แล้ว')).toBeInTheDocument();
+  expect(screen.getByText('ข้อความค้างในคิว: 3')).toBeInTheDocument();
+  const input = screen.getByLabelText('Chat ID');
+  expect(input).toHaveValue('-100123');
+  await user.clear(input);
+  await user.type(input, '-100999');
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeTruthy());
+  expect(calls.find((c) => c.method === 'PUT').body).toEqual({ chatId: '-100999' });
+});
+
+test('test message success and failure are both reported', async () => {
+  const user = userEvent.setup();
+  render(<TelegramPage />);
+  await screen.findByText('ตั้งค่า token แล้ว');
+  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
+  expect(await screen.findByText('ส่งข้อความทดสอบสำเร็จ')).toBeInTheDocument();
+  overrides['POST /api/notifier/test'] = res(200, { ok: false, error: 'no_chat_id' });
+  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
+  expect(await screen.findByText(/ส่งไม่สำเร็จ: no_chat_id/)).toBeInTheDocument();
+});
