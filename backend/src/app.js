@@ -16,6 +16,8 @@ import { createAuditLog } from './modules/audit/log.js';
 import { systemClock } from './core/clock.js';
 import { createDevicesRepo } from './modules/devices/repo.js';
 import { createDevicesRoutes } from './modules/devices/routes.js';
+import { createCalibrationService } from './modules/calibration/service.js';
+import { createCalibrationRoutes } from './modules/calibration/routes.js';
 import { createReadingsRepo } from './modules/readings/repo.js';
 import { createReadingsRoutes } from './modules/readings/routes.js';
 
@@ -30,6 +32,7 @@ export function createApp({ db, config, logger, bcryptRounds = 12, clock = syste
   const { requireAuth, requireRole } = createAuthMiddleware({ users, sessions });
   const devices = createDevicesRepo(db, { clock });
   const readings = createReadingsRepo({ db, settings, clock });
+  const calibration = createCalibrationService({ db, devices, clock });
 
   const app = express();
   app.disable('x-powered-by');
@@ -60,6 +63,7 @@ export function createApp({ db, config, logger, bcryptRounds = 12, clock = syste
   api.use('/users', createUsersRoutes({ users, sessions, audit, requireAuth, requireRole }));
   api.use(createReadingsRoutes({ readings, requireAuth }));
   api.use(createDevicesRoutes({ devices, audit, requireAuth, requireRole }));
+  api.use('/calibration', createCalibrationRoutes({ calibration, readings, audit, requireAuth, requireRole }));
   api.use(notFound);
 
   app.use('/api', api);
