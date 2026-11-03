@@ -5,6 +5,7 @@ import { disconnectSocket } from './hooks/useSocket.js';
 import AppLayout from './layout/AppLayout.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import HistoryPage from './pages/HistoryPage.jsx';
 import CalibrationPage from './pages/CalibrationPage.jsx';
 import DevicesPage from './pages/admin/DevicesPage.jsx';
 import RoomsPage from './pages/admin/RoomsPage.jsx';
@@ -21,6 +22,7 @@ function Router() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/history" element={<HistoryPage />} />
         <Route path="/calibration" element={<CalibrationPage />} />
         <Route path="/admin/devices" element={<DevicesPage />} />
         <Route path="/admin/rooms" element={<RoomsPage />} />
