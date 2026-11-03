@@ -2,12 +2,18 @@ import { useEffect } from 'react';
 
 export const LEAVE_CONFIRM = 'มีการแก้ไขผังที่ยังไม่บันทึก ถ้าออกตอนนี้การแก้ไขจะหายไป ต้องการออกโดยไม่บันทึกหรือไม่?';
 
+const browserConfirm = (m) => window.confirm(m);
+
 /**
- * While `dirty`: the browser asks before reload/close (beforeunload), and clicks on in-app links (react-router
- * <Link>/<NavLink> render <a href>) ask for confirmation first. The listener runs in the capture phase on the
- * document, before React's own handler, so a cancelled click never reaches the router.
+ * While `dirty`, leaving the page asks first:
+ * - reload/close: beforeunload;
+ * - clicks on in-app links (react-router <Link>/<NavLink> render <a href>): a capture-phase click listener on the
+ *   document runs before React's own handler, so a cancelled click never reaches the router;
+ * - the browser Back/Forward buttons: a capture-phase popstate listener on window runs before the router's
+ *   (non-capture) one. When the user says no, the event is stopped so the router never sees it, and the history
+ *   step is undone with history.go(); the popstate that step causes is swallowed too.
  */
-export function useUnsavedGuard(dirty, confirm = (m) => window.confirm(m)) {
+export function useUnsavedGuard(dirty, confirm = browserConfirm) {
   useEffect(() => {
     if (!dirty) return undefined;
     const onBeforeUnload = (e) => {
@@ -27,11 +33,32 @@ export function useUnsavedGuard(dirty, confirm = (m) => window.confirm(m)) {
         e.stopPropagation();
       }
     };
+
+    // react-router keeps the position in the history stack as history.state.idx; use it to undo the exact step.
+    const here = window.history.state?.idx;
+    let undoing = false;
+    const onPopState = (e) => {
+      if (undoing) {
+        undoing = false;
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (confirm(LEAVE_CONFIRM)) return;
+      e.stopImmediatePropagation();
+      const to = e.state?.idx;
+      const delta = typeof here === 'number' && typeof to === 'number' ? to - here : -1;
+      if (delta === 0) return;
+      undoing = true;
+      window.history.go(-delta);
+    };
+
     window.addEventListener('beforeunload', onBeforeUnload);
     document.addEventListener('click', onClick, true);
+    window.addEventListener('popstate', onPopState, true);
     return () => {
       window.removeEventListener('beforeunload', onBeforeUnload);
       document.removeEventListener('click', onClick, true);
+      window.removeEventListener('popstate', onPopState, true);
     };
   }, [dirty, confirm]);
 }

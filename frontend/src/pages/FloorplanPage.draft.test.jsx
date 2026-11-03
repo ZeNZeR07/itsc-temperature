@@ -3,6 +3,7 @@
 import { test, expect, vi, afterEach, beforeEach, describe } from 'vitest';
 import { render, screen, waitFor, act, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import FloorplanPage from './FloorplanPage.jsx';
 
 let authUser;
@@ -382,6 +383,53 @@ describe('leaving with unsaved changes', () => {
     screen.getByText('ประวัติ').dispatchEvent(ev);
     expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('ยังไม่บันทึก'));
     expect(ev.defaultPrevented).toBe(true);
+  });
+
+  // The browser Back button goes through popstate, not a link click: it must ask too.
+  async function openViaRouter(user) {
+    window.history.replaceState(null, '', '/history');
+    render(
+      <BrowserRouter>
+        <Link to="/floorplan">ไปผังห้อง</Link>
+        <Routes>
+          <Route path="/history" element={<p>หน้าประวัติ</p>} />
+          <Route path="/floorplan" element={<FloorplanPage />} />
+        </Routes>
+      </BrowserRouter>,
+    );
+    await user.click(screen.getByText('ไปผังห้อง'));
+    await screen.findByTestId('sensor-pin');
+    await moveSensorIn3d(user);
+  }
+
+  test('browser Back asks first; saying no stays on the plan with the draft kept', async () => {
+    const user = userEvent.setup();
+    await openViaRouter(user);
+    window.confirm.mockClear();
+    window.confirm.mockReturnValueOnce(false);
+    await act(async () => {
+      window.history.back();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('ยังไม่บันทึก'));
+    await waitFor(() => expect(window.location.pathname).toBe('/floorplan'));
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.queryByText('หน้าประวัติ')).not.toBeInTheDocument();
+    expect(saveBtn()).toBeEnabled();
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  test('browser Back with a yes leaves the plan', async () => {
+    const user = userEvent.setup();
+    await openViaRouter(user);
+    window.confirm.mockClear();
+    window.confirm.mockReturnValueOnce(true);
+    await act(async () => {
+      window.history.back();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('หน้าประวัติ')).toBeInTheDocument();
   });
 });
 
