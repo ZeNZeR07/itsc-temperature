@@ -1,0 +1,91 @@
+import { test, expect, beforeEach, afterEach, vi } from 'vitest';
+import net from 'node:net';
+import fs from 'node:fs';
+import mqtt from 'mqtt';
+import { Aedes } from 'aedes';
+import { openDb, runMigrations } from '../../../src/core/db.js';
+import { createEventBus } from '../../../src/core/eventBus.js';
+import { systemClock } from '../../../src/core/clock.js';
+import { createDevicesRepo } from '../../../src/modules/devices/repo.js';
+import { createIngestService } from '../../../src/modules/ingest/service.js';
+
+const fixture = fs.readFileSync(new URL('../../fixtures/tasmota-sensor.json', import.meta.url), 'utf8');
+const silent = { info() {}, warn() {}, error() {}, debug() {} };
+
+let aedes, server, url, db, devices, bus, ingest, pub, events;
+
+beforeEach(async () => {
+  aedes = await Aedes.createBroker();
+  server = net.createServer(aedes.handle);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  url = `mqtt://127.0.0.1:${server.address().port}`;
+  db = openDb(':memory:');
+  runMigrations(db);
+  bus = createEventBus();
+  devices = createDevicesRepo(db, { clock: systemClock });
+  events = { reading: [], gw: [], mqtt: [] };
+  bus.on('reading.corrected', (p) => events.reading.push(p));
+  bus.on('gateway.status', (p) => events.gw.push(p));
+  bus.on('mqtt.status', (p) => events.mqtt.push(p));
+  ingest = createIngestService({ config: { mqttUrl: url }, devices, bus, clock: systemClock, logger: silent });
+  await ingest.start();
+  pub = await mqtt.connectAsync(url);
+});
+
+afterEach(async () => {
+  await pub.endAsync();
+  await ingest.stop();
+  await new Promise((r) => aedes.close(r));
+  await new Promise((r) => server.close(r));
+});
+
+test('fixture yields two reading.corrected events', async () => {
+  await pub.publishAsync('tele/gw_1/SENSOR', fixture);
+  await vi.waitFor(() => expect(events.reading).toHaveLength(2));
+  expect(events.reading[0]).toMatchObject({ mac: 'a4c1384167e1', temp_raw: 24.7, temp: 24.7, humidity: 55.1, battery: 88, rssi: -71, sensorState: 'unassigned' });
+  expect(events.reading[0].sensorId).toBeTypeOf('number');
+  expect(ingest.status()).toMatchObject({ received: 2, rejected: 0, invalid: 0, connected: true });
+  expect(ingest.status().lastMessageAt).toBeTypeOf('number');
+});
+
+test('sensor offset is applied to temp', async () => {
+  const gw = devices.touchGateway('gw_1');
+  const s = devices.ensureSensor({ mac: 'a4c1384167e1', gatewayId: gw.id, label: 'x' });
+  devices.setSensorOffset(s.id, 0.5, 1);
+  await pub.publishAsync('tele/gw_1/SENSOR', fixture);
+  await vi.waitFor(() => expect(events.reading).toHaveLength(2));
+  const r = events.reading.find((e) => e.mac === 'a4c1384167e1');
+  expect(r.temp).toBe(25.2);
+  expect(r.temp_raw).toBe(24.7);
+});
+
+test('disabled sensors do not emit', async () => {
+  const gw = devices.touchGateway('gw_1');
+  const s = devices.ensureSensor({ mac: 'a4c1384167e1', gatewayId: gw.id, label: 'x' });
+  devices.updateSensor(s.id, { state: 'disabled' });
+  await pub.publishAsync('tele/gw_1/SENSOR', fixture);
+  await vi.waitFor(() => expect(events.reading).toHaveLength(1));
+  expect(events.reading[0].mac).toBe('a4c138ea7953');
+});
+
+test('LWT Offline emits gateway.status online=false', async () => {
+  await pub.publishAsync('tele/gw_1/LWT', 'Offline');
+  await vi.waitFor(() => expect(events.gw).toHaveLength(1));
+  expect(events.gw[0]).toMatchObject({ topic: 'gw_1', online: false });
+  expect(devices.listGateways()[0].online).toBe(0);
+});
+
+test('bad gateway topic increments invalid without throwing', async () => {
+  await pub.publishAsync('tele/bad topic!/SENSOR', fixture);
+  await vi.waitFor(() => expect(ingest.status().invalid).toBe(1));
+  expect(events.reading).toHaveLength(0);
+});
+
+test('out-of-range readings count as rejected', async () => {
+  await pub.publishAsync('tele/gw_1/SENSOR', JSON.stringify({ MI_A4C1384167E1: { mac: 'a4c1384167e1', Temperature: 99 } }));
+  await vi.waitFor(() => expect(ingest.status().rejected).toBe(1));
+});
+
+test('emits mqtt.status on connect', () => {
+  expect(events.mqtt.some((e) => e.connected === true)).toBe(true);
+});
