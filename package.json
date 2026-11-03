@@ -1,0 +1,17 @@
+{
+  "name": "itsc-temperature",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "backend",
+    "frontend",
+    "simulator"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "dev": "concurrently -n api,web \"npm run dev -w backend\" \"npm run dev -w frontend\""
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.6"
+  }
+}
