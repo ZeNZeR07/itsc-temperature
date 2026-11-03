@@ -64,6 +64,48 @@ test('DevicesPage binds an unassigned sensor with name and room', async () => {
   });
 });
 
+test('DevicesPage bind without a room shows the error under the room field', async () => {
+  const user = userEvent.setup();
+  render(<DevicesPage />);
+  const section = (await screen.findByText('เซนเซอร์ใหม่ที่ยังไม่ผูก')).closest('section');
+  await user.click(await within(section).findByRole('button', { name: 'ตั้งชื่อและผูกห้อง' }));
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  expect(screen.getByLabelText('ห้อง')).toHaveAccessibleDescription('ต้องเลือกห้องก่อนเปิดใช้งานเซนเซอร์');
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+});
+
+test('DevicesPage table shows the latest value and last-seen time', async () => {
+  render(<DevicesPage />);
+  const table = (await screen.findByText('เซนเซอร์ทั้งหมด')).closest('section');
+  const row = (await within(table).findByText('a4c1384167e1')).closest('tr');
+  expect(within(row).getByText('24.7 °C')).toBeInTheDocument();
+  expect(within(row).getByText(/เมื่อสักครู่|นาทีที่แล้ว/)).toBeInTheDocument();
+});
+
+test('DevicesPage asks before disabling a sensor', async () => {
+  const user = userEvent.setup();
+  render(<DevicesPage />);
+  const select = await screen.findByLabelText('สถานะ a4c138ea7953');
+  await user.selectOptions(select, 'disabled');
+  expect(screen.getByRole('dialog')).toHaveTextContent('โต๊ะกลาง');
+  await user.click(screen.getByRole('button', { name: 'ยกเลิก' }));
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  expect(select).toHaveValue('active');
+  await user.selectOptions(select, 'disabled');
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้งาน' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/sensors/2', body: { state: 'disabled' } }));
+});
+
+test('DevicesPage renames on Enter and confirms with a toast', async () => {
+  const user = userEvent.setup();
+  render(<><DevicesPage /><Toaster /></>);
+  const input = await screen.findByLabelText('ชื่อ a4c138ea7953');
+  await user.clear(input);
+  await user.type(input, 'ประตูหลัง{Enter}');
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/sensors/2', body: { name: 'ประตูหลัง' } }));
+  expect(await screen.findByRole('status')).toHaveTextContent('บันทึกชื่อ “ประตูหลัง” แล้ว');
+});
+
 test('DevicesPage lists gateways', async () => {
   render(<DevicesPage />);
   expect(await screen.findByText('Gateway')).toBeInTheDocument();
