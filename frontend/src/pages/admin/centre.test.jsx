@@ -12,6 +12,8 @@ let overrides;
 const MON_FRI = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, open_time: '08:00', close_time: '20:00' }));
 const ROOM = { id: 1, name: 'ITSC Corner Co-Working', site: 'TLIC ชั้น 1', width_m: 23.88, depth_m: 6.31, height_m: 3.2, hours: MON_FRI };
 const NEW = { id: 1, mac: 'a4c1384167e1', name: 'MI_A4C1384167E1', room_id: null, state: 'unassigned', x_m: null, y_m: null, offset_c: 0 };
+// disabled and not in any centre (e.g. a neighbour's sensor the gateway hears)
+const IGNORED = { id: 7, mac: 'a4c138000007', name: 'MI_A4C138000007', room_id: null, state: 'disabled', x_m: null, y_m: null, offset_c: 0 };
 const MINE = [
   { id: 2, mac: 'a4c138ea7953', name: 'โต๊ะกลาง', room_id: 1, state: 'active', x_m: 6, y_m: 3, offset_c: 0 },
   { id: 3, mac: 'a4c138000003', name: 'มุมห้อง', room_id: 1, state: 'disabled', x_m: 18, y_m: 3, offset_c: 0 },
@@ -33,6 +35,7 @@ beforeEach(() => {
     if (key === 'GET /api/sensors') return res(200, { sensors: [NEW, ...MINE] });
     if (key === 'GET /api/sensors?roomId=1') return res(200, { sensors: MINE });
     if (key === 'GET /api/sensors?state=unassigned') return res(200, { sensors: [NEW] });
+    if (key === 'GET /api/sensors?state=disabled') return res(200, { sensors: [IGNORED, MINE[1]] });
     if (key === 'GET /api/readings/latest') {
       return res(200, { sensors: [
         { sensorId: 1, temp: 24.7, ts: Date.now(), online: true, battery: 90 },
@@ -370,4 +373,34 @@ test('new sensors: the page warns at the top when unbound sensors are waiting', 
   renderAt('/admin/rooms/1');
   expect(await screen.findByText(/มีเซนเซอร์ใหม่ 1 ตัวที่ยังไม่ผูกกับศูนย์ใด/)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'ดูและเพิ่มเข้าศูนย์นี้' })).toHaveAttribute('href', '#new-sensors');
+});
+
+test('new sensors: ไม่ใช้เซนเซอร์นี้ asks first, then PATCHes state disabled so it stops showing as new', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/rooms/1');
+  const sec = await section('เซนเซอร์ใหม่ที่ยังไม่ผูก');
+  await user.click(await within(sec).findByRole('button', { name: 'ไม่ใช้เซนเซอร์นี้ a4c1384167e1' }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent('a4c1384167e1');
+  await user.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }));
+  expect(patches()).toHaveLength(0);
+  await user.click(within(sec).getByRole('button', { name: 'ไม่ใช้เซนเซอร์นี้ a4c1384167e1' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ไม่ใช้เซนเซอร์นี้' }));
+  await waitFor(() => expect(patches()[0]).toEqual({ url: '/api/sensors/1', method: 'PATCH', body: { state: 'disabled' } }));
+  expect(await screen.findByText('ย้าย a4c1384167e1 ไปที่ “เซนเซอร์ที่ไม่ใช้” แล้ว')).toBeInTheDocument();
+});
+
+test('sensors not used and not in any centre are listed (not ones of a centre) and can be added to this centre', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/rooms/1');
+  const sec = await section('เซนเซอร์ที่ไม่ใช้');
+  expect(await within(sec).findByText('a4c138000007')).toBeInTheDocument();
+  expect(within(sec).queryByText('a4c138000003')).not.toBeInTheDocument();
+  await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4c138000007' }));
+  await user.clear(within(sec).getByLabelText('ชื่อเซนเซอร์'));
+  await user.type(within(sec).getByLabelText('ชื่อเซนเซอร์'), 'ริมหน้าต่าง');
+  await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าITSC Corner Co-Working' }));
+  await waitFor(() => expect(patches()[0]).toEqual({
+    url: '/api/sensors/7', method: 'PATCH', body: { name: 'ริมหน้าต่าง', roomId: 1, state: 'active' },
+  }));
 });

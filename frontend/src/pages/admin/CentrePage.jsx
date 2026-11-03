@@ -8,7 +8,7 @@ import Notice from '../../components/Notice.jsx';
 import CentreForm from './centre/CentreForm.jsx';
 import HoursEditor from './centre/HoursEditor.jsx';
 import AcSection from './centre/AcSection.jsx';
-import { CentreSensors, NewSensors, useCentreSensors } from './centre/SensorSections.jsx';
+import { CentreSensors, IgnoredSensors, NewSensors, useCentreSensors } from './centre/SensorSections.jsx';
 
 function Section({ id, title, description, tone, children }) {
   return (
@@ -107,6 +107,14 @@ export default function CentrePage() {
         tone={unassigned.length ? 'attention' : undefined}
       >
         <NewSensors room={room} sensors={sensors.unassigned} latest={sensors.latest} onChanged={sensors.reload} />
+      </Section>
+
+      <Section
+        id="ignored-sensors"
+        title="เซนเซอร์ที่ไม่ใช้"
+        description="เซนเซอร์ที่ปิดใช้งานไว้และไม่อยู่ในศูนย์ใด (เช่น ของห้องอื่นที่ gateway รับสัญญาณได้) เพิ่มเข้าศูนย์นี้ได้"
+      >
+        <IgnoredSensors room={room} sensors={sensors.ignored} latest={sensors.latest} onChanged={sensors.reload} />
       </Section>
     </div>
   );

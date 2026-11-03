@@ -14,20 +14,23 @@ import { toast } from '../../../components/Toast.jsx';
 const LOW_BATTERY = 20;
 const linkBtn = 'rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50 whitespace-nowrap';
 
-// Sensors of one centre + sensors not bound to any centre yet, with the latest reading of each.
+// Sensors of one centre + sensors not bound to any centre yet + sensors switched off while not in any centre
+// ("ไม่ใช้", e.g. a neighbour's sensor the gateway hears), with the latest reading of each.
 export function useCentreSensors(roomId) {
-  const [data, setData] = useState({ mine: null, unassigned: null, latest: {} });
+  const [data, setData] = useState({ mine: null, unassigned: null, ignored: null, latest: {} });
   const [error, setError] = useState(null);
   const load = useCallback(async () => {
     try {
-      const [mine, unassigned, latest] = await Promise.all([
+      const [mine, unassigned, disabled, latest] = await Promise.all([
         apiFetch(`/api/sensors?roomId=${roomId}`),
         apiFetch('/api/sensors?state=unassigned'),
+        apiFetch('/api/sensors?state=disabled'),
         apiFetch('/api/readings/latest'),
       ]);
       setData({
         mine: mine.sensors ?? [],
         unassigned: unassigned.sensors ?? [],
+        ignored: (disabled.sensors ?? []).filter((x) => x.room_id == null),
         latest: Object.fromEntries((latest.sensors ?? []).map((x) => [x.sensorId, x])),
       });
       setError(null);
@@ -205,10 +208,30 @@ function AddForm({ sensor, room, onDone, onCancel }) {
 export function NewSensors({ room, sensors, latest, onChanged }) {
   const [adding, setAdding] = useState(null);
   const [added, setAdded] = useState(null);
+  const [error, setError] = useState(null);
+  const [confirm, confirmDialog] = useConfirm();
+
+  async function ignore(s) {
+    const ok = await confirm({
+      title: `ไม่ใช้เซนเซอร์ ${s.mac}?`,
+      message: 'ใช้กับเซนเซอร์ที่ไม่ได้ติดในศูนย์ของเรา (เช่น ของห้องข้าง ๆ ที่ gateway รับสัญญาณได้) เซนเซอร์จะไม่แสดงเป็นเซนเซอร์ใหม่อีกและระบบจะไม่ตรวจกฎแจ้งเตือนของเซนเซอร์นี้ เพิ่มเข้าศูนย์ภายหลังได้จากหัวข้อ “เซนเซอร์ที่ไม่ใช้”',
+      confirmLabel: 'ไม่ใช้เซนเซอร์นี้',
+    });
+    if (!ok) return;
+    setError(null);
+    try {
+      await patchSensor(s.id, { state: 'disabled' });
+      toast(`ย้าย ${s.mac} ไปที่ “เซนเซอร์ที่ไม่ใช้” แล้ว`);
+      await onChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
 
   if (sensors === null) return <LoadingState />;
   return (
     <div className="space-y-2">
+      {error && <Notice tone="error">{error}</Notice>}
       {added && (
         <Notice tone="success">
           <div role="status" className="space-y-2">
@@ -237,14 +260,24 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
                     <span>{formatTemp(l?.temp ?? null)}</span>
                     <Connection l={l} />
                     {adding !== s.id && (
-                      <button
-                        type="button"
-                        aria-label={`เพิ่มเข้าศูนย์นี้ ${s.mac}`}
-                        onClick={() => setAdding(s.id)}
-                        className="ml-auto rounded-md border border-sky-600 text-sky-700 px-2 py-1 text-sm hover:bg-sky-50"
-                      >
-                        เพิ่มเข้าศูนย์นี้
-                      </button>
+                      <span className="ml-auto flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          aria-label={`เพิ่มเข้าศูนย์นี้ ${s.mac}`}
+                          onClick={() => setAdding(s.id)}
+                          className="rounded-md border border-sky-600 text-sky-700 px-2 py-1 text-sm hover:bg-sky-50"
+                        >
+                          เพิ่มเข้าศูนย์นี้
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`ไม่ใช้เซนเซอร์นี้ ${s.mac}`}
+                          onClick={() => ignore(s)}
+                          className={`${linkBtn} text-sm text-slate-700`}
+                        >
+                          ไม่ใช้เซนเซอร์นี้
+                        </button>
+                      </span>
                     )}
                   </div>
                   {adding === s.id && (
@@ -266,6 +299,53 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
           </ul>
         </>
       )}
+      {confirmDialog}
     </div>
+  );
+}
+
+// เซนเซอร์ที่ไม่ใช้: switched off while not in any centre. Listed so that nothing gets lost; adding one to this
+// centre sets roomId + state active, like a new sensor.
+export function IgnoredSensors({ room, sensors, latest, onChanged }) {
+  const [adding, setAdding] = useState(null);
+
+  if (sensors === null) return <LoadingState />;
+  if (sensors.length === 0) {
+    return <p className="text-sm text-slate-500">ไม่มี — เซนเซอร์ที่กด “ไม่ใช้เซนเซอร์นี้” จะมาอยู่ที่นี่</p>;
+  }
+  return (
+    <ul className="space-y-2">
+      {sensors.map((s) => (
+        <li key={s.id} className="rounded-lg border border-slate-200 bg-white p-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <code>{s.mac}</code>
+            <span>{formatTemp(latest[s.id]?.temp ?? null)}</span>
+            <Connection l={latest[s.id]} />
+            {adding !== s.id && (
+              <button
+                type="button"
+                aria-label={`เพิ่มเข้าศูนย์นี้ ${s.mac}`}
+                onClick={() => setAdding(s.id)}
+                className="ml-auto rounded-md border border-sky-600 text-sky-700 px-2 py-1 text-sm hover:bg-sky-50"
+              >
+                เพิ่มเข้าศูนย์นี้
+              </button>
+            )}
+          </div>
+          {adding === s.id && (
+            <AddForm
+              sensor={s}
+              room={room}
+              onCancel={() => setAdding(null)}
+              onDone={async (name) => {
+                setAdding(null);
+                toast(`เพิ่ม “${name}” เข้าศูนย์แล้ว`);
+                await onChanged();
+              }}
+            />
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
