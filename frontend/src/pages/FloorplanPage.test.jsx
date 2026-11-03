@@ -88,6 +88,23 @@ test('admin places an AC: POST creates the next code', async () => {
   expect(post.body.code).toBe('AC-2');
 });
 
+test('switching to 3D without WebGL shows the Thai message and falls back to 2D', async () => {
+  const user = userEvent.setup();
+  render(<FloorplanPage />);
+  await screen.findByTestId('ac-pin');
+  await user.click(screen.getByRole('button', { name: '3D' }));
+  // the lazily imported 3D bundle (three + drei) is slow to load in jsdom
+  // wait for the settled state: message shown by the page AND 2D active again
+  await waitFor(
+    () => {
+      expect(screen.getByText('เบราว์เซอร์นี้ไม่รองรับมุมมอง 3D')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '2D' })).toHaveAttribute('aria-pressed', 'true');
+    },
+    { timeout: 20000 },
+  );
+  expect(screen.getByTestId('ac-pin')).toBeInTheDocument();
+}, 30000);
+
 test('estimates:updated reloads estimates', async () => {
   render(<FloorplanPage />);
   await screen.findByTestId('ac-pin');

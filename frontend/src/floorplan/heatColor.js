@@ -30,8 +30,8 @@ export function heatColor(t, tMin, tMax) {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-// Paints the heatmap grid onto an offscreen canvas and returns a data URL (null if canvas is unavailable).
-export function gridToDataUrl(grid, tMin, tMax, alpha = 0.55) {
+// Paints the heatmap grid onto an offscreen canvas (null if there is no data or no canvas support).
+export function gridToCanvas(grid, tMin, tMax, alpha = 0.55) {
   if (!grid || !grid.cols || !grid.rows) return null;
   const canvas = document.createElement('canvas');
   canvas.width = grid.cols;
@@ -45,5 +45,9 @@ export function gridToDataUrl(grid, tMin, tMax, alpha = 0.55) {
     img.data.set([r, g, b, Math.round(alpha * 255)], i * 4);
   });
   ctx.putImageData(img, 0, 0);
-  return canvas.toDataURL();
+  return canvas;
+}
+
+export function gridToDataUrl(grid, tMin, tMax, alpha) {
+  return gridToCanvas(grid, tMin, tMax, alpha)?.toDataURL() ?? null;
 }

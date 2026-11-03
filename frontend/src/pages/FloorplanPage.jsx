@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import Plan2D from '../floorplan/Plan2D.jsx';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
+
+// three.js is large: only load it when someone opens the 3D view.
+const Plan3D = lazy(() => import('../floorplan/Plan3D.jsx'));
 
 const TOOLS = [
   ['place-ac', 'วางแอร์'],
@@ -28,6 +31,8 @@ export default function FloorplanPage() {
   const [tool, setTool] = useState(null);
   const [pickSensor, setPickSensor] = useState('');
   const [error, setError] = useState(null);
+  const [mode, setMode] = useState('2d');
+  const [no3d, setNo3d] = useState(false);
 
   const loadRooms = useCallback(
     () =>
@@ -162,9 +167,26 @@ export default function FloorplanPage() {
             ))}
           </select>
         )}
+        <div className="flex gap-1" role="group" aria-label="โหมดมุมมอง">
+          {[['2d', '2D'], ['3d', '3D']].map(([id, text]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={mode === id}
+              onClick={() => {
+                setMode(id);
+                if (id === '3d') setNo3d(false);
+              }}
+              className={`rounded border px-3 py-1 ${mode === id ? 'bg-sky-600 text-white' : 'bg-white'}`}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
       </div>
+      {no3d && <p role="alert" className="rounded bg-amber-50 text-amber-800 p-3">เบราว์เซอร์นี้ไม่รองรับมุมมอง 3D</p>}
 
-      {isAdmin && room && (
+      {isAdmin && room && mode === '2d' && (
         <div className="bg-white rounded-xl shadow p-3 flex flex-wrap items-center gap-2" role="toolbar" aria-label="เครื่องมือแก้ไขผัง">
           {TOOLS.map(([id, label]) => (
             <button
@@ -197,6 +219,22 @@ export default function FloorplanPage() {
 
       {room && settings && (
         <section className="bg-white rounded-xl shadow p-3">
+          {mode === '3d' ? (
+            <Suspense fallback={<p className="text-slate-500">กำลังโหลดมุมมอง 3D...</p>}>
+              <Plan3D
+                room={room}
+                acUnits={acPins}
+                sensors={sensors}
+                heatmap={heatmap}
+                tMin={settings.temp_min}
+                tMax={settings.temp_max}
+                onUnsupported={() => {
+                  setNo3d(true);
+                  setMode('2d');
+                }}
+              />
+            </Suspense>
+          ) : (
           <Plan2D
             room={room}
             acUnits={acPins}
@@ -210,6 +248,7 @@ export default function FloorplanPage() {
             onPlace={onPlace}
             onMove={onMove}
           />
+          )}
         </section>
       )}
     </div>
