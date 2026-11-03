@@ -52,6 +52,23 @@ test('ensureSensor twice with different labels keeps first label', () => {
   expect(repo.ensureSensor({ mac: 'aa', gatewayId: gw.id, label: 'second' }).name).toBe('first');
 });
 
+test('createSensor pre-registers by MAC: active with a centre, unassigned without; duplicate MAC is mac_taken', () => {
+  const a = repo.createSensor({ mac: 'a4c1384167e1', name: 'โต๊ะกลาง', roomId: 1 });
+  expect(a).toMatchObject({ mac: 'a4c1384167e1', name: 'โต๊ะกลาง', room_id: 1, state: 'active', gateway_id: null, offset_c: 0 });
+  const b = repo.createSensor({ mac: 'a4c138ea7953', name: 'ใกล้ประตู', roomId: null });
+  expect(b).toMatchObject({ room_id: null, state: 'unassigned' });
+  expect(() => repo.createSensor({ mac: 'a4c1384167e1', name: 'ซ้ำ', roomId: null })).toThrow('mac_taken');
+});
+
+test('a pre-registered sensor is matched by MAC when its data arrives: admin name, centre and state are kept', () => {
+  const pre = repo.createSensor({ mac: 'a4c1384167e1', name: 'โต๊ะกลาง', roomId: 1 });
+  const gw = repo.touchGateway('gw_1');
+  const seen = repo.ensureSensor({ mac: 'a4c1384167e1', gatewayId: gw.id, label: 'MI_A4C1384167E1' });
+  expect(seen.id).toBe(pre.id);
+  expect(seen).toMatchObject({ name: 'โต๊ะกลาง', room_id: 1, state: 'active', gateway_id: gw.id });
+  expect(repo.listSensors({})).toHaveLength(1);
+});
+
 test('updateSensor: active needs a room', () => {
   const gw = repo.touchGateway('gw_1');
   const s = repo.ensureSensor({ mac: 'aa', gatewayId: gw.id, label: 'x' });

@@ -89,3 +89,13 @@ test('out-of-range readings count as rejected', async () => {
 test('emits mqtt.status on connect', () => {
   expect(events.mqtt.some((e) => e.connected === true)).toBe(true);
 });
+
+test('a sensor pre-registered by the admin (POST /api/sensors) receives the data of its MAC under its own name', async () => {
+  const pre = devices.createSensor({ mac: 'a4c1384167e1', name: 'โต๊ะกลาง', roomId: 1 });
+  await pub.publishAsync('tele/gw_1/SENSOR', fixture);
+  await vi.waitFor(() => expect(events.reading).toHaveLength(2));
+  const mine = events.reading.find((r) => r.mac === 'a4c1384167e1');
+  expect(mine).toMatchObject({ sensorId: pre.id, sensorState: 'active' });
+  expect(devices.getSensor(pre.id)).toMatchObject({ name: 'โต๊ะกลาง', room_id: 1, state: 'active' });
+  expect(devices.getSensor(pre.id).gateway_id).toBeTypeOf('number');
+});

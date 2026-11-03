@@ -21,6 +21,7 @@ export function createDevicesRepo(db, { clock }) {
     sensorByMac: db.prepare('SELECT * FROM sensors WHERE mac = ?'),
     sensorById: db.prepare('SELECT * FROM sensors WHERE id = ?'),
     sensorInsert: db.prepare("INSERT INTO sensors(mac, name, gateway_id, state) VALUES (?, ?, ?, 'unassigned')"),
+    sensorCreate: db.prepare('INSERT INTO sensors(mac, name, room_id, state) VALUES (?, ?, ?, ?)'),
     sensorGw: db.prepare('UPDATE sensors SET gateway_id = ? WHERE id = ?'),
     sensorOffset: db.prepare('UPDATE sensors SET offset_c = ?, calibrated_at = ? WHERE id = ?'),
     roomById: db.prepare('SELECT * FROM rooms WHERE id = ?'),
@@ -82,6 +83,13 @@ export function createDevicesRepo(db, { clock }) {
       return getSensor(Number(info.lastInsertRowid));
     },
     getSensor,
+    // Admin pre-registration (name + MAC, optional centre). Data with this MAC later lands on this row via ensureSensor.
+    createSensor({ mac, name, roomId = null }) {
+      if (q.sensorByMac.get(mac)) throw new Error('mac_taken');
+      const state = roomId == null ? 'unassigned' : 'active';
+      return getSensor(Number(q.sensorCreate.run(mac, name, roomId, state).lastInsertRowid));
+    },
+    getSensorByMac: (mac) => q.sensorByMac.get(mac),
     listSensors({ roomId, state } = {}) {
       const where = [];
       const args = [];

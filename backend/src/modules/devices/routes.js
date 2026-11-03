@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../core/http.js';
+import { normalizeMac } from './mac.js';
 
 const id = z.coerce.number().int().positive();
 const idParams = z.object({ id });
@@ -15,6 +16,16 @@ const sensorPatch = z.strictObject({
   y_m: coord.nullable().optional(),
   state: z.enum(['unassigned', 'active', 'disabled']).optional(),
 }).refine((b) => Object.keys(b).length > 0, 'at least one field is required');
+
+const sensorCreate = z.strictObject({
+  name: z.string().trim().min(1).max(64),
+  mac: z.string().max(32).transform((v, ctx) => {
+    const mac = normalizeMac(v);
+    if (!mac) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'invalid_mac' });
+    return mac ?? z.NEVER;
+  }),
+  roomId: id.nullable().optional(),
+});
 
 // Per-weekday opening hours (ISO weekday 1=Mon..7=Sun). A weekday that is not listed is closed.
 // Same-day windows only: open_time must be before close_time.
@@ -103,6 +114,16 @@ export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }
   router.get('/rooms/:id/ac-units', requireAuth, validate({ params: idParams }), (req, res) => {
     if (roomOr404(req, res)) res.json({ acUnits: devices.listAcUnits(req.valid.params.id) });
   });
+
+  router.post('/sensors', ...admin, validate({ body: sensorCreate }), guard((req, res) => {
+    const { name, mac, roomId = null } = req.valid.body;
+    if (roomId != null && !devices.getRoom(roomId)) throw new Error('room_not_found');
+    const existing = devices.getSensorByMac(mac);
+    if (existing) return res.status(409).json({ error: 'mac_taken', sensorId: existing.id, state: existing.state });
+    const sensor = devices.createSensor({ mac, name, roomId });
+    log(req, 'devices.sensor.create', { id: sensor.id, mac, roomId });
+    res.status(201).json({ sensor });
+  }));
 
   router.patch('/sensors/:id', ...admin, validate({ params: idParams, body: sensorPatch }), guard((req, res) => {
     const b = req.valid.body;

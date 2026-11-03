@@ -162,3 +162,44 @@ test('"ย้ายออกจากศูนย์": PATCH roomId null + state
   expect(r.status).toBe(200);
   expect(r.body.sensor).toMatchObject({ room_id: null, x_m: null, y_m: null, state: 'unassigned' });
 });
+
+test('POST /api/sensors: admin pre-registers by MAC (any format), 201 + audit; active with a centre, unassigned without', async () => {
+  let r = await as(admin, 'post', '/api/sensors', { name: 'โต๊ะกลาง', mac: 'A4:C1:38:41:67:E1', roomId: 1 });
+  expect(r.status).toBe(201);
+  expect(r.body.sensor).toMatchObject({ name: 'โต๊ะกลาง', mac: 'a4c1384167e1', room_id: 1, state: 'active' });
+  r = await as(admin, 'post', '/api/sensors', { name: 'ยังไม่ระบุที่', mac: 'a4-c1-38-ea-79-53' });
+  expect(r.status).toBe(201);
+  expect(r.body.sensor).toMatchObject({ mac: 'a4c138ea7953', room_id: null, state: 'unassigned' });
+  r = await as(admin, 'post', '/api/sensors', { name: 'null centre', mac: 'a4c138000003', roomId: null });
+  expect(r.body.sensor.state).toBe('unassigned');
+  const logs = audits('devices.sensor.create');
+  expect(logs).toHaveLength(3);
+  expect(JSON.parse(logs[0].detail)).toMatchObject({ id: expect.any(Number), mac: 'a4c1384167e1', roomId: 1 });
+});
+
+test('POST /api/sensors: duplicate MAC is 409 mac_taken (whatever the format), with the existing sensor id', async () => {
+  const r = await as(admin, 'post', '/api/sensors', { name: 'ตัวแรก', mac: '0000000000aa' });
+  expect(r.status).toBe(201);
+  const dup = await as(admin, 'post', '/api/sensors', { name: 'ซ้ำอีก', mac: '00-00-00-00-00-AA', roomId: 1 });
+  expect(dup.status).toBe(409);
+  expect(dup.body).toEqual({ error: 'mac_taken', sensorId: r.body.sensor.id, state: 'unassigned' });
+  expect(audits('devices.sensor.create')).toHaveLength(1);
+});
+
+test('POST /api/sensors: validation (name, MAC shape, unknown centre) and RBAC', async () => {
+  for (const bad of [{ mac: 'a4c1384167e1' }, { name: '', mac: 'a4c1384167e1' }, { name: 'x'.repeat(65), mac: 'a4c1384167e1' },
+    { name: 'x' }, { name: 'x', mac: 'a4c1384167' }, { name: 'x', mac: 'zz:c1:38:41:67:e1' }, { name: 'x', mac: 'a4c1384167e1', extra: 1 }]) {
+    const r = await as(admin, 'post', '/api/sensors', bad);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe('validation_error');
+  }
+  const unknownRoom = await as(admin, 'post', '/api/sensors', { name: 'x', mac: 'a4c1384167e1', roomId: 77 });
+  expect(unknownRoom.status).toBe(400);
+  expect(unknownRoom.body.error).toBe('room_not_found');
+  expect((await request(app).post('/api/sensors').send({ name: 'x', mac: 'a4c1384167e1' })).status).toBe(401);
+  for (const cookie of [staff, viewer]) {
+    expect((await as(cookie, 'post', '/api/sensors', { name: 'x', mac: 'a4c1384167e1' })).status).toBe(403);
+  }
+  expect(audits('devices.sensor.create')).toHaveLength(0);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM sensors WHERE mac = 'a4c1384167e1'").get().n).toBe(0);
+});
