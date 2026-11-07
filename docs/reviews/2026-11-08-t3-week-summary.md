@@ -30,3 +30,11 @@ Checks: lint ✓ · npm test ✓ (backend 306, frontend 363, simulator 9) · bui
 - 6 แยก `loadWeek` ออกจาก `loadSummary` รีเฟรชทุก 5 นาที (summary ยัง 60 วินาที) (+ test fake timers)
 
 Checks: lint ✓ · npm test ✓ (backend 306, frontend 370, simulator 9) · build frontend ✓ · E2E 17/17 ✓
+
+## ตรวจซ้ำ (Opus)
+- ขาด (test ล้างตัวกรองช่วงเวลา) ✓ · 1 ไฟล์ทั้ง 8 ใน diff เป็น LF แล้ว (0 CRLF; diff จริง +380/−3) — ไม่เพิ่ม `.gitattributes` เหตุผลรับได้ ทำเป็นงานแยก ✓
+- 2 week ล้มเหลว → "โหลดสรุป 7 วันไม่สำเร็จ" (role=alert) + test ✓ · 3 ข้อความกลาง "ได้รับข้อมูลเพียง X%" ไม่มี "ออฟไลน์" + test ✓
+- 4 ซ่อน "ปิดครบแล้ว" เมื่อ 0 เหตุการณ์ + test ✓ · 5 empty state มีแค่ `from` → "ลองล้างตัวกรองช่วงเวลา" + 2 test ✓ · 6 week รีเฟรช 5 นาที แยกจาก summary 60 วินาที + test fake timers ✓
+- backend `/api/incidents` รองรับ `from` (`opened_at >= @from`) จริง ลิงก์จากการ์ดใช้งานได้
+- Checks: lint ✓ · npm test ✓ (backend 306, frontend 370, simulator 9) · build frontend ✓ · E2E 17/17 ✓ — ไม่ต้องแก้โค้ดเพิ่ม
+FINAL: OK
