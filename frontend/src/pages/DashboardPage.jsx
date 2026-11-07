@@ -8,6 +8,7 @@ import KpiCard from '../dashboard/KpiCard.jsx';
 import SensorCard, { STATUS_BADGE, sensorStatus } from '../dashboard/SensorCard.jsx';
 import TrendChart from '../dashboard/TrendChart.jsx';
 import RangePie from '../dashboard/RangePie.jsx';
+import WeekCard from '../dashboard/WeekCard.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -58,6 +59,7 @@ export default function DashboardPage() {
   const [roomId, setRoomId] = useState(null);
   const [sensors, setSensors] = useState(null);
   const [summary, setSummary] = useState(null);
+  const [week, setWeek] = useState(null);
   const [series, setSeries] = useState([]);
   const [error, setError] = useState(null);
 
@@ -79,6 +81,7 @@ export default function DashboardPage() {
   const loadSummary = useCallback(() => {
     if (roomId == null) return;
     apiFetch(`/api/dashboard/summary?roomId=${roomId}`).then(setSummary).catch(() => {});
+    apiFetch(`/api/dashboard/week?roomId=${roomId}`).then(setWeek).catch(() => {});
   }, [roomId]);
 
   const loadLatest = useCallback(() => {
@@ -159,6 +162,7 @@ export default function DashboardPage() {
               setRoomId(Number(e.target.value));
               setSensors(null);
               setSummary(null);
+              setWeek(null);
               setSeries([]);
             }}
             className="rounded-md border border-slate-300 bg-white px-2 py-1.5"
@@ -262,6 +266,8 @@ export default function DashboardPage() {
           <RangePie pct={summary?.inRangePct24h ?? null} incomplete={!!summary && summary.onlineSensors < summary.totalSensors} />
         </section>
       </div>
+
+      <WeekCard week={week} roomId={roomId} />
 
       {list.length > 0 && (
         <section className="bg-white rounded-xl shadow p-4">

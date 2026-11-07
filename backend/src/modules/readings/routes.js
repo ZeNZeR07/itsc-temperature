@@ -47,5 +47,9 @@ export function createReadingsRoutes({ readings, requireAuth, requireRole }) {
     res.json(readings.summary(req.valid.query));
   });
 
+  router.get('/dashboard/week', requireAuth, validate({ query: roomQuery }), (req, res) => {
+    res.json(readings.week(req.valid.query));
+  });
+
   return router;
 }

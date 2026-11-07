@@ -147,6 +147,18 @@ test('list: the state filter can come from the URL (dashboard link)', async () =
   expect(screen.getByLabelText('สถานะ')).toHaveValue('open');
 });
 
+test('list: the from filter comes from the URL (dashboard 7-day link) and is sent to the API', async () => {
+  render(<MemoryRouter initialEntries={['/incidents?roomId=1&from=1800000000000']}><IncidentsPage /></MemoryRouter>);
+  await waitFor(() => expect(calls.some((c) => c.url.includes('from=1800000000000') && c.url.includes('roomId=1'))).toBe(true));
+  expect(await screen.findByText(/ตั้งแต่/)).toBeInTheDocument();
+});
+
+test('list: a garbage from value is ignored', async () => {
+  render(<MemoryRouter initialEntries={['/incidents?from=abc']}><IncidentsPage /></MemoryRouter>);
+  await screen.findByRole('table');
+  expect(calls.every((c) => !c.url.includes('from='))).toBe(true);
+});
+
 test('list: shows the trigger value with the right unit', async () => {
   listBody = { incidents: [{ ...base, id: 9, type: 'low_battery', trigger_value: 15 }] };
   render(<MemoryRouter><IncidentsPage /></MemoryRouter>);

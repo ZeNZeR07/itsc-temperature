@@ -18,6 +18,8 @@ export default function IncidentsPage() {
   const state = params.get('state') ?? '';
   const type = params.get('type') ?? '';
   const roomId = /^\d+$/.test(params.get('roomId') ?? '') ? params.get('roomId') : '';
+  // only opened-from filter: the dashboard's 7-day card links with from=<ms>
+  const from = /^\d{1,15}$/.test(params.get('from') ?? '') ? params.get('from') : '';
   const [incidents, setIncidents] = useState(null);
   const [error, setError] = useState(null);
 
@@ -33,13 +35,14 @@ export default function IncidentsPage() {
     if (state) q.set('state', state);
     if (type) q.set('type', type);
     if (roomId) q.set('roomId', roomId);
+    if (from) q.set('from', from);
     return apiFetch(`/api/incidents?${q}`)
       .then((d) => {
         setIncidents(d.incidents ?? []);
         setError(null);
       })
       .catch(() => setError('โหลดรายการเหตุการณ์ไม่สำเร็จ'));
-  }, [state, type, roomId]);
+  }, [state, type, roomId, from]);
 
   useEffect(() => {
     setError(null);
@@ -75,13 +78,29 @@ export default function IncidentsPage() {
           </select>
         </label>
       </div>
+      {from && (
+        <p className="text-sm text-slate-600">
+          แสดงเฉพาะเหตุการณ์ตั้งแต่ {formatDateTime(Number(from))}{' '}
+          <button
+            type="button"
+            className="text-sky-700 underline"
+            onClick={() => {
+              const next = new URLSearchParams(params);
+              next.delete('from');
+              setParams(next, { replace: true });
+            }}
+          >
+            ล้างตัวกรองช่วงเวลา
+          </button>
+        </p>
+      )}
       {error && <Notice tone="error" onRetry={load}>{error}</Notice>}
       <section className="bg-white rounded-xl shadow p-4">
         {incidents === null ? (
           !error && <LoadingState />
         ) : incidents.length === 0 ? (
           <EmptyState title="ไม่มีเหตุการณ์ตามตัวกรองนี้">
-            {state || type ? 'ลองเปลี่ยนตัวกรองเป็น “ทั้งหมด”' : 'เมื่อระบบตรวจพบความผิดปกติ เหตุการณ์จะแสดงที่นี่'}
+            {state || type || from ? 'ลองเปลี่ยนตัวกรองเป็น “ทั้งหมด”' : 'เมื่อระบบตรวจพบความผิดปกติ เหตุการณ์จะแสดงที่นี่'}
           </EmptyState>
         ) : (
           <>

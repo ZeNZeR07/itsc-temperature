@@ -28,12 +28,14 @@ const json = (body) => ({ ok: true, status: 200, json: async () => body, text: a
 const NOW = Date.now();
 
 let summary;
+let week;
 let sensors;
 let rooms;
 
 beforeEach(() => {
   rooms = [{ id: 1, name: 'ITSC Corner Co-Working' }];
   summary = { avgTemp: 24.5, onlineSensors: 2, totalSensors: 3, inRangePct24h: 90, openIncidents: 1, lastUpdate: NOW, tempMin: 18, tempMax: 26 };
+  week = { from: NOW - 7 * 86400000, to: NOW, inRangePct7d: 91.5, coveragePct: 99, incomplete: false, incidentsOpened: 5, incidentsStillOpen: 2, topAc: [{ acId: 2, code: 'AC-2', count: 3 }, { acId: 1, code: 'AC-1', count: 1 }] };
   sensors = [
     { sensorId: 1, name: 'โต๊ะกลาง', roomId: 1, state: 'active', x_m: 6, y_m: 3, ts: NOW, temp: 27.0, humidity: 50, battery: 88, rssi: -70, online: true, inRange: false },
     { sensorId: 2, name: 'ประตู', roomId: 1, state: 'active', x_m: 12, y_m: 3, ts: NOW, temp: 24.0, humidity: 50, battery: 80, rssi: -70, online: true, inRange: true },
@@ -44,6 +46,7 @@ beforeEach(() => {
     if (url === '/api/settings/public') return json({ temp_min: 18, temp_max: 26 });
     if (url.startsWith('/api/readings/latest')) return json({ sensors });
     if (url.startsWith('/api/dashboard/summary')) return json(summary);
+    if (url.startsWith('/api/dashboard/week')) return json(week);
     if (url.startsWith('/api/readings/history')) return json({ bucket: '1m', series: [] });
     throw new Error(`unexpected ${url}`);
   }));
@@ -150,4 +153,38 @@ test('no rooms yet explains what to do', async () => {
   rooms = [];
   render(<DashboardPage />);
   expect(await screen.findByText('ยังไม่มีห้อง')).toBeInTheDocument();
+});
+
+test('week card: 7-day in-range %, incident counts linking to the incidents page, top AC', async () => {
+  render(<DashboardPage />);
+  const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
+  expect(await within(card).findByText('91.5%')).toBeInTheDocument();
+  expect(within(card).queryByRole('note')).not.toBeInTheDocument();
+  const link = within(card).getByRole('link', { name: /5/ });
+  expect(link.getAttribute('href')).toBe(`/incidents?roomId=1&from=${NOW - 7 * 86400000}`);
+  expect(card).toHaveTextContent('ยังไม่ปิด 2');
+  expect(card).toHaveTextContent('AC-2');
+  expect(card).toHaveTextContent('3 ครั้ง');
+  expect(card).toHaveTextContent('AC-1');
+  // AC values never show a confidence
+  expect(card.textContent).not.toMatch(/ความมั่นใจ|confidence/i);
+});
+
+test('week card: incomplete data shows a note; no data shows ไม่มีข้อมูล and AC ไม่มี', async () => {
+  week = { ...week, inRangePct7d: null, coveragePct: 0, incomplete: true, incidentsOpened: 0, incidentsStillOpen: 0, topAc: [] };
+  render(<DashboardPage />);
+  const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
+  await within(card).findByText('ไม่มี');
+  expect(within(card).getAllByText('ไม่มีข้อมูล').length).toBeGreaterThan(0);
+  expect(within(card).getByRole('note')).toHaveTextContent('ข้อมูลไม่ครบ');
+  expect(card.textContent).not.toContain('0.0%');
+  expect(within(card).queryByRole('link')).not.toBeInTheDocument();
+});
+
+test('week card: partial data keeps the percentage but warns', async () => {
+  week = { ...week, coveragePct: 60, incomplete: true };
+  render(<DashboardPage />);
+  const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
+  expect(await within(card).findByText('91.5%')).toBeInTheDocument();
+  expect(within(card).getByRole('note')).toHaveTextContent('60%');
 });

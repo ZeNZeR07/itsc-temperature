@@ -124,3 +124,68 @@ test('summary: averages online sensors, 24h in-range %, open incidents', async (
   expect(r.body.inRangePct24h).toBeCloseTo(66.67, 2);
   expect((await get('/api/dashboard/summary')).body.openIncidents).toBe(3);
 });
+
+const DAY = 24 * HOUR;
+
+test('week: requires auth and validates roomId', async () => {
+  expect((await request(app).get('/api/dashboard/week')).status).toBe(401);
+  expect((await get('/api/dashboard/week?roomId=abc')).status).toBe(400);
+  expect((await get('/api/dashboard/week?roomId=0')).status).toBe(400);
+});
+
+test('week: no data gives nulls and empty lists, never 0%', async () => {
+  const r = await get('/api/dashboard/week?roomId=1');
+  expect(r.status).toBe(200);
+  expect(r.body).toMatchObject({
+    from: NOW - 7 * DAY, to: NOW, inRangePct7d: null, coveragePct: 0, incomplete: true,
+    incidentsOpened: 0, incidentsStillOpen: 0, topAc: [],
+  });
+});
+
+test('week: 7-day in-range %, incomplete note, incidents and top AC', async () => {
+  addMinute(db, s1, NOW - 6 * DAY, 24);
+  addMinute(db, s1, NOW - 3 * DAY, 24);
+  addMinute(db, s1, NOW - 2 * DAY, 30); // out of range
+  addMinute(db, s2, NOW - 1 * DAY, 25);
+  addMinute(db, s2, NOW - 8 * DAY, 40); // outside 7 days, ignored
+  const ins = db.prepare('INSERT INTO incidents(type, target_kind, target_id, state, opened_at) VALUES (?, ?, ?, ?, ?)');
+  ins.run('temp_out_of_range', 'sensor', s1, 'resolved', NOW - 5 * DAY);
+  ins.run('sensor_offline', 'sensor', s2, 'open', NOW - 1 * DAY);
+  ins.run('ac_zone_hotter', 'ac_zone', 2, 'technician_requested', NOW - 2 * DAY);
+  ins.run('ac_zone_hotter', 'ac_zone', 2, 'auto_resolved', NOW - 4 * DAY);
+  ins.run('ac_zone_hotter', 'ac_zone', 2, 'resolved', NOW - 3 * DAY);
+  ins.run('ac_zone_hotter', 'ac_zone', 1, 'resolved', NOW - 6 * DAY);
+  ins.run('ac_zone_hotter', 'ac_zone', 3, 'resolved', NOW - 6 * DAY);
+  ins.run('ac_zone_hotter', 'ac_zone', 4, 'resolved', NOW - 6 * DAY);
+  ins.run('ac_zone_hotter', 'ac_zone', 4, 'resolved', NOW - 5 * DAY);
+  ins.run('temp_out_of_range', 'sensor', s1, 'open', NOW - 9 * DAY); // too old
+  ins.run('gateway_offline', 'gateway', 1, 'open', NOW - 1 * DAY); // no room
+  const r = await get('/api/dashboard/week?roomId=1');
+  expect(r.body.inRangePct7d).toBeCloseTo(75, 2);
+  expect(r.body.incomplete).toBe(true); // 4 minutes out of 2 sensors * 7 days
+  expect(r.body.coveragePct).toBeLessThan(1);
+  expect(r.body.incidentsOpened).toBe(9);
+  expect(r.body.incidentsStillOpen).toBe(2);
+  expect(r.body.topAc).toEqual([
+    { acId: 2, code: 'AC-2', count: 3 },
+    { acId: 4, code: 'AC-4', count: 2 },
+    { acId: 1, code: 'AC-1', count: 1 },
+  ]);
+  // never expose a confidence for AC values
+  expect(JSON.stringify(r.body)).not.toMatch(/confidence/i);
+  // without roomId the gateway incident counts too
+  const all = await get('/api/dashboard/week');
+  expect(all.body.incidentsOpened).toBe(10);
+});
+
+test('week: full coverage is not flagged incomplete; thresholds come from settings', async () => {
+  db.prepare("UPDATE sensors SET state = 'disabled' WHERE id = ?").run(s2);
+  const ins = db.prepare('INSERT INTO readings_1m(ts_min, sensor_id, avg, min, max, avg_humidity, samples) VALUES (?, ?, ?, ?, ?, 50, 1)');
+  db.transaction(() => { for (let i = 0; i < 7 * 24 * 60; i++) ins.run(NOW - (i + 1) * MIN, s1, i % 4 === 0 ? 30 : 24, 24, 24); })();
+  const r = await get('/api/dashboard/week?roomId=1');
+  expect(r.body.inRangePct7d).toBeCloseTo(75, 2);
+  expect(r.body.coveragePct).toBe(100);
+  expect(r.body.incomplete).toBe(false);
+  db.prepare("UPDATE settings SET value = '31' WHERE key = 'temp_max'").run();
+  expect((await get('/api/dashboard/week?roomId=1')).body.inRangePct7d).toBe(100);
+});

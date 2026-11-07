@@ -1,5 +1,8 @@
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
+const MINUTE = 60_000;
+const WEEK = 7 * DAY;
+const WEEK_FULL_COVERAGE_PCT = 95;
 export const MAX_POINTS = 10_000;
 export const MAX_RAW_RANGE_MS = DAY;
 export const MAX_RANGE_MS = 400 * DAY;
@@ -21,6 +24,16 @@ export function createReadingsRepo({ db, settings, clock }) {
     openIncidentsRoom: db.prepare(`SELECT COUNT(*) AS n FROM incidents i WHERE i.state IN ('open','technician_requested') AND (
       (i.target_kind = 'sensor' AND i.target_id IN (SELECT id FROM sensors WHERE room_id = @room))
       OR (i.target_kind IN ('ac','ac_zone') AND i.target_id IN (SELECT id FROM ac_units WHERE room_id = @room)))`),
+    // same room attribution as the incidents list: sensor / ac / ac_zone targets belong to a room, gateways to none.
+    weekIncidents: db.prepare(`SELECT COUNT(*) AS opened,
+        COALESCE(SUM(CASE WHEN i.state IN ('open','technician_requested') THEN 1 ELSE 0 END), 0) AS still_open
+      FROM incidents i WHERE i.opened_at >= @from AND i.opened_at <= @to AND (@room IS NULL OR (
+        (i.target_kind = 'sensor' AND i.target_id IN (SELECT id FROM sensors WHERE room_id = @room))
+        OR (i.target_kind IN ('ac','ac_zone') AND i.target_id IN (SELECT id FROM ac_units WHERE room_id = @room))))`),
+    weekTopAc: db.prepare(`SELECT a.id AS acId, a.code AS code, COUNT(*) AS count
+      FROM incidents i JOIN ac_units a ON a.id = i.target_id
+      WHERE i.target_kind IN ('ac','ac_zone') AND i.opened_at >= @from AND i.opened_at <= @to AND (@room IS NULL OR a.room_id = @room)
+      GROUP BY a.id ORDER BY count DESC, a.code, a.id LIMIT 3`),
   };
 
   const round2 = (v) => Math.round(v * 100) / 100;
@@ -104,6 +117,38 @@ export function createReadingsRepo({ db, settings, clock }) {
     };
   }
 
+  // Last 7 days of one centre: in-range share (from readings_1m), incidents opened and the noisiest AC units.
+  // coveragePct = share of the minutes we could have recorded (sensors x 7 days) that actually have data;
+  // below WEEK_FULL_COVERAGE_PCT the UI warns that the percentage is based on incomplete data.
+  function week({ roomId } = {}) {
+    const to = clock.now();
+    const from = to - WEEK;
+    const tMin = settings.get('temp_min');
+    const tMax = settings.get('temp_max');
+    const sensors = sensorsOf(roomId).filter((s) => s.state !== 'disabled');
+    let n = 0;
+    let ok = 0;
+    for (const s of sensors) {
+      const r = q.inRange24.get(tMin, tMax, s.id, from);
+      n += r.n;
+      ok += r.ok ?? 0;
+    }
+    const expected = sensors.length * (WEEK / MINUTE);
+    const coveragePct = expected ? Math.min(100, round2((n / expected) * 100)) : 0;
+    const room = roomId ?? null;
+    const inc = q.weekIncidents.get({ from, to, room });
+    return {
+      from,
+      to,
+      inRangePct7d: n ? round2((ok / n) * 100) : null,
+      coveragePct,
+      incomplete: coveragePct < WEEK_FULL_COVERAGE_PCT,
+      incidentsOpened: inc.opened,
+      incidentsStillOpen: inc.still_open,
+      topAc: q.weekTopAc.all({ from, to, room }),
+    };
+  }
+
   // Raw rows of one sensor for the sensor detail page; bounded by time and LIMIT 2000 (newest first).
   const rawRowsStmt = db.prepare('SELECT ts, temp_raw, temp, humidity, battery, rssi FROM readings_raw WHERE sensor_id = ? AND ts >= ? ORDER BY ts DESC LIMIT 2001');
   const sensorExists = db.prepare('SELECT 1 FROM sensors WHERE id = ?');
@@ -114,5 +159,5 @@ export function createReadingsRepo({ db, settings, clock }) {
     return { rows: rows.slice(0, RAW_LIMIT), truncated: rows.length > RAW_LIMIT };
   }
 
-  return { latest, history, summary, rawRows };
+  return { latest, history, summary, week, rawRows };
 }

@@ -1,0 +1,60 @@
+import { Link } from 'react-router-dom';
+import { NO_DATA, formatPercent } from '../lib/format.js';
+
+// "7 วันล่าสุด" summary for one centre. AC units are only ever listed by code + incident count:
+// they have no sensor of their own, so no temperature or confidence is shown here.
+export default function WeekCard({ week, roomId }) {
+  const href = week && roomId != null ? `/incidents?roomId=${roomId}&from=${week.from}` : null;
+  const opened = week?.incidentsOpened ?? null;
+  return (
+    <section data-testid="week-card" className="bg-white rounded-xl shadow p-4">
+      <h2 className="font-medium mb-3">7 วันล่าสุด</h2>
+      {week == null ? (
+        <p className="text-slate-500">กำลังโหลด...</p>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <p className="text-sm text-slate-500">เวลาที่อยู่ในเกณฑ์</p>
+            <p className="text-xl font-semibold text-slate-800">
+              {week.inRangePct7d == null ? NO_DATA : formatPercent(week.inRangePct7d, 1)}
+            </p>
+            {week.incomplete && (
+              <p role="note" className="text-xs text-amber-800 mt-0.5">
+                {week.inRangePct7d == null
+                  ? 'ข้อมูลไม่ครบ — ยังไม่มีข้อมูลใน 7 วันล่าสุด'
+                  : `ข้อมูลไม่ครบ — มีข้อมูลเพียง ${formatPercent(week.coveragePct, 0)} ของช่วง 7 วัน (เซนเซอร์ออฟไลน์บางช่วง) ตัวเลขนี้คิดเฉพาะช่วงที่ได้รับข้อมูล`}
+              </p>
+            )}
+          </div>
+          <div>
+            <p className="text-sm text-slate-500">เหตุการณ์ที่เกิดขึ้น</p>
+            <p className="text-xl font-semibold text-slate-800">
+              {opened > 0 && href ? (
+                <Link to={href} className="text-sky-700 underline">{`${opened} ครั้ง`}</Link>
+              ) : (
+                `${opened ?? 0} ครั้ง`
+              )}
+            </p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {week.incidentsStillOpen > 0 ? `ยังไม่ปิด ${week.incidentsStillOpen}` : 'ปิดครบแล้ว'}
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-slate-500">แอร์ที่มีเหตุการณ์มากสุด</p>
+            {week.topAc.length === 0 ? (
+              <p className="text-xl font-semibold text-slate-800">ไม่มี</p>
+            ) : (
+              <ol className="mt-1 space-y-0.5">
+                {week.topAc.map((a) => (
+                  <li key={a.acId} className="text-sm">
+                    <span className="font-medium">{a.code}</span> — {a.count} ครั้ง
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
