@@ -8,8 +8,8 @@
   },
   "scripts": {
     "test": "vitest run",
-    "dev": "node --watch-path=./src src/server.js",
-    "start": "node src/server.js",
+    "dev": "node --import ./src/load-env.js --watch-path=./src src/server.js",
+    "start": "node --import ./src/load-env.js src/server.js",
     "create-admin": "node src/cli/createAdmin.js"
   },
   "dependencies": {
