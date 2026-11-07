@@ -19,3 +19,10 @@ Server `requireRole('viewer','staff','admin')` บน `summary.pdf` และ `r
 - ไม่มี (ทุกอย่างทำงานได้, ไม่มีช่องโหว่ RBAC)
 
 Checks: lint ✓ · npm test ✓ (302 + 357 + 9) · build frontend ✓ · E2E ✓ 16/16
+
+## Sonnet แก้แล้ว
+- ขาด/ต้องแก้ 1 (spec ตาราง RBAC) → `Export PDF/CSV` คอลัมน์ผู้เข้าชมใส่ ✓ + หมายเหตุ "(ตัดสินใจ 2026-11-08, t2-viewer-export)"
+- ขาด/ต้องแก้ 2 (คำอธิบายบทบาทหน้าผู้ใช้) → `UsersPage.jsx` ROLE_HELP: viewer = 'ดูข้อมูลและส่งออกรายงาน CSV/PDF', staff = 'ดูข้อมูล ส่งออกรายงาน CSV/PDF และกดแจ้งช่าง/ซ่อมแล้ว'; เพิ่ม test `UsersPage role hint tells that a viewer can export reports` (เห็น fail ก่อนแก้)
+- ขาด/ต้องแก้ 3 (E2E viewer) → `e2e/tests/report.spec.js` เพิ่ม viewer ดาวน์โหลด PDF ได้
+
+Checks: lint ✓ · npm test ✓ (302 + 358 + 9) · build frontend ✓ · E2E ✓ 17/17
