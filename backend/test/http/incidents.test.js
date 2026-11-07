@@ -158,3 +158,19 @@ test('ac-graph: sensor incident → 400, missing → 404, unauthenticated → 40
   expect((await e.get('viewer', '/api/incidents/999/ac-graph')).status).toBe(404);
   expect((await e.request().get(`${e.base}/ac-graph`)).status).toBe(401);
 });
+
+test('ac-graph: long windows are thinned into whole buckets (bucketMin minutes), averaging points inside each bucket', async () => {
+  const e = await acSetup();
+  e.services.incidents.onSignal({ ruleKey: 'ac_zone_hotter', targetKind: 'ac', targetId: e.ac1.id, signal: 'trigger', value: 28, detail: { roomId: 1, acIds: [e.ac1.id], codes: 'A1' } });
+  const id = e.db.prepare('SELECT id FROM incidents').get().id;
+  // opened 22 h ago → window 24 h = 1440 min → 3-minute buckets (≤ 600 points per line)
+  e.db.prepare('UPDATE incidents SET opened_at = ? WHERE id = ?').run(e.opened - 22 * 3600000, id);
+  const b = 3 * MINUTE;
+  const t = Math.ceil((e.opened - 3600000) / b) * b;
+  e.addEst(e.ac1.id, t, 20);
+  e.addEst(e.ac1.id, t + MINUTE, 22);
+  e.addEst(e.ac1.id, t + 2 * MINUTE, 24);
+  const r = await e.get('viewer', `/api/incidents/${id}/ac-graph`);
+  expect(r.body.bucketMin).toBe(3);
+  expect(r.body.acs[0].points).toEqual([{ ts: t, est: 22 }]);
+});

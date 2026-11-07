@@ -124,11 +124,12 @@ export function createIncidentsService({ db, bus, clock }) {
     const from = row.opened_at - GRAPH_LEAD_MS;
     const to = row.closed_at ?? clock.now();
     const bucket = Math.max(MIN, Math.ceil((to - from) / MAX_POINTS / MIN) * MIN);
-    const estimates = db.prepare(`SELECT (ts_min / @b) * @b AS ts, AVG(est_temp) AS est FROM ac_estimates_1m
+    const estimates = db.prepare(`SELECT ts_min - (ts_min % @b) AS ts, AVG(est_temp) AS est FROM ac_estimates_1m
       WHERE ac_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY ts ORDER BY ts`);
-    const readings = db.prepare(`SELECT (ts_min / @b) * @b AS ts, AVG(avg) AS avg FROM readings_1m
+    const readings = db.prepare(`SELECT ts_min - (ts_min % @b) AS ts, AVG(avg) AS avg FROM readings_1m
       WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY ts ORDER BY ts`);
     const round = (v) => Math.round(v * 100) / 100;
+    // better-sqlite3 binds numbers as REAL, so `/` would not floor; `%` always works on integers.
     const win = { b: bucket, from, to };
     let sensors = [];
     if (acs.length) {
