@@ -208,3 +208,16 @@ test('a fixed marker shows where the AC being added will go', () => {
   const m = screen.getByTestId('pending-marker');
   expect(m.querySelector('rect').getAttribute('x')).toBe(String(5 - 0.42));
 });
+
+test('noDataReason replaces the bare ไม่มีข้อมูล on AC labels and the heatmap note', () => {
+  render(<Plan2D room={room} acUnits={[{ ...acUnits[0], est_temp: null, confidence: null }]} sensors={[]} noDataReason="ห้องนี้ยังไม่มีเซนเซอร์" tMin={18} tMax={26} />);
+  expect(screen.getByTestId('ac-pin').textContent).toContain('ห้องนี้ยังไม่มีเซนเซอร์');
+  expect(screen.getByTestId('ac-pin').textContent).not.toContain('ไม่มีข้อมูล');
+  expect(screen.getAllByText('ห้องนี้ยังไม่มีเซนเซอร์').length).toBeGreaterThanOrEqual(2); // AC label + heatmap note
+  expect(screen.queryByText('ไม่มีข้อมูล heatmap')).not.toBeInTheDocument();
+});
+
+test('noDataReason never hides a real estimate', () => {
+  render(<Plan2D room={room} acUnits={acUnits.slice(0, 1)} sensors={[]} noDataReason="ห้องนี้ยังไม่มีเซนเซอร์" tMin={18} tMax={26} />);
+  expect(screen.getByTestId('ac-pin').textContent).toContain('~24.2 °C');
+});

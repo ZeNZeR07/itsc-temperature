@@ -207,3 +207,20 @@ test.describe('viewer', () => {
     await expect(page.getByRole('button', { name: 'เลื่อน' })).toHaveCount(0);
   });
 });
+
+test.describe('viewer AC detail', () => {
+  test.use({ storageState: storageStateFor('viewer') });
+
+  test('viewer taps an AC and sees the read-only detail with 7 / 30 day incident counts', async ({ page }) => {
+    await page.goto('/floorplan');
+    await page.getByTestId('ac-pin').first().click();
+    const panel = page.getByRole('complementary', { name: 'รายละเอียดแอร์' });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId('ac-count-7d')).toBeVisible();
+    await expect(panel.getByTestId('ac-count-30d')).toBeVisible();
+    await expect(panel.getByTestId('ac-detail-estimate')).toHaveText(/^(~\d+\.\d °C|~ ข้อมูลไม่พอ)$/);
+    await expect(panel.locator('input')).toHaveCount(0);
+    await page.getByRole('button', { name: 'ปิดรายละเอียด' }).click();
+    await expect(panel).toHaveCount(0);
+  });
+});

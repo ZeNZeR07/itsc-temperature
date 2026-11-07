@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { apiFetch } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import AcDetailPanel from '../floorplan/AcDetailPanel.jsx';
 import AcPlaceForm from '../floorplan/AcPlaceForm.jsx';
 import { ESC_HINT, toolHint, toolsFor } from '../floorplan/editorTools.js';
 import {
@@ -13,6 +14,7 @@ import { failureMessage, saveChanges } from '../floorplan/saveDraft.js';
 import { LEAVE_CONFIRM, useUnsavedGuard } from '../floorplan/useUnsavedGuard.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
+import { roomNoDataReason } from '../lib/acReason.js';
 import { errorMessage } from '../lib/errors.js';
 
 // three.js is large: only load it when someone opens the 3D view.
@@ -136,6 +138,8 @@ export default function FloorplanPage() {
     [view.acs, estimates],
   );
   const activeCodes = view.acs.map((a) => a.code);
+  // why the room shows no data at all (no sensors / all offline); null while at least one placed sensor is online
+  const noDataReason = useMemo(() => roomNoDataReason(sensors), [sensors]);
   const pickable = allSensors.filter((s) => s.room_id === roomId || s.state === 'unassigned');
 
   // server copies, used as the "before" of an item the first time the draft touches it
@@ -262,8 +266,9 @@ export default function FloorplanPage() {
     dispatch({ type: 'move', kind, id, x_m, y_m, current: kind === 'ac' ? baseAc(id) : baseSensor(id) });
   }
 
+  // Everyone can open an AC (read-only stats; admins also get the position editor); sensor details are admin-only.
   function onSelect(pin) {
-    if (!isAdmin) return;
+    if (!isAdmin && pin.kind !== 'ac') return;
     setSelected(pin);
   }
 
@@ -495,7 +500,8 @@ export default function FloorplanPage() {
                     onPlace={onPlace}
                     onMove={onMove}
                     onPointer={setPointer}
-                    selectable={isAdmin}
+                    selectable
+                    noDataReason={noDataReason}
                     selected={selectedItem ? selected : null}
                     onSelect={onSelect}
                     marker={pendingAc}
@@ -519,25 +525,37 @@ export default function FloorplanPage() {
                   onPlace={onPlace}
                   onMove={onMove}
                   onPointer={setPointer}
-                  onSelect={isAdmin ? onSelect : undefined}
+                  onSelect={onSelect}
+                  noDataReason={noDataReason}
                   selected={selectedItem ? selected : null}
                   showGrid={showGrid}
                   marker={pendingAc}
                 />
               )}
             </div>
-            {isAdmin && selectedItem && (
-              <PinPanel
-                key={`${selected.kind}:${selected.id}:${selectedItem.x_m}:${selectedItem.y_m}:${selectedItem.code ?? ''}:${selectedItem.name}`}
-                kind={selected.kind}
-                item={selectedItem}
-                room={room}
-                existingCodes={activeCodes}
-                onUpdate={updateSelected}
-                onDisable={removeSelected}
-                onRemove={removeSelected}
-                onClose={() => setSelected(null)}
-              />
+            {(isAdmin || (selectedItem && selected.kind === 'ac')) && selectedItem && (
+              <div className="w-full lg:w-72 shrink-0 space-y-3">
+                {isAdmin && (
+                  <PinPanel
+                    key={`${selected.kind}:${selected.id}:${selectedItem.x_m}:${selectedItem.y_m}:${selectedItem.code ?? ''}:${selectedItem.name}`}
+                    kind={selected.kind}
+                    item={selectedItem}
+                    room={room}
+                    existingCodes={activeCodes}
+                    onUpdate={updateSelected}
+                    onDisable={removeSelected}
+                    onRemove={removeSelected}
+                    onClose={() => setSelected(null)}
+                  />
+                )}
+                {selected.kind === 'ac' && !selectedItem.draft && (
+                  <AcDetailPanel
+                    ac={selectedItem}
+                    refreshKey={selectedItem.est_temp}
+                    onClose={isAdmin ? undefined : () => setSelected(null)}
+                  />
+                )}
+              </div>
             )}
           </div>
           <Legend tMin={settings.temp_min} tMax={settings.temp_max} />

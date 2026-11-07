@@ -42,3 +42,9 @@ test('3D AC label shows ~estimate (no %), ~ ข้อมูลไม่พอ wh
   expect(acLabelText({ code: 'AC-2', est_temp: 24.24, confidence: 0.1, enough: false })).toBe('AC-2 ~ ข้อมูลไม่พอ');
   expect(acLabelText({ code: 'AC-3', est_temp: null })).toBe('AC-3 ไม่มีข้อมูล');
 });
+
+test('3D AC label shows the no-data reason instead of ไม่มีข้อมูล, but never hides an estimate', async () => {
+  const { acLabelText } = await import('./Plan3D.jsx');
+  expect(acLabelText({ code: 'AC-3', est_temp: null }, 'ห้องนี้ยังไม่มีเซนเซอร์')).toBe('AC-3 ห้องนี้ยังไม่มีเซนเซอร์');
+  expect(acLabelText({ code: 'AC-1', est_temp: 24.24 }, 'ห้องนี้ยังไม่มีเซนเซอร์')).toBe('AC-1 ~24.2 °C');
+});

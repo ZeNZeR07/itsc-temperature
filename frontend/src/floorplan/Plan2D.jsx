@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { ESTIMATE_NOTE, formatEstimate, formatTemp } from '../lib/format.js';
+import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
+import { acEstimateText } from './acLabel.js';
 import { pixelToMetres } from './coords.js';
 import { gridToDataUrl } from './heatColor.js';
 
@@ -22,12 +23,13 @@ const ticks = (len, step) => Array.from({ length: Math.floor(len / step) + 1 }, 
  * `onSelect`   -> a click on a pin (when not placing) calls onSelect({kind, id}); `selected` highlights one.
  * `showGrid`   -> 1 m grid on the plan plus metre rulers along the top and left edges (editing mode).
  * `marker`     -> {x_m, y_m} of an AC that is being added (its code/name form is open).
+ * `noDataReason` -> why the room has no data (e.g. no sensors); replaces the bare "ไม่มีข้อมูล" on AC labels and the heatmap note.
  * Pins with `draft: true` (changed but not saved) get a dashed outline.
  */
 export default function Plan2D({
   room, acUnits = [], sensors = [], heatmap = null, tMin, tMax, planUrl = null,
   editable = false, draggable = false, onPlace, onMove, onPointer, onSelect, selected = null,
-  showGrid = false, marker = null,
+  showGrid = false, marker = null, noDataReason = null,
 }) {
   const svgRef = useRef(null);
   const [drag, setDrag] = useState(null);
@@ -137,7 +139,7 @@ export default function Plan2D({
       )}
       {noHeat && (
         <text x={room.width_m / 2} y={room.depth_m - 0.3} fontSize={FONT} textAnchor="middle" fill="#64748b" pointerEvents="none">
-          ไม่มีข้อมูล heatmap
+          {noDataReason ?? 'ไม่มีข้อมูล heatmap'}
         </text>
       )}
 
@@ -163,7 +165,7 @@ export default function Plan2D({
             />
             <text x={x} y={y + FONT / 3} fontSize={FONT} textAnchor="middle" fill="#0f172a" fontWeight="bold">{ac.code}</text>
             <text x={x} y={y + AC_SIZE / 2 + FONT * 1.1} fontSize={FONT} textAnchor="middle" fill="#0f172a">
-              {formatEstimate(ac.est_temp, ac.enough)}
+              {acEstimateText(ac, noDataReason)}
             </text>
           </g>
         );

@@ -2,7 +2,8 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Html, OrbitControls, useGLTF } from '@react-three/drei';
-import { ESTIMATE_NOTE, formatEstimate, formatTemp } from '../lib/format.js';
+import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
+import { acEstimateText } from './acLabel.js';
 import { cameraFor, VIEWS } from './camera3d.js';
 import { clientToNdc, metresToWorld, pickPinOnRay, rayFloorHit, rayPlaneHit } from './coords.js';
 import { createFloorEditor } from './floorEditor.js';
@@ -155,14 +156,14 @@ function AcUnits3D({ room, acUnits, drag, selected }) {
 }
 
 // 'AC-1 ~24.2 °C' — AC units have no sensor, so their value is always an estimate (never a confidence %).
-export function acLabelText(a) {
-  return `${a.code} ${formatEstimate(a.est_temp, a.enough)}`;
+export function acLabelText(a, noDataReason = null) {
+  return `${a.code} ${acEstimateText(a, noDataReason)}`;
 }
 
 // drei <Html> re-creates its React root whenever its DOM target changes, and r3f swaps the default target
 // (canvas parent -> events.connected) right after mount. The deferred unmount of the old root then wipes the
 // first label (AC-1 went blank). A fixed portal keeps the target stable so every label mounts exactly once.
-function Pins({ room, acUnits, sensors, portal, drag, movable, selected }) {
+function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataReason }) {
   const h = room.height_m ?? 3;
   return (
     <>
@@ -172,7 +173,7 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected }) {
         return (
           <Html key={`ac-${a.id}`} portal={portal} position={[dragging ? drag.x_m : a.x_m, h - 0.35, dragging ? drag.y_m : a.y_m]} center>
             <div style={labelStyle(a.draft, sel)} data-testid="ac-label-3d" title={ESTIMATE_NOTE}>
-              {acLabelText(a)}
+              {acLabelText(a, noDataReason)}
               {a.draft ? DRAFT_TAG : ''}
             </div>
           </Html>
@@ -348,7 +349,7 @@ function FloorEditLayer({ editor, container, sensors, acUnits, room, tool, selec
  * onPointer({x_m, y_m} | null) reports the live ghost position; `marker` is the spot of an AC being added.
  */
 export default function Plan3D({
-  room, acUnits = [], sensors = [], heatmap = null, tMin, tMax, onUnsupported,
+  room, acUnits = [], sensors = [], heatmap = null, tMin, tMax, onUnsupported, noDataReason = null,
   tool = null, onPlace, onMove, onPointer, onSelect, selectable = false, selected = null, marker = null,
 }) {
   const supported = useMemo(() => hasWebGL(), []);
@@ -424,7 +425,7 @@ export default function Plan3D({
           </Suspense>
           <HeatFloor room={room} heatmap={heatmap} tMin={tMin} tMax={tMax} />
           <AcUnits3D room={room} acUnits={acUnits} drag={edit.drag} selected={selected} />
-          <Pins room={room} acUnits={acUnits} sensors={sensors} portal={overlayRef} drag={edit.drag} movable={tool === 'move'} selected={selected} />
+          <Pins room={room} acUnits={acUnits} sensors={sensors} portal={overlayRef} drag={edit.drag} movable={tool === 'move'} selected={selected} noDataReason={noDataReason} />
           <GroundMarker pointer={marker ?? edit.pointer} drag={marker ? null : edit.drag} ac={!!marker || tool === 'place-ac'} room={room} />
           <OrbitControls makeDefault />
           <CameraRig view={view} room={room} nonce={viewNonce} />

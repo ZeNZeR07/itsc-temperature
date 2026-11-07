@@ -145,3 +145,62 @@ test('AC pins show the live estimate with ~ (no %), and ~ ข้อมูลไ�
   render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await waitFor(() => expect(screen.getByTestId('ac-pin')).toHaveTextContent('~ ข้อมูลไม่พอ'));
 });
+
+// ---- t7: AC detail panel (read-only, all roles) -------------------------------------------------------
+const AC_STATS = {
+  acId: 1, code: 'AC-1', name: 'แอร์ 1', roomId: 1, roomName: 'ห้อง 1', x_m: 2.985, y_m: 3.155,
+  estimate: { tsMin: 1, est_temp: 24.5, enough: true }, reason: null,
+  nearestSensors: [{ sensorId: 1, name: 'โต๊ะกลาง', distance_m: 3.1, online: true, temp: 24 }],
+  incidents: { count7d: 1, count30d: 3, latest: [{ id: 5, type: 'ac_zone_hotter', state: 'open', opened_at: 1 }] },
+};
+function stubStats(body = AC_STATS) {
+  const base = global.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => (url === '/api/ac-units/1/stats' ? res(200, body) : base(url, init))));
+}
+
+test('viewer clicks an AC → read-only detail panel with 7 / 30 day counts (no edit panel)', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  stubStats();
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  await userEvent.click(await screen.findByTestId('ac-pin'));
+  expect(await screen.findByRole('complementary', { name: 'รายละเอียดแอร์' })).toBeInTheDocument();
+  expect(await screen.findByTestId('ac-count-7d')).toHaveTextContent('1');
+  expect(screen.getByTestId('ac-count-30d')).toHaveTextContent('3');
+  expect(screen.getByTestId('ac-detail-estimate')).toHaveTextContent('~24.5 °C');
+  expect(screen.queryByRole('complementary', { name: 'รายละเอียดที่เลือก' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'ปิดรายละเอียด' }));
+  expect(screen.queryByRole('complementary', { name: 'รายละเอียดแอร์' })).not.toBeInTheDocument();
+});
+
+test('viewer clicking a sensor opens nothing (sensor details stay admin-only)', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  stubStats();
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  await userEvent.click(await screen.findByTestId('sensor-pin'));
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+});
+
+test('admin clicking an AC gets the position editor and the stats side by side', async () => {
+  stubStats();
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  await userEvent.click(await screen.findByTestId('ac-pin'));
+  expect(await screen.findByRole('complementary', { name: 'รายละเอียดที่เลือก' })).toBeInTheDocument();
+  expect(await screen.findByTestId('ac-count-30d')).toHaveTextContent('3');
+});
+
+test('a room without sensors says ห้องนี้ยังไม่มีเซนเซอร์ instead of a bare ไม่มีข้อมูล', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  const base = global.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    if (url.startsWith('/api/readings/latest')) return res(200, { sensors: [] });
+    if (url === '/api/rooms/1/estimates/latest') return res(200, { tsMin: null, acUnits: [] });
+    return base(url, init);
+  }));
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  const pin = await screen.findByTestId('ac-pin');
+  await waitFor(() => expect(pin.textContent).toContain('ห้องนี้ยังไม่มีเซนเซอร์'));
+  expect(pin.textContent).not.toContain('ไม่มีข้อมูล');
+  expect(screen.queryByText('ไม่มีข้อมูล heatmap')).not.toBeInTheDocument();
+});
+
