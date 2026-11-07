@@ -26,3 +26,11 @@ Checks: lint ✓ · npm test ✓ (302 + 357 + 9) · build frontend ✓ · E2E �
 - ขาด/ต้องแก้ 3 (E2E viewer) → `e2e/tests/report.spec.js` เพิ่ม viewer ดาวน์โหลด PDF ได้
 
 Checks: lint ✓ · npm test ✓ (302 + 358 + 9) · build frontend ✓ · E2E ✓ 17/17
+
+## ตรวจซ้ำ (Opus)
+- ต้องแก้ 1: spec บรรทัด 262 `Export PDF/CSV` viewer = ✓ + หมายเหตุ t2-viewer-export ✓
+- ต้องแก้ 2: `UsersPage.jsx` ROLE_HELP viewer/staff บอกว่าส่งออก CSV/PDF ได้ + test ใน `admin.test.jsx` ✓
+- ต้องแก้ 3: E2E `report.spec.js` viewer ดาวน์โหลด PDF ได้ (ผ่านจริง) ✓
+- server `requireRole('viewer','staff','admin')` ทั้ง summary.pdf/readings.csv, `requireAuth` ยังอยู่ (401), HistoryPage `canExport` รวม viewer, คู่มือผู้ใช้ตรง; ไม่พบปุ่มส่งออกที่อื่น
+- Checks: lint ✓ · npm test ✓ (302 + 358 + 9) · build frontend ✓ · E2E ✓ 17/17
+FINAL: OK
