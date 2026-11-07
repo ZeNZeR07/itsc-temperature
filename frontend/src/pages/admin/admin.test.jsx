@@ -131,6 +131,17 @@ test('UsersPage create form shows Thai errors under the fields and does not POST
   expect(calls.some((c) => c.method === 'POST')).toBe(false);
 });
 
+test('UsersPage role hint tells that a viewer can export reports', async () => {
+  const user = userEvent.setup();
+  render(<UsersPage />);
+  await screen.findByText('staff1');
+  // default role in the create form is viewer
+  expect(screen.getByLabelText('สิทธิ์')).toHaveAccessibleDescription(/ส่งออกรายงาน CSV\/PDF/);
+  expect(screen.getByLabelText('สิทธิ์')).not.toHaveAccessibleDescription(/อย่างเดียว/);
+  await user.selectOptions(screen.getByLabelText('สิทธิ์'), 'staff');
+  expect(screen.getByLabelText('สิทธิ์')).toHaveAccessibleDescription(/ส่งออกรายงาน/);
+});
+
 test('UsersPage shows account state as a badge', async () => {
   render(<UsersPage />);
   const row = (await screen.findByLabelText('สิทธิ์ staff1')).closest('tr');

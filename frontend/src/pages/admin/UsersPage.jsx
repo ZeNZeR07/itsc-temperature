@@ -13,8 +13,8 @@ import { toast } from '../../components/Toast.jsx';
 const ROLES = ['admin', 'staff', 'viewer'];
 const ROLE_HELP = {
   admin: 'ทำได้ทุกอย่าง รวมถึงจัดการอุปกรณ์ กฎ และผู้ใช้',
-  staff: 'ดูข้อมูล กดแจ้งช่าง/ซ่อมแล้ว และส่งออกรายงาน',
-  viewer: 'ดูข้อมูลได้อย่างเดียว',
+  staff: 'ดูข้อมูล ส่งออกรายงาน CSV/PDF และกดแจ้งช่าง/ซ่อมแล้ว',
+  viewer: 'ดูข้อมูลและส่งออกรายงาน CSV/PDF',
 };
 const MIN_PASSWORD = 10;
 const PASSWORD_SHORT = `รหัสผ่านต้องมีอย่างน้อย ${MIN_PASSWORD} ตัวอักษร`;
