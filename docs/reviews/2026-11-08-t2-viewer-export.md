@@ -1,0 +1,21 @@
+VERDICT: NEEDS_FIXES
+
+# Review: t2-viewer-export (b4e7c98) — Opus, 2026-11-08
+
+Server `requireRole('viewer','staff','admin')` บน `summary.pdf` และ `readings.csv` ถูกต้อง, `requireAuth` ยังอยู่ (anonymous 401), audit `reports.export` ยังเขียนครบสำหรับ viewer, HistoryPage แสดงปุ่มให้ viewer, test backend (viewer 200 CSV/PDF + 401) และ frontend ครบ, คู่มือผู้ใช้อัปเดตแล้ว
+ตรวจ RBAC: CSV มีแค่ avg/min/max ไม่มี temp_raw/ความชื้น/แบต/RSSI และ `/api/readings/history?bucket=raw` เปิดให้ viewer อยู่แล้ว → ไม่มีช่องโหว่ใหม่ (`/api/sensors/:id/raw` ยัง 403 สำหรับ viewer)
+
+## ขาด
+- spec ยังบอกว่า viewer export ไม่ได้ (ตาราง RBAC)
+- ข้อความอธิบายบทบาทในหน้า ผู้ใช้ (admin) ยังเป็นของเดิม
+- E2E มีแค่ staff export PDF ไม่มีกรณี viewer (ไม่บังคับ แต่ควรมี)
+
+## ต้องแก้
+1. `docs/superpowers/specs/2026-11-03-itsc-temperature-monitoring-design.md:262` — แถว `Export PDF/CSV` คอลัมน์ viewer ว่าง — ใส่ ✓ + หมายเหตุ "(ตัดสินใจ 2026-11-08, t2-viewer-export)" เหมือนหมายเหตุ t1-roles ที่บรรทัด 252
+2. `frontend/src/pages/admin/UsersPage.jsx:17` — `viewer: 'ดูข้อมูลได้อย่างเดียว'` ไม่ตรงแล้ว (viewer ส่งออกได้) — เปลี่ยนเป็น เช่น `'ดูข้อมูลและส่งออกรายงาน CSV/PDF'`; บรรทัด 16 staff ปรับเป็น `'ดูข้อมูล ส่งออกรายงาน และกดแจ้งช่าง/ซ่อมแล้ว'` ได้ตามสะดวก; เพิ่ม/แก้ test ถ้ามี test ข้อความนี้
+3. `e2e/tests/report.spec.js` — เพิ่ม test viewer (`storageStateFor('viewer')`) ดาวน์โหลด CSV หรือ PDF ได้ (ไม่บังคับ)
+
+## Opus แก้แล้ว
+- ไม่มี (ทุกอย่างทำงานได้, ไม่มีช่องโหว่ RBAC)
+
+Checks: lint ✓ · npm test ✓ (302 + 357 + 9) · build frontend ✓ · E2E ✓ 16/16
