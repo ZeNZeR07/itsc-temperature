@@ -136,6 +136,10 @@ export default function HistoryPage() {
     setFromDate(bkkDate(now - fromDays * DAY_MS));
     setToDate(bkkDate(now - toDays * DAY_MS));
   };
+  const isActiveRange = ({ fromDays, toDays }) => {
+    const now = Date.now();
+    return fromDate === bkkDate(now - fromDays * DAY_MS) && toDate === bkkDate(now - toDays * DAY_MS);
+  };
   const toggle = (id) => setSelected((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   const csvHref = `/api/reports/readings.csv?${new URLSearchParams({ ...(roomId && { roomId }), sensorIds: idsKey, from, to, bucket: 'auto' })}`;
@@ -191,9 +195,20 @@ export default function HistoryPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-slate-500">ช่วงเร็ว:</span>
-          {QUICK_RANGES.map((r) => (
-            <button key={r.label} type="button" onClick={() => applyQuickRange(r)} className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-50">{r.label}</button>
-          ))}
+          {QUICK_RANGES.map((r) => {
+            const active = isActiveRange(r);
+            return (
+              <button
+                key={r.label}
+                type="button"
+                aria-pressed={active}
+                onClick={() => applyQuickRange(r)}
+                className={`rounded-md border px-3 py-1 ${active ? 'border-sky-600 bg-sky-50 font-medium text-sky-700' : 'border-slate-300 hover:bg-slate-50'}`}
+              >
+                {r.label}
+              </button>
+            );
+          })}
         </div>
         {!dateError && (
           <p className="text-sm text-slate-600">{`ช่วงที่เลือก: ${formatDate(fromDate)} – ${formatDate(toDate)} (${days} วัน)`}</p>
@@ -236,7 +251,7 @@ export default function HistoryPage() {
                 {settings && <ReferenceLine y={settings.temp_min} stroke="#2563eb" strokeDasharray="4 4" />}
                 {settings && <ReferenceLine y={settings.temp_max} stroke="#dc2626" strokeDasharray="4 4" />}
                 {series.map((s, i) => (
-                  <Line key={s.sensorId} dataKey={`s${s.sensorId}`} name={names[s.sensorId] ?? `เซนเซอร์ ${s.sensorId}`} stroke={COLORS[i % COLORS.length]} dot={false} connectNulls />
+                  <Line key={s.sensorId} dataKey={`s${s.sensorId}`} name={names[s.sensorId] ?? `เซนเซอร์ ${s.sensorId}`} stroke={COLORS[i % COLORS.length]} dot={status !== 'all'} connectNulls={status === 'all'} />
                 ))}
               </LineChart>
             </ResponsiveContainer>

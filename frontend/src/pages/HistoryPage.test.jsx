@@ -7,8 +7,9 @@ let authUser;
 vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: authUser }) }));
 vi.mock('recharts', () => {
   const Box = ({ children }) => <div>{children}</div>;
-  const Chart = ({ data, children }) => <div data-testid="chart" data-rows={data.length}>{children}</div>;
-  return { ResponsiveContainer: Box, LineChart: Chart, Line: Box, XAxis: Box, YAxis: Box, Tooltip: Box, CartesianGrid: Box, ReferenceLine: Box, Legend: Box };
+  const Chart = ({ data, children }) => <div data-testid="chart" data-rows={data.length} data-json={JSON.stringify(data)}>{children}</div>;
+  const Line = ({ dataKey, connectNulls }) => <i data-testid="line" data-key={dataKey} data-connect-nulls={String(!!connectNulls)} />;
+  return { ResponsiveContainer: Box, LineChart: Chart, Line, XAxis: Box, YAxis: Box, Tooltip: Box, CartesianGrid: Box, ReferenceLine: Box, Legend: Box };
 });
 
 const res = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
@@ -175,4 +176,74 @@ test('sensor filter shows "ทั้งหมด" checked by default and picking
   await user.click(all);
   expect(all).toBeChecked();
   expect(screen.getByRole('checkbox', { name: 'โต๊ะกลาง' })).not.toBeChecked();
+});
+
+test('chart lines only bridge gaps when the status filter is off', async () => {
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  expect(screen.getAllByTestId('line')[0]).toHaveAttribute('data-connect-nulls', 'true');
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'out');
+  expect(screen.getAllByTestId('line')[0]).toHaveAttribute('data-connect-nulls', 'false');
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'all');
+  expect(screen.getAllByTestId('line')[0]).toHaveAttribute('data-connect-nulls', 'true');
+});
+
+test('a note says the chart shows only the filtered status, and is hidden for "ทั้งหมด"', async () => {
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  expect(screen.queryByText(/ตามตัวกรองสถานะ/)).not.toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'out');
+  expect(await screen.findByText('กราฟแสดงเฉพาะค่าที่นอกเกณฑ์ตามตัวกรองสถานะ')).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'in');
+  expect(await screen.findByText('กราฟแสดงเฉพาะค่าที่ในเกณฑ์ตามตัวกรองสถานะ')).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'all');
+  expect(screen.queryByText(/ตามตัวกรองสถานะ/)).not.toBeInTheDocument();
+});
+
+test('multi-sensor chart keeps only the sensor values matching the status at a shared timestamp', async () => {
+  const ts = Date.UTC(2026, 10, 3, 3, 0);
+  const pt = (avg) => ({ ts, avg, min: avg, max: avg });
+  fetch.mockImplementation(async (url) => {
+    if (url === '/api/rooms') return res({ rooms: [{ id: 1, name: 'ห้อง 1' }] });
+    if (url === '/api/sensors') return res({ sensors: [
+      { id: 1, name: 'โต๊ะกลาง', room_id: 1, state: 'active' },
+      { id: 2, name: 'ประตู', room_id: 1, state: 'active' },
+    ] });
+    if (url === '/api/settings/public') return res({ temp_min: 18, temp_max: 26 });
+    if (url.startsWith('/api/readings/history')) {
+      return res({ bucket: '1m', series: [{ sensorId: 1, points: [pt(24)] }, { sensorId: 2, points: [pt(28)] }] });
+    }
+    return res({});
+  });
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  await screen.findByTestId('chart');
+  const data = () => JSON.parse(screen.getByTestId('chart').getAttribute('data-json'));
+  expect(data()).toEqual([{ ts, s1: 24, s2: 28 }]);
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'out');
+  expect(data()).toEqual([{ ts, s2: 28 }]);
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'in');
+  expect(data()).toEqual([{ ts, s1: 24 }]);
+});
+
+test('the quick range matching the current dates is marked pressed', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-08T05:00:00Z'));
+  try {
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    // default is yesterday -> today: no quick range matches
+    for (const n of ['วันนี้', 'เมื่อวาน', '7 วัน', '30 วัน']) {
+      expect(screen.getByRole('button', { name: n })).toHaveAttribute('aria-pressed', 'false');
+    }
+    await user.click(screen.getByRole('button', { name: '7 วัน' }));
+    expect(screen.getByRole('button', { name: '7 วัน' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '30 วัน' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.change(screen.getByLabelText('วันที่เริ่ม'), { target: { value: '2026-11-01' } });
+    expect(screen.getByRole('button', { name: '7 วัน' })).toHaveAttribute('aria-pressed', 'false');
+  } finally {
+    vi.useRealTimers();
+  }
 });
