@@ -187,4 +187,51 @@ test('week card: partial data keeps the percentage but warns', async () => {
   const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
   expect(await within(card).findByText('91.5%')).toBeInTheDocument();
   expect(within(card).getByRole('note')).toHaveTextContent('60%');
+  // the reason is not asserted: a newly installed sensor looks the same as an offline one
+  expect(within(card).getByRole('note').textContent).not.toMatch(/ออฟไลน์/);
+});
+
+test('week card: zero incidents shows 0 ครั้ง without the "ปิดครบแล้ว" line', async () => {
+  week = { ...week, incidentsOpened: 0, incidentsStillOpen: 0, topAc: [] };
+  render(<DashboardPage />);
+  const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
+  expect(await within(card).findByText('0 ครั้ง')).toBeInTheDocument();
+  expect(card).not.toHaveTextContent('ปิดครบแล้ว');
+});
+
+test('week card: all incidents closed says ปิดครบแล้ว', async () => {
+  week = { ...week, incidentsOpened: 3, incidentsStillOpen: 0 };
+  render(<DashboardPage />);
+  const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
+  expect(await within(card).findByText('ปิดครบแล้ว')).toBeInTheDocument();
+});
+
+test('week card: a failed request shows an error instead of loading forever', async () => {
+  const base = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url) => {
+    if (String(url).startsWith('/api/dashboard/week')) return { ok: false, status: 500, json: async () => ({}), text: async () => '{}' };
+    return base(url);
+  });
+  render(<DashboardPage />);
+  const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
+  expect(await within(card).findByText('โหลดสรุป 7 วันไม่สำเร็จ')).toBeInTheDocument();
+  expect(card).not.toHaveTextContent('กำลังโหลด');
+});
+
+test('week card: refreshes every 5 minutes, not every minute like the summary', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    render(<DashboardPage />);
+    await screen.findByText('91.5%');
+    const count = (prefix) => fetch.mock.calls.filter((c) => String(c[0]).startsWith(prefix)).length;
+    expect(count('/api/dashboard/week')).toBe(1);
+    const summaries = count('/api/dashboard/summary');
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60_000); });
+    expect(count('/api/dashboard/summary')).toBeGreaterThan(summaries);
+    expect(count('/api/dashboard/week')).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3 * 60_000); });
+    expect(count('/api/dashboard/week')).toBe(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

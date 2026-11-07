@@ -16,6 +16,7 @@ import Notice from '../components/Notice.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 
 const SIX_HOURS = 6 * 3600 * 1000;
+const WEEK_REFRESH_MS = 5 * 60_000;
 const LOAD_ERROR = 'โหลดข้อมูลไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่';
 // Problems first: out of range, then offline, then normal.
 const RANK = { out: 0, offline: 1, ok: 2 };
@@ -60,6 +61,7 @@ export default function DashboardPage() {
   const [sensors, setSensors] = useState(null);
   const [summary, setSummary] = useState(null);
   const [week, setWeek] = useState(null);
+  const [weekError, setWeekError] = useState(false);
   const [series, setSeries] = useState([]);
   const [error, setError] = useState(null);
 
@@ -81,7 +83,17 @@ export default function DashboardPage() {
   const loadSummary = useCallback(() => {
     if (roomId == null) return;
     apiFetch(`/api/dashboard/summary?roomId=${roomId}`).then(setSummary).catch(() => {});
-    apiFetch(`/api/dashboard/week?roomId=${roomId}`).then(setWeek).catch(() => {});
+  }, [roomId]);
+
+  // Weekly figures change slowly (and the query scans 7 days of readings), so they refresh far less often.
+  const loadWeek = useCallback(() => {
+    if (roomId == null) return;
+    apiFetch(`/api/dashboard/week?roomId=${roomId}`)
+      .then((d) => {
+        setWeek(d);
+        setWeekError(false);
+      })
+      .catch(() => setWeekError(true));
   }, [roomId]);
 
   const loadLatest = useCallback(() => {
@@ -111,6 +123,12 @@ export default function DashboardPage() {
     const t = setInterval(loadSummary, 60_000);
     return () => clearInterval(t);
   }, [loadLatest, loadSummary]);
+
+  useEffect(() => {
+    loadWeek();
+    const t = setInterval(loadWeek, WEEK_REFRESH_MS);
+    return () => clearInterval(t);
+  }, [loadWeek]);
 
   useEffect(() => {
     loadHistory();
@@ -163,6 +181,7 @@ export default function DashboardPage() {
               setSensors(null);
               setSummary(null);
               setWeek(null);
+              setWeekError(false);
               setSeries([]);
             }}
             className="rounded-md border border-slate-300 bg-white px-2 py-1.5"
@@ -267,7 +286,7 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      <WeekCard week={week} roomId={roomId} />
+      <WeekCard week={week} roomId={roomId} error={weekError} />
 
       {list.length > 0 && (
         <section className="bg-white rounded-xl shadow p-4">

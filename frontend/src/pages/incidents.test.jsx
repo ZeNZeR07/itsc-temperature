@@ -178,6 +178,31 @@ test('list: empty result explains itself', async () => {
   expect(await screen.findByText('ไม่มีเหตุการณ์ตามตัวกรองนี้')).toBeInTheDocument();
 });
 
+test('list: clearing the from filter drops it from the URL and reloads without it', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/incidents?roomId=1&from=1800000000000']}><IncidentsPage /></MemoryRouter>);
+  await screen.findByText(/ตั้งแต่/);
+  calls.length = 0;
+  await user.click(screen.getByRole('button', { name: 'ล้างตัวกรองช่วงเวลา' }));
+  await waitFor(() => expect(calls.some((c) => c.url.includes('/api/incidents') && !c.url.includes('from='))).toBe(true));
+  expect(calls.every((c) => !c.url.includes('from='))).toBe(true);
+  expect(calls.some((c) => c.url.includes('roomId=1'))).toBe(true);
+  expect(screen.queryByText(/ตั้งแต่/)).not.toBeInTheDocument();
+});
+
+test('list: empty with only the from filter suggests clearing the time filter', async () => {
+  listBody = { incidents: [] };
+  render(<MemoryRouter initialEntries={['/incidents?from=1800000000000']}><IncidentsPage /></MemoryRouter>);
+  expect(await screen.findByText('ลองล้างตัวกรองช่วงเวลา')).toBeInTheDocument();
+  expect(screen.queryByText(/เปลี่ยนตัวกรองเป็น/)).not.toBeInTheDocument();
+});
+
+test('list: empty with a state filter still suggests ทั้งหมด', async () => {
+  listBody = { incidents: [] };
+  render(<MemoryRouter initialEntries={['/incidents?state=open&from=1800000000000']}><IncidentsPage /></MemoryRouter>);
+  expect(await screen.findByText(/เปลี่ยนตัวกรองเป็น/)).toBeInTheDocument();
+});
+
 test('detail: battery incident value is a percentage, not °C', async () => {
   incident = { ...base, type: 'low_battery', trigger_value: 15 };
   renderDetail();
