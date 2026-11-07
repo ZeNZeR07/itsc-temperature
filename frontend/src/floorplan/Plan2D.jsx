@@ -3,7 +3,7 @@ import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
 import { acEstimateText } from './acLabel.js';
 import { pixelToMetres } from './coords.js';
 import { gridToDataUrl } from './heatColor.js';
-import { labelFontMetres, nextZoom, pickVisibleLabels, ZOOM_STEPS } from './labelLayout.js';
+import { labelFontMetres, layoutLabels, nextZoom, pinchZoom, ZOOM_STEPS } from './labelLayout.js';
 
 const AC_SIZE = 0.84;
 const SENSOR_R = 0.25;
@@ -41,6 +41,7 @@ export default function Plan2D({
   const [zoom, setZoom] = useState(1);
   const [basePx, setBasePx] = useState(358);
   const scrollRef = useRef(null);
+  const pinch = useRef(null); // {dist, zoom} while two fingers are down on the plan
 
   // width of the plan at zoom 1, to keep labels the same size on screen while zooming
   useEffect(() => {
@@ -126,7 +127,8 @@ export default function Plan2D({
   const W = room.width_m;
   const D = room.depth_m;
 
-  // compact: label text per pin (ACs first, so a sensor label yields to an AC label), minus the overlapping ones
+  // compact: value label per pin (ACs first, so a sensor label yields to an AC label), minus the overlapping ones.
+  // An AC's code is always drawn inside its box, so a hidden value label never leaves an anonymous box.
   const font = compact ? labelFontMetres({ roomWidth: W, basePx, zoom }) : FONT;
   const placedSensors = sensors.filter((s) => s.x_m != null && s.y_m != null);
   const labelOf = {};
@@ -134,7 +136,7 @@ export default function Plan2D({
     const items = [];
     for (const ac of acUnits) {
       const { x, y } = pos('ac', ac.id, ac.x_m, ac.y_m);
-      const text = `${ac.code} ${acEstimateText(ac, noDataReason)}`;
+      const text = acEstimateText(ac, noDataReason);
       items.push({ key: `ac-${ac.id}`, x, y: y + AC_SIZE / 2 + font * 1.1, text });
     }
     for (const s of placedSensors) {
@@ -142,9 +144,10 @@ export default function Plan2D({
       const text = `${s.name} ${s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}`;
       items.push({ key: `sensor-${s.sensorId}`, x, y: y - SENSOR_R - 0.12, text });
     }
-    const visible = pickVisibleLabels(items, font);
-    for (const it of items) if (visible.has(it.key)) labelOf[it.key] = it;
+    for (const [key, it] of layoutLabels(items, font, W)) labelOf[key] = it;
   }
+  // AC code inside the box: as large as fits (never above the label size)
+  const codeFont = (code) => Math.min(compact ? font : FONT, (AC_SIZE * 0.9) / (Math.max(1, [...code.replace(/\p{M}/gu, '')].length) * 0.55));
 
   const svg = (
     <svg
@@ -203,11 +206,14 @@ export default function Plan2D({
               strokeDasharray={ac.draft ? DASH : undefined}
             />
             {compact ? (
-              labelOf[`ac-${ac.id}`] && (
-                <text data-testid="pin-label" x={x} y={labelOf[`ac-${ac.id}`].y} fontSize={font} textAnchor="middle" fill="#0f172a" fontWeight="bold" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
+              <>
+                <text data-testid="ac-code" x={x} y={y + codeFont(ac.code) / 3} fontSize={codeFont(ac.code)} textAnchor="middle" fill="#0f172a" fontWeight="bold">{ac.code}</text>
+                {labelOf[`ac-${ac.id}`] && (
+                <text data-testid="pin-label" x={labelOf[`ac-${ac.id}`].x} y={labelOf[`ac-${ac.id}`].y} fontSize={font} textAnchor="middle" fill="#0f172a" fontWeight="bold" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
                   {labelOf[`ac-${ac.id}`].text}
                 </text>
-              )
+                )}
+              </>
             ) : (
               <>
                 <text x={x} y={y + FONT / 3} fontSize={FONT} textAnchor="middle" fill="#0f172a" fontWeight="bold">{ac.code}</text>
@@ -244,7 +250,7 @@ export default function Plan2D({
               />
               {compact ? (
                 labelOf[`sensor-${s.sensorId}`] && (
-                  <text data-testid="pin-label" x={x} y={y - SENSOR_R - 0.12} fontSize={font} textAnchor="middle" fill="#0f172a" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
+                  <text data-testid="pin-label" x={labelOf[`sensor-${s.sensorId}`].x} y={y - SENSOR_R - 0.12} fontSize={font} textAnchor="middle" fill="#0f172a" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
                     {labelOf[`sensor-${s.sensorId}`].text}
                   </text>
                 )
@@ -275,6 +281,18 @@ export default function Plan2D({
     </svg>
   );
 
+  // two-finger pinch on the plan (one finger still scrolls it; the browser's own page zoom is off here by touch-action)
+  const fingerDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  function onPinchStart(e) {
+    pinch.current = e.touches.length === 2 ? { dist: fingerDist(e.touches), zoom } : null;
+  }
+  function onPinchMove(e) {
+    if (pinch.current && e.touches.length === 2) setZoom(pinchZoom(pinch.current.zoom, pinch.current.dist, fingerDist(e.touches)));
+  }
+  function onPinchEnd(e) {
+    if (e.touches.length < 2) pinch.current = null;
+  }
+
   const body = showGrid ? withRulers(svg, W, D) : svg;
   if (!compact) return body;
   return (
@@ -286,7 +304,15 @@ export default function Plan2D({
         <span data-testid="plan-zoom-level" className="text-sm text-slate-600">{Math.round(zoom * 100)}%</span>
         {zoom > 1 && <span className="text-xs text-slate-500">ลากเพื่อเลื่อนดูผัง</span>}
       </div>
-      <div ref={scrollRef} className="overflow-auto rounded" style={{ touchAction: 'pan-x pan-y' }}>
+      <div
+        ref={scrollRef}
+        className="overflow-auto rounded"
+        style={{ touchAction: 'pan-x pan-y' }}
+        onTouchStart={onPinchStart}
+        onTouchMove={onPinchMove}
+        onTouchEnd={onPinchEnd}
+        onTouchCancel={onPinchEnd}
+      >
         <div data-testid="plan-zoom-inner" style={{ width: `${zoom * 100}%` }}>{body}</div>
       </div>
     </div>

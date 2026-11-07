@@ -252,3 +252,39 @@ test('wide screen: no cards list and no zoom controls', async () => {
   expect(screen.queryByRole('list', { name: 'รายการเซนเซอร์และแอร์' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'ซูมเข้า' })).not.toBeInTheDocument();
 });
+
+test('narrow screen: choosing a card scrolls the detail panel into view (it opens above the cards list)', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  stubMatchMedia(['max-width: 640px']);
+  stubStats();
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  try {
+    render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+    const list = await screen.findByRole('list', { name: 'รายการเซนเซอร์และแอร์' });
+    await waitFor(() => expect(within(list).getAllByTestId('pin-card')).toHaveLength(2));
+    expect(scroll).not.toHaveBeenCalled();
+    await userEvent.click(within(list).getByRole('button', { name: /AC-1/ }));
+    await screen.findByRole('complementary', { name: 'รายละเอียดแอร์' });
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    expect(scroll.mock.contexts[0]).toBe(screen.getByRole('complementary', { name: 'รายละเอียดแอร์' }).parentElement);
+  } finally {
+    delete Element.prototype.scrollIntoView;
+  }
+});
+
+test('narrow screen: picking a pin on the plan itself does not scroll the page', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  stubMatchMedia(['max-width: 640px']);
+  stubStats();
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  try {
+    render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+    await userEvent.click(await screen.findByTestId('ac-pin'));
+    await screen.findByRole('complementary', { name: 'รายละเอียดแอร์' });
+    expect(scroll).not.toHaveBeenCalled();
+  } finally {
+    delete Element.prototype.scrollIntoView;
+  }
+});

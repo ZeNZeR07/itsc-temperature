@@ -242,7 +242,7 @@ test.describe('phone 390x844', () => {
     for (const t of texts) expect(t).not.toMatch(/%/);
     const acTexts = texts.filter((t) => /AC-\d/.test(t));
     expect(acTexts).toHaveLength(4);
-    for (const t of acTexts) expect(t, t).toMatch(/~|ไม่มีข้อมูล|ยังไม่มีเซนเซอร์|ออฟไลน์|ทั้งหมด/);
+    for (const t of acTexts) expect(t, t).toMatch(/~|ไม่มีข้อมูล|ยังไม่มีเซนเซอร์|ออฟไลน์/);
 
     // readable: text at least 14px, card fits inside the 390px screen
     const sizes = await cards.first().evaluate((el) => [...el.querySelectorAll('span')].map((n) => parseFloat(getComputedStyle(n).fontSize)));
@@ -263,7 +263,7 @@ test.describe('phone 390x844', () => {
     const pb = await plan.boundingBox();
     expect(pb.x + pb.width).toBeLessThanOrEqual(390);
     const labelPx = await page.getByTestId('pin-label').first().evaluate((el) => el.getBoundingClientRect().height);
-    expect(labelPx).toBeGreaterThanOrEqual(8);
+    expect(labelPx).toBeGreaterThanOrEqual(10); // target is 11px
   });
 
   test('zoom + widens the plan and it scrolls inside its own box; reset brings it back', async ({ page }) => {
@@ -279,10 +279,21 @@ test.describe('phone 390x844', () => {
     await expect.poll(async () => Math.round((await inner.boundingBox()).width)).toBe(Math.round(w0));
   });
 
-  test('tapping an AC card opens its read-only detail', async ({ page }) => {
+  test('every AC box on the plan keeps its code, even if its value label is hidden', async ({ page }) => {
     await page.goto('/floorplan');
-    await page.getByRole('list', { name: 'รายการเซนเซอร์และแอร์' }).getByRole('button', { name: /AC-1/ }).click();
-    await expect(page.getByRole('complementary', { name: 'รายละเอียดแอร์' })).toBeVisible();
+    const codes = page.getByTestId('ac-code');
+    await expect(codes).toHaveCount(4);
+    expect((await codes.evaluateAll((els) => els.map((el) => el.textContent.trim()))).sort()).toEqual(['AC-1', 'AC-2', 'AC-3', 'AC-4']);
+  });
+
+  test('tapping an AC card opens its read-only detail and brings it into view', async ({ page }) => {
+    await page.goto('/floorplan');
+    const card = page.getByRole('list', { name: 'รายการเซนเซอร์และแอร์' }).getByRole('button', { name: /AC-1/ });
+    await card.scrollIntoViewIfNeeded();
+    await card.click();
+    const panel = page.getByRole('complementary', { name: 'รายละเอียดแอร์' });
+    await expect(panel).toBeVisible();
+    await expect(panel).toBeInViewport(); // scrolled to, not left off-screen above the cards
   });
 
   test('3D shows the touch hint (fingers), not the mouse hint', async ({ page }) => {

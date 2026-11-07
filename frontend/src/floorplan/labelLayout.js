@@ -16,24 +16,64 @@ export function labelFontMetres({ roomWidth, basePx, zoom }) {
   return LABEL_PX / pxPerMetre;
 }
 
-// Rough text box (metres) centred on x, sitting on baseline y. Thai combining marks are narrow, hence 0.55.
+// Characters that take width: Thai above/below vowels and tone marks (\p{M}) sit on a base letter, so they add none.
+const baseLength = (text) => [...text.replace(/\p{M}/gu, '')].length;
+const labelWidth = (text, font) => baseLength(text) * font * 0.55;
+
+// Rough text box (metres) centred on x, sitting on baseline y.
 export function labelBox({ x, y, text }, font) {
-  const w = [...text].length * font * 0.55;
+  const w = labelWidth(text, font);
   return { x0: x - w / 2, x1: x + w / 2, y0: y - font, y1: y + font * 0.3 };
 }
 
 const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
-// items: [{key, x, y, text}] in priority order. Returns the Set of keys whose label is drawn: a label that would
-// overlap one already kept is hidden (its pin still shows; the cards list has the value).
-export function pickVisibleLabels(items, font) {
+// items: [{key, x, y, text}] in priority order. Returns a Map key → item (with x clamped into [w/2, width − w/2] when
+// `width` is given, so a label near the plan edge is not cut off by the viewBox) for the labels that are drawn: a label
+// that would overlap one already kept is hidden (its pin still shows; the cards list has the value).
+export function layoutLabels(items, font, width = null) {
   const kept = [];
-  const keys = new Set();
+  const out = new Map();
   for (const item of items) {
-    const box = labelBox(item, font);
+    let { x } = item;
+    if (width != null) {
+      const half = labelWidth(item.text, font) / 2;
+      x = half * 2 >= width ? width / 2 : Math.min(width - half, Math.max(half, x));
+    }
+    const placed = { ...item, x };
+    const box = labelBox(placed, font);
     if (kept.some((k) => overlaps(k, box))) continue;
     kept.push(box);
-    keys.add(item.key);
+    out.set(item.key, placed);
   }
-  return keys;
+  return out;
+}
+
+// Same as layoutLabels but only the keys (no clamping unless `width` is passed).
+export function pickVisibleLabels(items, font, width = null) {
+  return new Set(layoutLabels(items, font, width).keys());
+}
+
+// Pinch zoom: keep within the zoom range, 2 decimals.
+export function clampZoom(zoom) {
+  const lo = ZOOM_STEPS[0];
+  const hi = ZOOM_STEPS[ZOOM_STEPS.length - 1];
+  return Math.round(Math.min(hi, Math.max(lo, zoom)) * 100) / 100;
+}
+
+// startZoom × (current finger distance / distance when the pinch started)
+export function pinchZoom(startZoom, startDist, dist) {
+  if (!(startDist > 0)) return clampZoom(startZoom);
+  return clampZoom(startZoom * (dist / startDist));
+}
+
+// DOM rects ({left, top, right, bottom}) in priority order → Set of indices to hide (3D labels, in screen px).
+export function hideOverlappingRects(rects) {
+  const kept = [];
+  const hidden = new Set();
+  rects.forEach((r, i) => {
+    if (kept.some((k) => k.left < r.right && r.left < k.right && k.top < r.bottom && r.top < k.bottom)) hidden.add(i);
+    else kept.push(r);
+  });
+  return hidden;
 }

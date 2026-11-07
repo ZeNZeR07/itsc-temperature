@@ -52,6 +52,8 @@ export default function FloorplanPage() {
   const [no3d, setNo3d] = useState(false);
   const [draft, dispatch] = useReducer(draftReducer, undefined, initialDraft);
   const [selected, setSelected] = useState(null);
+  const panelRef = useRef(null);
+  const scrollToPanel = useRef(false);
   const [pendingAc, setPendingAc] = useState(null);
 
   const tools = toolsFor(user.role, mode);
@@ -279,6 +281,18 @@ export default function FloorplanPage() {
     if (!isAdmin && pin.kind !== 'ac') return;
     setSelected(pin);
   }
+
+  // a card sits below the legend, but the detail panel opens above it: bring the panel into view after a card tap
+  function onCardSelect(pin) {
+    if (!isAdmin && pin.kind !== 'ac') return;
+    scrollToPanel.current = true;
+    setSelected(pin);
+  }
+  useEffect(() => {
+    if (!scrollToPanel.current || !selected || !panelRef.current) return;
+    scrollToPanel.current = false;
+    panelRef.current.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [selected]);
 
   function updateSelected(fields) {
     const { kind, id } = selected;
@@ -544,7 +558,7 @@ export default function FloorplanPage() {
               )}
             </div>
             {(isAdmin || (selectedItem && selected.kind === 'ac')) && selectedItem && (
-              <div className="w-full lg:w-72 shrink-0 space-y-3">
+              <div ref={panelRef} className="w-full lg:w-72 shrink-0 space-y-3">
                 {isAdmin && (
                   <PinPanel
                     key={`${selected.kind}:${selected.id}:${selectedItem.x_m}:${selectedItem.y_m}:${selectedItem.code ?? ''}:${selectedItem.name}`}
@@ -574,7 +588,7 @@ export default function FloorplanPage() {
               cards={cards}
               selectableKinds={isAdmin ? ['ac', 'sensor'] : ['ac']}
               selected={selectedItem ? selected : null}
-              onSelect={onSelect}
+              onSelect={onCardSelect}
             />
           )}
         </section>

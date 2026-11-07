@@ -10,6 +10,7 @@ import { COARSE_QUERY, useMediaQuery } from '../hooks/useMediaQuery.js';
 import { createFloorEditor } from './floorEditor.js';
 import { gridToCanvas } from './heatColor.js';
 import { hint3d } from './hint3d.js';
+import { hideOverlappingRects } from './labelLayout.js';
 import { buildCoWorkingScene } from './scenes/coWorkingScene.js';
 
 // 1) uploaded .glb  2) built-in scene  3) auto-generated from the room size.
@@ -127,6 +128,19 @@ const labelStyle = (draft, sel, compact = false) => ({
   ...(compact ? { fontSize: 11, padding: '0 3px' } : null),
   border: sel ? `2px solid ${SELECT}` : draft ? `1px dashed ${GHOST}` : '1px solid transparent',
 });
+// Sets visibility:hidden on the [data-label3d] elements inside `root` that overlap an earlier one on screen.
+export function hideOverlapping3dLabels(root) {
+  if (!root) return;
+  // AC labels first (priority), then sensors; DOM order inside each group
+  const all = [...root.querySelectorAll('[data-label3d]')];
+  const els = [...all.filter((el) => el.dataset.testid === 'ac-label-3d'), ...all.filter((el) => el.dataset.testid !== 'ac-label-3d')];
+  const hidden = hideOverlappingRects(els.map((el) => el.getBoundingClientRect()));
+  els.forEach((el, i) => {
+    const v = hidden.has(i) ? 'hidden' : '';
+    if (el.style.visibility !== v) el.style.visibility = v;
+  });
+}
+
 const DRAFT_TAG = ' (ยังไม่บันทึก)';
 
 // One ceiling cassette per AC from the data. Draft (unsaved) units are tinted and outlined in the ghost colour.
@@ -158,6 +172,9 @@ function AcUnits3D({ room, acUnits, drag, selected }) {
   });
 }
 
+// Compact (phone) sensor label: the first 6 characters of the name, so it can be matched to its card.
+export const shortName = (name) => [...String(name ?? '')].slice(0, 6).join('');
+
 // 'AC-1 ~24.2 °C' — AC units have no sensor, so their value is always an estimate (never a confidence %).
 export function acLabelText(a, noDataReason = null) {
   return `${a.code} ${acEstimateText(a, noDataReason)}`;
@@ -176,7 +193,7 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataR
         const sel = selected?.kind === 'ac' && selected.id === a.id;
         return (
           <Html key={`ac-${a.id}`} portal={portal} position={[dragging ? drag.x_m : a.x_m, h - 0.35, dragging ? drag.y_m : a.y_m]} center>
-            <div style={labelStyle(a.draft, sel, compact)} data-testid="ac-label-3d" title={ESTIMATE_NOTE}>
+            <div style={labelStyle(a.draft, sel, compact)} data-testid="ac-label-3d" data-label3d="" title={ESTIMATE_NOTE}>
               {compact ? a.code : acLabelText(a, noDataReason)}
               {a.draft ? DRAFT_TAG : ''}
             </div>
@@ -209,8 +226,8 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataR
                 </mesh>
               )}
               <Html portal={portal} center position={[0, 0.3, 0]}>
-                <div style={labelStyle(s.draft, sel, compact)} className={out ? 'animate-blink' : undefined} data-testid="sensor-label-3d">
-                  {compact ? '' : `${s.name} `}{s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}
+                <div style={labelStyle(s.draft, sel, compact)} className={out ? 'animate-blink' : undefined} data-testid="sensor-label-3d" data-label3d="">
+                  {compact ? `${shortName(s.name)} ` : `${s.name} `}{s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}
                   {s.draft ? DRAFT_TAG : ''}
                 </div>
               </Html>
@@ -385,6 +402,16 @@ export default function Plan3D({
   useEffect(() => {
     editor.setOptions({ room, tool });
   }, [editor, room, tool]);
+
+  // phones: hide a 3D label that overlaps one already shown (AC labels come first in the DOM, so they win).
+  // Labels move with the camera, so re-check on a short timer; a hidden one keeps its box (visibility), so it can come back.
+  useEffect(() => {
+    if (!compact || !supported) return undefined;
+    const run = () => hideOverlapping3dLabels(overlayRef.current);
+    run();
+    const id = setInterval(run, 250);
+    return () => clearInterval(id);
+  }, [compact, supported]);
 
   useEffect(() => {
     if (!supported) onUnsupported?.();

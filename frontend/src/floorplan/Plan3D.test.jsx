@@ -48,3 +48,36 @@ test('3D AC label shows the no-data reason instead of ไม่มีข้อ�
   expect(acLabelText({ code: 'AC-3', est_temp: null }, 'ห้องนี้ยังไม่มีเซนเซอร์')).toBe('AC-3 ห้องนี้ยังไม่มีเซนเซอร์');
   expect(acLabelText({ code: 'AC-1', est_temp: 24.24 }, 'ห้องนี้ยังไม่มีเซนเซอร์')).toBe('AC-1 ~24.2 °C');
 });
+
+// ---- t8 fix round -----------------------------------------------------------------------------------------
+test('compact sensor label shows the first 6 characters of the name so it matches a card', async () => {
+  const { shortName } = await import('./Plan3D.jsx');
+  expect(shortName('โต๊ะกลางห้องประชุม')).toBe([...'โต๊ะกลางห้องประชุม'].slice(0, 6).join(''));
+  expect(shortName('S1')).toBe('S1');
+  expect(shortName(null)).toBe('');
+});
+
+test('overlapping 3D labels are hidden on phones: AC labels win over sensor labels, later overlapping ones are hidden', async () => {
+  const { hideOverlapping3dLabels } = await import('./Plan3D.jsx');
+  const root = document.createElement('div');
+  const mk = (testid, rect) => {
+    const el = document.createElement('div');
+    el.dataset.testid = testid;
+    el.setAttribute('data-label3d', '');
+    el.getBoundingClientRect = () => ({ ...rect, right: rect.left + 40, bottom: rect.top + 14 });
+    root.appendChild(el);
+    return el;
+  };
+  const sensor = mk('sensor-label-3d', { left: 10, top: 10 }); // DOM order: sensor first ...
+  const ac = mk('ac-label-3d', { left: 20, top: 12 }); // ... but the AC label has priority
+  const far = mk('sensor-label-3d', { left: 200, top: 10 });
+  hideOverlapping3dLabels(root);
+  expect(ac.style.visibility).toBe('');
+  expect(sensor.style.visibility).toBe('hidden');
+  expect(far.style.visibility).toBe('');
+  // the camera moved: they no longer overlap → shown again
+  sensor.getBoundingClientRect = () => ({ left: 100, top: 100, right: 140, bottom: 114 });
+  hideOverlapping3dLabels(root);
+  expect(sensor.style.visibility).toBe('');
+  expect(() => hideOverlapping3dLabels(null)).not.toThrow();
+});

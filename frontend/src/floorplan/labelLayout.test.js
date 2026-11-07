@@ -34,3 +34,51 @@ test('zoom steps clamp at both ends', () => {
   expect(nextZoom(1, -1)).toBe(1);
   expect(nextZoom(ZOOM_STEPS.at(-1), 1)).toBe(ZOOM_STEPS.at(-1));
 });
+
+// ---- t8 fix round -----------------------------------------------------------------------------------------
+import { labelBox, layoutLabels, clampZoom, pinchZoom, hideOverlappingRects } from './labelLayout.js';
+
+test('labels near the left/right edge are clamped into [w/2, W − w/2] before the overlap check', () => {
+  const font = 0.7;
+  const w = 8 * font * 0.55; // 'AAAAAAAA'
+  const left = layoutLabels([L('a', 0.1, 3)], font, 24).get('a');
+  expect(left.x).toBeCloseTo(w / 2, 5);
+  const right = layoutLabels([L('a', 23.95, 3)], font, 24).get('a');
+  expect(right.x).toBeCloseTo(24 - w / 2, 5);
+  // inside the plan: unchanged
+  expect(layoutLabels([L('a', 10, 3)], font, 24).get('a').x).toBe(10);
+  // a at x=0.1 spills out of the plan (-1.44..1.64) and would not touch b (1.96..); once clamped (0..3.08) it does
+  const kept = layoutLabels([L('a', 0.1, 3), L('b', 3.5, 3)], font, 24);
+  expect([...kept.keys()]).toEqual(['a']);
+});
+
+test('pickVisibleLabels without a width keeps the old behaviour (no clamping)', () => {
+  expect([...pickVisibleLabels([L('a', 0.1, 3), L('b', 3.5, 3)], 0.7)]).toEqual(['a', 'b']);
+});
+
+test('Thai combining marks (vowels above/below, tone marks) do not widen the label box', () => {
+  const font = 1;
+  const plain = labelBox({ x: 0, y: 0, text: 'โตะกลาง' }, font); // 7 base characters
+  const marked = labelBox({ x: 0, y: 0, text: 'โต๊ะกลาง' }, font); // + 1 tone mark
+  expect(marked.x1 - marked.x0).toBeCloseTo(plain.x1 - plain.x0, 5);
+  expect(marked.x1 - marked.x0).toBeCloseTo(7 * 0.55, 5);
+  const above = labelBox({ x: 0, y: 0, text: 'ที่' }, font); // ท + ี + ่  → 1 base char
+  expect(above.x1 - above.x0).toBeCloseTo(0.55, 5);
+});
+
+test('clampZoom / pinchZoom stay within the zoom range', () => {
+  expect(clampZoom(0.2)).toBe(1);
+  expect(clampZoom(99)).toBe(ZOOM_STEPS.at(-1));
+  expect(clampZoom(2.123)).toBe(2.12);
+  expect(pinchZoom(1, 100, 200)).toBe(2);
+  expect(pinchZoom(2, 200, 100)).toBe(1);
+  expect(pinchZoom(2, 100, 1000)).toBe(ZOOM_STEPS.at(-1));
+  expect(pinchZoom(1, 0, 100)).toBe(1); // degenerate start distance
+});
+
+test('hideOverlappingRects hides later rects that overlap an earlier kept one (3D labels)', () => {
+  const r = (l, t, w = 40, h = 14) => ({ left: l, top: t, right: l + w, bottom: t + h });
+  const hidden = hideOverlappingRects([r(0, 0), r(20, 5), r(100, 0), r(110, 4)]);
+  expect([...hidden].sort()).toEqual([1, 3]);
+  expect(hideOverlappingRects([]).size).toBe(0);
+});

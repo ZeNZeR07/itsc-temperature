@@ -261,6 +261,42 @@ test('compact: well-spaced labels all stay, and labels never show a % figure', (
   render(<Plan2D room={room} acUnits={acUnits} sensors={[]} tMin={18} tMax={26} compact />);
   const labels = screen.getAllByTestId('pin-label');
   expect(labels).toHaveLength(4);
-  expect(labels[0]).toHaveTextContent('AC-1 ~24.2 °C');
+  expect(labels[0]).toHaveTextContent('~24.2 °C');
   for (const l of labels) expect(l.textContent).not.toMatch(/%/);
+});
+
+test('compact: every AC box always shows its code, even when its value label is hidden', () => {
+  const crowded = [1, 2, 3, 4].map((n) => ({ id: n, code: `AC-${n}`, x_m: 2 + n * 0.8, y_m: 3, est_temp: 24.2 }));
+  render(<Plan2D room={room} acUnits={crowded} sensors={[]} tMin={18} tMax={26} compact />);
+  expect(screen.getAllByTestId('pin-label').length).toBeLessThan(4);
+  screen.getAllByTestId('ac-pin').forEach((pin, i) => {
+    expect(pin.querySelector('[data-testid="ac-code"]')).toHaveTextContent(`AC-${i + 1}`);
+  });
+});
+
+test('compact: a label near the plan edge is shifted inside the viewBox', () => {
+  const edge = [{ id: 1, code: 'AC-1', x_m: 0.4, y_m: 3, est_temp: 24.2 }];
+  render(<Plan2D room={room} acUnits={edge} sensors={[]} tMin={18} tMax={26} compact />);
+  const label = screen.getByTestId('pin-label');
+  expect(parseFloat(label.getAttribute('x'))).toBeGreaterThan(0.4); // moved right so '~24.2 °C' is not cut off
+});
+
+test('compact: two-finger pinch on the plan zooms it (clamped), one finger does not', () => {
+  render(<Plan2D room={room} acUnits={acUnits} sensors={[]} tMin={18} tMax={26} compact />);
+  const inner = screen.getByTestId('plan-zoom-inner');
+  const scroller = inner.parentElement;
+  const t = (x, y) => ({ clientX: x, clientY: y });
+  fireEvent.touchStart(scroller, { touches: [t(100, 100), t(200, 100)] });
+  fireEvent.touchMove(scroller, { touches: [t(50, 100), t(250, 100)] }); // distance 100 → 200
+  expect(parseFloat(inner.style.width)).toBeCloseTo(200, 0);
+  fireEvent.touchMove(scroller, { touches: [t(0, 100), t(1000, 100)] }); // huge → clamped to max
+  expect(parseFloat(inner.style.width)).toBe(400);
+  fireEvent.touchEnd(scroller, { touches: [t(0, 100)] });
+  fireEvent.touchMove(scroller, { touches: [t(100, 100), t(110, 100)] }); // pinch ended: ignored
+  expect(parseFloat(inner.style.width)).toBe(400);
+  // one finger never zooms
+  fireEvent.click(screen.getByRole('button', { name: 'รีเซ็ตซูม' }));
+  fireEvent.touchStart(scroller, { touches: [t(100, 100)] });
+  fireEvent.touchMove(scroller, { touches: [t(300, 100)] });
+  expect(inner.style.width).toBe('100%');
 });
