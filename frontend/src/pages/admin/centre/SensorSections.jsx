@@ -111,7 +111,9 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
     <div className="space-y-2">
       {error && <Notice tone="error">{error}</Notice>}
       {sensors.length === 0 ? (
-        <EmptyState title="ยังไม่มีเซนเซอร์ในศูนย์นี้">เพิ่มจากรายการ “เซนเซอร์ใหม่ที่ยังไม่ผูก” ด้านล่าง</EmptyState>
+        <EmptyState title="ยังไม่มีเซนเซอร์ในศูนย์นี้">
+          {canEdit ? 'เพิ่มจากรายการ “เซนเซอร์ใหม่ที่ยังไม่ผูก” ด้านล่าง' : 'ผู้ดูแลระบบเป็นผู้เพิ่มเซนเซอร์'}
+        </EmptyState>
       ) : (
         <>
           {canEdit && <p className="text-xs text-slate-500">แก้ชื่อในช่องแล้วกด Enter (หรือคลิกที่อื่น) เพื่อบันทึก</p>}

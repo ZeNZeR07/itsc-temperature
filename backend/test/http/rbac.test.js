@@ -13,10 +13,11 @@ const ADMIN_ONLY_READS = ['/api/users', '/api/notifier/settings'];
 
 test('staff can GET every admin read page API (not 401/403)', async () => {
   const e = await makePipelineApp();
+  // seed a calibration session so /api/calibration/sessions/1 exists and must answer 200 (a 404 would hide a missing route)
+  expect((await e.as('admin')(e.request().post('/api/calibration/sessions').send({ sensorId: e.sensor.id }))).status).toBe(201);
   for (const url of ADMIN_READS) {
     const r = await e.as('staff')(e.request().get(url));
-    expect([url, r.status < 400 || r.status === 404]).toEqual([url, true]); // 404 = no such session, still not forbidden
-    expect([url, r.status]).not.toEqual([url, 403]);
+    expect([url, r.status]).toEqual([url, 200]);
   }
   expect((await e.as('staff')(e.request().get('/api/rules'))).status).toBe(200);
   expect((await e.as('staff')(e.request().get('/api/system/status'))).status).toBe(200);

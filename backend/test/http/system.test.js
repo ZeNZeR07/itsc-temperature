@@ -78,5 +78,19 @@ test('GET /api/audit returns { entries } newest first and paginates with before'
   expect(page.body.entries[0].id).toBe(all[2].id);
   expect(typeof page.body.entries[0].action).toBe('string');
   expect((await audit(e, 'admin', '?limit=0')).status).toBe(400);
+});
+
+test('GET /api/audit includes username/display_name of the acting user (staff cannot list /api/users)', async () => {
+  const e = await makePipelineApp();
+  const uid = (await e.as('admin')(e.request().get('/api/users'))).body.users[0].id;
+  e.services.audit.write({ userId: uid, action: 'act.named' });
+  e.services.audit.write({ userId: null, action: 'act.system' });
+  const entries = (await audit(e, 'staff')).body.entries;
+  const named = entries.find((x) => x.action === 'act.named');
+  expect(typeof named.username).toBe('string');
+  expect(typeof named.display_name).toBe('string');
+  const sys = entries.find((x) => x.action === 'act.system');
+  expect(sys.username).toBeNull();
+  expect(sys.display_name).toBeNull();
   expect((await audit(e, 'admin', '?before=abc')).status).toBe(400);
 });

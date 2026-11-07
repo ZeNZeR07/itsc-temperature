@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import AppLayout from './AppLayout.jsx';
+import SystemPage from '../pages/admin/SystemPage.jsx';
 
 vi.mock('../auth/AuthContext.jsx', () => ({
   useAuth: () => globalThis.__user,
@@ -21,6 +22,7 @@ function renderAs(role, path = '/admin/rooms') {
           <Route path="/admin/rooms/:id" element={<p>หน้าศูนย์ 1</p>} />
           <Route path="/admin/users" element={<p>หน้าผู้ใช้</p>} />
           <Route path="/admin/telegram" element={<p>หน้า Telegram</p>} />
+          <Route path="/admin/system" element={<SystemPage />} />
           <Route path="/history" element={<p>หน้าประวัติ</p>} />
         </Route>
       </Routes>
@@ -113,4 +115,23 @@ test('admin menu still has ผู้ใช้ and Telegram', () => {
   const admin = screen.getByRole('navigation', { name: 'เมนูจัดการ' });
   expect(within(admin).getByRole('link', { name: 'ผู้ใช้' })).toBeInTheDocument();
   expect(within(admin).getByRole('link', { name: 'Telegram' })).toBeInTheDocument();
+});
+
+test('staff opens สถานะระบบ through the layout and the page only offers รีเฟรช', async () => {
+  const body = {
+    mqtt: { connected: true, lastMessageAt: Date.now(), received: 1, rejected: 0, invalid: 0 },
+    gateways: [], db: { sizeBytes: 1024, rawRows: 1, m1Rows: 1 }, storage: { pendingWrites: 0 },
+    notifier: { pending: 0, tokenConfigured: true, chatConfigured: true }, backup: { lastFile: null, lastAt: null },
+    snapshots: { count: 0 }, uptimeS: 10, version: '0.1.0',
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) })));
+  try {
+    renderAs('staff', '/admin/system');
+    expect(await screen.findByText('MQTT')).toBeInTheDocument();
+    expect(screen.queryByText('ไม่มีสิทธิ์เข้าถึงหน้านี้')).not.toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(within(main).getAllByRole('button').map((b) => b.textContent.trim())).toEqual(['รีเฟรช']);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

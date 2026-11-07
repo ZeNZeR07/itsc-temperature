@@ -27,18 +27,23 @@ const RULES = [
   { rule_key: 'low_battery', enabled: 0, params: { below_pct: 20, clear_pct: 25 }, repeat_max: 2, repeat_interval_min: 60 },
 ];
 const calls = [];
+let auditEntries;
+let sensorsMine;
 
 beforeEach(() => {
   role = 'staff';
   calls.length = 0;
+  auditEntries = [];
+  sensorsMine = MINE;
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method });
     const key = `${method} ${url}`;
     if (key === 'GET /api/rooms') return res(200, { rooms: [ROOM] });
     if (key === 'GET /api/rooms/1') return res(200, { room: ROOM });
-    if (key === 'GET /api/sensors') return res(200, { sensors: [NEW, ...MINE] });
-    if (key === 'GET /api/sensors?roomId=1') return res(200, { sensors: MINE });
+    if (key === 'GET /api/sensors') return res(200, { sensors: [NEW, ...sensorsMine] });
+    if (key === 'GET /api/sensors?roomId=1') return res(200, { sensors: sensorsMine });
+    if (url.startsWith('/api/audit')) return res(200, { entries: auditEntries });
     if (key === 'GET /api/sensors?state=unassigned') return res(200, { sensors: [NEW] });
     if (key === 'GET /api/sensors?state=disabled') return res(200, { sensors: [IGNORED, MINE[1]] });
     if (key === 'GET /api/readings/latest') return res(200, { sensors: [{ sensorId: 2, temp: 25.1, ts: Date.now(), online: true, battery: 80, rssi: -60 }] });
@@ -167,9 +172,27 @@ test('admin still edits rules', async () => {
   expect((await screen.findAllByRole('button', { name: 'บันทึก' })).length).toBe(2);
 });
 
-test('staff: audit log loads without asking for the users list (admin only)', async () => {
+test('staff: audit log shows user names from the entries and never asks for the users list (admin only)', async () => {
+  auditEntries = [{ id: 1, at: Date.now(), user_id: 5, username: 'somchai', display_name: 'สมชาย', ip: null, action: 'rules.update', detail: null }];
   render(<AuditPage />);
-  await screen.findByText('ยังไม่มีบันทึก');
+  expect(await screen.findByText('สมชาย (somchai)')).toBeInTheDocument();
   expect(calls.some((c) => c.url.startsWith('/api/audit'))).toBe(true);
   expect(calls.some((c) => c.url === '/api/users')).toBe(false);
+});
+
+test('staff: empty centre sensor list does not tell staff to add sensors', async () => {
+  sensorsMine = [];
+  renderAt('/admin/rooms/1');
+  expect(await screen.findByText('ยังไม่มีเซนเซอร์ในศูนย์นี้')).toBeInTheDocument();
+  expect(screen.getByText('ผู้ดูแลระบบเป็นผู้เพิ่มเซนเซอร์')).toBeInTheDocument();
+  expect(screen.queryByText(/เพิ่มจากรายการ/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/เพิ่มเข้าศูนย์นี้ได้/)).not.toBeInTheDocument();
+});
+
+test('admin: empty centre sensor list still points to the unbound list', async () => {
+  role = 'admin';
+  sensorsMine = [];
+  renderAt('/admin/rooms/1');
+  expect(await screen.findByText(/เพิ่มจากรายการ/)).toBeInTheDocument();
+  expect(screen.getByText(/เพิ่มเข้าศูนย์นี้ได้/)).toBeInTheDocument();
 });

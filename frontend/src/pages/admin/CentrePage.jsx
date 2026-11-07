@@ -114,7 +114,7 @@ export default function CentrePage() {
       <Section
         id="ignored-sensors"
         title="เซนเซอร์ที่ไม่ใช้"
-        description="เซนเซอร์ที่ปิดใช้งานไว้และไม่อยู่ในศูนย์ใด (เช่น ของห้องอื่นที่ gateway รับสัญญาณได้) เพิ่มเข้าศูนย์นี้ได้"
+        description={`เซนเซอร์ที่ปิดใช้งานไว้และไม่อยู่ในศูนย์ใด (เช่น ของห้องอื่นที่ gateway รับสัญญาณได้)${canEdit ? ' เพิ่มเข้าศูนย์นี้ได้' : ''}`}
       >
         <IgnoredSensors room={room} sensors={sensors.ignored} latest={sensors.latest} onChanged={sensors.reload} />
       </Section>

@@ -6,7 +6,6 @@ import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import Notice from '../../components/Notice.jsx';
-import { useCanEdit } from '../../auth/useCanEdit.js';
 
 const PAGE = 100;
 
@@ -52,9 +51,7 @@ function formatDetail(detail) {
 }
 
 export default function AuditPage() {
-  const isAdmin = useCanEdit(); // staff read the log but may not list users (names fall back to #id)
   const [rows, setRows] = useState(null);
-  const [users, setUsers] = useState({});
   const [more, setMore] = useState(true);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -78,17 +75,12 @@ export default function AuditPage() {
 
   useEffect(() => {
     load();
-    // Names for the user column; the page still works (showing #id) if this fails.
-    if (!isAdmin) return;
-    apiFetch('/api/users')
-      .then((d) => setUsers(Object.fromEntries((d?.users ?? []).map((u) => [u.id, u]))))
-      .catch(() => {});
-  }, [load, isAdmin]);
+  }, [load]);
 
-  const userName = (id) => {
-    if (id == null) return 'ระบบ';
-    const u = users[id];
-    return u ? `${u.displayName} (${u.username})` : `#${id}`;
+  // The backend joins users into each entry, so staff (who cannot call /api/users) still see names.
+  const userName = (r) => {
+    if (r.user_id == null) return 'ระบบ';
+    return r.username ? `${r.display_name || r.username} (${r.username})` : `#${r.user_id}`;
   };
 
   return (
@@ -111,7 +103,7 @@ export default function AuditPage() {
                 return (
                   <tr key={r.id} className={`align-top ${r.action === 'auth.login_failed' ? 'bg-amber-50/60' : ''}`}>
                     <td data-label="เวลา" className="whitespace-nowrap">{formatDateTime(r.at)}</td>
-                    <td data-label="ผู้ใช้">{userName(r.user_id)}</td>
+                    <td data-label="ผู้ใช้">{userName(r)}</td>
                     <td data-label="การกระทำ">
                       <div className="text-right sm:text-left">
                         {label && <span className="block">{label}</span>}

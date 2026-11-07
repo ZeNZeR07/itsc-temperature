@@ -11,7 +11,7 @@ const res = (status, body) => ({ ok: status < 400, status, json: async () => bod
 const calls = [];
 let status;
 
-const entry = (id) => ({ id, at: Date.UTC(2026, 10, 3, 3, 0), user_id: 1, ip: '10.0.0.1', action: `act.${id}`, detail: { k: id } });
+const entry = (id) => ({ id, at: Date.UTC(2026, 10, 3, 3, 0), user_id: 1, username: 'admin', display_name: 'ผู้ดูแล', ip: '10.0.0.1', action: `act.${id}`, detail: { k: id } });
 
 beforeEach(() => {
   calls.length = 0;
@@ -29,7 +29,6 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url) => {
     calls.push(url);
     if (url === '/api/system/status') return res(200, status);
-    if (url === '/api/users') return res(200, { users: [{ id: 1, username: 'admin', displayName: 'ผู้ดูแล', role: 'admin', active: true }] });
     if (url.startsWith('/api/audit')) {
       const before = Number(new URL(url, 'http://x').searchParams.get('before') ?? 1000);
       const first = before - 1;
@@ -96,7 +95,6 @@ test('AuditPage shows user names, Thai action names and readable details', async
 
 test('AuditPage translates known actions to Thai', async () => {
   fetch.mockImplementation(async (url) => {
-    if (url === '/api/users') return res(200, { users: [] });
     return res(200, { entries: [{ id: 5, at: Date.now(), user_id: null, ip: null, action: 'auth.login_failed', detail: { username: 'x' } }] });
   });
   render(<AuditPage />);
@@ -138,7 +136,6 @@ test('SystemPage lists every gateway with online state and last-seen time (moved
 
 test('AuditPage names the weekly-hours change in Thai', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url) => {
-    if (url === '/api/users') return res(200, { users: [] });
     if (url.startsWith('/api/audit')) return res(200, { entries: [{ id: 1, at: Date.now(), user_id: null, ip: null, action: 'devices.room.hours', detail: { id: 1, weekdays: [1, 6] } }] });
     return res(200, {});
   }));
