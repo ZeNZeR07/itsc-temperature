@@ -1,0 +1,48 @@
+import { test, expect } from 'vitest';
+import { buildPinCards } from './pinCards.js';
+
+const acs = [
+  { id: 2, code: 'AC-2', name: 'แอร์ 2', x_m: 9, y_m: 3, est_temp: 30.1, enough: true },
+  { id: 1, code: 'AC-1', name: 'แอร์ 1', x_m: 3, y_m: 3, est_temp: 24.2, enough: true },
+  { id: 3, code: 'AC-3', name: 'แอร์ 3', x_m: 15, y_m: 3, est_temp: null },
+  { id: 4, code: 'AC-4', name: 'แอร์ 4', x_m: 20, y_m: 3, est_temp: 24, enough: false },
+];
+const sensors = [
+  { sensorId: 1, name: 'โต๊ะกลาง', x_m: 6, y_m: 3, temp: 27.1, online: true, inRange: false },
+  { sensorId: 2, name: 'ประตู', x_m: 12, y_m: 3, temp: 24, online: true, inRange: true },
+  { sensorId: 3, name: 'ออฟ', x_m: 1, y_m: 3, temp: null, online: false, inRange: null },
+  { sensorId: 4, name: 'ไม่มีพิกัด', x_m: null, y_m: null, temp: 24, online: true, inRange: true },
+];
+
+test('mixes sensors and ACs, sorted left → right, skipping sensors without coordinates', () => {
+  const cards = buildPinCards({ acUnits: acs, sensors, tMin: 18, tMax: 26 });
+  expect(cards.map((c) => c.key)).toEqual(['sensor-3', 'ac-1', 'sensor-1', 'ac-2', 'sensor-2', 'ac-3', 'ac-4']);
+});
+
+test('sensor card: measured value without ~, status from range / online', () => {
+  const cards = buildPinCards({ acUnits: [], sensors, tMin: 18, tMax: 26 });
+  const by = Object.fromEntries(cards.map((c) => [c.key, c]));
+  expect(by['sensor-1']).toMatchObject({ kind: 'sensor', id: 1, title: 'โต๊ะกลาง', value: '27.1 °C', status: 'นอกช่วง', tone: 'bad' });
+  expect(by['sensor-2']).toMatchObject({ value: '24.0 °C', status: 'ปกติ', tone: 'ok' });
+  expect(by['sensor-3']).toMatchObject({ value: 'ออฟไลน์', status: 'ออฟไลน์', tone: 'off' });
+  expect(by['sensor-1'].value).not.toContain('~');
+});
+
+test('AC card: estimate with ~, never a % figure; range uses tMin/tMax passed in', () => {
+  const cards = buildPinCards({ acUnits: acs, sensors: [], tMin: 18, tMax: 26 });
+  const by = Object.fromEntries(cards.map((c) => [c.key, c]));
+  expect(by['ac-1']).toMatchObject({ kind: 'ac', id: 1, title: 'AC-1', subtitle: 'แอร์ 1', value: '~24.2 °C', status: 'ปกติ (ค่าประมาณ)', tone: 'ok' });
+  expect(by['ac-2']).toMatchObject({ value: '~30.1 °C', status: 'นอกช่วง (ค่าประมาณ)', tone: 'bad' });
+  expect(by['ac-3']).toMatchObject({ value: 'ไม่มีข้อมูล', status: 'ไม่มีข้อมูล', tone: 'off' });
+  expect(by['ac-4']).toMatchObject({ value: '~ ข้อมูลไม่พอ', status: 'ข้อมูลไม่พอ', tone: 'off' });
+  for (const c of cards) expect(`${c.value}${c.status}`).not.toMatch(/%/);
+  // thresholds come from settings, not hardcoded
+  const wide = buildPinCards({ acUnits: acs, sensors: [], tMin: 10, tMax: 40 });
+  expect(wide.find((c) => c.key === 'ac-2').tone).toBe('ok');
+});
+
+test('noDataReason replaces the bare ไม่มีข้อมูล on ACs without an estimate; draft items are tagged', () => {
+  const cards = buildPinCards({ acUnits: [{ ...acs[2], draft: true }], sensors: [], tMin: 18, tMax: 26, noDataReason: 'ห้องนี้ยังไม่มีเซนเซอร์' });
+  expect(cards[0].value).toBe('ห้องนี้ยังไม่มีเซนเซอร์');
+  expect(cards[0].draft).toBe(true);
+});

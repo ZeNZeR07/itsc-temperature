@@ -6,8 +6,10 @@ import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
 import { acEstimateText } from './acLabel.js';
 import { cameraFor, VIEWS } from './camera3d.js';
 import { clientToNdc, metresToWorld, pickPinOnRay, rayFloorHit, rayPlaneHit } from './coords.js';
+import { COARSE_QUERY, useMediaQuery } from '../hooks/useMediaQuery.js';
 import { createFloorEditor } from './floorEditor.js';
 import { gridToCanvas } from './heatColor.js';
+import { hint3d } from './hint3d.js';
 import { buildCoWorkingScene } from './scenes/coWorkingScene.js';
 
 // 1) uploaded .glb  2) built-in scene  3) auto-generated from the room size.
@@ -120,8 +122,9 @@ const SELECT = '#0284c7';
 const acHeight = (room) => (room.height_m ?? 3) - 0.1; // centre of a 0.2 m cassette under the ceiling
 
 const label = { fontSize: 12, background: 'rgba(255,255,255,.85)', padding: '1px 4px', borderRadius: 4, whiteSpace: 'nowrap', pointerEvents: 'none' };
-const labelStyle = (draft, sel) => ({
+const labelStyle = (draft, sel, compact = false) => ({
   ...label,
+  ...(compact ? { fontSize: 11, padding: '0 3px' } : null),
   border: sel ? `2px solid ${SELECT}` : draft ? `1px dashed ${GHOST}` : '1px solid transparent',
 });
 const DRAFT_TAG = ' (ยังไม่บันทึก)';
@@ -163,7 +166,8 @@ export function acLabelText(a, noDataReason = null) {
 // drei <Html> re-creates its React root whenever its DOM target changes, and r3f swaps the default target
 // (canvas parent -> events.connected) right after mount. The deferred unmount of the old root then wipes the
 // first label (AC-1 went blank). A fixed portal keeps the target stable so every label mounts exactly once.
-function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataReason }) {
+// `compact` (phones): labels are shortened (AC: code, sensor: value) so they do not pile up; the cards list has the rest.
+function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataReason, compact = false }) {
   const h = room.height_m ?? 3;
   return (
     <>
@@ -172,8 +176,8 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataR
         const sel = selected?.kind === 'ac' && selected.id === a.id;
         return (
           <Html key={`ac-${a.id}`} portal={portal} position={[dragging ? drag.x_m : a.x_m, h - 0.35, dragging ? drag.y_m : a.y_m]} center>
-            <div style={labelStyle(a.draft, sel)} data-testid="ac-label-3d" title={ESTIMATE_NOTE}>
-              {acLabelText(a, noDataReason)}
+            <div style={labelStyle(a.draft, sel, compact)} data-testid="ac-label-3d" title={ESTIMATE_NOTE}>
+              {compact ? a.code : acLabelText(a, noDataReason)}
               {a.draft ? DRAFT_TAG : ''}
             </div>
           </Html>
@@ -205,8 +209,8 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataR
                 </mesh>
               )}
               <Html portal={portal} center position={[0, 0.3, 0]}>
-                <div style={labelStyle(s.draft, sel)} className={out ? 'animate-blink' : undefined}>
-                  {s.name} {s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}
+                <div style={labelStyle(s.draft, sel, compact)} className={out ? 'animate-blink' : undefined} data-testid="sensor-label-3d">
+                  {compact ? '' : `${s.name} `}{s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}
                   {s.draft ? DRAFT_TAG : ''}
                 </div>
               </Html>
@@ -350,8 +354,9 @@ function FloorEditLayer({ editor, container, sensors, acUnits, room, tool, selec
  */
 export default function Plan3D({
   room, acUnits = [], sensors = [], heatmap = null, tMin, tMax, onUnsupported, noDataReason = null,
-  tool = null, onPlace, onMove, onPointer, onSelect, selectable = false, selected = null, marker = null,
+  tool = null, onPlace, onMove, onPointer, onSelect, selectable = false, selected = null, marker = null, compact = false,
 }) {
+  const coarse = useMediaQuery(COARSE_QUERY);
   const supported = useMemo(() => hasWebGL(), []);
   const [view, setView] = useState('oblique');
   const [viewNonce, setViewNonce] = useState(0);
@@ -409,10 +414,10 @@ export default function Plan3D({
             {text}
           </button>
         ))}
-        <span className="text-xs text-slate-500">ลากเพื่อหมุน · คลิกขวาลากเพื่อเลื่อน · เลื่อนล้อเมาส์เพื่อซูม</span>
+        <span data-testid="hint-3d" className="text-xs text-slate-500">{hint3d(coarse)}</span>
       </div>
       {/* no text selection while dragging; labels of points outside the view must not spill onto the page */}
-      <div ref={overlayRef} style={{ position: 'relative', width: '100%', height: 480, overflow: 'hidden', userSelect: 'none', touchAction: 'none' }} className="rounded border border-slate-300 bg-slate-100">
+      <div ref={overlayRef} style={{ position: 'relative', width: '100%', height: compact ? 360 : 480, overflow: 'hidden', userSelect: 'none', touchAction: 'none' }} className="rounded border border-slate-300 bg-slate-100">
         <Canvas camera={{ position, fov: 45, near: 0.1, far: 200 }}>
           <ambientLight intensity={0.8} />
           <directionalLight position={[room.width_m / 2, 20, room.depth_m + 10]} intensity={0.8} />
@@ -425,7 +430,7 @@ export default function Plan3D({
           </Suspense>
           <HeatFloor room={room} heatmap={heatmap} tMin={tMin} tMax={tMax} />
           <AcUnits3D room={room} acUnits={acUnits} drag={edit.drag} selected={selected} />
-          <Pins room={room} acUnits={acUnits} sensors={sensors} portal={overlayRef} drag={edit.drag} movable={tool === 'move'} selected={selected} noDataReason={noDataReason} />
+          <Pins room={room} acUnits={acUnits} sensors={sensors} portal={overlayRef} drag={edit.drag} movable={tool === 'move'} selected={selected} noDataReason={noDataReason} compact={compact} />
           <GroundMarker pointer={marker ?? edit.pointer} drag={marker ? null : edit.drag} ac={!!marker || tool === 'place-ac'} room={room} />
           <OrbitControls makeDefault />
           <CameraRig view={view} room={room} nonce={viewNonce} />

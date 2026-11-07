@@ -221,3 +221,46 @@ test('noDataReason never hides a real estimate', () => {
   render(<Plan2D room={room} acUnits={acUnits.slice(0, 1)} sensors={[]} noDataReason="ห้องนี้ยังไม่มีเซนเซอร์" tMin={18} tMax={26} />);
   expect(screen.getByTestId('ac-pin').textContent).toContain('~24.2 °C');
 });
+
+// ---- t8: phone layout ---------------------------------------------------------------------------------
+test('compact: zoom +/- controls scale the plan width and clamp; reset returns to 100%', () => {
+  const { container } = render(<Plan2D room={room} acUnits={acUnits} sensors={[]} tMin={18} tMax={26} compact />);
+  const zoomBox = screen.getByTestId('plan-zoom-inner');
+  expect(zoomBox.style.width).toBe('100%');
+  expect(screen.getByRole('button', { name: 'ซูมออก' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'ซูมเข้า' }));
+  expect(parseFloat(zoomBox.style.width)).toBeGreaterThan(100);
+  expect(screen.getByTestId('plan-zoom-level')).not.toHaveTextContent('100%');
+  fireEvent.click(screen.getByRole('button', { name: 'ซูมเข้า' }));
+  fireEvent.click(screen.getByRole('button', { name: 'ซูมเข้า' }));
+  fireEvent.click(screen.getByRole('button', { name: 'ซูมเข้า' }));
+  fireEvent.click(screen.getByRole('button', { name: 'ซูมเข้า' }));
+  expect(screen.getByRole('button', { name: 'ซูมเข้า' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'รีเซ็ตซูม' }));
+  expect(zoomBox.style.width).toBe('100%');
+  // the metre viewBox is untouched so clicks still map to metres
+  expect(container.querySelector('svg').getAttribute('viewBox')).toBe('0 0 23.88 6.31');
+});
+
+test('not compact: no zoom controls', () => {
+  render(<Plan2D room={room} acUnits={acUnits} sensors={[]} tMin={18} tMax={26} />);
+  expect(screen.queryByRole('button', { name: 'ซูมเข้า' })).not.toBeInTheDocument();
+  expect(screen.queryByTestId('plan-zoom-inner')).not.toBeInTheDocument();
+});
+
+test('compact: overlapping labels are hidden (pins stay), fewer labels than pins', () => {
+  const crowded = [1, 2, 3, 4].map((n) => ({ id: n, code: `AC-${n}`, x_m: 2 + n * 0.8, y_m: 3, est_temp: 24.2 }));
+  render(<Plan2D room={room} acUnits={crowded} sensors={[]} tMin={18} tMax={26} compact />);
+  expect(screen.getAllByTestId('ac-pin')).toHaveLength(4);
+  const labels = screen.getAllByTestId('pin-label');
+  expect(labels.length).toBeGreaterThan(0);
+  expect(labels.length).toBeLessThan(4);
+});
+
+test('compact: well-spaced labels all stay, and labels never show a % figure', () => {
+  render(<Plan2D room={room} acUnits={acUnits} sensors={[]} tMin={18} tMax={26} compact />);
+  const labels = screen.getAllByTestId('pin-label');
+  expect(labels).toHaveLength(4);
+  expect(labels[0]).toHaveTextContent('AC-1 ~24.2 °C');
+  for (const l of labels) expect(l.textContent).not.toMatch(/%/);
+});

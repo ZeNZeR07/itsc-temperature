@@ -8,11 +8,14 @@ import {
   applyDraft, canRedo, canUndo, draftReducer, initialDraft, listChanges, nextAcDefaults, summarize,
 } from '../floorplan/floorDraft.js';
 import Legend from '../floorplan/Legend.jsx';
+import PinCardList from '../floorplan/PinCardList.jsx';
+import { buildPinCards } from '../floorplan/pinCards.js';
 import PinPanel from '../floorplan/PinPanel.jsx';
 import Plan2D from '../floorplan/Plan2D.jsx';
 import { failureMessage, saveChanges } from '../floorplan/saveDraft.js';
 import { LEAVE_CONFIRM, useUnsavedGuard } from '../floorplan/useUnsavedGuard.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
+import { NARROW_QUERY, useMediaQuery } from '../hooks/useMediaQuery.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { roomNoDataReason } from '../lib/acReason.js';
 import { errorMessage } from '../lib/errors.js';
@@ -26,6 +29,7 @@ const isTyping = (el) => el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'S
 export default function FloorplanPage() {
   const { user } = useAuth();
   const settings = usePublicSettings();
+  const narrow = useMediaQuery(NARROW_QUERY); // phone layout: cards under the plan, zoom controls, shorter labels
   const params = new URLSearchParams(window.location.search);
 
   const [rooms, setRooms] = useState([]);
@@ -140,6 +144,10 @@ export default function FloorplanPage() {
   const activeCodes = view.acs.map((a) => a.code);
   // why the room shows no data at all (no sensors / all offline); null while at least one placed sensor is online
   const noDataReason = useMemo(() => roomNoDataReason(sensors), [sensors]);
+  const cards = useMemo(
+    () => (settings ? buildPinCards({ acUnits: acPins, sensors: view.sensors, tMin: settings.temp_min, tMax: settings.temp_max, noDataReason }) : []),
+    [acPins, view.sensors, settings, noDataReason],
+  );
   const pickable = allSensors.filter((s) => s.room_id === roomId || s.state === 'unassigned');
 
   // server copies, used as the "before" of an item the first time the draft touches it
@@ -501,6 +509,7 @@ export default function FloorplanPage() {
                     onMove={onMove}
                     onPointer={setPointer}
                     selectable
+                    compact={narrow}
                     noDataReason={noDataReason}
                     selected={selectedItem ? selected : null}
                     onSelect={onSelect}
@@ -530,6 +539,7 @@ export default function FloorplanPage() {
                   selected={selectedItem ? selected : null}
                   showGrid={showGrid}
                   marker={pendingAc}
+                  compact={narrow}
                 />
               )}
             </div>
@@ -559,6 +569,14 @@ export default function FloorplanPage() {
             )}
           </div>
           <Legend tMin={settings.temp_min} tMax={settings.temp_max} />
+          {narrow && (
+            <PinCardList
+              cards={cards}
+              selectableKinds={isAdmin ? ['ac', 'sensor'] : ['ac']}
+              selected={selectedItem ? selected : null}
+              onSelect={onSelect}
+            />
+          )}
         </section>
       )}
     </div>

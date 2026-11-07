@@ -1,0 +1,57 @@
+const TONE = {
+  ok: 'border-green-300 bg-green-50 text-green-900',
+  bad: 'border-red-300 bg-red-50 text-red-900',
+  off: 'border-slate-300 bg-slate-50 text-slate-800',
+};
+const KIND = { ac: 'แอร์', sensor: 'เซนเซอร์' };
+
+/**
+ * Phone layout: sensors and ACs as cards under the plan (already sorted left → right by buildPinCards).
+ * A card whose kind is in `selectableKinds` is a button that calls onSelect({kind, id}); `selected` highlights one.
+ */
+export default function PinCardList({ cards, selectableKinds = [], onSelect, selected = null }) {
+  if (cards.length === 0) return <p className="text-sm text-slate-500">ยังไม่มีเซนเซอร์หรือแอร์บนผัง</p>;
+  return (
+    <ul aria-label="รายการเซนเซอร์และแอร์" className="grid grid-cols-1 gap-2">
+      {cards.map((c) => {
+        const body = (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-slate-600">
+                {KIND[c.kind]}
+                {c.draft ? ' · ยังไม่บันทึก' : ''}
+              </span>
+              <span className="block break-words text-base font-semibold">
+                {c.title}
+                {c.subtitle && <span className="ml-1 text-sm font-normal text-slate-600">{c.subtitle}</span>}
+              </span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span className="block text-lg font-semibold tabular-nums">{c.value}</span>
+              <span className="block text-sm">{c.status}</span>
+            </span>
+          </>
+        );
+        const cls = `flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left ${TONE[c.tone]} ${
+          selected?.kind === c.kind && selected.id === c.id ? 'ring-2 ring-sky-600' : ''
+        } ${c.draft ? 'border-dashed' : ''}`;
+        return (
+          <li key={c.key} data-testid="pin-card" data-kind={c.kind}>
+            {selectableKinds.includes(c.kind) ? (
+              <button
+                type="button"
+                className={`${cls} min-h-12`}
+                aria-pressed={selected?.kind === c.kind && selected.id === c.id}
+                onClick={() => onSelect?.({ kind: c.kind, id: c.id })}
+              >
+                {body}
+              </button>
+            ) : (
+              <div className={cls}>{body}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

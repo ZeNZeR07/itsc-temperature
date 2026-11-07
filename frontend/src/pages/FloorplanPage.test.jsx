@@ -1,5 +1,5 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import FloorplanPage from './FloorplanPage.jsx';
@@ -204,3 +204,51 @@ test('a room without sensors says ห้องนี้ยังไม่มี�
   expect(screen.queryByText('ไม่มีข้อมูล heatmap')).not.toBeInTheDocument();
 });
 
+
+// ---- t8: phone layout (cards list under the plan) ------------------------------------------------------
+function stubMatchMedia(matching) {
+  vi.stubGlobal('matchMedia', (q) => ({
+    matches: matching.some((m) => q.includes(m)),
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+  }));
+}
+
+test('narrow screen: the cards list shows sensors and ACs left → right, with value and status', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  stubMatchMedia(['max-width: 640px']);
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  const list = await screen.findByRole('list', { name: 'รายการเซนเซอร์และแอร์' });
+  await waitFor(() => expect(within(list).getAllByTestId('pin-card')).toHaveLength(2));
+  const [first, second] = within(list).getAllByTestId('pin-card');
+  expect(first).toHaveTextContent('AC-1'); // x 2.985 < sensor at x 6
+  await waitFor(() => expect(first).toHaveTextContent('~24.5 °C'));
+  expect(second).toHaveTextContent('โต๊ะกลาง');
+  expect(second).toHaveTextContent('24.0 °C');
+  expect(second).toHaveTextContent('ปกติ');
+  expect(screen.getByRole('button', { name: 'ซูมเข้า' })).toBeInTheDocument();
+});
+
+test('narrow screen: tapping an AC card opens the AC detail; a viewer cannot open a sensor card', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  stubMatchMedia(['max-width: 640px']);
+  stubStats();
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  const list = await screen.findByRole('list', { name: 'รายการเซนเซอร์และแอร์' });
+  await waitFor(() => expect(within(list).getAllByTestId('pin-card')).toHaveLength(2));
+  expect(within(list).queryByRole('button', { name: /โต๊ะกลาง/ })).not.toBeInTheDocument();
+  await userEvent.click(within(list).getByRole('button', { name: /AC-1/ }));
+  expect(await screen.findByRole('complementary', { name: 'รายละเอียดแอร์' })).toBeInTheDocument();
+});
+
+test('wide screen: no cards list and no zoom controls', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  stubMatchMedia([]);
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  await screen.findByTestId('ac-pin');
+  expect(screen.queryByRole('list', { name: 'รายการเซนเซอร์และแอร์' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'ซูมเข้า' })).not.toBeInTheDocument();
+});

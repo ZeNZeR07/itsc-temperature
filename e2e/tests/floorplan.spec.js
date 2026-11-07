@@ -224,3 +224,77 @@ test.describe('viewer AC detail', () => {
     await expect(panel).toHaveCount(0);
   });
 });
+
+// ---- t8: floor plan on a phone ----------------------------------------------------------------------------
+test.describe('phone 390x844', () => {
+  test.use({ storageState: storageStateFor('viewer'), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('cards list under the plan is visible, readable and sorted left → right', async ({ page }) => {
+    await page.goto('/floorplan');
+    const list = page.getByRole('list', { name: 'รายการเซนเซอร์และแอร์' });
+    await expect(list).toBeVisible();
+    const cards = list.getByTestId('pin-card');
+    await expect(cards).toHaveCount(7); // 4 ACs + 3 sensors on the seeded room
+    await cards.first().scrollIntoViewIfNeeded();
+
+    // every card has a name and a value; AC values are estimates (~) or a reason, never a % figure
+    const texts = await cards.allInnerTexts();
+    for (const t of texts) expect(t).not.toMatch(/%/);
+    const acTexts = texts.filter((t) => /AC-\d/.test(t));
+    expect(acTexts).toHaveLength(4);
+    for (const t of acTexts) expect(t, t).toMatch(/~|ไม่มีข้อมูล|ยังไม่มีเซนเซอร์|ออฟไลน์|ทั้งหมด/);
+
+    // readable: text at least 14px, card fits inside the 390px screen
+    const sizes = await cards.first().evaluate((el) => [...el.querySelectorAll('span')].map((n) => parseFloat(getComputedStyle(n).fontSize)));
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(14);
+    for (const i of [0, 3, 6]) {
+      const b = await cards.nth(i).boundingBox();
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(390);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+
+    // sorted by position: AC-1 .. AC-4 appear in order
+    const order = acTexts.map((t) => Number(t.match(/AC-(\d)/)[1]));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+
+    // the plan itself stays inside the screen, and labels are at a readable size
+    const plan = page.getByRole('img', { name: /^ผังห้อง/ });
+    const pb = await plan.boundingBox();
+    expect(pb.x + pb.width).toBeLessThanOrEqual(390);
+    const labelPx = await page.getByTestId('pin-label').first().evaluate((el) => el.getBoundingClientRect().height);
+    expect(labelPx).toBeGreaterThanOrEqual(8);
+  });
+
+  test('zoom + widens the plan and it scrolls inside its own box; reset brings it back', async ({ page }) => {
+    await page.goto('/floorplan');
+    const inner = page.getByTestId('plan-zoom-inner');
+    const w0 = (await inner.boundingBox()).width;
+    await page.getByRole('button', { name: 'ซูมเข้า' }).click();
+    await page.getByRole('button', { name: 'ซูมเข้า' }).click();
+    await expect.poll(async () => (await inner.boundingBox()).width).toBeGreaterThan(w0 * 1.9);
+    // zooming scrolls the plan box, not the whole page sideways
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'รีเซ็ตซูม' }).click();
+    await expect.poll(async () => Math.round((await inner.boundingBox()).width)).toBe(Math.round(w0));
+  });
+
+  test('tapping an AC card opens its read-only detail', async ({ page }) => {
+    await page.goto('/floorplan');
+    await page.getByRole('list', { name: 'รายการเซนเซอร์และแอร์' }).getByRole('button', { name: /AC-1/ }).click();
+    await expect(page.getByRole('complementary', { name: 'รายละเอียดแอร์' })).toBeVisible();
+  });
+
+  test('3D shows the touch hint (fingers), not the mouse hint', async ({ page }) => {
+    await page.goto('/floorplan');
+    await page.getByRole('button', { name: '3D', exact: true }).click();
+    await expect(page.locator('canvas')).toBeVisible();
+    const hint = page.getByTestId('hint-3d');
+    await expect(hint).toContainText('นิ้ว');
+    await expect(hint).not.toContainText('เมาส์');
+    // compact 3D labels: short AC codes only, and the cards list is still under the view
+    await expect(page.getByTestId('ac-label-3d')).toHaveCount(4);
+    for (const t of await page.getByTestId('ac-label-3d').allInnerTexts()) expect(t).toMatch(/^AC-\d$/);
+    await expect(page.getByRole('list', { name: 'รายการเซนเซอร์และแอร์' })).toBeVisible();
+  });
+});

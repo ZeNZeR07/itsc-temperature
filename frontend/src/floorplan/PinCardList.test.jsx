@@ -1,0 +1,36 @@
+import { test, expect, vi } from 'vitest';
+import { render, screen, within, fireEvent } from '@testing-library/react';
+import PinCardList from './PinCardList.jsx';
+
+const cards = [
+  { key: 'sensor-1', kind: 'sensor', id: 1, title: 'โต๊ะกลาง', subtitle: null, value: '27.1 °C', status: 'นอกช่วง', tone: 'bad', draft: false },
+  { key: 'ac-1', kind: 'ac', id: 1, title: 'AC-1', subtitle: 'แอร์ 1', value: '~24.2 °C', status: 'ปกติ (ค่าประมาณ)', tone: 'ok', draft: true },
+];
+
+test('renders a labelled list with one card per item: name, value, status', () => {
+  render(<PinCardList cards={cards} />);
+  const list = screen.getByRole('list', { name: 'รายการเซนเซอร์และแอร์' });
+  const items = within(list).getAllByTestId('pin-card');
+  expect(items).toHaveLength(2);
+  expect(items[0]).toHaveTextContent('โต๊ะกลาง');
+  expect(items[0]).toHaveTextContent('27.1 °C');
+  expect(items[0]).toHaveTextContent('นอกช่วง');
+  expect(items[1]).toHaveTextContent('AC-1');
+  expect(items[1]).toHaveTextContent('~24.2 °C');
+  expect(items[1]).toHaveTextContent('ยังไม่บันทึก');
+});
+
+test('a card of a selectable kind is a button that selects; others are plain text', () => {
+  const onSelect = vi.fn();
+  render(<PinCardList cards={cards} selectableKinds={['ac']} onSelect={onSelect} selected={{ kind: 'ac', id: 1 }} />);
+  expect(screen.queryByRole('button', { name: /โต๊ะกลาง/ })).not.toBeInTheDocument();
+  const btn = screen.getByRole('button', { name: /AC-1/ });
+  expect(btn).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(btn);
+  expect(onSelect).toHaveBeenCalledWith({ kind: 'ac', id: 1 });
+});
+
+test('empty list shows a Thai note', () => {
+  render(<PinCardList cards={[]} />);
+  expect(screen.getByText('ยังไม่มีเซนเซอร์หรือแอร์บนผัง')).toBeInTheDocument();
+});

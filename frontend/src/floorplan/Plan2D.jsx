@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
 import { acEstimateText } from './acLabel.js';
 import { pixelToMetres } from './coords.js';
 import { gridToDataUrl } from './heatColor.js';
+import { labelFontMetres, nextZoom, pickVisibleLabels, ZOOM_STEPS } from './labelLayout.js';
 
 const AC_SIZE = 0.84;
 const SENSOR_R = 0.25;
@@ -24,17 +25,34 @@ const ticks = (len, step) => Array.from({ length: Math.floor(len / step) + 1 }, 
  * `showGrid`   -> 1 m grid on the plan plus metre rulers along the top and left edges (editing mode).
  * `marker`     -> {x_m, y_m} of an AC that is being added (its code/name form is open).
  * `noDataReason` -> why the room has no data (e.g. no sensors); replaces the bare "ไม่มีข้อมูล" on AC labels and the heatmap note.
+ * `compact`    -> phone layout: zoom +/- controls (the plan scrolls when zoomed), labels at a constant readable size
+ *                 and any label that would overlap another is hidden (the cards list under the plan has every value).
  * Pins with `draft: true` (changed but not saved) get a dashed outline.
  */
 export default function Plan2D({
   room, acUnits = [], sensors = [], heatmap = null, tMin, tMax, planUrl = null,
   editable = false, draggable = false, onPlace, onMove, onPointer, onSelect, selected = null,
-  showGrid = false, marker = null, noDataReason = null,
+  showGrid = false, marker = null, noDataReason = null, compact = false,
 }) {
   const svgRef = useRef(null);
   const [drag, setDrag] = useState(null);
   const [hover, setHover] = useState(null);
   const justDragged = useRef(false);
+  const [zoom, setZoom] = useState(1);
+  const [basePx, setBasePx] = useState(358);
+  const scrollRef = useRef(null);
+
+  // width of the plan at zoom 1, to keep labels the same size on screen while zooming
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!compact || !el) return undefined;
+    const measure = () => el.clientWidth > 0 && setBasePx(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [compact]);
 
   const heatUrl = useMemo(() => gridToDataUrl(heatmap, tMin, tMax), [heatmap, tMin, tMax]);
 
@@ -107,6 +125,27 @@ export default function Plan2D({
 
   const W = room.width_m;
   const D = room.depth_m;
+
+  // compact: label text per pin (ACs first, so a sensor label yields to an AC label), minus the overlapping ones
+  const font = compact ? labelFontMetres({ roomWidth: W, basePx, zoom }) : FONT;
+  const placedSensors = sensors.filter((s) => s.x_m != null && s.y_m != null);
+  const labelOf = {};
+  if (compact) {
+    const items = [];
+    for (const ac of acUnits) {
+      const { x, y } = pos('ac', ac.id, ac.x_m, ac.y_m);
+      const text = `${ac.code} ${acEstimateText(ac, noDataReason)}`;
+      items.push({ key: `ac-${ac.id}`, x, y: y + AC_SIZE / 2 + font * 1.1, text });
+    }
+    for (const s of placedSensors) {
+      const { x, y } = pos('sensor', s.sensorId, s.x_m, s.y_m);
+      const text = `${s.name} ${s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}`;
+      items.push({ key: `sensor-${s.sensorId}`, x, y: y - SENSOR_R - 0.12, text });
+    }
+    const visible = pickVisibleLabels(items, font);
+    for (const it of items) if (visible.has(it.key)) labelOf[it.key] = it;
+  }
+
   const svg = (
     <svg
       ref={svgRef}
@@ -138,7 +177,7 @@ export default function Plan2D({
         </g>
       )}
       {noHeat && (
-        <text x={room.width_m / 2} y={room.depth_m - 0.3} fontSize={FONT} textAnchor="middle" fill="#64748b" pointerEvents="none">
+        <text x={room.width_m / 2} y={room.depth_m - 0.3} fontSize={font} textAnchor="middle" fill="#64748b" pointerEvents="none">
           {noDataReason ?? 'ไม่มีข้อมูล heatmap'}
         </text>
       )}
@@ -163,16 +202,25 @@ export default function Plan2D({
               strokeWidth={isSel('ac', ac.id) ? 0.12 : 0.06}
               strokeDasharray={ac.draft ? DASH : undefined}
             />
-            <text x={x} y={y + FONT / 3} fontSize={FONT} textAnchor="middle" fill="#0f172a" fontWeight="bold">{ac.code}</text>
-            <text x={x} y={y + AC_SIZE / 2 + FONT * 1.1} fontSize={FONT} textAnchor="middle" fill="#0f172a">
-              {acEstimateText(ac, noDataReason)}
-            </text>
+            {compact ? (
+              labelOf[`ac-${ac.id}`] && (
+                <text data-testid="pin-label" x={x} y={labelOf[`ac-${ac.id}`].y} fontSize={font} textAnchor="middle" fill="#0f172a" fontWeight="bold" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
+                  {labelOf[`ac-${ac.id}`].text}
+                </text>
+              )
+            ) : (
+              <>
+                <text x={x} y={y + FONT / 3} fontSize={FONT} textAnchor="middle" fill="#0f172a" fontWeight="bold">{ac.code}</text>
+                <text x={x} y={y + AC_SIZE / 2 + FONT * 1.1} fontSize={FONT} textAnchor="middle" fill="#0f172a">
+                  {acEstimateText(ac, noDataReason)}
+                </text>
+              </>
+            )}
           </g>
         );
       })}
 
-      {sensors
-        .filter((s) => s.x_m != null && s.y_m != null)
+      {placedSensors
         .map((s) => {
           const { x, y } = pos('sensor', s.sensorId, s.x_m, s.y_m);
           const out = s.online && s.inRange === false;
@@ -194,9 +242,17 @@ export default function Plan2D({
                 strokeDasharray={s.draft ? DASH : undefined}
                 className={out ? 'animate-blink' : undefined}
               />
-              <text x={x} y={y - SENSOR_R - 0.12} fontSize={FONT} textAnchor="middle" fill="#0f172a">
-                {s.name} {s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}
-              </text>
+              {compact ? (
+                labelOf[`sensor-${s.sensorId}`] && (
+                  <text data-testid="pin-label" x={x} y={y - SENSOR_R - 0.12} fontSize={font} textAnchor="middle" fill="#0f172a" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
+                    {labelOf[`sensor-${s.sensorId}`].text}
+                  </text>
+                )
+              ) : (
+                <text x={x} y={y - SENSOR_R - 0.12} fontSize={FONT} textAnchor="middle" fill="#0f172a">
+                  {s.name} {s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}
+                </text>
+              )}
             </g>
           );
         })}
@@ -219,7 +275,25 @@ export default function Plan2D({
     </svg>
   );
 
-  if (!showGrid) return svg;
+  const body = showGrid ? withRulers(svg, W, D) : svg;
+  if (!compact) return body;
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2" role="group" aria-label="ซูมผัง">
+        <button type="button" aria-label="ซูมออก" disabled={zoom <= ZOOM_STEPS[0]} onClick={() => setZoom((z) => nextZoom(z, -1))} className="h-11 w-11 rounded border bg-white text-xl disabled:opacity-40">−</button>
+        <button type="button" aria-label="ซูมเข้า" disabled={zoom >= ZOOM_STEPS.at(-1)} onClick={() => setZoom((z) => nextZoom(z, 1))} className="h-11 w-11 rounded border bg-white text-xl disabled:opacity-40">+</button>
+        <button type="button" aria-label="รีเซ็ตซูม" disabled={zoom === 1} onClick={() => setZoom(1)} className="h-11 rounded border bg-white px-3 text-sm disabled:opacity-40">รีเซ็ต</button>
+        <span data-testid="plan-zoom-level" className="text-sm text-slate-600">{Math.round(zoom * 100)}%</span>
+        {zoom > 1 && <span className="text-xs text-slate-500">ลากเพื่อเลื่อนดูผัง</span>}
+      </div>
+      <div ref={scrollRef} className="overflow-auto rounded" style={{ touchAction: 'pan-x pan-y' }}>
+        <div data-testid="plan-zoom-inner" style={{ width: `${zoom * 100}%` }}>{body}</div>
+      </div>
+    </div>
+  );
+}
+
+function withRulers(svg, W, D) {
   const sx = rulerStep(W);
   const sy = rulerStep(D);
   return (
