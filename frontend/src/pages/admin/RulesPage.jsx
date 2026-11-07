@@ -217,9 +217,94 @@ function RuleCard({ rule, settings }) {
   );
 }
 
+// Mirrors backend settings/routes.js (TEMP_BOUNDS): 0–50 °C, max at least 1 °C above min.
+const TEMP_BOUNDS = { min: 0, max: 50, minGap: 1 };
+
+function checkThresholds(minV, maxV) {
+  const e = {};
+  for (const [k, v] of [['temp_min', minV], ['temp_max', maxV]]) {
+    const s = String(v).trim();
+    if (!num(s)) e[k] = 'กรุณากรอกตัวเลข';
+    else if (Number(s) < TEMP_BOUNDS.min || Number(s) > TEMP_BOUNDS.max) e[k] = `ต้องอยู่ระหว่าง ${TEMP_BOUNDS.min} ถึง ${TEMP_BOUNDS.max}`;
+  }
+  if (!e.temp_min && !e.temp_max && Number(maxV) - Number(minV) < TEMP_BOUNDS.minGap) {
+    e.temp_min = `ต้องน้อยกว่าอุณหภูมิสูงสุดอย่างน้อย ${TEMP_BOUNDS.minGap} °C`;
+  }
+  return e;
+}
+
+// The comfort range (settings temp_min / temp_max) that drives the "temperature out of range" rule,
+// AC rule C, heatmap colours, statistics and reports. Admin edits; staff only see it.
+function ThresholdsCard({ settings, onSaved }) {
+  const canEdit = useCanEdit();
+  const [minV, setMinV] = useState('');
+  const [maxV, setMaxV] = useState('');
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const loaded = settings?.temp_min != null && settings?.temp_max != null;
+  const savedMin = loaded ? String(settings.temp_min) : '';
+  const savedMax = loaded ? String(settings.temp_max) : '';
+  // (re)load the inputs whenever the saved range changes (first load, or after a successful save)
+  useEffect(() => {
+    setMinV(savedMin);
+    setMaxV(savedMax);
+  }, [savedMin, savedMax]);
+  const dirty = loaded && (minV !== savedMin || maxV !== savedMax);
+
+  async function save(e) {
+    e.preventDefault();
+    setError(null);
+    const errs = checkThresholds(minV, maxV);
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setBusy(true);
+    try {
+      const out = await apiFetch('/api/settings/thresholds', { method: 'PUT', body: { temp_min: Number(minV), temp_max: Number(maxV) } });
+      onSaved({ temp_min: out.temp_min, temp_max: out.temp_max });
+      toast('บันทึกเกณฑ์อุณหภูมิแล้ว');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = 'block w-32 rounded-md border border-slate-300 px-2 py-1.5 aria-[invalid=true]:border-red-500';
+  return (
+    <form noValidate data-testid="thresholds-card" onSubmit={save} className="bg-white rounded-xl shadow p-4 space-y-3 border-l-4 border-emerald-500">
+      <div>
+        <h2 className="font-medium">เกณฑ์อุณหภูมิ (ช่วงที่ถือว่าปกติ)</h2>
+        <p className="text-sm text-slate-600">
+          {loaded ? <>ปัจจุบัน <strong>{formatRange(settings.temp_min, settings.temp_max)}</strong> — </> : null}
+          ใช้กับกฎ “อุณหภูมินอกเกณฑ์”, กฎแอร์ที่ยังร้อนหลังเปิดศูนย์, สีแผนที่ความร้อน, สถิติ และรายงาน
+          {canEdit ? ' (มีผลทันทีหลังบันทึก)' : ' (ดูได้อย่างเดียว — การแก้ไขทำได้เฉพาะผู้ดูแลระบบ)'}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-4">
+        <Field label="อุณหภูมิต่ำสุด (°C)" hint="ต่ำกว่านี้ถือว่าเย็นเกินไป" error={errors.temp_min} className="max-w-[14rem]">
+          <input type="number" step="any" disabled={!canEdit || !loaded} value={minV} onChange={(e) => setMinV(e.target.value)} className={field} />
+        </Field>
+        <Field label="อุณหภูมิสูงสุด (°C)" hint={`สูงกว่านี้ถือว่าร้อนเกินไป (0–${TEMP_BOUNDS.max} °C และห่างจากค่าต่ำสุดอย่างน้อย ${TEMP_BOUNDS.minGap} °C)`} error={errors.temp_max} className="max-w-[14rem]">
+          <input type="number" step="any" disabled={!canEdit || !loaded} value={maxV} onChange={(e) => setMaxV(e.target.value)} className={field} />
+        </Field>
+      </div>
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={busy || !loaded} className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50">บันทึกเกณฑ์อุณหภูมิ</button>
+          {dirty && <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>}
+        </div>
+      )}
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    </form>
+  );
+}
+
 export default function RulesPage() {
   const canEdit = useCanEdit();
-  const settings = usePublicSettings();
+  const fetched = usePublicSettings();
+  const [saved, setSaved] = useState(null);
+  const settings = saved ?? fetched; // after a save the new range wins over the one fetched on mount
   const [rules, setRules] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
@@ -227,18 +312,13 @@ export default function RulesPage() {
       .then((d) => setRules(d.rules ?? []))
       .catch((e) => setError(errorMessage(e)));
   }, []);
-  const band = settings?.temp_min != null && settings?.temp_max != null;
   return (
     <div className="space-y-4">
       <PageHeader
         title="กฎแจ้งเตือน"
         description={canEdit ? 'เปิด/ปิดกฎและปรับค่าที่ใช้ตัดสินว่าเมื่อไรจะเปิดเหตุการณ์และส่ง Telegram — สวิตช์มีผลทันที ส่วนตัวเลขต้องกด “บันทึก”' : 'ดูกฎและค่าที่ใช้ตัดสินว่าเมื่อไรจะเปิดเหตุการณ์และส่ง Telegram (ดูได้อย่างเดียว — การแก้ไขทำได้เฉพาะผู้ดูแลระบบ)'}
       />
-      {band && (
-        <Notice tone="info">
-          เกณฑ์อุณหภูมิปัจจุบัน <strong>{formatRange(settings.temp_min, settings.temp_max)}</strong> — เก็บในฐานข้อมูลระบบ ยังแก้จากหน้าเว็บไม่ได้ ถ้าต้องการเปลี่ยนให้ติดต่อผู้ดูแลเซิร์ฟเวอร์
-        </Notice>
-      )}
+      <ThresholdsCard settings={settings} onSaved={setSaved} />
       {error && <Notice tone="error">{error}</Notice>}
       {rules === null && !error && <LoadingState />}
       {(rules ?? []).map((r) => (

@@ -1,7 +1,32 @@
 import { Router } from 'express';
+import { z } from 'zod';
+import { validate } from '../../core/http.js';
 
-export function createSettingsRoutes({ settings }) {
+// Sane bounds for an indoor comfort band; the gap keeps min < max with a usable width.
+export const TEMP_BOUNDS = { min: 0, max: 50, minGap: 1 };
+
+const thresholdsBody = z
+  .strictObject({
+    temp_min: z.number().min(TEMP_BOUNDS.min).max(TEMP_BOUNDS.max),
+    temp_max: z.number().min(TEMP_BOUNDS.min).max(TEMP_BOUNDS.max),
+  })
+  .refine((b) => b.temp_max - b.temp_min >= TEMP_BOUNDS.minGap, {
+    message: `temp_max must be at least ${TEMP_BOUNDS.minGap} °C above temp_min`,
+    path: ['temp_max'],
+  });
+
+export function createSettingsRoutes({ settings, audit, requireAuth, requireRole }) {
   const router = Router();
   router.get('/public', (req, res) => res.json(settings.getPublic()));
+  // The comfort range used by the temp_out_of_range rule, AC rule C, heatmap colours, reports and statistics.
+  router.put('/thresholds', requireAuth, requireRole('admin'), validate({ body: thresholdsBody }), (req, res) => {
+    const { temp_min, temp_max } = req.valid.body;
+    const from = settings.getPublic();
+    settings.set('temp_min', temp_min);
+    settings.set('temp_max', temp_max);
+    const to = settings.getPublic();
+    audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'settings.thresholds', detail: { from, to } });
+    res.json(to);
+  });
   return router;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatDateTime } from '../../lib/format.js';
@@ -6,6 +6,7 @@ import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import Notice from '../../components/Notice.jsx';
+import Field, { inputClass } from '../../components/Field.jsx';
 
 const PAGE = 100;
 
@@ -24,6 +25,7 @@ const ACTION_LABEL = {
   'devices.ac.update': 'แก้ไขแอร์',
   'devices.ac.delete': 'ปิดใช้แอร์',
   'rules.update': 'แก้ไขกฎแจ้งเตือน',
+  'settings.thresholds': 'แก้ไขเกณฑ์อุณหภูมิ',
   'notifier.settings_update': 'ตั้งค่า Telegram',
   'notifier.test': 'ส่งข้อความทดสอบ Telegram',
   'calibration.start': 'เริ่มสอบเทียบเซนเซอร์',
@@ -43,6 +45,11 @@ export function actionLabel(action) {
   return null;
 }
 
+const actionOptionLabel = (code) => {
+  const label = actionLabel(code);
+  return label ? `${label} (${code})` : code;
+};
+
 function formatDetail(detail) {
   if (!detail || typeof detail !== 'object') return detail ? String(detail) : '';
   return Object.entries(detail)
@@ -50,32 +57,70 @@ function formatDetail(detail) {
     .join(' · ');
 }
 
+// Date inputs are Asia/Bangkok calendar days: from = start of that day, to = last millisecond of that day.
+const dayStart = (d) => Date.parse(`${d}T00:00:00+07:00`);
+const dayEnd = (d) => Date.parse(`${d}T23:59:59.999+07:00`);
+
 export default function AuditPage() {
   const [rows, setRows] = useState(null);
   const [more, setMore] = useState(true);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [action, setAction] = useState('');
+  const [userId, setUserId] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [options, setOptions] = useState({ actions: [], users: [] });
+  const seq = useRef(0); // ignore responses of superseded requests (filters changed meanwhile)
+
+  const dateError = fromDate && toDate && toDate < fromDate ? 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น' : null;
+  const filtered = Boolean(action || userId || fromDate || toDate);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch('/api/audit/filters')
+      .then((d) => !cancelled && setOptions({ actions: d.actions ?? [], users: d.users ?? [] }))
+      .catch(() => {}); // the dropdown still offers the known actions
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const actionCodes = useMemo(() => [...new Set([...Object.keys(ACTION_LABEL), ...options.actions])], [options.actions]);
 
   const load = useCallback(async (before) => {
+    const mine = ++seq.current;
     setLoading(true);
     setError(null);
     try {
       const q = new URLSearchParams({ limit: String(PAGE) });
       if (before !== undefined) q.set('before', String(before));
+      if (action) q.set('action', action);
+      if (userId) q.set('user_id', userId);
+      if (fromDate) q.set('from', String(dayStart(fromDate)));
+      if (toDate) q.set('to', String(dayEnd(toDate)));
       const d = await apiFetch(`/api/audit?${q}`);
+      if (mine !== seq.current) return;
       const got = d.entries ?? [];
       setRows((prev) => (before === undefined ? got : [...(prev ?? []), ...got]));
       setMore(got.length === PAGE);
     } catch (err) {
-      setError(errorMessage(err));
+      if (mine === seq.current) setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (mine === seq.current) setLoading(false);
     }
-  }, []);
+  }, [action, userId, fromDate, toDate]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!dateError) load();
+  }, [load, dateError]);
+
+  function clearFilters() {
+    setAction('');
+    setUserId('');
+    setFromDate('');
+    setToDate('');
+  }
 
   // The backend joins users into each entry, so staff (who cannot call /api/users) still see names.
   const userName = (r) => {
@@ -86,12 +131,43 @@ export default function AuditPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="บันทึกการใช้งาน" description="ใครทำอะไรในระบบ เมื่อไร (audit log) เรียงจากล่าสุด" />
+      <section className="bg-white rounded-xl shadow p-4" aria-label="ตัวกรอง">
+        <div className="flex flex-wrap items-start gap-4">
+          <Field label="การกระทำ" className="min-w-[14rem]">
+            <select value={action} onChange={(e) => setAction(e.target.value)} className={inputClass}>
+              <option value="">ทั้งหมด</option>
+              {actionCodes.map((c) => (
+                <option key={c} value={c}>{actionOptionLabel(c)}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="ผู้ใช้" className="min-w-[12rem]">
+            <select value={userId} onChange={(e) => setUserId(e.target.value)} className={inputClass}>
+              <option value="">ทั้งหมด</option>
+              {options.users.map((u) => (
+                <option key={u.id} value={String(u.id)}>{u.display_name || u.username} ({u.username})</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="ตั้งแต่วันที่">
+            <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="ถึงวันที่" error={dateError}>
+            <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputClass} />
+          </Field>
+          {filtered && (
+            <button type="button" onClick={clearFilters} className="mt-6 rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50">
+              ล้างตัวกรอง
+            </button>
+          )}
+        </div>
+      </section>
       {error && <Notice tone="error" onRetry={() => load()}>{error}</Notice>}
       <section className="bg-white rounded-xl shadow p-4">
         {rows === null ? (
           !error && <LoadingState />
         ) : rows.length === 0 ? (
-          <EmptyState title="ยังไม่มีบันทึก" />
+          <EmptyState title={filtered ? 'ไม่พบบันทึกที่ตรงกับตัวกรอง' : 'ยังไม่มีบันทึก'} />
         ) : (
           <table className="data-table table-stack">
             <thead>

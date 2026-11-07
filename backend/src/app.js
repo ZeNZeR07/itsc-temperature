@@ -82,7 +82,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
     res.json({ status: 'ok', db: true, uptimeS: Math.round(process.uptime()) });
   });
   api.use('/auth', createAuthRoutes({ auth, requireAuth, config }));
-  api.use('/settings', createSettingsRoutes({ settings }));
+  api.use('/settings', createSettingsRoutes({ settings, audit, requireAuth, requireRole }));
   api.use('/users', createUsersRoutes({ users, sessions, audit, requireAuth, requireRole }));
   api.use('/incidents', createIncidentsRoutes({ incidents, audit, requireAuth, requireRole }));
   api.use('/rules', createRulesRoutes({ db, audit, requireAuth, requireRole }));

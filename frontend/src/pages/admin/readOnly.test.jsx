@@ -162,6 +162,9 @@ test('staff: rules page shows rules with disabled inputs and no save button', as
   expect(await screen.findByText('อุณหภูมินอกเกณฑ์')).toBeInTheDocument();
   expect(screen.getByText('แบตเตอรี่เซนเซอร์ต่ำ')).toBeInTheDocument();
   noButton(/^บันทึก$/);
+  noButton(/บันทึกเกณฑ์อุณหภูมิ/);
+  const thresholds = await screen.findByTestId('thresholds-card');
+  expect(thresholds).toHaveTextContent('18.0–26.0 °C');
   allDisabled(container);
   expect(writes()).toEqual([]);
 });

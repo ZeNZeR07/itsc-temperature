@@ -33,3 +33,22 @@ test('before filters by id', () => {
   const older = a.list({ limit: 10, before: all[0].id });
   expect(older.map((r) => r.action)).toEqual(['x1', 'x0']);
 });
+
+test('list filters by action, user, date range and combines with before', () => {
+  const a = audit();
+  a.write({ userId: null, action: 'p' });
+  a.write({ userId: null, action: 'q' });
+  a.write({ userId: null, action: 'p' });
+  expect(a.list({ limit: 10, action: 'p' }).map((r) => r.action)).toEqual(['p', 'p']);
+  const all = a.list({ limit: 10 });
+  expect(a.list({ limit: 10, action: 'p', before: all[0].id }).map((r) => r.id)).toEqual([all[2].id]);
+  expect(a.list({ limit: 10, from: Date.now() + 10_000 })).toEqual([]);
+  expect(a.list({ limit: 10, to: 0 })).toEqual([]);
+  expect(a.list({ limit: 10, userId: 999 })).toEqual([]);
+});
+
+test('actions() returns distinct actions sorted', () => {
+  const a = audit();
+  for (const x of ['b', 'a', 'b']) a.write({ userId: null, action: x });
+  expect(a.actions()).toEqual(['a', 'b']);
+});

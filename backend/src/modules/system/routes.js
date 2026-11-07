@@ -2,10 +2,20 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../core/http.js';
 
-const auditQuery = z.strictObject({
-  before: z.coerce.number().int().optional(),
-  limit: z.coerce.number().int().min(1).max(500).optional(),
-});
+const epochMs = z.coerce.number().int().min(0).max(8.64e15);
+const auditQuery = z
+  .strictObject({
+    before: z.coerce.number().int().optional(),
+    limit: z.coerce.number().int().min(1).max(500).optional(),
+    action: z.string().min(1).max(64).optional(),
+    user_id: z.coerce.number().int().min(1).optional(),
+    from: epochMs.optional(),
+    to: epochMs.optional(),
+  })
+  .refine((q) => q.from === undefined || q.to === undefined || q.from <= q.to, {
+    message: 'from must be <= to',
+    path: ['to'],
+  });
 
 const DAY_MS = 24 * 3600_000;
 
@@ -68,8 +78,13 @@ export function createSystemRoutes({ db, audit, settings, config, clock, getRunt
   });
 
   router.get('/audit', ...staffUp, validate({ query: auditQuery }), (req, res) => {
-    const { limit, before } = req.valid.query;
-    res.json({ entries: audit.list({ limit: limit ?? 100, before }) });
+    const { limit, before, action, user_id: userId, from, to } = req.valid.query;
+    res.json({ entries: audit.list({ limit: limit ?? 100, before, action, userId, from, to }) });
+  });
+
+  // Distinct actions / users that appear in the log, for the filter dropdowns.
+  router.get('/audit/filters', ...staffUp, (req, res) => {
+    res.json({ actions: audit.actions(), users: audit.users() });
   });
 
   return router;

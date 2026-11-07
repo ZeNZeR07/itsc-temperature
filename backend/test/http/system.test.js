@@ -94,3 +94,75 @@ test('GET /api/audit includes username/display_name of the acting user (staff ca
   expect(sys.display_name).toBeNull();
   expect((await audit(e, 'admin', '?before=abc')).status).toBe(400);
 });
+
+async function seedAudit(e) {
+  const users = (await e.as('admin')(e.request().get('/api/users'))).body.users;
+  const adminId = users.find((u) => u.username === 'admin').id;
+  const staffId = users.find((u) => u.username === 'staff').id;
+  const at = (iso) => Date.parse(iso);
+  const ins = e.db.prepare('INSERT INTO audit_log(at, user_id, ip, action, detail) VALUES (?, ?, NULL, ?, NULL)');
+  e.db.prepare('DELETE FROM audit_log').run();
+  ins.run(at('2026-11-01T10:00:00+07:00'), adminId, 'rules.update');
+  ins.run(at('2026-11-02T10:00:00+07:00'), staffId, 'auth.login_success');
+  ins.run(at('2026-11-03T10:00:00+07:00'), adminId, 'rules.update');
+  ins.run(at('2026-11-04T10:00:00+07:00'), null, 'cli.create_admin');
+  return { adminId, staffId, at };
+}
+
+test('GET /api/audit filters by action (server side)', async () => {
+  const e = await makePipelineApp();
+  await seedAudit(e);
+  const res = await audit(e, 'staff', '?action=rules.update');
+  expect(res.status).toBe(200);
+  expect(res.body.entries.map((x) => x.action)).toEqual(['rules.update', 'rules.update']);
+  expect((await audit(e, 'staff', '?action=nope')).body.entries).toEqual([]);
+});
+
+test('GET /api/audit filters by user_id', async () => {
+  const e = await makePipelineApp();
+  const { staffId } = await seedAudit(e);
+  const res = await audit(e, 'admin', `?user_id=${staffId}`);
+  expect(res.body.entries.map((x) => x.action)).toEqual(['auth.login_success']);
+});
+
+test('GET /api/audit filters by date range (from/to epoch ms, inclusive)', async () => {
+  const e = await makePipelineApp();
+  const { at } = await seedAudit(e);
+  const from = at('2026-11-02T00:00:00+07:00');
+  const to = at('2026-11-03T23:59:59.999+07:00');
+  const res = await audit(e, 'admin', `?from=${from}&to=${to}`);
+  expect(res.body.entries.map((x) => x.at)).toEqual([at('2026-11-03T10:00:00+07:00'), at('2026-11-02T10:00:00+07:00')]);
+  expect((await audit(e, 'admin', `?from=${at('2026-11-04T00:00:00+07:00')}`)).body.entries).toHaveLength(1);
+  expect((await audit(e, 'admin', `?to=${at('2026-11-01T23:59:59+07:00')}`)).body.entries).toHaveLength(1);
+});
+
+test('GET /api/audit combines filters with before-pagination', async () => {
+  const e = await makePipelineApp();
+  await seedAudit(e);
+  const first = (await audit(e, 'admin', '?action=rules.update&limit=1')).body.entries;
+  expect(first).toHaveLength(1);
+  const next = (await audit(e, 'admin', `?action=rules.update&limit=1&before=${first[0].id}`)).body.entries;
+  expect(next).toHaveLength(1);
+  expect(next[0].id).toBeLessThan(first[0].id);
+  expect((await audit(e, 'admin', `?action=rules.update&before=${next[0].id}`)).body.entries).toEqual([]);
+});
+
+test('GET /api/audit rejects bad filters with 400', async () => {
+  const e = await makePipelineApp();
+  for (const q of ['?from=abc', '?to=1.5', '?user_id=x', '?user_id=0', '?from=200&to=100', `?action=${'a'.repeat(100)}`, '?action=', '?unknown=1']) {
+    expect((await audit(e, 'admin', q)).status, q).toBe(400);
+  }
+});
+
+test('GET /api/audit/filters lists known actions and users for the filter dropdowns (staff+admin)', async () => {
+  const e = await makePipelineApp();
+  await seedAudit(e);
+  expect((await e.request().get('/api/audit/filters')).status).toBe(401);
+  expect((await e.as('viewer')(e.request().get('/api/audit/filters'))).status).toBe(403);
+  const res = await e.as('staff')(e.request().get('/api/audit/filters'));
+  expect(res.status).toBe(200);
+  expect(res.body.actions).toEqual(['auth.login_success', 'cli.create_admin', 'rules.update']);
+  expect(res.body.users.map((u) => u.username).sort()).toEqual(['admin', 'staff']);
+  expect(res.body.users[0]).toHaveProperty('id');
+  expect(res.body.users[0]).toHaveProperty('display_name');
+});
