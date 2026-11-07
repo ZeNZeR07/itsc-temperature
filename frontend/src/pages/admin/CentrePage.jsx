@@ -8,6 +8,7 @@ import Notice from '../../components/Notice.jsx';
 import CentreForm from './centre/CentreForm.jsx';
 import HoursEditor from './centre/HoursEditor.jsx';
 import AcSection from './centre/AcSection.jsx';
+import { useCanEdit } from '../../auth/useCanEdit.js';
 import { CentreSensors, IgnoredSensors, NewSensors, useCentreSensors } from './centre/SensorSections.jsx';
 
 function Section({ id, title, description, tone, children }) {
@@ -32,6 +33,7 @@ export default function CentrePage() {
   const [room, setRoom] = useState(null);
   const [error, setError] = useState(null);
   const sensors = useCentreSensors(roomId);
+  const canEdit = useCanEdit();
 
   const load = useCallback(
     () =>
@@ -74,10 +76,10 @@ export default function CentrePage() {
       <PageHeader
         title={room.name}
         description={`${room.site ? `${room.site} · ` : ''}${room.width_m} × ${room.depth_m} × ${room.height_m} ม. · ${summarizeHours(room.hours)}`}
-        actions={<Link to={`/floorplan?roomId=${room.id}`} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">แก้ไขผัง</Link>}
+        actions={<Link to={`/floorplan?roomId=${room.id}`} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">{canEdit ? 'แก้ไขผัง' : 'ดูผัง'}</Link>}
       />
       {sensors.error && <Notice tone="error" onRetry={sensors.reload}>{sensors.error}</Notice>}
-      {unassigned.length > 0 && (
+      {canEdit && unassigned.length > 0 && (
         <Notice tone="warning">
           {`มีเซนเซอร์ใหม่ ${unassigned.length} ตัวที่ยังไม่ผูกกับศูนย์ใด `}
           <a href="#new-sensors" className="font-medium underline">ดูและเพิ่มเข้าศูนย์นี้</a>
@@ -96,7 +98,7 @@ export default function CentrePage() {
         <AcSection key={room.id} room={room} />
       </Section>
 
-      <Section id="centre-sensors" title="เซนเซอร์ของศูนย์" description="ตั้งชื่อ เปิด/ปิดใช้งาน วางบนผัง และ Calibration">
+      <Section id="centre-sensors" title="เซนเซอร์ของศูนย์" description={canEdit ? 'ตั้งชื่อ เปิด/ปิดใช้งาน วางบนผัง และ Calibration' : 'ดูสถานะเซนเซอร์ของศูนย์นี้'}>
         <CentreSensors room={room} sensors={sensors.mine} latest={sensors.latest} onChanged={sensors.reload} />
       </Section>
 

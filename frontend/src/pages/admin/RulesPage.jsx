@@ -9,6 +9,7 @@ import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
 import Field from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
+import { useCanEdit } from '../../auth/useCanEdit.js';
 
 // kind drives client-side validation, mirroring backend rules/routes.js (RULE_PARAMS).
 const PARAMS = {
@@ -106,6 +107,7 @@ const toStrings = (rule) => ({
 });
 
 function RuleCard({ rule, settings }) {
+  const canEdit = useCanEdit();
   const [saved0, setSaved0] = useState(() => toStrings(rule));
   const [params, setParams] = useState(saved0.params);
   const [repeatMax, setRepeatMax] = useState(saved0.repeatMax);
@@ -177,7 +179,7 @@ function RuleCard({ rule, settings }) {
           </p>
         </div>
         <label className={`flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'}`}>
-          <input type="checkbox" aria-label="เปิดใช้กฎ" checked={enabled} disabled={busy} onChange={toggle} className="h-4 w-4" />
+          <input type="checkbox" aria-label="เปิดใช้กฎ" checked={enabled} disabled={busy || !canEdit} onChange={toggle} className="h-4 w-4" />
           {enabled ? 'เปิดใช้งาน' : 'ปิดอยู่'}
         </label>
       </div>
@@ -189,32 +191,34 @@ function RuleCard({ rule, settings }) {
               step="any"
               min="0"
               value={params[k]}
+              disabled={!canEdit}
               onChange={(e) => setParams((p) => ({ ...p, [k]: e.target.value }))}
               className={field}
             />
           </Field>
         ))}
         <Field label="จำนวนครั้งที่แจ้งซ้ำ" hint="0 = แจ้งครั้งเดียว (สูงสุด 10)" error={errors.repeat_max} className="max-w-[14rem]">
-          <input type="number" min="0" max="10" value={repeatMax} onChange={(e) => setRepeatMax(e.target.value)} className={field} />
+          <input type="number" min="0" max="10" disabled={!canEdit} value={repeatMax} onChange={(e) => setRepeatMax(e.target.value)} className={field} />
         </Field>
         <Field label="ระยะห่างการแจ้งซ้ำ (นาที)" hint="5–1440 นาที" error={errors.repeat_interval_min} className="max-w-[14rem]">
-          <input type="number" min="5" max="1440" value={repeatInterval} onChange={(e) => setRepeatInterval(e.target.value)} className={field} />
+          <input type="number" min="5" max="1440" disabled={!canEdit} value={repeatInterval} onChange={(e) => setRepeatInterval(e.target.value)} className={field} />
         </Field>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
+      {canEdit && <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={busy} className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50">บันทึก</button>
         {dirty ? (
           <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>
         ) : (
           saved && <span role="status" className="text-sm text-green-700">บันทึกแล้ว</span>
         )}
-      </div>
+      </div>}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     </form>
   );
 }
 
 export default function RulesPage() {
+  const canEdit = useCanEdit();
   const settings = usePublicSettings();
   const [rules, setRules] = useState(null);
   const [error, setError] = useState(null);
@@ -228,7 +232,7 @@ export default function RulesPage() {
     <div className="space-y-4">
       <PageHeader
         title="กฎแจ้งเตือน"
-        description="เปิด/ปิดกฎและปรับค่าที่ใช้ตัดสินว่าเมื่อไรจะเปิดเหตุการณ์และส่ง Telegram — สวิตช์มีผลทันที ส่วนตัวเลขต้องกด “บันทึก”"
+        description={canEdit ? 'เปิด/ปิดกฎและปรับค่าที่ใช้ตัดสินว่าเมื่อไรจะเปิดเหตุการณ์และส่ง Telegram — สวิตช์มีผลทันที ส่วนตัวเลขต้องกด “บันทึก”' : 'ดูกฎและค่าที่ใช้ตัดสินว่าเมื่อไรจะเปิดเหตุการณ์และส่ง Telegram (ดูได้อย่างเดียว — การแก้ไขทำได้เฉพาะผู้ดูแลระบบ)'}
       />
       {band && (
         <Notice tone="info">

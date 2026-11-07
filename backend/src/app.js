@@ -91,7 +91,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   api.use('/notifier', createNotifierRoutes({
     settings, queue: notifierQueue, config, audit, getSender: () => notifierSender, requireAuth, requireRole,
   }));
-  api.use(createReadingsRoutes({ readings, requireAuth }));
+  api.use(createReadingsRoutes({ readings, requireAuth, requireRole }));
   api.use(createDevicesRoutes({ devices, audit, requireAuth, requireRole }));
   api.use('/calibration', createCalibrationRoutes({ calibration, readings, audit, requireAuth, requireRole }));
   api.use(createReportsRoutes({ readings, devices, audit, requireAuth, requireRole, db, settings, clock, timezone: config.timezone }));

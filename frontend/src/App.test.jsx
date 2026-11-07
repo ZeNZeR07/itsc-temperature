@@ -51,11 +51,13 @@ test('viewer: name + role in top bar, no จัดการ/สอบเที�
   expect(container.textContent).not.toContain('Calibration');
 });
 
-test('staff label is เจ้าหน้าที่ and has no admin menu', async () => {
+test('staff label is เจ้าหน้าที่; จัดการ menu is read-only without ผู้ใช้ and Telegram', async () => {
   mockMe({ id: 2, username: 's', displayName: 'S', role: 'staff', active: true });
   render(<App />);
   expect(await screen.findByText('S (เจ้าหน้าที่)')).toBeInTheDocument();
-  expect(screen.queryByText('จัดการ')).not.toBeInTheDocument();
+  expect(screen.getByText('จัดการ')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'ผู้ใช้' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Telegram' })).not.toBeInTheDocument();
 });
 
 test('admin sees จัดการ menu', async () => {

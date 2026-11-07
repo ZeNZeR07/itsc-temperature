@@ -8,10 +8,10 @@ async function setup() {
   return { ...e, patch, stored };
 }
 
-test('GET /api/rules is admin only and lists the seeded rules with parsed params', async () => {
+test('GET /api/rules is staff+admin (viewer 403) and lists the seeded rules with parsed params', async () => {
   const e = await setup();
   expect((await e.request().get('/api/rules')).status).toBe(401);
-  expect((await e.as('staff')(e.request().get('/api/rules'))).status).toBe(403);
+  expect((await e.as('staff')(e.request().get('/api/rules'))).status).toBe(200);
   expect((await e.as('viewer')(e.request().get('/api/rules'))).status).toBe(403);
   const res = await e.as('admin')(e.request().get('/api/rules'));
   expect(res.status).toBe(200);

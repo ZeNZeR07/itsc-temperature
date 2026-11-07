@@ -12,7 +12,8 @@ const MENU = [
   { to: '/history', label: 'ประวัติ' },
 ];
 
-// Admin-only pages, grouped by what the admin is trying to do.
+// จัดการ pages, grouped by what the admin is trying to do. Staff see them read-only; items marked adminOnly
+// (ผู้ใช้, Telegram) are hidden from staff and forbidden if typed in the address bar.
 export const ADMIN_GROUPS = [
   {
     label: 'ศูนย์และเซนเซอร์',
@@ -25,18 +26,20 @@ export const ADMIN_GROUPS = [
     label: 'การแจ้งเตือน',
     items: [
       { to: '/admin/rules', label: 'กฎแจ้งเตือน' },
-      { to: '/admin/telegram', label: 'Telegram' },
+      { to: '/admin/telegram', label: 'Telegram', adminOnly: true },
     ],
   },
   {
     label: 'ระบบ',
     items: [
-      { to: '/admin/users', label: 'ผู้ใช้' },
+      { to: '/admin/users', label: 'ผู้ใช้', adminOnly: true },
       { to: '/admin/system', label: 'สถานะระบบ' },
       { to: '/admin/audit', label: 'บันทึกการใช้งาน' },
     ],
   },
 ];
+
+const ADMIN_ONLY_PATHS = ADMIN_GROUPS.flatMap((g) => g.items).filter((i) => i.adminOnly).map((i) => i.to);
 
 const linkClass = ({ isActive }) =>
   `block rounded-md px-3 py-2 text-sm whitespace-nowrap ${
@@ -49,7 +52,10 @@ export default function AppLayout() {
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const isAdmin = user.role === 'admin';
+  const canManage = isAdmin || user.role === 'staff'; // staff: read-only pages
   const onAdminRoute = pathname.startsWith('/admin') || pathname.startsWith('/calibration');
+
+  const forbidden = onAdminRoute && (!canManage || (!isAdmin && ADMIN_ONLY_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))));
 
   useEffect(() => {
     setMenuOpen(false);
@@ -96,13 +102,13 @@ export default function AppLayout() {
             </div>
           </div>
         </div>
-        {isAdmin && (
+        {canManage && (
           <nav
             aria-label="เมนูจัดการ"
             className={`${collapsible} max-w-7xl mx-auto px-4 pb-2 pt-2 border-t border-slate-100 flex-col md:flex-row md:flex-wrap md:items-center gap-x-4 gap-y-1`}
           >
             <span className="text-xs font-semibold text-slate-500">จัดการ</span>
-            {ADMIN_GROUPS.map((g) => (
+            {ADMIN_GROUPS.map((g) => ({ ...g, items: g.items.filter((m) => isAdmin || !m.adminOnly) })).map((g) => (
               <div key={g.label} role="group" aria-label={g.label} className="flex flex-col md:flex-row md:items-center gap-1 md:border-l md:border-slate-200 md:pl-3">
                 <span aria-hidden="true" className="text-xs text-slate-400 md:mr-1">{g.label}</span>
                 {g.items.map((m) => (
@@ -116,7 +122,7 @@ export default function AppLayout() {
         )}
       </header>
       <main className="max-w-7xl mx-auto p-4 space-y-4">
-        {!isAdmin && onAdminRoute ? (
+        {forbidden ? (
           <p className="rounded-md bg-red-50 text-red-700 p-4">ไม่มีสิทธิ์เข้าถึงหน้านี้</p>
         ) : (
           <Outlet />

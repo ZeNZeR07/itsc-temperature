@@ -12,7 +12,7 @@ beforeEach(async () => {
   let users;
   ({ app, db, users } = makeApp({}, undefined, clock));
   await seedUsers(users);
-  cookie = await loginCookie(app, 'viewer');
+  cookie = await loginCookie(app, 'staff'); // raw data is staff/admin only (viewer: 403, see rbac.test.js)
   s1 = addSensor(db, { mac: 'aa', name: 'raw test', x: 6 });
   const ins = db.prepare('INSERT INTO readings_raw(ts, sensor_id, temp_raw, temp, humidity, battery, rssi) VALUES (?, ?, ?, ?, ?, ?, ?)');
   ins.run(NOW - 5 * MIN, s1, 24.0, 24.5, 55, 88, -70);

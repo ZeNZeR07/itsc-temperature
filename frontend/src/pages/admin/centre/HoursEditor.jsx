@@ -3,11 +3,12 @@ import { apiFetch } from '../../../api.js';
 import { errorMessage } from '../../../lib/errors.js';
 import { WEEKDAYS, toRows, fromRows, validateRows, copyToOpenDays } from '../../../lib/hours.js';
 import { toast } from '../../../components/Toast.jsx';
+import { useCanEdit } from '../../../auth/useCanEdit.js';
 
 const timeClass = 'rounded-md border border-slate-300 px-2 py-1 disabled:bg-slate-100 disabled:text-slate-400 aria-[invalid=true]:border-red-500';
 
 // 7-row weekly table (Monday..Sunday): เปิด/ปิด switch + open/close time per day. Controlled: rows + onChange.
-export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours' }) {
+export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', readOnly = false }) {
   const update = (weekday, patch) => onChange(rows.map((r) => (r.weekday === weekday ? { ...r, ...patch } : r)));
   const openCount = rows.filter((r) => r.open).length;
 
@@ -32,6 +33,7 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours' }) 
                       role="switch"
                       aria-label={`เปิดทำการวัน${day}`}
                       checked={r.open}
+                      disabled={readOnly}
                       onChange={(e) => update(r.weekday, { open: e.target.checked })}
                     />
                     <span>{r.open ? 'เปิด' : 'ปิด'}</span>
@@ -42,7 +44,7 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours' }) 
                     type="time"
                     aria-label={`เวลาเปิดวัน${day}`}
                     value={r.open_time}
-                    disabled={!r.open}
+                    disabled={!r.open || readOnly}
                     onChange={(e) => update(r.weekday, { open_time: e.target.value })}
                     aria-invalid={err ? 'true' : undefined}
                     aria-describedby={errId}
@@ -54,7 +56,7 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours' }) 
                     type="time"
                     aria-label={`เวลาปิดวัน${day}`}
                     value={r.close_time}
-                    disabled={!r.open}
+                    disabled={!r.open || readOnly}
                     onChange={(e) => update(r.weekday, { close_time: e.target.value })}
                     aria-invalid={err ? 'true' : undefined}
                     aria-describedby={errId}
@@ -63,7 +65,7 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours' }) 
                   {err && <p id={errId} className="mt-1 text-xs font-medium text-red-600">{err}</p>}
                 </td>
                 <td className="text-right">
-                  {r.open && openCount > 1 && (
+                  {!readOnly && r.open && openCount > 1 && (
                     <button
                       type="button"
                       aria-label={`คัดลอกเวลาวัน${day}ไปทุกวันทำการ`}
@@ -100,6 +102,7 @@ export default function HoursEditor({ room, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
   const dirty = JSON.stringify(fromRows(rows)) !== saved;
+  const canEdit = useCanEdit();
 
   function change(next) {
     setRows(next);
@@ -132,14 +135,14 @@ export default function HoursEditor({ room, onSaved }) {
 
   return (
     <form noValidate onSubmit={save} className="space-y-3" aria-label="เวลาเปิด-ปิดแต่ละวัน">
-      <HoursTable rows={rows} onChange={change} errors={errors} idPrefix={`room-${room.id}-hours`} />
-      <div className="flex flex-wrap items-center gap-3">
+      <HoursTable rows={rows} onChange={change} errors={errors} idPrefix={`room-${room.id}-hours`} readOnly={!canEdit} />
+      {canEdit && <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={busy} className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50">
           บันทึกเวลาเปิด-ปิด
         </button>
         {dirty && !status && <span className="text-xs text-amber-800">มีการแก้ไขที่ยังไม่ได้บันทึก</span>}
         {status && <span role="status" className="text-sm text-green-700">{status}</span>}
-      </div>
+      </div>}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     </form>
   );

@@ -5,6 +5,7 @@ import { DEFAULT_HOURS, toRows, fromRows, validateRows } from '../../../lib/hour
 import Field, { inputClass } from '../../../components/Field.jsx';
 import { toast } from '../../../components/Toast.jsx';
 import { HoursTable } from './HoursEditor.jsx';
+import { useCanEdit } from '../../../auth/useCanEdit.js';
 
 const FIELDS = ['name', 'site', 'width_m', 'depth_m', 'height_m'];
 const positive = (v) => v !== '' && Number(v) > 0 && Number(v) <= 1000;
@@ -30,6 +31,7 @@ export default function CentreForm({ initial, onSaved, onCancel }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const canEdit = useCanEdit();
 
   async function submit(e) {
     e.preventDefault();
@@ -59,6 +61,18 @@ export default function CentreForm({ initial, onSaved, onCancel }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!creating && !canEdit) {
+    return (
+      <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm" aria-label="ข้อมูลทั่วไปของศูนย์">
+        <div className="col-span-2"><dt className="text-slate-500">ชื่อศูนย์</dt><dd>{initial.name}</dd></div>
+        <div className="col-span-2"><dt className="text-slate-500">สถานที่</dt><dd>{initial.site || '-'}</dd></div>
+        <div><dt className="text-slate-500">กว้าง (ม.)</dt><dd>{initial.width_m}</dd></div>
+        <div><dt className="text-slate-500">ลึก (ม.)</dt><dd>{initial.depth_m}</dd></div>
+        <div><dt className="text-slate-500">สูง (ม.)</dt><dd>{initial.height_m}</dd></div>
+      </dl>
+    );
   }
 
   return (

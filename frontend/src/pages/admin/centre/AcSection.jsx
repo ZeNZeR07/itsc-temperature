@@ -6,6 +6,7 @@ import LoadingState from '../../../components/LoadingState.jsx';
 import Field, { inputClass } from '../../../components/Field.jsx';
 import { useConfirm } from '../../../components/ConfirmDialog.jsx';
 import { toast } from '../../../components/Toast.jsx';
+import { useCanEdit } from '../../../auth/useCanEdit.js';
 
 const EMPTY = { code: '', name: '', x_m: '', y_m: '' };
 const cellInput = 'w-full min-w-[5rem] rounded-md border border-slate-300 px-2 py-1 aria-[invalid=true]:border-red-500';
@@ -55,6 +56,7 @@ export default function AcSection({ room }) {
   const [error, setError] = useState(null);
   const [confirm, confirmDialog] = useConfirm();
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const canEdit = useCanEdit();
 
   const load = useCallback(
     () =>
@@ -122,11 +124,11 @@ export default function AcSection({ room }) {
       {acs === null ? (
         <LoadingState />
       ) : acs.length === 0 ? (
-        <p className="text-sm text-slate-500">ยังไม่มีแอร์ในศูนย์นี้ เพิ่มได้จากฟอร์มด้านล่าง</p>
+        <p className="text-sm text-slate-500">{canEdit ? 'ยังไม่มีแอร์ในศูนย์นี้ เพิ่มได้จากฟอร์มด้านล่าง' : 'ยังไม่มีแอร์ในศูนย์นี้'}</p>
       ) : (
         <table className="data-table table-stack">
           <thead>
-            <tr><th>รหัส</th><th>ชื่อ</th><th>x (ม.)</th><th>y (ม.)</th><th>สถานะ</th><th><span className="sr-only">การจัดการ</span></th></tr>
+            <tr><th>รหัส</th><th>ชื่อ</th><th>x (ม.)</th><th>y (ม.)</th><th>สถานะ</th>{canEdit && <th><span className="sr-only">การจัดการ</span></th>}</tr>
           </thead>
           <tbody>
             {acs.map((ac) =>
@@ -139,21 +141,21 @@ export default function AcSection({ room }) {
                   <td data-label="x (ม.)">{ac.x_m}</td>
                   <td data-label="y (ม.)">{ac.y_m}</td>
                   <td data-label="สถานะ"><StatusBadge tone={ac.active ? 'ok' : 'neutral'}>{ac.active ? 'ใช้งาน' : 'ปิดใช้'}</StatusBadge></td>
-                  <td className="text-right whitespace-nowrap space-x-1">
+                  {canEdit && <td className="text-right whitespace-nowrap space-x-1">
                     <button type="button" aria-label={`แก้ไข ${ac.code}`} onClick={() => setEditing(ac.id)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">แก้ไข</button>
                     {ac.active ? (
                       <button type="button" aria-label={`ปิดใช้ ${ac.code}`} onClick={() => disable(ac)} className="rounded-md border border-red-300 text-red-700 px-2 py-1 hover:bg-red-50">ปิดใช้</button>
                     ) : (
                       <button type="button" aria-label={`เปิดใช้ ${ac.code}`} onClick={() => update(ac, { active: 1 }, `เปิดใช้แอร์ ${ac.code} แล้ว`)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">เปิดใช้</button>
                     )}
-                  </td>
+                  </td>}
                 </tr>
               ),
             )}
           </tbody>
         </table>
       )}
-      <form noValidate onSubmit={add} aria-label="เพิ่มแอร์" className="grid grid-cols-2 sm:grid-cols-[8rem_10rem_8rem_8rem_auto] gap-3 items-start">
+      {canEdit && <form noValidate onSubmit={add} aria-label="เพิ่มแอร์" className="grid grid-cols-2 sm:grid-cols-[8rem_10rem_8rem_8rem_auto] gap-3 items-start">
         <Field label="รหัสแอร์" error={errors.code}>
           <input value={f.code} onChange={set('code')} maxLength={16} className={inputClass} />
         </Field>
@@ -169,9 +171,9 @@ export default function AcSection({ room }) {
         <div className="col-span-2 sm:col-span-1 sm:pt-6">
           <button type="submit" className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700">เพิ่มแอร์</button>
         </div>
-      </form>
+      </form>}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      <p className="text-xs text-slate-500">ลากวางตำแหน่งแอร์บนผังได้ที่หน้า “ผังห้อง” (ปุ่มแก้ไขผัง)</p>
+      {canEdit && <p className="text-xs text-slate-500">ลากวางตำแหน่งแอร์บนผังได้ที่หน้า “ผังห้อง” (ปุ่มแก้ไขผัง)</p>}
       {confirmDialog}
     </div>
   );

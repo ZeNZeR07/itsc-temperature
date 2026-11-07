@@ -6,6 +6,7 @@ import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import Notice from '../../components/Notice.jsx';
+import { useCanEdit } from '../../auth/useCanEdit.js';
 
 const PAGE = 100;
 
@@ -51,6 +52,7 @@ function formatDetail(detail) {
 }
 
 export default function AuditPage() {
+  const isAdmin = useCanEdit(); // staff read the log but may not list users (names fall back to #id)
   const [rows, setRows] = useState(null);
   const [users, setUsers] = useState({});
   const [more, setMore] = useState(true);
@@ -77,10 +79,11 @@ export default function AuditPage() {
   useEffect(() => {
     load();
     // Names for the user column; the page still works (showing #id) if this fails.
+    if (!isAdmin) return;
     apiFetch('/api/users')
       .then((d) => setUsers(Object.fromEntries((d?.users ?? []).map((u) => [u.id, u]))))
       .catch(() => {});
-  }, [load]);
+  }, [load, isAdmin]);
 
   const userName = (id) => {
     if (id == null) return 'ระบบ';

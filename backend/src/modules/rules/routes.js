@@ -39,7 +39,8 @@ const present = (row) => ({ ...row, enabled: row.enabled === 1, params: JSON.par
 
 export function createRulesRoutes({ db, audit, requireAuth, requireRole }) {
   const router = Router();
-  router.use(requireAuth, requireRole('admin'));
+  // staff may read (read-only admin pages); only admin may change rules
+  router.use(requireAuth, requireRole('staff', 'admin'));
   const list = db.prepare('SELECT * FROM alert_rules ORDER BY rowid');
   const get = db.prepare('SELECT * FROM alert_rules WHERE rule_key = ?');
   const update = db.prepare(`UPDATE alert_rules SET enabled = @enabled, params = @params,
@@ -47,7 +48,7 @@ export function createRulesRoutes({ db, audit, requireAuth, requireRole }) {
 
   router.get('/', (req, res) => res.json({ rules: list.all().map(present) }));
 
-  router.patch('/:key', validate({ params: keyParams, body: patchBody }), (req, res) => {
+  router.patch('/:key', requireRole('admin'), validate({ params: keyParams, body: patchBody }), (req, res) => {
     const { key } = req.valid.params;
     const b = req.valid.body;
     const row = get.get(key);

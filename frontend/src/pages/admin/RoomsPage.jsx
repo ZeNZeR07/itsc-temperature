@@ -7,6 +7,7 @@ import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import Notice from '../../components/Notice.jsx';
 import CentreForm from './centre/CentreForm.jsx';
+import { useCanEdit } from '../../auth/useCanEdit.js';
 
 // /admin/rooms - ตั้งค่าศูนย์: list of centres; each opens its own settings page (/admin/rooms/:id).
 export default function RoomsPage() {
@@ -15,6 +16,7 @@ export default function RoomsPage() {
   const [sensors, setSensors] = useState([]);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState(null);
+  const canEdit = useCanEdit();
 
   const load = useCallback(async () => {
     try {
@@ -37,20 +39,20 @@ export default function RoomsPage() {
     <div className="space-y-4">
       <PageHeader
         title="ตั้งค่าศูนย์"
-        description="เลือกศูนย์เพื่อตั้งค่าข้อมูลศูนย์ เวลาเปิด-ปิด แอร์ และเซนเซอร์ของศูนย์นั้น"
-        actions={
+        description={canEdit ? 'เลือกศูนย์เพื่อตั้งค่าข้อมูลศูนย์ เวลาเปิด-ปิด แอร์ และเซนเซอร์ของศูนย์นั้น' : 'เลือกศูนย์เพื่อดูข้อมูลศูนย์ เวลาเปิด-ปิด แอร์ และเซนเซอร์ (ดูได้อย่างเดียว)'}
+        actions={canEdit ? (
           <button type="button" onClick={() => setAdding((a) => !a)} className="rounded-md border border-sky-600 text-sky-700 px-3 py-1.5 text-sm font-medium hover:bg-sky-50">
             {adding ? 'ปิดฟอร์ม' : 'เพิ่มศูนย์ใหม่'}
           </button>
-        }
+        ) : null}
       />
       {error && <Notice tone="error" onRetry={load}>{error}</Notice>}
-      {unassigned > 0 && (
+      {canEdit && unassigned > 0 && (
         <Notice tone="warning">
           {`มีเซนเซอร์ใหม่ ${unassigned} ตัวที่ยังไม่ผูกกับศูนย์ใด — เปิดศูนย์ที่ติดเซนเซอร์ แล้วกด “เพิ่มเข้าศูนย์นี้” ในหัวข้อ “เซนเซอร์ใหม่ที่ยังไม่ผูก”`}
         </Notice>
       )}
-      {adding && (
+      {canEdit && adding && (
         <section className="bg-white rounded-xl shadow p-4">
           <h2 className="font-medium mb-3">เพิ่มศูนย์ใหม่</h2>
           <CentreForm
@@ -77,7 +79,7 @@ export default function RoomsPage() {
                   <p className="text-sm text-slate-500">{`${r.site ? `${r.site} · ` : ''}${r.width_m} × ${r.depth_m} × ${r.height_m} ม.`}</p>
                 </div>
                 <Link to={`/admin/rooms/${r.id}`} aria-label={`ตั้งค่า ${r.name}`} className="rounded-md bg-sky-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-sky-700">
-                  ตั้งค่า
+                  {canEdit ? 'ตั้งค่า' : 'ดู'}
                 </Link>
               </div>
               <p className="text-sm"><span className="text-slate-500">เวลาเปิด-ปิด: </span>{summarizeHours(r.hours)}</p>

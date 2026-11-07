@@ -5,14 +5,14 @@ import { addRaw, addMinute } from './helpers.js';
 const status = (e, role) => e.as(role)(e.request().get('/api/system/status'));
 const audit = (e, role, q = '') => e.as(role)(e.request().get(`/api/audit${q}`));
 
-test('system endpoints require admin (401 / 403)', async () => {
+test('system endpoints: staff+admin read, viewer 403, anonymous 401', async () => {
   const e = await makePipelineApp();
   expect((await e.request().get('/api/system/status')).status).toBe(401);
   expect((await e.request().get('/api/audit')).status).toBe(401);
-  for (const role of ['staff', 'viewer']) {
-    expect((await status(e, role)).status).toBe(403);
-    expect((await audit(e, role)).status).toBe(403);
-  }
+  expect((await status(e, 'viewer')).status).toBe(403);
+  expect((await audit(e, 'viewer')).status).toBe(403);
+  expect((await status(e, 'staff')).status).toBe(200);
+  expect((await audit(e, 'staff')).status).toBe(200);
 });
 
 test('admin gets every status key, with runtime services attached', async () => {

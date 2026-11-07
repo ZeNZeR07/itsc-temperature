@@ -21,19 +21,25 @@ const as = (cookie, method, url, body) => {
   return body === undefined ? r : r.send(body);
 };
 
-test('every calibration route is admin only', async () => {
+test('calibration: staff reads, only admin writes', async () => {
   const routes = [
     ['post', '/api/calibration/sessions', { sensorId: sid }],
-    ['get', '/api/calibration/sessions'],
-    ['get', '/api/calibration/sessions/1'],
     ['post', '/api/calibration/sessions/1/points', { referenceTemp: 25 }],
     ['post', '/api/calibration/sessions/1/apply', {}],
     ['post', '/api/calibration/sessions/1/discard', {}],
-    ['get', `/api/calibration/compare?sensorIds=${sid}&from=${NOW - HOUR}&to=${NOW}`],
+  ];
+  const reads = [
+    '/api/calibration/sessions',
+    '/api/calibration/sessions/1',
+    `/api/calibration/compare?sensorIds=${sid}&from=${NOW - HOUR}&to=${NOW}`,
   ];
   for (const [m, u, b] of routes) {
     expect((await request(app)[m](u)).status).toBe(401);
     expect((await as(staff, m, u, b)).status).toBe(403);
+  }
+  for (const u of reads) {
+    expect((await request(app).get(u)).status).toBe(401);
+    expect((await as(staff, 'get', u)).status).not.toBe(403);
   }
 });
 

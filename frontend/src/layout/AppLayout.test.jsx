@@ -19,6 +19,8 @@ function renderAs(role, path = '/admin/rooms') {
         <Route element={<AppLayout />}>
           <Route path="/admin/rooms" element={<p>หน้าตั้งค่าศูนย์</p>} />
           <Route path="/admin/rooms/:id" element={<p>หน้าศูนย์ 1</p>} />
+          <Route path="/admin/users" element={<p>หน้าผู้ใช้</p>} />
+          <Route path="/admin/telegram" element={<p>หน้า Telegram</p>} />
           <Route path="/history" element={<p>หน้าประวัติ</p>} />
         </Route>
       </Routes>
@@ -83,4 +85,32 @@ test('mobile menu button toggles the menu and closes after navigating', async ()
   await user.click(screen.getByRole('link', { name: 'ประวัติ' }));
   expect(screen.getByText('หน้าประวัติ')).toBeInTheDocument();
   expect(btn).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('staff sees the จัดการ menu read-only but not ผู้ใช้ or Telegram', () => {
+  renderAs('staff');
+  const admin = screen.getByRole('navigation', { name: 'เมนูจัดการ' });
+  expect(within(admin).getByRole('link', { name: 'เซนเซอร์' })).toBeInTheDocument();
+  expect(within(admin).getByRole('link', { name: 'ตั้งค่าศูนย์' })).toBeInTheDocument();
+  expect(within(admin).getByRole('link', { name: 'กฎแจ้งเตือน' })).toBeInTheDocument();
+  expect(within(admin).getByRole('link', { name: 'สถานะระบบ' })).toBeInTheDocument();
+  expect(within(admin).getByRole('link', { name: 'บันทึกการใช้งาน' })).toBeInTheDocument();
+  expect(within(admin).queryByRole('link', { name: 'ผู้ใช้' })).not.toBeInTheDocument();
+  expect(within(admin).queryByRole('link', { name: 'Telegram' })).not.toBeInTheDocument();
+  expect(screen.getByText('หน้าตั้งค่าศูนย์')).toBeInTheDocument();
+});
+
+test('staff typing /admin/users or /admin/telegram gets the forbidden page', () => {
+  for (const path of ['/admin/users', '/admin/telegram']) {
+    const { unmount } = renderAs('staff', path);
+    expect(screen.getByText('ไม่มีสิทธิ์เข้าถึงหน้านี้')).toBeInTheDocument();
+    unmount();
+  }
+});
+
+test('admin menu still has ผู้ใช้ and Telegram', () => {
+  renderAs('admin');
+  const admin = screen.getByRole('navigation', { name: 'เมนูจัดการ' });
+  expect(within(admin).getByRole('link', { name: 'ผู้ใช้' })).toBeInTheDocument();
+  expect(within(admin).getByRole('link', { name: 'Telegram' })).toBeInTheDocument();
 });

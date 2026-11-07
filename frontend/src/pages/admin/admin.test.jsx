@@ -8,6 +8,9 @@ import { Toaster } from '../../components/Toast.jsx';
 // Pages render inside a router (links).
 const render = (ui) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
+// these pages are the admin view; read-only staff behaviour is covered in readOnly.test.jsx
+vi.mock('../../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 1, displayName: 'Admin', role: 'admin' } }) }));
+
 const res = (status, body) => ({
   ok: status < 400,
   status,

@@ -14,6 +14,7 @@ import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { Wizard, Compare } from '../CalibrationPage.jsx';
 import { STATE_LABEL } from './SensorsPage.jsx';
+import { useCanEdit } from '../../auth/useCanEdit.js';
 
 const TABS = [
   { id: 'info', label: 'ข้อมูลเซนเซอร์' },
@@ -24,6 +25,23 @@ const SESSION_LABEL = { open: 'กำลังทำ', applied: 'นำไปใ
 const btn = 'rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50';
 const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
 const n2 = (v) => (v == null ? '-' : Number(v).toFixed(2));
+
+// Staff view: the same facts as plain text, nothing to edit.
+function InfoReadOnly({ sensor, rooms }) {
+  return (
+    <section className="bg-white rounded-xl shadow p-4 space-y-3" aria-label="ข้อมูลเซนเซอร์">
+      <dl className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
+        <div><dt className="text-slate-500">ชื่อเซนเซอร์</dt><dd>{sensor.name}</dd></div>
+        <div><dt className="text-slate-500">MAC</dt><dd className="font-mono">{formatMac(sensor.mac)}</dd></div>
+        <div><dt className="text-slate-500">ศูนย์</dt><dd>{rooms.find((r) => r.id === sensor.room_id)?.name ?? 'ยังไม่ระบุศูนย์'}</dd></div>
+        <div><dt className="text-slate-500">สถานะ</dt><dd>{STATE_LABEL[sensor.state] ?? sensor.state}</dd></div>
+        <div><dt className="text-slate-500">offset</dt><dd>{`${n2(sensor.offset_c ?? 0)} °C`}</dd></div>
+        <div><dt className="text-slate-500">ตำแหน่งบนผัง</dt><dd>{sensor.x_m != null ? `x ${n2(sensor.x_m)} · y ${n2(sensor.y_m)} m` : 'ยังไม่วาง'}</dd></div>
+      </dl>
+      <p className="text-xs text-slate-500">ดูได้อย่างเดียว — การแก้ไขทำได้เฉพาะผู้ดูแลระบบ</p>
+    </section>
+  );
+}
 
 function InfoTab({ sensor, rooms, onSaved }) {
   const [name, setName] = useState(sensor.name);
@@ -152,7 +170,7 @@ function RawTab({ sensorId }) {
   );
 }
 
-function CalibrationTab({ sensor, allSensors, onApplied }) {
+function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
   const [sessions, setSessions] = useState(null);
   const [showCompare, setShowCompare] = useState(false);
   const loadSessions = useCallback(() => apiFetch(`/api/calibration/sessions?sensorId=${sensor.id}`)
@@ -165,11 +183,11 @@ function CalibrationTab({ sensor, allSensors, onApplied }) {
       .catch(() => setHasData(null));
   }, [sensor.id]);
 
-  if (sensor.state === 'disabled') return <Notice tone="warning">เซนเซอร์นี้ปิดใช้งานอยู่ — เปิดใช้งานก่อนจึงจะสอบเทียบได้</Notice>;
+  if (sensor.state === 'disabled' && canEdit) return <Notice tone="warning">เซนเซอร์นี้ปิดใช้งานอยู่ — เปิดใช้งานก่อนจึงจะสอบเทียบได้</Notice>;
   return (
     <div className="space-y-4">
-      <Wizard sensors={[sensor]} initialSensorId={sensor.id} onApplied={() => { loadSessions(); onApplied(); }}
-        blockedReason={hasData === false ? 'ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้ — ใส่แบตเตอรี่และวางใกล้ gateway รอให้มีค่าเข้ามาก่อน แล้วค่อยสอบเทียบ' : null} />
+      {canEdit && <Wizard sensors={[sensor]} initialSensorId={sensor.id} onApplied={() => { loadSessions(); onApplied(); }}
+        blockedReason={hasData === false ? 'ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้ — ใส่แบตเตอรี่และวางใกล้ gateway รอให้มีค่าเข้ามาก่อน แล้วค่อยสอบเทียบ' : null} />}
       <section className="bg-white rounded-xl shadow p-4">
         <h2 className="font-medium mb-2">ประวัติการสอบเทียบ</h2>
         {sessions === null ? <LoadingState /> : sessions.length === 0 ? <p className="text-sm text-slate-500">ยังไม่เคยสอบเทียบ</p> : (
@@ -203,6 +221,7 @@ export default function SensorDetailPage() {
   const [sensors, setSensors] = useState(null);
   const [rooms, setRooms] = useState([]);
   const [error, setError] = useState(null);
+  const canEdit = useCanEdit();
 
   const load = useCallback(() => {
     setError(null);
@@ -230,11 +249,12 @@ export default function SensorDetailPage() {
                 onClick={() => setParams(t.id === 'info' ? {} : { tab: t.id }, { replace: true })}>{t.label}</button>
             ))}
           </div>
-          {tab === 'info' && <InfoTab key={`${sensor.id}-${sensor.name}-${sensor.room_id}-${sensor.state}`} sensor={sensor} rooms={rooms}
+          {tab === 'info' && !canEdit && <InfoReadOnly sensor={sensor} rooms={rooms} />}
+          {tab === 'info' && canEdit && <InfoTab key={`${sensor.id}-${sensor.name}-${sensor.room_id}-${sensor.state}`} sensor={sensor} rooms={rooms}
             onSaved={(s) => setSensors((all) => all.map((x) => (x.id === s.id ? s : x)))} />}
           {tab === 'raw' && <RawTab sensorId={sensor.id} />}
           {tab === 'calibration' && (
-            <CalibrationTab sensor={sensor} allSensors={sensors.filter((s) => s.state !== 'disabled')} onApplied={load} />
+            <CalibrationTab sensor={sensor} allSensors={sensors.filter((s) => s.state !== 'disabled')} onApplied={load} canEdit={canEdit} />
           )}
         </>
       )}

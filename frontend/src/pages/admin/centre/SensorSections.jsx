@@ -10,6 +10,7 @@ import Notice from '../../../components/Notice.jsx';
 import Field, { inputClass } from '../../../components/Field.jsx';
 import { useConfirm } from '../../../components/ConfirmDialog.jsx';
 import { toast } from '../../../components/Toast.jsx';
+import { useCanEdit } from '../../../auth/useCanEdit.js';
 
 const LOW_BATTERY = 20;
 const linkBtn = 'rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50 whitespace-nowrap';
@@ -74,6 +75,7 @@ function stateBadge(s) {
 export function CentreSensors({ room, sensors, latest, onChanged }) {
   const [error, setError] = useState(null);
   const [confirm, confirmDialog] = useConfirm();
+  const canEdit = useCanEdit();
 
   async function run(id, body, done) {
     setError(null);
@@ -112,7 +114,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
         <EmptyState title="ยังไม่มีเซนเซอร์ในศูนย์นี้">เพิ่มจากรายการ “เซนเซอร์ใหม่ที่ยังไม่ผูก” ด้านล่าง</EmptyState>
       ) : (
         <>
-          <p className="text-xs text-slate-500">แก้ชื่อในช่องแล้วกด Enter (หรือคลิกที่อื่น) เพื่อบันทึก</p>
+          {canEdit && <p className="text-xs text-slate-500">แก้ชื่อในช่องแล้วกด Enter (หรือคลิกที่อื่น) เพื่อบันทึก</p>}
           <table className="data-table table-stack">
             <thead>
               <tr><th>ชื่อ</th><th>MAC</th><th>ค่าล่าสุด</th><th>การเชื่อมต่อ</th><th>แบตเตอรี่</th><th>สถานะ</th><th><span className="sr-only">การจัดการ</span></th></tr>
@@ -123,7 +125,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                 return (
                   <tr key={s.id} data-testid={`sensor-row-${s.id}`}>
                     <td data-label="ชื่อ">
-                      <input
+                      {!canEdit ? s.name : <input
                         aria-label={`ชื่อ ${s.mac}`}
                         defaultValue={s.name}
                         maxLength={64}
@@ -133,7 +135,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                           if (v && v !== s.name) run(s.id, { name: v }, `บันทึกชื่อ “${v}” แล้ว`);
                         }}
                         className="w-full min-w-[9rem] rounded-md border border-slate-300 px-2 py-1"
-                      />
+                      />}
                     </td>
                     <td data-label="MAC"><code className="text-xs">{s.mac}</code></td>
                     <td data-label="ค่าล่าสุด">{s.state === 'disabled' ? '-' : formatTemp(l?.temp ?? null)}</td>
@@ -142,15 +144,15 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                     <td data-label="สถานะ">{stateBadge(s)}</td>
                     <td data-label="" className="text-right">
                       <div className="flex flex-wrap justify-end gap-1 text-sm">
-                        {s.state === 'active' ? (
+                        {canEdit && (s.state === 'active' ? (
                           <button type="button" aria-label={`ปิดใช้งาน ${s.name}`} onClick={() => disable(s)} className={linkBtn}>ปิดใช้งาน</button>
                         ) : (
                           <button type="button" aria-label={`เปิดใช้งาน ${s.name}`} onClick={() => run(s.id, { state: 'active' }, `เปิดใช้งาน “${s.name}” แล้ว`)} className={linkBtn}>เปิดใช้งาน</button>
-                        )}
-                        <Link to={`/floorplan?roomId=${room.id}&placeSensor=${s.id}`} aria-label={`วางบนผัง ${s.name}`} className={linkBtn}>วางบนผัง</Link>
-                        <Link to={`/admin/sensors/${s.id}?tab=calibration`} aria-label={`Calibration ${s.name}`} className={linkBtn}>Calibration</Link>
+                        ))}
+                        {canEdit && <Link to={`/floorplan?roomId=${room.id}&placeSensor=${s.id}`} aria-label={`วางบนผัง ${s.name}`} className={linkBtn}>วางบนผัง</Link>}
+                        <Link to={`/admin/sensors/${s.id}?tab=calibration`} aria-label={`Calibration ${s.name}`} className={linkBtn}>{canEdit ? 'Calibration' : 'ประวัติสอบเทียบ'}</Link>
                         <Link to={`/admin/sensors/${s.id}?tab=raw`} aria-label={`ข้อมูลดิบ ${s.name}`} className={linkBtn}>ข้อมูลดิบ</Link>
-                        <button type="button" aria-label={`ย้ายออกจากศูนย์ ${s.name}`} onClick={() => moveOut(s)} className="rounded-md border border-red-300 text-red-700 px-2 py-1 hover:bg-red-50 whitespace-nowrap">ย้ายออกจากศูนย์</button>
+                        {canEdit && <button type="button" aria-label={`ย้ายออกจากศูนย์ ${s.name}`} onClick={() => moveOut(s)} className="rounded-md border border-red-300 text-red-700 px-2 py-1 hover:bg-red-50 whitespace-nowrap">ย้ายออกจากศูนย์</button>}
                       </div>
                     </td>
                   </tr>
@@ -211,6 +213,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
   const [added, setAdded] = useState(null);
   const [error, setError] = useState(null);
   const [confirm, confirmDialog] = useConfirm();
+  const canEdit = useCanEdit();
 
   async function ignore(s) {
     const ok = await confirm({
@@ -250,7 +253,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
         <p className="text-sm text-slate-500">ไม่มีเซนเซอร์ใหม่ — เมื่อเปิดเซนเซอร์ตัวใหม่ใกล้ gateway ระบบจะแสดง MAC ที่นี่ภายในไม่กี่นาที</p>
       ) : (
         <>
-          <p className="text-sm text-amber-900">ระบบพบเซนเซอร์ที่ยังไม่อยู่ในศูนย์ใด ดูค่าอุณหภูมิล่าสุดเพื่อยืนยันว่าเป็นตัวที่ติดในศูนย์นี้ แล้วกด “เพิ่มเข้าศูนย์นี้”</p>
+          <p className="text-sm text-amber-900">{canEdit ? 'ระบบพบเซนเซอร์ที่ยังไม่อยู่ในศูนย์ใด ดูค่าอุณหภูมิล่าสุดเพื่อยืนยันว่าเป็นตัวที่ติดในศูนย์นี้ แล้วกด “เพิ่มเข้าศูนย์นี้”' : 'ระบบพบเซนเซอร์ที่ยังไม่อยู่ในศูนย์ใด — ผู้ดูแลระบบเป็นผู้เพิ่มเข้าศูนย์'}</p>
           <ul className="space-y-2">
             {sensors.map((s) => {
               const l = latest[s.id];
@@ -260,7 +263,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
                     <code>{s.mac}</code>
                     <span>{formatTemp(l?.temp ?? null)}</span>
                     <Connection l={l} />
-                    {adding !== s.id && (
+                    {canEdit && adding !== s.id && (
                       <span className="ml-auto flex flex-wrap gap-1">
                         <button
                           type="button"
@@ -309,6 +312,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
 // centre sets roomId + state active, like a new sensor.
 export function IgnoredSensors({ room, sensors, latest, onChanged }) {
   const [adding, setAdding] = useState(null);
+  const canEdit = useCanEdit();
 
   if (sensors === null) return <LoadingState />;
   if (sensors.length === 0) {
@@ -322,7 +326,7 @@ export function IgnoredSensors({ room, sensors, latest, onChanged }) {
             <code>{s.mac}</code>
             <span>{formatTemp(latest[s.id]?.temp ?? null)}</span>
             <Connection l={latest[s.id]} />
-            {adding !== s.id && (
+            {canEdit && adding !== s.id && (
               <button
                 type="button"
                 aria-label={`เพิ่มเข้าศูนย์นี้ ${s.mac}`}

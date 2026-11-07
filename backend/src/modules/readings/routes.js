@@ -19,7 +19,7 @@ const roomQuery = z.object({ roomId: z.coerce.number().int().positive().optional
 const RANGE_ERRORS = new Set(['invalid_range', 'range_too_large', 'range_too_large_for_raw']);
 export const isRangeError = (err) => RANGE_ERRORS.has(err?.message);
 
-export function createReadingsRoutes({ readings, requireAuth }) {
+export function createReadingsRoutes({ readings, requireAuth, requireRole }) {
   const router = Router();
 
   router.get('/readings/latest', requireAuth, validate({ query: roomQuery }), (req, res) => {
@@ -37,7 +37,7 @@ export function createReadingsRoutes({ readings, requireAuth }) {
 
   const rawParams = z.object({ id: z.coerce.number().int().positive() });
   const rawQuery = z.object({ hours: z.enum(['1', '6', '24']).default('1').transform(Number) });
-  router.get('/sensors/:id/raw', requireAuth, validate({ params: rawParams, query: rawQuery }), (req, res) => {
+  router.get('/sensors/:id/raw', requireAuth, requireRole('staff', 'admin'), validate({ params: rawParams, query: rawQuery }), (req, res) => {
     const out = readings.rawRows(req.valid.params.id, req.valid.query.hours);
     if (out === null) return res.status(404).json({ error: 'not_found' });
     res.json({ hours: req.valid.query.hours, ...out });

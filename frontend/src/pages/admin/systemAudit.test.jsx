@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import SystemPage from './SystemPage.jsx';
 import AuditPage from './AuditPage.jsx';
 
+// these pages are the admin view; read-only staff behaviour is covered in readOnly.test.jsx
+vi.mock('../../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 1, displayName: 'Admin', role: 'admin' } }) }));
+
 const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
 const calls = [];
 let status;

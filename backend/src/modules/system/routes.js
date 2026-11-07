@@ -13,7 +13,7 @@ const DAY_MS = 24 * 3600_000;
 // Every runtime-backed field degrades to an "unavailable" value when it is not attached.
 export function createSystemRoutes({ db, audit, settings, config, clock, getRuntime, version, requireAuth, requireRole }) {
   const router = Router();
-  const admin = [requireAuth, requireRole('admin')];
+  const staffUp = [requireAuth, requireRole('staff', 'admin')]; // read-only admin pages
   const q = {
     pageCount: db.prepare('PRAGMA page_count'),
     pageSize: db.prepare('PRAGMA page_size'),
@@ -35,7 +35,7 @@ export function createSystemRoutes({ db, audit, settings, config, clock, getRunt
     });
   }
 
-  router.get('/system/status', ...admin, (req, res) => {
+  router.get('/system/status', ...staffUp, (req, res) => {
     const rt = getRuntime() ?? {};
     const mqtt = rt.ingest?.status?.();
     const backup = rt.backup?.last?.();
@@ -67,7 +67,7 @@ export function createSystemRoutes({ db, audit, settings, config, clock, getRunt
     });
   });
 
-  router.get('/audit', ...admin, validate({ query: auditQuery }), (req, res) => {
+  router.get('/audit', ...staffUp, validate({ query: auditQuery }), (req, res) => {
     const { limit, before } = req.valid.query;
     res.json({ entries: audit.list({ limit: limit ?? 100, before }) });
   });

@@ -18,7 +18,9 @@ const BAD = new Set(['not_enough_points']);
 
 export function createCalibrationRoutes({ calibration, readings, audit, requireAuth, requireRole }) {
   const router = Router();
-  router.use(requireAuth, requireRole('admin'));
+  // staff may read sessions/compare (read-only sensor page); every write stays admin-only
+  router.use(requireAuth, requireRole('staff', 'admin'));
+  const adminOnly = requireRole('admin');
   const log = (req, action, detail) => audit.write({ userId: req.user.id, ip: req.ip ?? null, action, detail });
 
   const guard = (fn) => (req, res, next) => {
@@ -33,7 +35,7 @@ export function createCalibrationRoutes({ calibration, readings, audit, requireA
     }
   };
 
-  router.post('/sessions', validate({ body: startBody }), guard((req, res) => {
+  router.post('/sessions', adminOnly, validate({ body: startBody }), guard((req, res) => {
     const session = calibration.startSession(req.valid.body.sensorId, req.user.id);
     log(req, 'calibration.start', { sessionId: session.id, sensorId: session.sensor_id });
     res.status(201).json({ session });
@@ -49,20 +51,20 @@ export function createCalibrationRoutes({ calibration, readings, audit, requireA
     res.json({ session });
   });
 
-  router.post('/sessions/:id/points', validate({ params: idParams, body: pointBody }), guard((req, res) => {
+  router.post('/sessions/:id/points', adminOnly, validate({ params: idParams, body: pointBody }), guard((req, res) => {
     const { referenceTemp, at } = req.valid.body;
     const point = calibration.addPoint(req.valid.params.id, referenceTemp, at);
     log(req, 'calibration.point', { sessionId: req.valid.params.id, pointId: point.id });
     res.status(201).json({ point, session: calibration.getSession(req.valid.params.id) });
   }));
 
-  router.post('/sessions/:id/apply', validate({ params: idParams }), guard((req, res) => {
+  router.post('/sessions/:id/apply', adminOnly, validate({ params: idParams }), guard((req, res) => {
     const session = calibration.apply(req.valid.params.id, req.user.id);
     log(req, 'calibration.apply', { sessionId: session.id, sensorId: session.sensor_id, offset: session.result_offset });
     res.json({ session });
   }));
 
-  router.post('/sessions/:id/discard', validate({ params: idParams }), guard((req, res) => {
+  router.post('/sessions/:id/discard', adminOnly, validate({ params: idParams }), guard((req, res) => {
     const session = calibration.discard(req.valid.params.id);
     log(req, 'calibration.discard', { sessionId: session.id });
     res.json({ session });

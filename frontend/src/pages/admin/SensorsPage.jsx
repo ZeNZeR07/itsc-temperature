@@ -11,6 +11,7 @@ import EmptyState from '../../components/EmptyState.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
+import { useCanEdit } from '../../auth/useCanEdit.js';
 
 const btn = 'rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50';
 const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
@@ -135,6 +136,7 @@ export default function SensorsPage() {
   const [error, setError] = useState(null);
   const [roomFilter, setRoomFilter] = useState('all');
   const [prefill, setPrefill] = useState(null);
+  const canEdit = useCanEdit();
 
   const load = useCallback(() => {
     setError(null);
@@ -164,13 +166,13 @@ export default function SensorsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="เซนเซอร์" description="เพิ่มเซนเซอร์ด้วยชื่อและ MAC เลือกศูนย์ ดูข้อมูลดิบ และสอบเทียบ (ทำตอนเพิ่มหรือภายหลังก็ได้)" />
+      <PageHeader title="เซนเซอร์" description={canEdit ? 'เพิ่มเซนเซอร์ด้วยชื่อและ MAC เลือกศูนย์ ดูข้อมูลดิบ และสอบเทียบ (ทำตอนเพิ่มหรือภายหลังก็ได้)' : 'ดูรายการเซนเซอร์ ข้อมูลดิบ และประวัติการสอบเทียบ (ดูได้อย่างเดียว — การเพิ่ม/แก้ไขทำได้เฉพาะผู้ดูแลระบบ)'} />
       {error && <Notice tone="error" onRetry={load}>{error}</Notice>}
       {sensors === null ? (!error && <LoadingState />) : (
         <>
-          <div id="add-sensor">
+          {canEdit && <div id="add-sensor">
             <AddSensorForm rooms={rooms} sensors={sensors} prefill={prefill} initialRoomId={params.get('roomId') ?? ''} onAdded={() => { setPrefill(null); if (params.get('roomId')) setParams({}, { replace: true }); load(); }} />
-          </div>
+          </div>}
 
           {discovered.length > 0 && (
             <section aria-label="พบเซนเซอร์ใหม่" className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2">
@@ -180,7 +182,7 @@ export default function SensorsPage() {
                   <li key={s.id} className="flex items-center justify-between gap-2 py-1.5 text-sm">
                     <span className="font-mono">{formatMac(s.mac)}</span>
                     <span className="text-slate-600">{latest[s.id]?.temp != null ? formatTemp(latest[s.id].temp) : 'ยังไม่มีค่า'}</span>
-                    <button type="button" className={btnGhost} aria-label={`เพิ่มเข้าระบบ ${formatMac(s.mac)}`} onClick={() => addDiscovered(s)}>เพิ่มเข้าระบบ</button>
+                    {canEdit && <button type="button" className={btnGhost} aria-label={`เพิ่มเข้าระบบ ${formatMac(s.mac)}`} onClick={() => addDiscovered(s)}>เพิ่มเข้าระบบ</button>}
                   </li>
                 ))}
               </ul>
@@ -198,7 +200,7 @@ export default function SensorsPage() {
                 </select>
               </label>
             </div>
-            {listed.length === 0 ? <EmptyState title="ยังไม่มีเซนเซอร์">เพิ่มด้วยฟอร์มด้านบน</EmptyState> : (
+            {listed.length === 0 ? <EmptyState title="ยังไม่มีเซนเซอร์">{canEdit ? 'เพิ่มด้วยฟอร์มด้านบน' : 'ผู้ดูแลระบบเป็นผู้เพิ่มเซนเซอร์'}</EmptyState> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
