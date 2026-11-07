@@ -30,3 +30,13 @@ Checks: lint ✓ · npm test ✓ (319 + 389 + 9 passed) · build -w frontend ✓
 - 5 → คง comment `TEMP_BOUNDS` ไว้ตามเดิม (ระดับ low ไม่ทำเพิ่ม)
 
 Checks: lint ✓ · npm test ✓ (322 + 391 + 9) · build -w frontend ✓ · E2E ✓ 20/20
+
+## ตรวจซ้ำ (Opus)
+- ขาด E2E → มีแล้ว `e2e/tests/thresholds-audit.spec.js` 3 เทส (แก้ช่วง 20–24 → การ์ดกฎ + badge Dashboard, กรอง action, ช่วงวันที่ผิด) และคืนค่า 18–26 ใน `finally` ✓
+- 1 CRLF → `system/routes.js` เป็น LF แล้ว (ไม่มี `\r`) ✓
+- 2 label → `devices.sensor.create` มีแล้ว; เทสสแกน `backend/src` + action แบบ dynamic (`floorplan.*`, `incidents.*`) ครบทุกตัว ✓
+- 3 transaction/no-op → `settingsRepo.setMany` ใช้ `db.transaction`; ค่าเดิมไม่เขียน/ไม่ audit; มีเทส atomic + no-op ✓
+- 4 stale rows → ช่วงวันที่ผิดซ่อนตาราง/ปุ่มโหลดเพิ่ม แสดง "ตัวกรองไม่ถูกต้อง" (unit + E2E) ✓
+- 5 TEMP_BOUNDS → คง comment ไว้ (low, ยอมรับได้); ไม่พบ 18/26 hardcode ใน src นอกจาก seed ใน migration ✓
+- Checks: lint ✓ · npm test ✓ (322 + 391 + 9) · build -w frontend ✓ · E2E ✓ 20/20 — ไม่ต้องแก้โค้ดเพิ่ม
+FINAL: OK
