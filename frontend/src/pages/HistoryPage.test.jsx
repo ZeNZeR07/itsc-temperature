@@ -110,9 +110,11 @@ test('out-of-range rows carry a red status badge', async () => {
   expect(badges[0]).toHaveAttribute('data-tone', 'danger');
 });
 
-test('viewer does not get any export control in the DOM', async () => {
+test('viewer sees the same export buttons as staff', async () => {
   authUser = { role: 'viewer' };
-  const { container } = render(<HistoryPage />);
-  await screen.findByRole('table');
-  expect(container.textContent).not.toContain('ส่งออก');
+  render(<HistoryPage />);
+  const pdf = await screen.findByRole('link', { name: 'ส่งออก PDF' });
+  const csv = screen.getByRole('link', { name: 'ส่งออก CSV' });
+  expect(csv.getAttribute('href')).toMatch(/^\/api\/reports\/readings\.csv\?/);
+  expect(pdf.getAttribute('href')).toMatch(/^\/api\/reports\/summary\.pdf\?roomId=1/);
 });

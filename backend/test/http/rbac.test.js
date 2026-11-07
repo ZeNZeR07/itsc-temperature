@@ -95,10 +95,11 @@ test('staff and viewer get 403 on every write route (and anonymous 401)', async 
   }
 });
 
-test('staff keeps incident actions and report exports', async () => {
+test('staff keeps incident actions; staff and viewer may export reports', async () => {
   const e = await makePipelineApp();
   expect((await e.as('staff')(e.request().get('/api/incidents'))).status).toBe(200);
   const csv = await e.as('staff')(e.request().get(`/api/reports/readings.csv?roomId=1&from=${e.clock.now() - 3600_000}&to=${e.clock.now()}`));
   expect(csv.status).toBe(200);
-  expect((await e.as('viewer')(e.request().get('/api/reports/readings.csv?roomId=1'))).status).toBe(403);
+  const viewerCsv = await e.as('viewer')(e.request().get(`/api/reports/readings.csv?roomId=1&from=${e.clock.now() - 3600_000}&to=${e.clock.now()}`));
+  expect(viewerCsv.status).toBe(200);
 });

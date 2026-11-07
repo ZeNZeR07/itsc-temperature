@@ -48,7 +48,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     ORDER BY i.opened_at`);
   const fmtDay = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
 
-  router.get('/reports/summary.pdf', requireAuth, requireRole('staff', 'admin'), validate({ query: pdfQuery }), async (req, res) => {
+  router.get('/reports/summary.pdf', requireAuth, requireRole('viewer', 'staff', 'admin'), validate({ query: pdfQuery }), async (req, res) => {
     const { roomId, from, to } = req.valid.query;
     const room = devices.getRoom(roomId);
     if (!room) return res.status(404).json({ error: 'room_not_found' });
@@ -70,7 +70,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     res.send(buf);
   });
 
-  router.get('/reports/readings.csv', requireAuth, requireRole('staff', 'admin'), validate({ query: csvQuery }), (req, res) => {
+  router.get('/reports/readings.csv', requireAuth, requireRole('viewer', 'staff', 'admin'), validate({ query: csvQuery }), (req, res) => {
     const { roomId, from, to, bucket } = req.valid.query;
     const known = new Map(devices.listSensors().map((s) => [s.id, s]));
     let sensorIds = req.valid.query.sensorIds ?? devices.listSensors({ roomId }).map((s) => s.id);

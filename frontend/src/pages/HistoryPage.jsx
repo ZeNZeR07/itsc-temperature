@@ -25,7 +25,7 @@ const endOf = (d) => Date.parse(`${d}T23:59:59.999+07:00`);
 export default function HistoryPage() {
   const { user } = useAuth();
   const settings = usePublicSettings();
-  const canExport = user.role === 'staff' || user.role === 'admin';
+  const canExport = ['viewer', 'staff', 'admin'].includes(user.role);
 
   const [rooms, setRooms] = useState([]);
   const [sensors, setSensors] = useState([]);

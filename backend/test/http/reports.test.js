@@ -20,9 +20,11 @@ beforeEach(async () => {
 
 const url = (q = '') => `/api/reports/readings.csv?roomId=1&from=${NOW - HOUR}&to=${NOW}${q}`;
 
-test('viewer gets 403, anonymous 401', async () => {
+test('viewer may export CSV (200), anonymous gets 401', async () => {
   expect((await request(app).get(url())).status).toBe(401);
-  expect((await request(app).get(url()).set('Cookie', viewer)).status).toBe(403);
+  const r = await request(app).get(url()).set('Cookie', viewer);
+  expect(r.status).toBe(200);
+  expect(r.headers['content-type']).toMatch(/text\/csv/);
 });
 
 test('staff exports CSV with headers, sanitised cells, filename and audit', async () => {
@@ -50,8 +52,11 @@ const DAY = 24 * HOUR;
 const pdfUrl = (days) => `/api/reports/summary.pdf?roomId=1&from=${NOW - days * DAY}&to=${NOW}`;
 const binary = (res, cb) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); };
 
-test('summary.pdf: viewer 403, 93 days 400, unknown room 404', async () => {
-  expect((await request(app).get(pdfUrl(1)).set('Cookie', viewer)).status).toBe(403);
+test('summary.pdf: anonymous 401, viewer 200, 93 days 400, unknown room 404', async () => {
+  expect((await request(app).get(pdfUrl(1))).status).toBe(401);
+  const v = await request(app).get(pdfUrl(1)).set('Cookie', viewer).buffer(true).parse(binary);
+  expect(v.status).toBe(200);
+  expect(v.body.subarray(0, 4).toString()).toBe('%PDF');
   expect((await request(app).get(pdfUrl(93)).set('Cookie', staff)).status).toBe(400);
   expect((await request(app).get(pdfUrl(1).replace('roomId=1', 'roomId=999')).set('Cookie', staff)).status).toBe(404);
 });
