@@ -32,3 +32,12 @@ Checks: lint ✓ · test ✓ (frontend 437/437, backend 336/336 on re-run — th
 - ต้องแก้ 7 (3D sensor label no name) → compact label is `shortName(name)` (first 6 characters) + value; test added.
 
 Checks: lint ✓ · test ✓ (frontend 449/449, backend 336/336) · build ✓ · E2E 26/26 ✓
+
+## ตรวจซ้ำ (Opus)
+- ต้องแก้ 1 / ขาด 1: pinch 2 นิ้วจริงใน `Plan2D.jsx` (`pinchZoom` จำกัด 100–400%) ✓ · ขาด 2: ซ่อนป้าย 3D ที่ทับกันทุก 250 ms (แอร์มาก่อน) ✓
+- ต้องแก้ 2: กล่องแอร์แสดง `ac.code` เสมอ (E2E ตรวจครบ 4 ตัว) ✓ · ต้องแก้ 3: `layoutLabels` บีบ x ไม่ให้ป้ายหลุดขอบผัง + test ✓
+- ต้องแก้ 4: แตะการ์ด → `scrollIntoView` panel (การ์ดส่ง object ใหม่ทุกครั้ง จึงเลื่อนทุกครั้งที่แตะ) E2E `toBeInViewport` ✓ · แตะหมุดบนผังไม่เลื่อน ✓
+- ต้องแก้ 5: `labelBox` ไม่นับสระบน/วรรณยุกต์ไทย + test ✓ · ต้องแก้ 6: `labelPx >= 10`, เอา `ทั้งหมด` ออกจาก regex แล้ว ✓ · ต้องแก้ 7: ป้าย 3D เซนเซอร์มีชื่อย่อ 6 ตัวอักษร ✓
+- หมายเหตุ (ไม่บล็อก): `shortName` ตัดตาม code point จึงอาจตัดวรรณยุกต์ท้ายคำไทยทิ้ง ซึ่งยังอ่านได้
+- Checks: lint ✓ · test ✓ (frontend 449/449, backend 336/336, อื่น ๆ 9/9) · build ✓ · E2E 26/26 ✓ — ไม่มีโค้ดให้ Opus แก้
+FINAL: OK
