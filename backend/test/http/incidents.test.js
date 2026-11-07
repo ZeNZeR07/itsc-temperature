@@ -98,3 +98,63 @@ test('changes made over HTTP are emitted as incident.changed on the shared bus',
   await e.post('staff', `${e.base}/resolve`);
   expect(seen).toEqual([{ id: e.id, state: 'resolved' }]);
 });
+
+// ---- t6-ac-incident-graph: GET /api/incidents/:id/ac-graph ----
+const MINUTE = 60000;
+
+async function acSetup() {
+  const e = await makePipelineApp();
+  const { devices } = e.services;
+  const ac1 = devices.createAcUnit({ roomId: 1, code: 'A1', name: 'แอร์ 1', x_m: 2, y_m: 2 });
+  const ac2 = devices.createAcUnit({ roomId: 1, code: 'A2', name: 'แอร์ 2', x_m: 4, y_m: 2 });
+  devices.updateSensor(e.sensor.id, { roomId: 1, x_m: 3, y_m: 2, state: 'active' });
+  const opened = e.clock.now();
+  const addEst = (acId, ts, est) => e.db.prepare('INSERT INTO ac_estimates_1m(ts_min, ac_id, est_temp, confidence) VALUES (?,?,?,0.9)').run(ts, acId, est);
+  const addRead = (ts, avg) => e.db.prepare('INSERT INTO readings_1m(ts_min, sensor_id, avg, min, max, samples) VALUES (?,?,?,?,?,1)').run(ts, e.sensor.id, avg, avg, avg);
+  const get = (role, url) => e.as(role)(e.request().get(url));
+  return { ...e, ac1, ac2, opened, addEst, addRead, get };
+}
+
+test('ac-graph: ac incident returns estimates + nearby sensor readings from 2h before opened to now, with no confidence', async () => {
+  const e = await acSetup();
+  e.services.incidents.onSignal({ ruleKey: 'ac_zone_hotter', targetKind: 'ac', targetId: e.ac1.id, signal: 'trigger', value: 28, detail: { roomId: 1, acIds: [e.ac1.id], codes: 'A1' } });
+  const id = e.db.prepare('SELECT id FROM incidents').get().id;
+  e.addEst(e.ac1.id, e.opened - 3 * 3600000, 22); // before the window → excluded
+  e.addEst(e.ac1.id, e.opened - 3600000, 23);
+  e.addEst(e.ac1.id, e.opened, 28);
+  e.addEst(e.ac2.id, e.opened, 21); // other AC, not part of this incident
+  e.addRead(e.opened, 25);
+  const r = await e.get('viewer', `/api/incidents/${id}/ac-graph`);
+  expect(r.status).toBe(200);
+  expect(r.body.from).toBe(e.opened - 2 * 3600000);
+  expect(r.body.to).toBe(e.opened);
+  expect(r.body.acs).toHaveLength(1);
+  expect(r.body.acs[0]).toMatchObject({ acId: e.ac1.id, code: 'A1' });
+  expect(r.body.acs[0].points).toEqual([{ ts: e.opened - 3600000, est: 23 }, { ts: e.opened, est: 28 }]);
+  expect(r.body.sensors).toHaveLength(1);
+  expect(r.body.sensors[0].points).toEqual([{ ts: e.opened, avg: 25 }]);
+  expect(JSON.stringify(r.body)).not.toMatch(/confidence/);
+});
+
+test('ac-graph: ac_zone uses every AC in detail.acIds; window ends at closed_at', async () => {
+  const e = await acSetup();
+  e.services.incidents.onSignal({ ruleKey: 'ac_zone_hotter', targetKind: 'ac_zone', targetId: e.ac1.id, signal: 'trigger', value: 28, detail: { roomId: 1, acIds: [e.ac1.id, e.ac2.id], codes: 'A1–A2' } });
+  const id = e.db.prepare('SELECT id FROM incidents').get().id;
+  await e.clock.advance(30 * MINUTE);
+  await e.as('staff')(e.request().post(`/api/incidents/${id}/resolve`)).send({});
+  const closed = e.db.prepare('SELECT closed_at FROM incidents').get().closed_at;
+  e.addEst(e.ac1.id, e.opened + 10 * MINUTE, 27);
+  e.addEst(e.ac2.id, e.opened + 10 * MINUTE, 26);
+  e.addEst(e.ac1.id, closed + 60 * MINUTE, 20); // after close → excluded
+  const r = await e.get('viewer', `/api/incidents/${id}/ac-graph`);
+  expect(r.body.to).toBe(closed);
+  expect(r.body.acs.map((a) => a.code)).toEqual(['A1', 'A2']);
+  expect(r.body.acs[0].points).toEqual([{ ts: e.opened + 10 * MINUTE, est: 27 }]);
+});
+
+test('ac-graph: sensor incident → 400, missing → 404, unauthenticated → 401', async () => {
+  const e = await setup();
+  expect((await e.get('viewer', `${e.base}/ac-graph`)).status).toBe(400);
+  expect((await e.get('viewer', '/api/incidents/999/ac-graph')).status).toBe(404);
+  expect((await e.request().get(`${e.base}/ac-graph`)).status).toBe(401);
+});

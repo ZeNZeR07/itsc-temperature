@@ -274,3 +274,59 @@ test('detail: an AC incident shows ~value with the explanation and no ควา�
   expect(screen.queryByText(/ความมั่นใจ/)).not.toBeInTheDocument();
   expect(screen.queryByText('50%')).not.toBeInTheDocument();
 });
+
+// ---- t6-ac-incident-graph ----
+const T0 = base.opened_at;
+const acGraphBody = {
+  from: T0 - 2 * 3600000, to: T0 + 3600000, bucketMin: 1,
+  acs: [{ acId: 2, code: 'AC-2', name: 'แอร์ 2', points: [{ ts: T0, est: 28.4 }, { ts: T0 + 600000, est: 24.1 }] }],
+  sensors: [{ sensorId: 1, name: 'โต๊ะกลาง', points: [{ ts: T0, avg: 25 }] }],
+};
+
+function stubAcGraph(body = acGraphBody) {
+  const prev = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init) => {
+    if (url === '/api/incidents/5/ac-graph') {
+      calls.push({ url, method: 'GET' });
+      return res(200, body);
+    }
+    return prev(url, init);
+  });
+}
+
+test('detail: an AC incident shows the estimated-temperature graph with markers, never a % confidence', async () => {
+  incident = {
+    ...acIncident, id: 5, state: 'resolved', closed_at: T0 + 3600000,
+    events: [
+      { id: 1, at: T0, actor_user_id: null, actor_name: null, action: 'opened', note: null },
+      { id: 2, at: T0 + 600000, actor_user_id: 2, actor_name: 'ช่าง', action: 'technician_requested', note: null },
+      { id: 3, at: T0 + 1800000, actor_user_id: 2, actor_name: 'ช่าง', action: 'resolved', note: null },
+    ],
+  };
+  stubAcGraph();
+  renderDetail();
+  const graph = await screen.findByTestId('ac-graph');
+  expect(calls.some((c) => c.url === '/api/incidents/5/ac-graph')).toBe(true);
+  expect(screen.queryByText('ไม่มีกราฟสำหรับเป้าหมายประเภทนี้')).not.toBeInTheDocument();
+  expect(within(graph).getByText(/~ ค่าประมาณ/)).toBeInTheDocument();
+  expect(within(graph).getByText(/~แอร์ AC-2/)).toBeInTheDocument();
+  expect(within(graph).getByText(/โต๊ะกลาง/)).toBeInTheDocument();
+  const markers = within(graph).getByTestId('ac-graph-markers');
+  expect(markers).toHaveTextContent(/เปิดเหตุการณ์ \d\d:\d\d/);
+  expect(markers).toHaveTextContent(/แจ้งช่าง \d\d:\d\d/);
+  expect(markers).toHaveTextContent(/ซ่อมแล้ว \d\d:\d\d/);
+  expect(graph).not.toHaveTextContent(/\d+\s?%/);
+});
+
+test('detail: an AC incident with no estimates in the window says so', async () => {
+  incident = { ...acIncident, id: 5 };
+  stubAcGraph({ ...acGraphBody, acs: [{ acId: 2, code: 'AC-2', name: null, points: [] }], sensors: [] });
+  renderDetail();
+  expect(await screen.findByText('ไม่มีข้อมูลค่าประมาณของแอร์ในช่วงนี้')).toBeInTheDocument();
+});
+
+test('detail: a sensor incident does not call the ac-graph endpoint', async () => {
+  renderDetail();
+  await screen.findByText('โต๊ะกลาง');
+  expect(calls.some((c) => c.url.includes('ac-graph'))).toBe(false);
+});

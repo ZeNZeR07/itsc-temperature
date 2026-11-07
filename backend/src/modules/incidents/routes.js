@@ -33,6 +33,17 @@ export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRo
     res.json({ incident });
   });
 
+  // Estimated AC temperature around an AC incident (ac / ac_zone only) for the detail-page graph.
+  router.get('/:id/ac-graph', validate({ params: idParams }), (req, res) => {
+    try {
+      res.json(incidents.acGraph(req.valid.params.id));
+    } catch (err) {
+      if (err.message === 'not_found') return res.status(404).json({ error: 'not_found' });
+      if (err.message === 'not_ac_incident') return res.status(400).json({ error: 'not_ac_incident' });
+      throw err;
+    }
+  });
+
   // Runs a service action, mapping its domain errors to HTTP statuses.
   function action(name, run, bodySchema) {
     router.post(`/:id/${name}`, staffOnly, validate({ params: idParams, body: bodySchema }), (req, res) => {

@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { useSocket } from '../hooks/useSocket.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
-import { ESTIMATE_NOTE, formatAgo, formatDateTime, formatTemp, formatTime } from '../lib/format.js';
+import { ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
 import { ACTION_LABEL, formatTriggerValue, isAcIncident, nextStep, stateLabel, stateTone, targetName, typeTitle } from '../lib/incidents.js';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -15,6 +15,98 @@ import Notice from '../components/Notice.jsx';
 import { toast } from '../components/Toast.jsx';
 
 const HOUR = 3600 * 1000;
+const AC_COLORS = ['#ea580c', '#9333ea', '#be123c', '#a16207'];
+const SENSOR_COLORS = ['#0284c7', '#0d9488', '#4f46e5'];
+
+// Vertical markers: opened / แจ้งช่าง / ซ่อมแล้ว (or auto-recovered) so staff can see whether it cooled after the repair.
+const MARKER_ACTIONS = {
+  technician_requested: { label: 'แจ้งช่าง', stroke: '#d97706' },
+  resolved: { label: 'ซ่อมแล้ว', stroke: '#16a34a' },
+  auto_resolved: { label: 'กลับสู่ปกติ', stroke: '#16a34a' },
+};
+
+function incidentMarkers(incident) {
+  const markers = [{ key: 'opened', at: incident.opened_at, label: 'เปิดเหตุการณ์', stroke: '#64748b' }];
+  const seen = new Set();
+  for (const e of incident.events ?? []) {
+    const m = MARKER_ACTIONS[e.action];
+    if (!m || seen.has(e.action)) continue;
+    seen.add(e.action);
+    markers.push({ key: e.action, at: e.at, ...m });
+  }
+  return markers;
+}
+
+// AC units have no sensor: the lines are IDW estimates (shown with "~", never a % confidence) plus the nearby sensors.
+function AcIncidentChart({ incident }) {
+  const settings = usePublicSettings();
+  const [graph, setGraph] = useState(null);
+  const stamp = `${incident.state}:${incident.closed_at ?? ''}:${incident.events?.length ?? 0}`;
+
+  useEffect(() => {
+    let live = true;
+    apiFetch(`/api/incidents/${incident.id}/ac-graph`)
+      .then((d) => live && setGraph({ ...d, acs: d?.acs ?? [], sensors: d?.sensors ?? [] }))
+      .catch(() => live && setGraph({ acs: [], sensors: [] }));
+    return () => { live = false; };
+  }, [incident.id, stamp]);
+
+  const markers = incidentMarkers(incident);
+  if (graph === null) return <LoadingState />;
+  const acs = graph.acs.filter((a) => a.points.length);
+  if (acs.length === 0) return <p className="text-slate-500">ไม่มีข้อมูลค่าประมาณของแอร์ในช่วงนี้</p>;
+
+  const lines = [
+    ...acs.map((a, i) => ({ key: `ac${a.acId}`, name: `~แอร์ ${a.code} (ค่าประมาณ)`, stroke: AC_COLORS[i % AC_COLORS.length], width: 2.5, dash: undefined, points: a.points, field: 'est' })),
+    ...graph.sensors.map((s, i) => ({ key: `s${s.sensorId}`, name: `เซนเซอร์ ${s.name ?? s.sensorId}`, stroke: SENSOR_COLORS[i % SENSOR_COLORS.length], width: 1.5, dash: '4 3', points: s.points, field: 'avg' })),
+  ];
+  const rows = new Map();
+  for (const l of lines) {
+    for (const p of l.points) rows.set(p.ts, { ...rows.get(p.ts), ts: p.ts, [l.key]: p[l.field] });
+  }
+  const data = [...rows.values()].sort((a, b) => a.ts - b.ts);
+  const spansDays = graph.to - graph.from > 24 * HOUR;
+
+  return (
+    <div data-testid="ac-graph" className="space-y-2">
+      <p className="text-xs text-slate-500">~ ค่าประมาณจากเซนเซอร์ใกล้เคียง (แอร์ไม่มีเซนเซอร์ของตัวเอง) — เส้นประคือเซนเซอร์ที่วัดจริง</p>
+      <div style={{ width: '100%', height: 260 }}>
+        <ResponsiveContainer>
+          <LineChart data={data}>
+            <CartesianGrid strokeDasharray="3 3" />
+            <XAxis dataKey="ts" type="number" scale="time" domain={[graph.from, graph.to]} tickFormatter={spansDays ? formatDayTime : formatTime} minTickGap={24} />
+            <YAxis domain={['auto', 'auto']} unit="°C" width={56} />
+            <Tooltip labelFormatter={spansDays ? formatDayTime : formatTime} formatter={(v, name) => [name.startsWith('~') ? formatEstimate(v) : formatTemp(v), name]} />
+            {settings && <ReferenceLine y={settings.temp_min} stroke="#2563eb" strokeDasharray="4 4" ifOverflow="extendDomain" />}
+            {settings && <ReferenceLine y={settings.temp_max} stroke="#dc2626" strokeDasharray="4 4" ifOverflow="extendDomain" />}
+            {markers.map((m) => (
+              <ReferenceLine key={m.key} x={m.at} stroke={m.stroke} strokeWidth={2} label={{ value: m.label, position: 'insideTopLeft', fontSize: 11 }} />
+            ))}
+            {lines.map((l) => (
+              <Line key={l.key} dataKey={l.key} name={l.name} stroke={l.stroke} strokeWidth={l.width} strokeDasharray={l.dash} dot={false} connectNulls isAnimationActive={false} />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="คำอธิบายเส้นกราฟ">
+        {lines.map((l) => (
+          <li key={l.key} className="flex items-center gap-1">
+            <span aria-hidden="true" className="inline-block w-4 border-t-2" style={{ borderColor: l.stroke, borderTopStyle: l.dash ? 'dashed' : 'solid' }} />
+            {l.name}
+          </li>
+        ))}
+      </ul>
+      <ul data-testid="ac-graph-markers" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700">
+        {markers.map((m) => (
+          <li key={m.key} className="flex items-center gap-1">
+            <span aria-hidden="true" className="inline-block h-3 border-l-2" style={{ borderColor: m.stroke }} />
+            {m.label} {formatTime(m.at)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 function AroundChart({ incident }) {
   const settings = usePublicSettings();
@@ -30,6 +122,9 @@ function AroundChart({ incident }) {
       .catch(() => setPoints([]));
   }, [isSensor, incident.target_id, incident.opened_at]);
 
+  if (isAcIncident(incident.type) && (incident.target_kind === 'ac' || incident.target_kind === 'ac_zone')) {
+    return <AcIncidentChart incident={incident} />;
+  }
   if (!isSensor) return <p className="text-slate-500">ไม่มีกราฟสำหรับเป้าหมายประเภทนี้</p>;
   if (points === null) return <LoadingState />;
   if (points.length === 0) return <p className="text-slate-500">ไม่มีข้อมูลอุณหภูมิในช่วงนี้</p>;
@@ -175,7 +270,7 @@ export default function IncidentDetailPage() {
       )}
 
       <section className="bg-white rounded-xl shadow p-4">
-        <h2 className="font-medium mb-2">กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์</h2>
+        <h2 className="font-medium mb-2">{isAcIncident(incident.type) ? 'กราฟอุณหภูมิแอร์ (ค่าประมาณ) ตั้งแต่ 2 ชั่วโมงก่อนเปิดเหตุการณ์' : 'กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์'}</h2>
         <AroundChart incident={incident} />
       </section>
 

@@ -1,5 +1,10 @@
 const MIN = 60000;
 const ACTIVE = "('open','technician_requested')";
+const HOUR = 3600000;
+// Graph window starts this long before the incident opened, and is thinned to at most MAX_POINTS per line.
+const GRAPH_LEAD_MS = 2 * HOUR;
+const MAX_POINTS = 600;
+const NEARBY_SENSORS = 3;
 
 const ROOM_EXPR = `CASE i.target_kind
   WHEN 'sensor' THEN (SELECT room_id FROM sensors WHERE id = i.target_id)
@@ -28,6 +33,9 @@ export function createIncidentsService({ db, bus, clock }) {
     sensor: db.prepare('SELECT s.name, s.room_id, r.name AS room_name FROM sensors s LEFT JOIN rooms r ON r.id = s.room_id WHERE s.id = ?'),
     gateway: db.prepare('SELECT name FROM gateways WHERE id = ?'),
     ac: db.prepare('SELECT a.name, a.code, a.room_id, r.name AS room_name FROM ac_units a LEFT JOIN rooms r ON r.id = a.room_id WHERE a.id = ?'),
+    acById: db.prepare('SELECT id, code, name, room_id, x_m, y_m FROM ac_units WHERE id = ?'),
+    roomSensors: db.prepare(`SELECT id, name, x_m, y_m FROM sensors
+      WHERE room_id = ? AND state = 'active' AND x_m IS NOT NULL AND y_m IS NOT NULL`),
   };
   let timer = null;
   const unsubs = [];
@@ -105,7 +113,54 @@ export function createIncidentsService({ db, bus, clock }) {
     return t;
   }
 
+  // Estimated AC temperature (+ nearest sensors) around an AC incident. Estimates only — never a confidence value.
+  function acGraph(id) {
+    const row = q.byId.get(id);
+    if (!row) throw new Error('not_found');
+    if (row.target_kind !== 'ac' && row.target_kind !== 'ac_zone') throw new Error('not_ac_incident');
+    const detail = row.detail ? JSON.parse(row.detail) : {};
+    const ids = Array.isArray(detail.acIds) && detail.acIds.length ? detail.acIds : [row.target_id];
+    const acs = ids.map((i) => q.acById.get(i)).filter(Boolean);
+    const from = row.opened_at - GRAPH_LEAD_MS;
+    const to = row.closed_at ?? clock.now();
+    const bucket = Math.max(MIN, Math.ceil((to - from) / MAX_POINTS / MIN) * MIN);
+    const estimates = db.prepare(`SELECT (ts_min / @b) * @b AS ts, AVG(est_temp) AS est FROM ac_estimates_1m
+      WHERE ac_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY ts ORDER BY ts`);
+    const readings = db.prepare(`SELECT (ts_min / @b) * @b AS ts, AVG(avg) AS avg FROM readings_1m
+      WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY ts ORDER BY ts`);
+    const round = (v) => Math.round(v * 100) / 100;
+    const win = { b: bucket, from, to };
+    let sensors = [];
+    if (acs.length) {
+      const cx = acs.reduce((n, a) => n + a.x_m, 0) / acs.length;
+      const cy = acs.reduce((n, a) => n + a.y_m, 0) / acs.length;
+      sensors = q.roomSensors.all(acs[0].room_id)
+        .map((s) => ({ ...s, d: Math.hypot(s.x_m - cx, s.y_m - cy) }))
+        .sort((a, b) => a.d - b.d || a.id - b.id)
+        .slice(0, NEARBY_SENSORS)
+        .map((s) => ({
+          sensorId: s.id,
+          name: s.name,
+          points: readings.all({ ...win, id: s.id }).map((p) => ({ ts: p.ts, avg: round(p.avg) })),
+        }))
+        .filter((s) => s.points.length);
+    }
+    return {
+      from,
+      to,
+      bucketMin: bucket / MIN,
+      acs: acs.map((a) => ({
+        acId: a.id,
+        code: a.code,
+        name: a.name,
+        points: estimates.all({ ...win, id: a.id }).map((p) => ({ ts: p.ts, est: round(p.est) })),
+      })),
+      sensors,
+    };
+  }
+
   return {
+    acGraph,
     start() {
       unsubs.push(bus.on('rule.signal', onSignal));
       timer = clock.setInterval(tickReminders, MIN);
