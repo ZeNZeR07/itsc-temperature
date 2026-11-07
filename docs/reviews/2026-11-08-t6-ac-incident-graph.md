@@ -28,3 +28,12 @@ Checks (หลังแก้): lint ✓ · npm test ✓ (326+394+9) · build �
 - **6 (test)** — เพิ่ม test ac_zone หลายแอร์ (เส้นต่อแอร์) และ marker "กลับสู่ปกติ" (auto_resolved)
 
 Checks: lint ✓ · npm test ✓ (327+401+9) · build ✓ · E2E 20/20 ✓
+
+## ตรวจซ้ำ (Opus)
+- 1 ค่าประมาณความมั่นใจต่ำ: ✓ backend ส่ง `{ts, est|null, enough}` (ไม่มีตัวเลขความมั่นใจ, test กันรั่ว) · frontend เส้นขาด + "~ ข้อมูลไม่พอ" / ทั้งหมดไม่พอแสดง "~ ข้อมูลไม่พอ"
+- 2 CRLF: ✓ `git ls-files --eol` ทุกไฟล์ที่แก้เป็น i/lf w/lf, diff รวมเหลือ +473/−14
+- 3 เวลา marker: ✓ `formatDayTime` เมื่อ spansDays + test · 4 หัวข้อ: ✓ `hasAcGraph()` ตัวเดียวกัน + test
+- 5 refresh: ✓ poll 60 วิ เฉพาะ open/technician_requested, clearInterval ตอน unmount + test 2 ข้อ · 6 test ac_zone หลายเส้น + กลับสู่ปกติ: ✓
+- ไม่พบปัญหาใหม่ ไม่ต้องแก้โค้ดเพิ่ม
+- Checks (dee85ab): lint ✓ · npm test ✓ (327+401+9) · build ✓ · E2E 20/20 ✓
+FINAL: OK
