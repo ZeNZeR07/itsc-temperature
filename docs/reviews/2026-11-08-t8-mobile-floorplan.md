@@ -20,3 +20,15 @@ Scope: b82788d..HEAD. All required parts are there: cards sorted left → right 
 - Nothing. No check fails and the feature works (no fix commit).
 
 Checks: lint ✓ · test ✓ (frontend 437/437, backend 336/336 on re-run — the first run had 2 backend timeouts from machine load in pdf/storage, which t8 does not touch) · build ✓ · E2E 25/25 ✓
+
+## Sonnet แก้แล้ว
+- ขาด 1 / ต้องแก้ 1 (pinch zoom, `touchAction`) → `Plan2D.jsx`: added real two-finger pinch zoom (touch start/move/end → `pinchZoom()` in `labelLayout.js`, clamped 100–400%); one finger still scrolls the plan. Tests in `Plan2D.test.jsx` + `labelLayout.test.js`.
+- ขาด 2 (3D labels not overlap-checked) → `Plan3D.jsx`: in compact mode every 250 ms `hideOverlapping3dLabels()` sets `visibility:hidden` on a 3D label that overlaps an earlier one on screen (AC labels have priority; they come back when the camera moves). Logic is `hideOverlappingRects()` in `labelLayout.js`. Tests for both.
+- ต้องแก้ 2 (AC box blank) → compact mode always draws `ac.code` in the box (`data-testid="ac-code"`, sized to fit); the overlap-hideable label is only the `~X °C` value. Unit test + E2E (4 codes present).
+- ต้องแก้ 3 (edge labels cut off) → new `layoutLabels(items, font, width)` clamps each label x into `[w/2, W−w/2]` before the overlap check, and Plan2D draws at the clamped x. Tests added (clamp left/right, overlap judged after clamp, Plan2D label x shifted).
+- ต้องแก้ 4 (panel off-screen) → `FloorplanPage.jsx`: `onCardSelect` + effect calls `panelRef.scrollIntoView({behavior:'smooth', block:'start'})` after a card tap (not when tapping a pin on the plan). Tests: scroll called once on a card tap, not called on a plan pin tap; E2E asserts the panel `toBeInViewport`.
+- ต้องแก้ 5 (Thai marks) → `labelBox` now counts only base characters (strips `\p{M}`); tests with `โต๊ะกลาง` and `ที่`.
+- ต้องแก้ 6 (weak E2E) → `labelPx >= 10`; removed `ทั้งหมด` from the AC-card regex.
+- ต้องแก้ 7 (3D sensor label no name) → compact label is `shortName(name)` (first 6 characters) + value; test added.
+
+Checks: lint ✓ · test ✓ (frontend 449/449, backend 336/336) · build ✓ · E2E 26/26 ✓
