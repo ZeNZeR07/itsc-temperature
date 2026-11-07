@@ -18,3 +18,13 @@ Endpoint `GET /api/incidents/:id/ac-graph` (zod params, requireAuth; viewer อ�
 - การย่อจุด (MAX_POINTS=600) ไม่ทำงานเลย: better-sqlite3 bind ตัวเลขเป็น REAL → `(ts_min / @b) * @b` ไม่ปัดเศษ → เหตุการณ์ยาวหลายวันส่งทุกนาที (หมื่นจุด/เส้น) และ `bucketMin` โกหก → เปลี่ยนเป็น `ts_min - (ts_min % @b)` + test "long windows are thinned…" (fail ก่อน → ผ่าน) — commit `fix(t6-ac-incident-graph): bucket thinning works with REAL-bound params`
 
 Checks (หลังแก้): lint ✓ · npm test ✓ (326+394+9) · build ✓ · E2E 20/20 ✓
+
+## Sonnet แก้แล้ว
+- **ขาด / ต้องแก้ 1 (ค่าประมาณความมั่นใจต่ำ)** — `min_confidence` แยกเป็น `analysis/min-confidence.js` (ใช้ร่วมกับ `analysis/routes.js`, พฤติกรรมเดิม) · `acGraph` คำนวณ `AVG(confidence)` ต่อ bucket แล้วส่งแต่ `{ts, est, enough}` (`est: null` เมื่อไม่พอ, ไม่ส่งตัวเลขความมั่นใจ) · frontend: จุดที่ไม่พอทำให้เส้นขาด + หมายเหตุ "~ ข้อมูลไม่พอ" + tooltip แสดง "~ ข้อมูลไม่พอ"; ถ้าไม่มีจุดที่พอเลยแสดง "~ ข้อมูลไม่พอ" แทนข้อความเดิม · test: backend (low-confidence withheld, ไม่มีเลขรั่ว), frontend (ทั้งหมดไม่พอ / บางจุดไม่พอ)
+- **2 (CRLF)** — แปลง service.js, routes.js, IncidentDetailPage.jsx กลับเป็น LF ใน commit แยก `chore(t6-ac-incident-graph): convert files back to LF`
+- **3 (marker เวลา)** — รายการ marker ใช้ `formatDayTime` เมื่อ `spansDays` + test (กราฟยาว 30 ชม.)
+- **4 (หัวข้อ)** — หัวข้อและเงื่อนไขกราฟใช้ `hasAcGraph(incident)` ตัวเดียวกัน + test (AC-type บน gateway ไม่ขึ้นหัวข้อกราฟแอร์)
+- **5 (refresh)** — เหตุการณ์ที่ยัง active (open/technician_requested) refetch กราฟทุก 60 วินาที, เหตุการณ์ปิดแล้วไม่ poll + test 2 ข้อ (fake timers)
+- **6 (test)** — เพิ่ม test ac_zone หลายแอร์ (เส้นต่อแอร์) และ marker "กลับสู่ปกติ" (auto_resolved)
+
+Checks: lint ✓ · npm test ✓ (327+401+9) · build ✓ · E2E 20/20 ✓
