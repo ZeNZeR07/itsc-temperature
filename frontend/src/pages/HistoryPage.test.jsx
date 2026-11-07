@@ -7,7 +7,8 @@ let authUser;
 vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: authUser }) }));
 vi.mock('recharts', () => {
   const Box = ({ children }) => <div>{children}</div>;
-  return { ResponsiveContainer: Box, LineChart: Box, Line: Box, XAxis: Box, YAxis: Box, Tooltip: Box, CartesianGrid: Box, ReferenceLine: Box, Legend: Box };
+  const Chart = ({ data, children }) => <div data-testid="chart" data-rows={data.length}>{children}</div>;
+  return { ResponsiveContainer: Box, LineChart: Chart, Line: Box, XAxis: Box, YAxis: Box, Tooltip: Box, CartesianGrid: Box, ReferenceLine: Box, Legend: Box };
 });
 
 const res = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
@@ -117,4 +118,61 @@ test('viewer sees the same export buttons as staff', async () => {
   const csv = screen.getByRole('link', { name: 'ส่งออก CSV' });
   expect(csv.getAttribute('href')).toMatch(/^\/api\/reports\/readings\.csv\?/);
   expect(pdf.getAttribute('href')).toMatch(/^\/api\/reports\/summary\.pdf\?roomId=1/);
+});
+
+test('chart follows the status filter like the table', async () => {
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  expect(screen.getByTestId('chart')).toHaveAttribute('data-rows', '120');
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'out');
+  expect(await screen.findByText('หน้า 1/2')).toBeInTheDocument();
+  expect(screen.getByTestId('chart')).toHaveAttribute('data-rows', '60');
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'in');
+  expect(screen.getByTestId('chart')).toHaveAttribute('data-rows', '60');
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'all');
+  expect(screen.getByTestId('chart')).toHaveAttribute('data-rows', '120');
+});
+
+test('quick range buttons set the two date fields (Asia/Bangkok)', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-08T05:00:00Z')); // 12:00 in Bangkok
+  try {
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    const from = screen.getByLabelText('วันที่เริ่ม');
+    const to = screen.getByLabelText('วันที่สิ้นสุด');
+    await user.click(screen.getByRole('button', { name: 'วันนี้' }));
+    expect([from.value, to.value]).toEqual(['2026-11-08', '2026-11-08']);
+    await user.click(screen.getByRole('button', { name: 'เมื่อวาน' }));
+    expect([from.value, to.value]).toEqual(['2026-11-07', '2026-11-07']);
+    await user.click(screen.getByRole('button', { name: '7 วัน' }));
+    expect([from.value, to.value]).toEqual(['2026-11-02', '2026-11-08']);
+    await user.click(screen.getByRole('button', { name: '30 วัน' }));
+    expect([from.value, to.value]).toEqual(['2026-10-10', '2026-11-08']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('quick range reloads history for the new range', async () => {
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  const before = calls.filter((u) => u.startsWith('/api/readings/history')).length;
+  await user.click(screen.getByRole('button', { name: '30 วัน' }));
+  await screen.findByText(/\(30 วัน\)/);
+  expect(calls.filter((u) => u.startsWith('/api/readings/history')).length).toBeGreaterThan(before);
+});
+
+test('sensor filter shows "ทั้งหมด" checked by default and picking a sensor unchecks it', async () => {
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  const all = await screen.findByRole('checkbox', { name: 'ทั้งหมด' });
+  expect(all).toBeChecked();
+  await user.click(screen.getByRole('checkbox', { name: 'โต๊ะกลาง' }));
+  expect(all).not.toBeChecked();
+  await user.click(all);
+  expect(all).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'โต๊ะกลาง' })).not.toBeChecked();
 });

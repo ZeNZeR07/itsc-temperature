@@ -19,6 +19,12 @@ const MAX_PDF_DAYS = 92;
 const FROM_AFTER_TO = 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด';
 
 const bkkDate = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(ms); // YYYY-MM-DD
+const QUICK_RANGES = [
+  { label: 'วันนี้', fromDays: 0, toDays: 0 },
+  { label: 'เมื่อวาน', fromDays: 1, toDays: 1 },
+  { label: '7 วัน', fromDays: 6, toDays: 0 },
+  { label: '30 วัน', fromDays: 29, toDays: 0 },
+];
 const startOf = (d) => Date.parse(`${d}T00:00:00+07:00`);
 const endOf = (d) => Date.parse(`${d}T23:59:59.999+07:00`);
 
@@ -108,20 +114,28 @@ export default function HistoryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [series, status, settings]);
 
+  // The chart follows the same status filter as the table.
   const chartRows = useMemo(() => {
     const m = new Map();
     for (const s of series) {
       for (const p of s.points) {
+        if (status !== 'all' && statusOf(p.avg) !== status) continue;
         const row = m.get(p.ts) ?? { ts: p.ts };
         row[`s${s.sensorId}`] = p.avg;
         m.set(p.ts, row);
       }
     }
     return [...m.values()].sort((a, b) => a.ts - b.ts);
-  }, [series]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [series, status, settings]);
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const shown = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const applyQuickRange = ({ fromDays, toDays }) => {
+    const now = Date.now();
+    setFromDate(bkkDate(now - fromDays * DAY_MS));
+    setToDate(bkkDate(now - toDays * DAY_MS));
+  };
   const toggle = (id) => setSelected((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   const csvHref = `/api/reports/readings.csv?${new URLSearchParams({ ...(roomId && { roomId }), sensorIds: idsKey, from, to, bucket: 'auto' })}`;
@@ -175,11 +189,21 @@ export default function HistoryPage() {
             </div>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-slate-500">ช่วงเร็ว:</span>
+          {QUICK_RANGES.map((r) => (
+            <button key={r.label} type="button" onClick={() => applyQuickRange(r)} className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-50">{r.label}</button>
+          ))}
+        </div>
         {!dateError && (
           <p className="text-sm text-slate-600">{`ช่วงที่เลือก: ${formatDate(fromDate)} – ${formatDate(toDate)} (${days} วัน)`}</p>
         )}
         <fieldset className="flex flex-wrap gap-3 text-sm">
           <legend className="text-slate-500 mb-1">เซนเซอร์ (ไม่เลือก = ทั้งหมดในห้อง)</legend>
+          <label className="flex items-center gap-1 font-medium">
+            <input type="checkbox" checked={selected.length === 0} onChange={() => setSelected([])} />
+            ทั้งหมด
+          </label>
           {roomSensors.map((s) => (
             <label key={s.id} className="flex items-center gap-1">
               <input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggle(s.id)} />
@@ -193,6 +217,9 @@ export default function HistoryPage() {
       {truncated && <Notice tone="warning">ข้อมูลมากเกินไป แสดงเฉพาะช่วงล่าสุด ลองเลือกช่วงวันที่ให้สั้นลง</Notice>}
 
       <section className="bg-white rounded-xl shadow p-4">
+        {status !== 'all' && !loading && chartRows.length > 0 && (
+          <p className="text-xs text-slate-500 mb-2">{`กราฟแสดงเฉพาะค่าที่${status === 'in' ? 'ในเกณฑ์' : 'นอกเกณฑ์'}ตามตัวกรองสถานะ`}</p>
+        )}
         {loading ? (
           <LoadingState />
         ) : chartRows.length === 0 ? (
