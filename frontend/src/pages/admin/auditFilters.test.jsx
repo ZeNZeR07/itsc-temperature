@@ -1,7 +1,7 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import AuditPage from './AuditPage.jsx';
+import AuditPage, { actionLabel } from './AuditPage.jsx';
 
 vi.mock('../../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 1, displayName: 'Admin', role: 'admin' } }) }));
 
@@ -115,4 +115,40 @@ test('shows a filter-specific empty message when nothing matches', async () => {
   entries = [];
   await user.selectOptions(sel, 'rules.update');
   expect(await screen.findByText('ไม่พบบันทึกที่ตรงกับตัวกรอง')).toBeInTheDocument();
+});
+
+test('every audit action code the backend writes has a Thai label', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const root = path.resolve(process.cwd(), '..', 'backend', 'src');
+  const files = [];
+  (function walk(d) {
+    for (const f of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, f.name);
+      if (f.isDirectory()) walk(p);
+      else if (p.endsWith('.js')) files.push(p);
+    }
+  })(root);
+  const codes = new Set();
+  for (const f of files) {
+    const src = fs.readFileSync(f, 'utf8');
+    for (const m of src.matchAll(/action: '([a-z_]+(?:\.[a-z_]+)+)'/g)) codes.add(m[1]);
+    for (const m of src.matchAll(/\blog\(req, '([a-z_]+(?:\.[a-z_]+)+)'/g)) codes.add(m[1]);
+  }
+  codes.add('devices.sensor.create');
+  codes.add('incidents.request_technician');
+  expect(codes.size).toBeGreaterThan(15);
+  const missing = [...codes].filter((c) => !actionLabel(c));
+  expect(missing).toEqual([]);
+});
+
+test('an invalid date range clears the table instead of showing stale rows', async () => {
+  const user = userEvent.setup();
+  render(<AuditPage />);
+  expect(await screen.findByRole('table')).toBeInTheDocument();
+  await user.type(screen.getByLabelText('ตั้งแต่วันที่'), '2026-11-05');
+  await user.type(screen.getByLabelText('ถึงวันที่'), '2026-11-01');
+  expect(await screen.findByText('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น')).toBeInTheDocument();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(screen.getByText('ตัวกรองไม่ถูกต้อง')).toBeInTheDocument();
 });

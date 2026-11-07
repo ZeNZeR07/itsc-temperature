@@ -22,8 +22,8 @@ export function createSettingsRoutes({ settings, audit, requireAuth, requireRole
   router.put('/thresholds', requireAuth, requireRole('admin'), validate({ body: thresholdsBody }), (req, res) => {
     const { temp_min, temp_max } = req.valid.body;
     const from = settings.getPublic();
-    settings.set('temp_min', temp_min);
-    settings.set('temp_max', temp_max);
+    if (from.temp_min === temp_min && from.temp_max === temp_max) return res.json(from); // nothing changed: no write, no audit
+    settings.setMany({ temp_min, temp_max });
     const to = settings.getPublic();
     audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'settings.thresholds', detail: { from, to } });
     res.json(to);

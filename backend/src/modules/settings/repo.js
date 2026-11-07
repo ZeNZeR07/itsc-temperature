@@ -10,8 +10,14 @@ export function createSettingsRepo(db) {
     return row ? JSON.parse(row.value) : undefined;
   }
 
+  // All-or-nothing: either every key is written or none is.
+  const setMany = db.transaction((obj) => {
+    for (const [k, v] of Object.entries(obj)) setStmt.run(k, JSON.stringify(v));
+  });
+
   return {
     get,
+    setMany,
     getAll() {
       const out = {};
       for (const r of allStmt.all()) out[r.key] = JSON.parse(r.value);

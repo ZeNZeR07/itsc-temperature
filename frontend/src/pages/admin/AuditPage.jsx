@@ -17,6 +17,7 @@ const ACTION_LABEL = {
   'cli.create_admin': 'สร้างบัญชี admin (คำสั่งบนเซิร์ฟเวอร์)',
   'users.create': 'เพิ่มผู้ใช้',
   'users.update': 'แก้ไขผู้ใช้',
+  'devices.sensor.create': 'เพิ่มเซนเซอร์',
   'devices.sensor.update': 'แก้ไขเซนเซอร์',
   'devices.room.create': 'เพิ่มศูนย์',
   'devices.room.update': 'แก้ไขข้อมูลศูนย์',
@@ -164,7 +165,9 @@ export default function AuditPage() {
       </section>
       {error && <Notice tone="error" onRetry={() => load()}>{error}</Notice>}
       <section className="bg-white rounded-xl shadow p-4">
-        {rows === null ? (
+        {dateError ? (
+          <EmptyState title="ตัวกรองไม่ถูกต้อง">แก้ช่วงวันที่ให้ถูกต้องก่อน จึงจะแสดงบันทึก</EmptyState>
+        ) : rows === null ? (
           !error && <LoadingState />
         ) : rows.length === 0 ? (
           <EmptyState title={filtered ? 'ไม่พบบันทึกที่ตรงกับตัวกรอง' : 'ยังไม่มีบันทึก'} />
@@ -194,7 +197,7 @@ export default function AuditPage() {
             </tbody>
           </table>
         )}
-        {rows !== null && more && (
+        {!dateError && rows !== null && more && (
           <button type="button" disabled={loading} onClick={() => load(rows.at(-1)?.id)} className="mt-3 rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50 disabled:opacity-50">
             โหลดเพิ่ม
           </button>

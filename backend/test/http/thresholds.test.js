@@ -56,3 +56,15 @@ test('boundary values are accepted', async () => {
   expect((await put(e, 'admin', { temp_min: 0, temp_max: 50 })).status).toBe(200);
   expect((await put(e, 'admin', { temp_min: 18, temp_max: 19 })).status).toBe(200);
 });
+
+test('saving the same range again returns 200 and writes no audit row', async () => {
+  const e = await makePipelineApp();
+  const res = await put(e, 'admin', { temp_min: 18, temp_max: 26 });
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ temp_min: 18, temp_max: 26 });
+  expect(e.services.audit.list({ limit: 20 }).some((x) => x.action === 'settings.thresholds')).toBe(false);
+  // a real change afterwards is still audited exactly once
+  await put(e, 'admin', { temp_min: 19, temp_max: 26 });
+  await put(e, 'admin', { temp_min: 19, temp_max: 26 });
+  expect(e.services.audit.list({ limit: 20 }).filter((x) => x.action === 'settings.thresholds')).toHaveLength(1);
+});
