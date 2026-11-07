@@ -20,3 +20,13 @@ Only small items remain.
 - None needed (nothing broken).
 
 Checks: lint ✓ · npm test ✓ (319 + 389 + 9 passed) · build -w frontend ✓ · E2E ✓ 17/17 passed.
+
+## Sonnet แก้แล้ว
+- ขาด (E2E) → เพิ่ม `e2e/tests/thresholds-audit.spec.js`: admin แก้ช่วง 20–24 → การ์ดกฎแจ้งเตือนและ badge เกณฑ์บน Dashboard แสดงค่าใหม่ (ค่าเกินขอบถูกปฏิเสธ แล้วคืนค่า 18–26), audit log กรอง action `settings.thresholds` แล้วแถวลดลง, ช่วงวันที่ผิดแสดง "ตัวกรองไม่ถูกต้อง"
+- 1 (CRLF) → `system/routes.js` แปลงกลับเป็น LF
+- 2 (label) → เพิ่ม `'devices.sensor.create': 'เพิ่มเซนเซอร์'`; เทสสแกน `backend/src` หาทุก action code (`action: '…'`, `log(req, '…')`) แล้วเช็คว่า `actionLabel` มีครบ
+- 3 (transaction / no-op) → `settingsRepo.setMany` ใช้ `db.transaction`; route ข้าม write+audit และตอบ 200 เมื่อค่าไม่เปลี่ยน; เทส atomic (`settingsRepo.test.js`) และเทส no-op (`thresholds.test.js`)
+- 4 (stale rows) → เมื่อช่วงวันที่ไม่ถูกต้อง ซ่อนตารางและปุ่ม "โหลดเพิ่ม" แสดง "ตัวกรองไม่ถูกต้อง"; เทสเพิ่มแล้ว
+- 5 → คง comment `TEMP_BOUNDS` ไว้ตามเดิม (ระดับ low ไม่ทำเพิ่ม)
+
+Checks: lint ✓ · npm test ✓ (322 + 391 + 9) · build -w frontend ✓ · E2E ✓ 20/20
