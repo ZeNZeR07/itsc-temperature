@@ -1,3 +1,5 @@
+import { createMinConfidence } from '../analysis/min-confidence.js';
+
 const MIN = 60000;
 const ACTIVE = "('open','technician_requested')";
 const HOUR = 3600000;
@@ -37,6 +39,7 @@ export function createIncidentsService({ db, bus, clock }) {
     roomSensors: db.prepare(`SELECT id, name, x_m, y_m FROM sensors
       WHERE room_id = ? AND state = 'active' AND x_m IS NOT NULL AND y_m IS NOT NULL`),
   };
+  const minConfidence = createMinConfidence(db);
   let timer = null;
   const unsubs = [];
 
@@ -124,13 +127,14 @@ export function createIncidentsService({ db, bus, clock }) {
     const from = row.opened_at - GRAPH_LEAD_MS;
     const to = row.closed_at ?? clock.now();
     const bucket = Math.max(MIN, Math.ceil((to - from) / MAX_POINTS / MIN) * MIN);
-    const estimates = db.prepare(`SELECT ts_min - (ts_min % @b) AS ts, AVG(est_temp) AS est FROM ac_estimates_1m
+    const estimates = db.prepare(`SELECT ts_min - (ts_min % @b) AS ts, AVG(est_temp) AS est, AVG(confidence) AS conf FROM ac_estimates_1m
       WHERE ac_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY ts ORDER BY ts`);
     const readings = db.prepare(`SELECT ts_min - (ts_min % @b) AS ts, AVG(avg) AS avg FROM readings_1m
       WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY ts ORDER BY ts`);
     const round = (v) => Math.round(v * 100) / 100;
     // better-sqlite3 binds numbers as REAL, so `/` would not floor; `%` always works on integers.
     const win = { b: bucket, from, to };
+    const min = minConfidence();
     let sensors = [];
     if (acs.length) {
       const cx = acs.reduce((n, a) => n + a.x_m, 0) / acs.length;
@@ -154,7 +158,11 @@ export function createIncidentsService({ db, bus, clock }) {
         acId: a.id,
         code: a.code,
         name: a.name,
-        points: estimates.all({ ...win, id: a.id }).map((p) => ({ ts: p.ts, est: round(p.est) })),
+        // `enough` (boolean) instead of the confidence itself; when false the estimate is withheld → UI shows "~ ข้อมูลไม่พอ".
+        points: estimates.all({ ...win, id: a.id }).map((p) => {
+          const enough = p.conf >= min;
+          return { ts: p.ts, est: enough ? round(p.est) : null, enough };
+        }),
       })),
       sensors,
     };

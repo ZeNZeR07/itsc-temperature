@@ -279,7 +279,7 @@ test('detail: an AC incident shows ~value with the explanation and no ควา�
 const T0 = base.opened_at;
 const acGraphBody = {
   from: T0 - 2 * 3600000, to: T0 + 3600000, bucketMin: 1,
-  acs: [{ acId: 2, code: 'AC-2', name: 'แอร์ 2', points: [{ ts: T0, est: 28.4 }, { ts: T0 + 600000, est: 24.1 }] }],
+  acs: [{ acId: 2, code: 'AC-2', name: 'แอร์ 2', points: [{ ts: T0, est: 28.4, enough: true }, { ts: T0 + 600000, est: 24.1, enough: true }] }],
   sensors: [{ sensorId: 1, name: 'โต๊ะกลาง', points: [{ ts: T0, avg: 25 }] }],
 };
 
@@ -329,4 +329,96 @@ test('detail: a sensor incident does not call the ac-graph endpoint', async () =
   renderDetail();
   await screen.findByText('โต๊ะกลาง');
   expect(calls.some((c) => c.url.includes('ac-graph'))).toBe(false);
+});
+
+test('detail: an AC graph whose estimates are all withheld says "~ ข้อมูลไม่พอ" instead of drawing', async () => {
+  incident = { ...acIncident, id: 5 };
+  stubAcGraph({ ...acGraphBody, acs: [{ acId: 2, code: 'AC-2', name: null, points: [{ ts: T0, est: null, enough: false }] }] });
+  renderDetail();
+  expect(await screen.findByTestId('ac-graph-not-enough')).toHaveTextContent('~ ข้อมูลไม่พอ');
+  expect(screen.queryByTestId('ac-graph')).not.toBeInTheDocument();
+  expect(screen.queryByText('ไม่มีข้อมูลค่าประมาณของแอร์ในช่วงนี้')).not.toBeInTheDocument();
+});
+
+test('detail: withheld points leave a gap with a "~ ข้อมูลไม่พอ" note while enough points still draw', async () => {
+  incident = { ...acIncident, id: 5 };
+  stubAcGraph({ ...acGraphBody, acs: [{ acId: 2, code: 'AC-2', name: null, points: [{ ts: T0, est: 28.4, enough: true }, { ts: T0 + 60000, est: null, enough: false }] }] });
+  renderDetail();
+  const graph = await screen.findByTestId('ac-graph');
+  expect(within(graph).getByTestId('ac-graph-gaps')).toHaveTextContent('~ ข้อมูลไม่พอ');
+});
+
+test('detail: an ac_zone incident draws one estimate line per AC and a กลับสู่ปกติ marker for auto_resolved', async () => {
+  incident = {
+    ...acIncident, id: 5, target_kind: 'ac_zone', state: 'auto_resolved', closed_at: T0 + 1800000, detail: { codes: 'AC-1–AC-2', acIds: [1, 2] },
+    events: [
+      { id: 1, at: T0, actor_user_id: null, actor_name: null, action: 'opened', note: null },
+      { id: 2, at: T0 + 1800000, actor_user_id: null, actor_name: null, action: 'auto_resolved', note: null },
+    ],
+  };
+  stubAcGraph({
+    ...acGraphBody,
+    acs: [
+      { acId: 1, code: 'AC-1', name: null, points: [{ ts: T0, est: 27, enough: true }] },
+      { acId: 2, code: 'AC-2', name: null, points: [{ ts: T0, est: 28, enough: true }] },
+    ],
+  });
+  renderDetail();
+  const graph = await screen.findByTestId('ac-graph');
+  expect(within(graph).getByText(/~แอร์ AC-1/)).toBeInTheDocument();
+  expect(within(graph).getByText(/~แอร์ AC-2/)).toBeInTheDocument();
+  expect(within(graph).getByTestId('ac-graph-markers')).toHaveTextContent(/กลับสู่ปกติ \d\d:\d\d/);
+});
+
+test('detail: marker times include the day when the graph spans more than a day', async () => {
+  incident = {
+    ...acIncident, id: 5, state: 'resolved', closed_at: T0 + 30 * 3600000,
+    events: [
+      { id: 1, at: T0, actor_user_id: null, actor_name: null, action: 'opened', note: null },
+      { id: 2, at: T0 + 30 * 3600000, actor_user_id: 2, actor_name: 'ช่าง', action: 'resolved', note: null },
+    ],
+  };
+  stubAcGraph({ ...acGraphBody, to: T0 + 30 * 3600000 });
+  renderDetail();
+  const markers = await screen.findByTestId('ac-graph-markers');
+  expect(markers).toHaveTextContent(/เปิดเหตุการณ์ \d+\/\d+ \d\d:\d\d/);
+  expect(markers).toHaveTextContent(/ซ่อมแล้ว \d+\/\d+ \d\d:\d\d/);
+});
+
+test('detail: an active AC incident refreshes its graph every minute; a closed one does not', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    incident = { ...acIncident, id: 5 };
+    stubAcGraph();
+    renderDetail();
+    await screen.findByTestId('ac-graph');
+    const graphCalls = () => calls.filter((c) => c.url === '/api/incidents/5/ac-graph').length;
+    expect(graphCalls()).toBe(1);
+    await act(async () => { vi.advanceTimersByTime(60000); });
+    await waitFor(() => expect(graphCalls()).toBe(2));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('detail: a closed AC incident does not poll its graph', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    incident = { ...acIncident, id: 5, state: 'resolved', closed_at: T0 + 3600000 };
+    stubAcGraph();
+    renderDetail();
+    await screen.findByTestId('ac-graph');
+    await act(async () => { vi.advanceTimersByTime(5 * 60000); });
+    expect(calls.filter((c) => c.url === '/api/incidents/5/ac-graph')).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('detail: heading for a non-graphable AC-type target does not claim an AC graph', async () => {
+  incident = { ...acIncident, id: 5, target_kind: 'gateway' };
+  renderDetail();
+  await screen.findByText('AC-2');
+  expect(screen.queryByText(/กราฟอุณหภูมิแอร์/)).not.toBeInTheDocument();
+  expect(screen.getByText('ไม่มีกราฟสำหรับเป้าหมายประเภทนี้')).toBeInTheDocument();
 });

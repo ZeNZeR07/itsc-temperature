@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { useSocket } from '../hooks/useSocket.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
-import { ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
+import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
 import { ACTION_LABEL, formatTriggerValue, isAcIncident, nextStep, stateLabel, stateTone, targetName, typeTitle } from '../lib/incidents.js';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -15,6 +15,7 @@ import Notice from '../components/Notice.jsx';
 import { toast } from '../components/Toast.jsx';
 
 const HOUR = 3600 * 1000;
+const REFRESH_MS = 60 * 1000;
 const AC_COLORS = ['#ea580c', '#9333ea', '#be123c', '#a16207'];
 const SENSOR_COLORS = ['#0284c7', '#0d9488', '#4f46e5'];
 
@@ -24,6 +25,10 @@ const MARKER_ACTIONS = {
   resolved: { label: 'ซ่อมแล้ว', stroke: '#16a34a' },
   auto_resolved: { label: 'กลับสู่ปกติ', stroke: '#16a34a' },
 };
+
+// The AC graph applies to AC incidents whose target is an AC (or AC zone) — one condition for the heading and the chart.
+const hasAcGraph = (incident) => isAcIncident(incident.type) && (incident.target_kind === 'ac' || incident.target_kind === 'ac_zone');
+const isActive = (incident) => incident.state === 'open' || incident.state === 'technician_requested';
 
 function incidentMarkers(incident) {
   const markers = [{ key: 'opened', at: incident.opened_at, label: 'เปิดเหตุการณ์', stroke: '#64748b' }];
@@ -42,19 +47,29 @@ function AcIncidentChart({ incident }) {
   const settings = usePublicSettings();
   const [graph, setGraph] = useState(null);
   const stamp = `${incident.state}:${incident.closed_at ?? ''}:${incident.events?.length ?? 0}`;
+  const active = isActive(incident);
 
   useEffect(() => {
     let live = true;
-    apiFetch(`/api/incidents/${incident.id}/ac-graph`)
-      .then((d) => live && setGraph({ ...d, acs: d?.acs ?? [], sensors: d?.sensors ?? [] }))
-      .catch(() => live && setGraph({ acs: [], sensors: [] }));
-    return () => { live = false; };
-  }, [incident.id, stamp]);
+    const fetchGraph = () =>
+      apiFetch(`/api/incidents/${incident.id}/ac-graph`)
+        .then((d) => live && setGraph({ ...d, acs: d?.acs ?? [], sensors: d?.sensors ?? [] }))
+        .catch(() => live && setGraph((g) => g ?? { acs: [], sensors: [] }));
+    fetchGraph();
+    // While the incident is still active the window ends at "now", so keep it moving.
+    const timer = active ? setInterval(fetchGraph, REFRESH_MS) : null;
+    return () => { live = false; if (timer !== null) clearInterval(timer); };
+  }, [incident.id, stamp, active]);
 
   const markers = incidentMarkers(incident);
   if (graph === null) return <LoadingState />;
   const acs = graph.acs.filter((a) => a.points.length);
   if (acs.length === 0) return <p className="text-slate-500">ไม่มีข้อมูลค่าประมาณของแอร์ในช่วงนี้</p>;
+  // Points the server marked `enough: false` have no value: the line breaks there and the UI says "~ ข้อมูลไม่พอ".
+  const estOf = (p) => (p.enough === false || p.est === null || p.est === undefined ? null : p.est);
+  const anyEnough = acs.some((a) => a.points.some((p) => estOf(p) !== null));
+  if (!anyEnough) return <p className="text-slate-500" data-testid="ac-graph-not-enough">{ESTIMATE_NOT_ENOUGH}</p>;
+  const hasGaps = acs.some((a) => a.points.some((p) => estOf(p) === null));
 
   const lines = [
     ...acs.map((a, i) => ({ key: `ac${a.acId}`, name: `~แอร์ ${a.code} (ค่าประมาณ)`, stroke: AC_COLORS[i % AC_COLORS.length], width: 2.5, dash: undefined, points: a.points, field: 'est' })),
@@ -62,7 +77,7 @@ function AcIncidentChart({ incident }) {
   ];
   const rows = new Map();
   for (const l of lines) {
-    for (const p of l.points) rows.set(p.ts, { ...rows.get(p.ts), ts: p.ts, [l.key]: p[l.field] });
+    for (const p of l.points) rows.set(p.ts, { ...rows.get(p.ts), ts: p.ts, [l.key]: l.field === 'est' ? estOf(p) : p[l.field] });
   }
   const data = [...rows.values()].sort((a, b) => a.ts - b.ts);
   const spansDays = graph.to - graph.from > 24 * HOUR;
@@ -76,18 +91,19 @@ function AcIncidentChart({ incident }) {
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey="ts" type="number" scale="time" domain={[graph.from, graph.to]} tickFormatter={spansDays ? formatDayTime : formatTime} minTickGap={24} />
             <YAxis domain={['auto', 'auto']} unit="°C" width={56} />
-            <Tooltip labelFormatter={spansDays ? formatDayTime : formatTime} formatter={(v, name) => [name.startsWith('~') ? formatEstimate(v) : formatTemp(v), name]} />
+            <Tooltip filterNull={false} labelFormatter={spansDays ? formatDayTime : formatTime} formatter={(v, name) => [name.startsWith('~') ? (v === null || v === undefined ? ESTIMATE_NOT_ENOUGH : formatEstimate(v)) : formatTemp(v), name]} />
             {settings && <ReferenceLine y={settings.temp_min} stroke="#2563eb" strokeDasharray="4 4" ifOverflow="extendDomain" />}
             {settings && <ReferenceLine y={settings.temp_max} stroke="#dc2626" strokeDasharray="4 4" ifOverflow="extendDomain" />}
             {markers.map((m) => (
               <ReferenceLine key={m.key} x={m.at} stroke={m.stroke} strokeWidth={2} label={{ value: m.label, position: 'insideTopLeft', fontSize: 11 }} />
             ))}
             {lines.map((l) => (
-              <Line key={l.key} dataKey={l.key} name={l.name} stroke={l.stroke} strokeWidth={l.width} strokeDasharray={l.dash} dot={false} connectNulls isAnimationActive={false} />
+              <Line key={l.key} dataKey={l.key} name={l.name} stroke={l.stroke} strokeWidth={l.width} strokeDasharray={l.dash} dot={false} connectNulls={l.field === 'avg'} isAnimationActive={false} />
             ))}
           </LineChart>
         </ResponsiveContainer>
       </div>
+      {hasGaps && <p className="text-xs text-slate-500" data-testid="ac-graph-gaps">ช่วงที่เส้นค่าประมาณขาดหาย = {ESTIMATE_NOT_ENOUGH}</p>}
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="คำอธิบายเส้นกราฟ">
         {lines.map((l) => (
           <li key={l.key} className="flex items-center gap-1">
@@ -100,7 +116,7 @@ function AcIncidentChart({ incident }) {
         {markers.map((m) => (
           <li key={m.key} className="flex items-center gap-1">
             <span aria-hidden="true" className="inline-block h-3 border-l-2" style={{ borderColor: m.stroke }} />
-            {m.label} {formatTime(m.at)}
+            {m.label} {spansDays ? formatDayTime(m.at) : formatTime(m.at)}
           </li>
         ))}
       </ul>
@@ -122,7 +138,7 @@ function AroundChart({ incident }) {
       .catch(() => setPoints([]));
   }, [isSensor, incident.target_id, incident.opened_at]);
 
-  if (isAcIncident(incident.type) && (incident.target_kind === 'ac' || incident.target_kind === 'ac_zone')) {
+  if (hasAcGraph(incident)) {
     return <AcIncidentChart incident={incident} />;
   }
   if (!isSensor) return <p className="text-slate-500">ไม่มีกราฟสำหรับเป้าหมายประเภทนี้</p>;
@@ -270,7 +286,7 @@ export default function IncidentDetailPage() {
       )}
 
       <section className="bg-white rounded-xl shadow p-4">
-        <h2 className="font-medium mb-2">{isAcIncident(incident.type) ? 'กราฟอุณหภูมิแอร์ (ค่าประมาณ) ตั้งแต่ 2 ชั่วโมงก่อนเปิดเหตุการณ์' : 'กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์'}</h2>
+        <h2 className="font-medium mb-2">{hasAcGraph(incident) ? 'กราฟอุณหภูมิแอร์ (ค่าประมาณ) ตั้งแต่ 2 ชั่วโมงก่อนเปิดเหตุการณ์' : 'กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์'}</h2>
         <AroundChart incident={incident} />
       </section>
 
