@@ -19,3 +19,14 @@ VERDICT: NEEDS_FIXES
 - ไม่มี (ไม่มีส่วนใดใช้งานไม่ได้ / ไม่พบช่องโหว่ RBAC)
 
 Checks: lint ✓ · npm test ✓ (backend 306, frontend 363, simulator 9) · build frontend ✓ · E2E 17/17 ✓
+
+## Sonnet แก้แล้ว
+- ขาด: test ปุ่ม "ล้างตัวกรองช่วงเวลา" → เพิ่มใน `incidents.test.jsx` (คลิกแล้วโหลดใหม่โดยไม่มี `from`, คง `roomId`, ข้อความ "ตั้งแต่" หาย)
+- 1 line ending → แปลง 6 ไฟล์กลับเป็น LF ใน commit แยก `3d3a5c6 chore: restore LF line endings` (diff ที่แท้จริงเหลือ ~250 บรรทัด). **ไม่ได้เพิ่ม `.gitattributes`** เพราะไฟล์ floorplan อีก 6 ไฟล์ใน repo เป็น CRLF อยู่แล้ว การบังคับ `eol=lf` ทั้ง repo จะทำให้ git status ของ dev folder เพี้ยน — ควรทำเป็นงานแยก
+- 2 `/dashboard/week` ล้มเหลว → `DashboardPage` เก็บ `weekError`, `WeekCard` แสดง "โหลดสรุป 7 วันไม่สำเร็จ" (role=alert) แทน "กำลังโหลด..." (+ test)
+- 3 ข้อความข้อมูลไม่ครบ → เปลี่ยนเป็นกลาง ๆ "ได้รับข้อมูลเพียง X% ของช่วง 7 วัน …" ตัดคำว่าเซนเซอร์ออฟไลน์ (+ test ยืนยันว่าไม่มีคำว่าออฟไลน์)
+- 4 0 เหตุการณ์ → ซ่อนบรรทัด "ปิดครบแล้ว/ยังไม่ปิด" เมื่อ `incidentsOpened == 0` (+ test ทั้งกรณี 0 และกรณีปิดครบ)
+- 5 empty state ของ incidents → มีแค่ `from` แสดง "ลองล้างตัวกรองช่วงเวลา"; มี state/type ยังแสดง “ทั้งหมด” (+ 2 test)
+- 6 แยก `loadWeek` ออกจาก `loadSummary` รีเฟรชทุก 5 นาที (summary ยัง 60 วินาที) (+ test fake timers)
+
+Checks: lint ✓ · npm test ✓ (backend 306, frontend 370, simulator 9) · build frontend ✓ · E2E 17/17 ✓
