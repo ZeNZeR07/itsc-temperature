@@ -208,13 +208,21 @@ export function createDevicesRoutes({ devices, roomArchive, audit, requireAuth, 
     log(req, 'devices.ac.create', { id: ac.id, roomId: ac.room_id, code: ac.code, kind: ac.kind });
     res.status(201).json({ acUnit: ac });
   }));
+  // an AC of an archived centre is read-only too (its history and plan stay as they were)
+  const acInLiveRoom = (req, res) => {
+    const ac = devices.getAcUnit(req.valid.params.id);
+    if (!ac) { res.status(404).json({ error: 'not_found' }); return false; }
+    if (devices.getRoom(ac.room_id)?.archived_at != null) { res.status(409).json({ error: 'room_archived' }); return false; }
+    return true;
+  };
   router.patch('/ac-units/:id', ...admin, validate({ params: idParams, body: acPatch }), guard((req, res) => {
+    if (!acInLiveRoom(req, res)) return;
     const ac = devices.updateAcUnit(req.valid.params.id, req.valid.body);
     log(req, 'devices.ac.update', { id: ac.id, fields: Object.keys(req.valid.body) });
     res.json({ acUnit: ac });
   }));
   router.delete('/ac-units/:id', ...admin, validate({ params: idParams }), (req, res) => {
-    if (!devices.getAcUnit(req.valid.params.id)) return res.status(404).json({ error: 'not_found' });
+    if (!acInLiveRoom(req, res)) return;
     devices.deleteAcUnit(req.valid.params.id);
     log(req, 'devices.ac.delete', { id: req.valid.params.id });
     res.status(204).end();

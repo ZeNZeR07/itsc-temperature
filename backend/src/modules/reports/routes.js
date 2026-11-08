@@ -40,11 +40,14 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to`);
   const qDaily = db.prepare(`SELECT (ts_min + 25200000) / 86400000 AS day, SUM(avg * samples) / SUM(samples) AS avg, MIN(min) AS min, MAX(max) AS max
     FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY day ORDER BY day`);
+  // `@archived` = 1: the centre was deleted, so its (unassigned) sensors no longer point at it — match the centre
+  // recorded in the incident detail when it opened.
   const qInc = db.prepare(`SELECT i.id, i.type, i.state, i.opened_at, i.closed_at, COALESCE(s.name, a.name) AS target
     FROM incidents i
     LEFT JOIN sensors s ON i.target_kind = 'sensor' AND s.id = i.target_id
     LEFT JOIN ac_units a ON i.target_kind IN ('ac','ac_zone') AND a.id = i.target_id
-    WHERE i.opened_at >= @from AND i.opened_at <= @to AND (s.room_id = @room OR a.room_id = @room)
+    WHERE i.opened_at >= @from AND i.opened_at <= @to AND (s.room_id = @room OR a.room_id = @room
+      OR (@archived = 1 AND i.target_kind IN ('sensor','ac','ac_zone') AND json_valid(i.detail) AND json_extract(i.detail, '$.roomId') = @room))
     ORDER BY i.opened_at`);
   const fmtDay = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
 
@@ -56,17 +59,26 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     const room = found.archived_at != null ? { ...found, name: `${found.name} (ลบแล้ว)` } : found;
     const tempMin = settings.get('temp_min');
     const tempMax = settings.get('temp_max');
+    const archived = found.archived_at != null;
+    // a deleted centre reports the sensors it had when it was deleted, up to that moment (afterwards they may serve another centre)
+    let sensors = devices.listSensors({ roomId });
+    let end = to;
+    if (archived) {
+      const members = new Set(devices.archivedSensorIds(roomId));
+      sensors = devices.listSensors().filter((s) => members.has(s.id));
+      end = Math.min(to, found.archived_at);
+    }
     const perSensor = [];
     const daily = [];
-    for (const s of devices.listSensors({ roomId })) {
-      const r = qPer.get({ id: s.id, from, to, lo: tempMin, hi: tempMax });
+    for (const s of sensors) {
+      const r = qPer.get({ id: s.id, from, to: end, lo: tempMin, hi: tempMax });
       perSensor.push({ sensorId: s.id, name: s.name, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: r.n ? round1((r.ok / r.n) * 100) : null });
-      for (const d of qDaily.all({ id: s.id, from, to })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: s.name, avg: round1(d.avg), min: d.min, max: d.max });
+      for (const d of qDaily.all({ id: s.id, from, to: end })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: s.name, avg: round1(d.avg), min: d.min, max: d.max });
     }
     daily.sort((a, b) => a.date.localeCompare(b.date) || a.sensorId - b.sensorId);
-    const incidents = qInc.all({ from, to, room: roomId });
+    const incidents = qInc.all({ from, to, room: roomId, archived: archived ? 1 : 0 });
     const buf = await buildSummaryPdf({ room, from, to, tempMin, tempMax, perSensor, daily, incidents, generatedBy: req.user.username ?? String(req.user.id), timezone, now: clock.now() });
-    audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'reports.export', detail: { kind: 'summary.pdf', roomId, from, to, incidents: incidents.length } });
+    audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'reports.export', detail: { kind: 'summary.pdf', roomId, from, to, sensors: perSensor.length, incidents: incidents.length } });
     res.set('Content-Type', 'application/pdf');
     res.set('Content-Disposition', `attachment; filename="summary-${roomId}-${from}-${to}.pdf"`);
     res.send(buf);
@@ -75,8 +87,11 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
   router.get('/reports/readings.csv', requireAuth, requireRole('viewer', 'staff', 'admin'), validate({ query: csvQuery }), (req, res) => {
     const { roomId, from, to, bucket } = req.valid.query;
     const known = new Map(devices.listSensors().map((s) => [s.id, s]));
-    let sensorIds = req.valid.query.sensorIds ?? devices.listSensors({ roomId }).map((s) => s.id);
-    sensorIds = sensorIds.filter((id) => known.has(id) && (roomId === undefined || known.get(id).room_id === roomId));
+    // a deleted centre exports the sensors it had when it was deleted (they are unassigned now)
+    const members = roomId !== undefined && devices.getRoom(roomId)?.archived_at != null ? new Set(devices.archivedSensorIds(roomId)) : null;
+    const inRoom = (s) => (members ? members.has(s.id) : s.room_id === roomId);
+    let sensorIds = req.valid.query.sensorIds ?? [...known.values()].filter((s) => roomId !== undefined && inRoom(s)).map((s) => s.id);
+    sensorIds = sensorIds.filter((id) => known.has(id) && (roomId === undefined || inRoom(known.get(id))));
     let data;
     try {
       data = readings.history({ sensorIds, from, to, bucket });

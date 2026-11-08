@@ -115,6 +115,25 @@ test('an archived centre opened by URL says it was deleted and offers no delete 
   expect(screen.queryByRole('button', { name: 'ลบศูนย์' })).not.toBeInTheDocument();
 });
 
+test('an archived centre page links to its incident history, and an admin can restore it right there', async () => {
+  const user = userEvent.setup();
+  overrides['POST /api/rooms/5/restore'] = res(200, { room: { ...GONE, archived_at: null } });
+  renderAt('/admin/rooms/5');
+  const link = await screen.findByRole('link', { name: 'เหตุการณ์ของศูนย์นี้' });
+  expect(link).toHaveAttribute('href', '/incidents?roomId=5');
+  await user.click(screen.getByRole('button', { name: 'กู้คืนศูนย์นี้' }));
+  await waitFor(() => expect(calls.find((c) => c.url === '/api/rooms/5/restore')).toMatchObject({ method: 'POST' }));
+  expect(await screen.findByRole('heading', { name: 'ตั้งค่าศูนย์', level: 1 })).toBeInTheDocument();
+  expect(await screen.findByText('กู้คืนศูนย์แล้ว — ผูกเซนเซอร์ใหม่ที่หน้าเซนเซอร์')).toBeInTheDocument();
+});
+
+test.each(['staff', 'viewer'])('an archived centre page: %s sees the history link but no restore button', async (r) => {
+  role = r;
+  renderAt('/admin/rooms/5');
+  expect(await screen.findByRole('link', { name: 'เหตุการณ์ของศูนย์นี้' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'กู้คืนศูนย์นี้' })).not.toBeInTheDocument();
+});
+
 test('centre list: collapsible "ศูนย์ที่ลบแล้ว" lists archived centres with date; กู้คืน restores and refreshes', async () => {
   const user = userEvent.setup();
   overrides['POST /api/rooms/5/restore'] = res(200, { room: { ...GONE, archived_at: null } });

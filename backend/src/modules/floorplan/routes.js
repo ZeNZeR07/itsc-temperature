@@ -18,6 +18,16 @@ export function createFloorplanRoutes({ devices, audit, config, requireAuth, req
     return room;
   };
 
+  // plan files of an archived centre are frozen (reads still work)
+  const liveRoomOr4xx = (req, res) => {
+    const room = roomOr404(req, res);
+    if (room && room.archived_at != null) {
+      res.status(409).json({ error: 'room_archived' });
+      return null;
+    }
+    return room;
+  };
+
   for (const [kind, spec] of Object.entries(KINDS)) {
     const parser = multer({ storage: multer.memoryStorage(), limits: { fileSize: spec.maxBytes, files: 1, fields: 0 } })
       .single('file');
@@ -29,7 +39,7 @@ export function createFloorplanRoutes({ devices, audit, config, requireAuth, req
     });
 
     router.post(`/rooms/:id/${kind}`, ...admin, validate({ params: idParams }), (req, res, next) => {
-      if (!roomOr404(req, res)) return;
+      if (!liveRoomOr4xx(req, res)) return;
       parse(req, res, next);
     }, (req, res) => {
       const room = devices.getRoom(req.valid.params.id);
@@ -58,7 +68,7 @@ export function createFloorplanRoutes({ devices, audit, config, requireAuth, req
     });
 
     router.delete(`/rooms/:id/${kind}`, ...admin, validate({ params: idParams }), (req, res) => {
-      const room = roomOr404(req, res);
+      const room = liveRoomOr4xx(req, res);
       if (!room) return;
       store.remove(room[spec.column]);
       devices.updateRoom(room.id, { [spec.column]: null });

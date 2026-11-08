@@ -160,7 +160,14 @@ test('007_room_archive adds rooms.archived_at (NULL for existing centres)', asyn
   for (const f of fs.readdirSync(migDir).filter((f) => f < '007')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
   const db = openDb(':memory:');
   runMigrations(db, tmp);
-  expect(runMigrations(db)).toEqual(['007_room_archive.sql']);
+  expect(runMigrations(db)).toEqual(['007_room_archive.sql', '008_room_archive_sensors.sql']);
   expect(db.prepare('SELECT id, archived_at FROM rooms').all()).toEqual([{ id: 1, archived_at: null }]);
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('008_room_archive_sensors creates room_archive_sensors (empty for existing centres)', () => {
+  const db = openDb(':memory:');
+  runMigrations(db);
+  expect(db.prepare('SELECT COUNT(*) AS n FROM room_archive_sensors').get().n).toBe(0);
+  expect(db.prepare("SELECT name FROM pragma_table_info('room_archive_sensors') ORDER BY cid").all().map((c) => c.name)).toEqual(['room_id', 'sensor_id']);
 });

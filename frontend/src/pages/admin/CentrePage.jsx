@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch } from '../../api.js';
 import { summarizeHours } from '../../lib/hours.js';
-import { formatDateTime } from '../../lib/format.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -11,6 +10,7 @@ import HoursEditor from './centre/HoursEditor.jsx';
 import AcSection from './centre/AcSection.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 import ArchiveCentre from './centre/ArchiveCentre.jsx';
+import ArchivedCentre from './centre/ArchivedCentre.jsx';
 import { CentreSensors, IgnoredSensors, NewSensors, useCentreSensors } from './centre/SensorSections.jsx';
 
 function Section({ id, title, description, tone, children }) {
@@ -72,15 +72,13 @@ export default function CentrePage() {
 
   const unassigned = sensors.unassigned ?? [];
 
-  // A deleted (archived) centre stays reachable by URL for its history, but is read-only here; restore it from the list.
+  // A deleted (archived) centre stays reachable by URL for its history, but is read-only here (admin can restore it).
   if (room.archived_at != null) {
     return (
       <div className="space-y-4">
         {back}
         <PageHeader title={`${room.name} (ลบแล้ว)`} description={`${room.width_m} × ${room.depth_m} × ${room.height_m} ม.`} />
-        <Notice tone="warning">
-          {`ศูนย์นี้ถูกลบแล้ว (ลบเมื่อ ${formatDateTime(room.archived_at)}) ข้อมูลย้อนหลังยังดูได้ — ${canEdit ? 'กู้คืนได้ที่ “ศูนย์ที่ลบแล้ว” ในหน้าศูนย์ทั้งหมด' : 'ติดต่อผู้ดูแลระบบถ้าต้องการกู้คืน'}`}
-        </Notice>
+        <ArchivedCentre room={room} canRestore={canEdit} />
       </div>
     );
   }

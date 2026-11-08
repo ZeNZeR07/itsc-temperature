@@ -1,6 +1,9 @@
 import { test, expect, beforeEach } from 'vitest';
 import request from 'supertest';
-import { makeApp, seedUsers, loginCookie, addSensor } from './helpers.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { makeApp, seedUsers, loginCookie, addSensor, addMinute } from './helpers.js';
 
 let app, db, admin, staff, viewer, roomId;
 
@@ -118,4 +121,73 @@ test('history of an archived centre still opens: PDF report, summary and heatmap
   expect(pdf.headers['content-type']).toMatch(/pdf/);
   expect((await as(viewer, 'get', `/api/rooms/${roomId}/heatmap`)).status).toBe(200);
   expect((await as(viewer, 'get', `/api/dashboard/summary?roomId=${roomId}`)).status).toBe(200);
+});
+
+test('ACs of an archived centre cannot be edited or deleted (409 room_archived); unknown AC still 404', async () => {
+  const ac = (await as(admin, 'post', `/api/rooms/${roomId}/ac-units`, { code: 'A1', x_m: 2, y_m: 2 })).body.acUnit;
+  await as(admin, 'post', `/api/rooms/${roomId}/archive`, {});
+  let r = await as(admin, 'patch', `/api/ac-units/${ac.id}`, { name: 'เปลี่ยน' });
+  expect([r.status, r.body.error]).toEqual([409, 'room_archived']);
+  r = await as(admin, 'delete', `/api/ac-units/${ac.id}`);
+  expect([r.status, r.body.error]).toEqual([409, 'room_archived']);
+  expect(db.prepare('SELECT name, active FROM ac_units WHERE id = ?').get(ac.id)).toMatchObject({ active: 1 });
+  expect((await as(admin, 'patch', '/api/ac-units/9999', { name: 'x' })).status).toBe(404);
+  expect((await as(admin, 'delete', '/api/ac-units/9999')).status).toBe(404);
+  // after restore it is editable again
+  await as(admin, 'post', `/api/rooms/${roomId}/restore`, {});
+  expect((await as(admin, 'patch', `/api/ac-units/${ac.id}`, { name: 'เปลี่ยน' })).status).toBe(200);
+  expect((await as(admin, 'delete', `/api/ac-units/${ac.id}`)).status).toBe(204);
+});
+
+test('plan files of an archived centre cannot be uploaded or deleted (409 room_archived)', async () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'itsc-ra-'));
+  try {
+    const m = makeApp({ dataDir });
+    await seedUsers(m.users);
+    const adm = await loginCookie(m.app, 'admin');
+    const rid = (await request(m.app).post('/api/rooms').set('Cookie', adm).send({ name: 'ผัง', width_m: 10, depth_m: 6, height_m: 3 })).body.room.id;
+    expect((await request(m.app).post(`/api/rooms/${rid}/plan2d`).set('Cookie', adm).attach('file', PNG, 'p.png')).status).toBe(200);
+    await request(m.app).post(`/api/rooms/${rid}/archive`).set('Cookie', adm).send({});
+    let r = await request(m.app).post(`/api/rooms/${rid}/plan2d`).set('Cookie', adm).attach('file', PNG, 'p.png');
+    expect([r.status, r.body.error]).toEqual([409, 'room_archived']);
+    r = await request(m.app).delete(`/api/rooms/${rid}/plan2d`).set('Cookie', adm);
+    expect([r.status, r.body.error]).toEqual([409, 'room_archived']);
+    expect((await request(m.app).get(`/api/rooms/${rid}/plan2d`).set('Cookie', adm)).status).toBe(200); // still readable
+    expect(m.db.prepare('SELECT plan2d_path FROM rooms WHERE id = ?').get(rid).plan2d_path).not.toBeNull();
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('summary.pdf of an archived centre still reports its former sensors and incidents (not empty)', async () => {
+  const now = Date.now();
+  const sid = addSensor(db, { mac: 'dd', name: 'เซนเซอร์เก่า', roomId, x: 2, y: 2 });
+  const other = addSensor(db, { mac: 'ee', name: 'ของห้องอื่น', roomId: 1, x: 2, y: 2 });
+  addMinute(db, sid, Math.floor((now - 3600000) / 60000) * 60000, 25);
+  addMinute(db, other, Math.floor((now - 3600000) / 60000) * 60000, 25);
+  db.prepare("INSERT INTO incidents(type, target_kind, target_id, state, opened_at, detail) VALUES ('temp_out_of_range','sensor',?, 'open', ?, ?)")
+    .run(sid, now - 7200000, JSON.stringify({ roomId }));
+  db.prepare("INSERT INTO incidents(type, target_kind, target_id, state, opened_at, detail) VALUES ('temp_out_of_range','sensor',?, 'open', ?, ?)")
+    .run(other, now - 7200000, JSON.stringify({ roomId: 1 }));
+  await as(admin, 'post', `/api/rooms/${roomId}/archive`, {});
+  expect(db.prepare('SELECT room_id FROM sensors WHERE id = ?').get(sid).room_id).toBeNull();
+  const pdf = await as(viewer, 'get', `/api/reports/summary.pdf?roomId=${roomId}&from=${now - 86400000}&to=${now + 60000}`);
+  expect(pdf.status).toBe(200);
+  const a = audits('reports.export');
+  expect(JSON.parse(a.at(-1).detail)).toMatchObject({ kind: 'summary.pdf', roomId, sensors: 1, incidents: 1 });
+  // the sensors list survives a restore + a second archive replaced, not accumulated
+  await as(admin, 'post', `/api/rooms/${roomId}/restore`, {});
+  await as(admin, 'post', `/api/rooms/${roomId}/archive`, {});
+  expect(db.prepare('SELECT sensor_id FROM room_archive_sensors WHERE room_id = ?').all(roomId)).toEqual([]);
+});
+
+test('readings.csv of an archived centre exports the sensors it had', async () => {
+  const now = Date.now();
+  const sid = addSensor(db, { mac: 'dd', name: 'เซนเซอร์เก่า', roomId, x: 2, y: 2 });
+  addMinute(db, sid, Math.floor((now - 3600000) / 60000) * 60000, 25);
+  await as(admin, 'post', `/api/rooms/${roomId}/archive`, {});
+  const r = await as(viewer, 'get', `/api/reports/readings.csv?roomId=${roomId}&from=${now - 7200000}&to=${now + 60000}&bucket=1m`);
+  expect(r.status).toBe(200);
+  expect(r.text).toContain('เซนเซอร์เก่า');
 });
