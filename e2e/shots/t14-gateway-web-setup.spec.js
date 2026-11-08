@@ -42,11 +42,13 @@ for (const [w, h] of SIZES) {
       body.firmware.factoryReady = true;
       await route.fulfill({ response: r, json: body });
     });
-    await page.addInitScript(() => { navigator.serial.requestPort = async () => { throw Object.assign(new Error('No port selected by the user.'), { name: 'NotFoundError' }); }; });
     await page.goto('/admin/gateways/install'); await settle(page); await shot(page, 'admin', 'install-flash-ready', w);
+    // this page load only: the picker is closed without choosing (a later page.goto gets the working fake port back)
+    await page.evaluate(() => { navigator.serial.requestPort = async () => { throw Object.assign(new Error('No port selected by the user.'), { name: 'NotFoundError' }); }; });
     await page.getByRole('button', { name: 'แฟลช Tasmota32-Bluetooth' }).click();
     await page.getByTestId('flash-error').waitFor(); await shot(page, 'admin', 'install-flash-error', w);
     await page.unroute('**/api/gateways/install/info');
+    await page.goto('/admin/gateways/install'); await settle(page);
     await page.getByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }).click();
     await shot(page, 'admin', 'install-usb-mode', w);
     await page.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }).click();
@@ -79,7 +81,7 @@ for (const [w, h] of SIZES) {
 
     // other pages that show a gateway, and the audit log with the new entries
     await api(`/api/gateways/${gw.id}/remote/tele-period`, { method: 'POST', data: { seconds: 60 } });
-    for (const [name, url] of [['system', '/admin/system'], ['audit', '/admin/audit'], ['sensors', '/admin/sensors'], ['rules', '/admin/rules']]) {
+    for (const [name, url] of [['system', '/admin/system'], ['audit', '/admin/audit'], ['sensors', '/admin/sensors'], ['rules', '/admin/rules'], ['incidents', '/incidents'], ['centre', '/admin/rooms/1']]) {
       await page.goto(url); await settle(page); await shot(page, 'admin', name, w);
     }
     const sensors = (await (await api('/api/sensors')).json()).sensors;
@@ -93,9 +95,11 @@ for (const [w, h] of SIZES) {
     fs.mkdirSync(OUT, { recursive: true });
     const ctx = await browser.newContext({ storageState: storageStateFor('staff'), viewport: { width: w, height: h }, locale: 'th-TH' });
     const page = await ctx.newPage();
-    for (const [name, url] of [['gateways-list', '/admin/gateways'], ['install-forbidden', '/admin/gateways/install'], ['detail-forbidden', '/admin/gateways/1'], ['system', '/admin/system']]) {
+    for (const [name, url] of [['gateways-list', '/admin/gateways'], ['install-forbidden', '/admin/gateways/install'], ['detail-forbidden', '/admin/gateways/1'], ['system', '/admin/system'], ['sensors', '/admin/sensors'], ['incidents', '/incidents'], ['centre', '/admin/rooms/1']]) {
       await page.goto(url); await settle(page); await shot(page, 'staff', name, w);
     }
+    const sensors = (await (await ctx.request.get(`${BASE_URL}/api/sensors`)).json()).sensors;
+    await page.goto(`/admin/sensors/${sensors[0].id}`); await settle(page); await shot(page, 'staff', 'sensor-detail', w);
     await ctx.close();
   });
 }

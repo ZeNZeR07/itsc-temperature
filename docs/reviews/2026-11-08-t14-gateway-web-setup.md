@@ -50,3 +50,12 @@ Commit `1dc1753`. ตรวจ: lint ✓ · npm test ✓ (554 + 705 + 19) · bui
 
 **หมายเหตุ:** ระหว่างทำงานมีคนอื่นแก้ `frontend/src/pages/admin/SensorLifecycle.jsx` (ข้อความ `DELETE_HELP`) ในโฟลเดอร์นี้ ไม่ใช่งานของ task นี้ จึงไม่ได้ commit ไว้ให้เจ้าของงานนั้น
 
+
+## ตรวจซ้ำ (Opus)
+- ตรวจครบทุกข้อในรายงาน (ขาด 1, ต้องแก้ 1–4, UI 1–7) แก้จริงทั้งหมด: สถานะการเปลี่ยนรหัส MQTT เก็บใน DB (migration 014 / promote ตอน login) · ยกเลิกหลังใช้รหัสใหม่แล้วไม่ล็อก gateway · จับคู่ RESULT ด้วยชื่อคำสั่ง · line ending ของ db.test.js คืนแล้ว · ข้อความ Mosquitto ตรงความจริง · แฟลชพังมีข้อความไทย
+- Opus แก้เอง (`fix(t14-gateway-web-setup): final`): (1) **บั๊ก** ตั้งค่าผ่าน USB พังหลังสร้าง gateway แล้ว (ไม่ได้เลือกพอร์ต / Wi-Fi ผิด) แล้วกดปุ่มอีกครั้งตามที่หน้าบอก → POST topic เดิมซ้ำ = `gateway_exists` ตอนนี้หน้าเลือก gateway ที่เพิ่งสร้างไว้ในฟอร์มให้เลย (มีเทสต์) (2) บันทึกการใช้งานของคำสั่งระยะไกลแสดง `seconds: 60 · ok: true` → “รอบส่งค่า (วินาที): 60 · ผล: สำเร็จ / สาเหตุ: gateway ไม่ตอบ” (มีเทสต์) (3) shots spec: ภาพ install-failed เดิมเป็นข้อความ “ยังไม่ได้เลือกอุปกรณ์” ไม่ใช่ Wi-Fi ผิด (init script ค้าง) แก้แล้ว + เพิ่มหน้า centre / incidents / staff sensors / staff sensor detail
+- ภาพใหม่: `G:\ITSC\_runs\shots\t14-gateway-web-setup\recheck\` (1280 + 390, admin + staff) — ตรวจแล้ว: list/⋯ menu, detail + dialog, install ทุกสถานะ, system, audit, sensor detail, centre, incidents, staff forbidden (“สำหรับผู้ดูแลระบบเท่านั้น”)
+- เล็กน้อย (ไม่บล็อก): รายละเอียดใน audit บนมือถือตัดกลางคำ (`break-all`, มีมาก่อน t14); key เดิมของงานอื่นยังเป็นภาษาอังกฤษ (closedIncidents, regenerated)
+- Checks: lint ✓ · npm test ✓ (554 + 707 + 19) · build ✓ · e2e 67/67 ✓ · shots 4/4 ✓
+- **การแฟลชจริง / Web Serial / OTA / pvvx ยังไม่ได้ทดสอบกับ ESP32 จริง — ผู้ใช้ต้องตรวจเองกับฮาร์ดแวร์**
+FINAL: OK

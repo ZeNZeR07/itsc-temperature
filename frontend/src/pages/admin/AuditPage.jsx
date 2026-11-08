@@ -82,13 +82,23 @@ const detailValue = (v) => {
 };
 
 // keys of the gateway install defaults (settings.gateway_install): never a raw camelCase name on screen
-const DETAIL_KEY = { wifiSsid: 'Wi-Fi', wifiSsid2: 'Wi-Fi สำรอง', mqttHost: 'MQTT broker', mqttPort: 'พอร์ต MQTT' };
+// ... and of the remote gateway actions (devices.gateway.remote.*): their result and the reason it failed
+const DETAIL_KEY = {
+  wifiSsid: 'Wi-Fi', wifiSsid2: 'Wi-Fi สำรอง', mqttHost: 'MQTT broker', mqttPort: 'พอร์ต MQTT',
+  seconds: 'รอบส่งค่า (วินาที)', ssid: 'Wi-Fi', keptOld: 'เก็บ Wi-Fi เดิมเป็นสำรอง', version: 'รุ่นเฟิร์มแวร์', ok: 'ผล', error: 'สาเหตุ',
+};
+const REMOTE_ERROR = { no_reply: 'gateway ไม่ตอบ', rejected: 'gateway ไม่รับค่า', rate_limited: 'ส่งคำสั่งถี่เกินไป', unavailable: 'ระบบไม่ได้ต่อ MQTT' };
+const DETAIL_VALUE = {
+  ok: (v) => (v ? 'สำเร็จ' : 'ไม่สำเร็จ'),
+  keptOld: (v) => (v ? 'ใช่' : 'ไม่'),
+  error: (v) => REMOTE_ERROR[v] ?? detailValue(v),
+};
 
 export function formatDetail(detail) {
   if (!detail || typeof detail !== 'object') return detail ? String(detail) : '';
   return Object.entries(detail)
     .filter(([, v]) => v !== '' && v !== null && v !== undefined) // an empty value says nothing (e.g. no fallback Wi-Fi)
-    .map(([k, v]) => `${DETAIL_KEY[k] ?? k}: ${detailValue(v)}`)
+    .map(([k, v]) => `${DETAIL_KEY[k] ?? k}: ${(DETAIL_VALUE[k] ?? detailValue)(v)}`)
     .join(' · ');
 }
 

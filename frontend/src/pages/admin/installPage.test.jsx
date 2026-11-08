@@ -159,6 +159,21 @@ test('no device chosen in the browser picker -> "ยังไม่ได้เ�
   expect(await screen.findByTestId('install-error')).toHaveTextContent('ยังไม่ได้เลือกอุปกรณ์');
 });
 
+test('retry after a failure (the page says "กดปุ่มอีกครั้งได้") reuses the gateway it just created instead of creating it again', async () => {
+  const notFound = Object.assign(new Error('No port selected by the user.'), { name: 'NotFoundError' });
+  Object.defineProperty(navigator, 'serial', { value: { getPorts: async () => [], requestPort: async () => { throw notFound; } }, configurable: true });
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }));
+  await fillForm(user);
+  await user.click(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }));
+  expect(await screen.findByTestId('install-error')).toHaveTextContent('ยังไม่ได้เลือกอุปกรณ์');
+  setSerial(createFakeTasmotaPort({ bootMs: 20 }));
+  await user.click(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }));
+  expect(await screen.findByText('ติดตั้งสำเร็จ', {}, { timeout: 8000 })).toBeInTheDocument();
+  expect(calls.filter((c) => c.url === '/api/gateways' && c.method === 'POST')).toHaveLength(1);
+}, 15000);
+
 test('the server never sees the gateway -> the MQTT-not-reaching-the-server message', async () => {
   installStatus = { online: false, lastSeen: null, sensors: [], now: 1000 };
   setSerial(createFakeTasmotaPort({ bootMs: 5 }));

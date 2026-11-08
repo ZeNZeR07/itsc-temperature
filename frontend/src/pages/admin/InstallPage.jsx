@@ -214,6 +214,10 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
       if (!gw) {
         const name = f.name.trim();
         gw = (await apiFetch('/api/gateways', { method: 'POST', body: name ? { topic: f.topic.trim(), name } : { topic: f.topic.trim() } })).gateway;
+        // select it in the form, so pressing the button again after a later failure reuses it (POST again = gateway_exists)
+        const created = gw;
+        setGateways((list) => (list.some((g) => g.id === created.id) ? list : [...list, created]));
+        setF((s) => ({ ...s, existing: String(created.id) }));
       }
       const cred = await apiFetch(`/api/gateways/${gw.id}/mqtt-password`, { method: 'POST', body: {} });
       const since = (await apiFetch(`/api/gateways/${gw.id}/install-status?since=0`)).now;

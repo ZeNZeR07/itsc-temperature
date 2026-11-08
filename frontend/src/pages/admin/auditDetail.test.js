@@ -16,4 +16,9 @@ describe('audit detail text', () => {
     expect(formatDetail({ wifiSsid: 'ITSC-IoT', wifiSsid2: '', mqttHost: '10.1.2.3', mqttPort: 1883 })).toBe('Wi-Fi: ITSC-IoT · MQTT broker: 10.1.2.3 · พอร์ต MQTT: 1883');
     expect(formatDetail({ id: 5, note: null, cancelled: false, n: 0 })).toBe('id: 5 · cancelled: false · n: 0');
   });
+  it('remote gateway actions (t14) show their result in Thai, not "seconds: 60 · ok: true"', () => {
+    expect(formatDetail({ id: 1, topic: 'sim_gw', seconds: 60, ok: true })).toBe('id: 1 · topic: sim_gw · รอบส่งค่า (วินาที): 60 · ผล: สำเร็จ');
+    expect(formatDetail({ id: 1, topic: 'sim_gw', ssid: 'ITSC-IoT', keptOld: true, ok: false, error: 'no_reply' }))
+      .toBe('id: 1 · topic: sim_gw · Wi-Fi: ITSC-IoT · เก็บ Wi-Fi เดิมเป็นสำรอง: ใช่ · ผล: ไม่สำเร็จ · สาเหตุ: gateway ไม่ตอบ');
+  });
 });
