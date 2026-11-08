@@ -5,6 +5,7 @@ import { summarizeHours } from '../../lib/hours.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
+import { btnSecondary } from '../../components/buttons.js';
 import CentreForm from './centre/CentreForm.jsx';
 import HoursEditor from './centre/HoursEditor.jsx';
 import AcSection from './centre/AcSection.jsx';
@@ -89,7 +90,7 @@ export default function CentrePage() {
       <PageHeader
         title={room.name}
         description={`${room.site ? `${room.site} · ` : ''}${room.width_m} × ${room.depth_m} × ${room.height_m} ม. · ${summarizeHours(room.hours)}`}
-        actions={<Link to={`/floorplan?roomId=${room.id}`} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">{canEdit ? 'แก้ไขผัง' : 'ดูผัง'}</Link>}
+        actions={<Link to={`/floorplan?roomId=${room.id}`} className={btnSecondary}>{canEdit ? 'แก้ไขผัง' : 'ดูผัง'}</Link>}
       />
       {sensors.error && <Notice tone="error" onRetry={sensors.reload}>{sensors.error}</Notice>}
       {canEdit && unassigned.length > 0 && (

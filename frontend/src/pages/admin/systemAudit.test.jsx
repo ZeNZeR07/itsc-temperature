@@ -338,3 +338,10 @@ test('AuditPage: the action code is a tooltip when there is a Thai label (not re
   expect(screen.getByText('some.unknown_action')).toBeInTheDocument(); // no label → the code is all there is
   expect(screen.getByText('ผู้ดูแล (x)')).toBeInTheDocument();
 });
+
+test('page-level รีเฟรช uses the shared secondary button style (same as รีเฟรช on Gateway)', async () => {
+  const { btnSecondary } = await import('../../components/buttons.js');
+  renderPage();
+  await screen.findByText('MQTT', { selector: 'h2' });
+  expect(screen.getByRole('button', { name: 'รีเฟรช' })).toHaveClass(...btnSecondary.split(' '));
+});

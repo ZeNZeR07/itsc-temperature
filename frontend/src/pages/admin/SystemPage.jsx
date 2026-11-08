@@ -12,7 +12,7 @@ import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
-import { btnRow } from '../../components/buttons.js';
+import { btnRow, btnSecondary } from '../../components/buttons.js';
 
 const nf = new Intl.NumberFormat('en-US');
 const mb = (b) => `${(b / 1024 / 1024).toFixed(1)} MB`;
@@ -178,7 +178,7 @@ export default function SystemPage() {
       title="สถานะระบบ"
       description="สุขภาพของส่วนต่าง ๆ ของระบบ รีเฟรชเองทุก 30 วินาที"
       actions={
-        <button type="button" onClick={load} disabled={busy} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50">
+        <button type="button" onClick={load} disabled={busy} className={btnSecondary}>
           รีเฟรช
         </button>
       }

@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import RoomsPage from './RoomsPage.jsx';
 import CentrePage from './CentrePage.jsx';
 import { Toaster } from '../../components/Toast.jsx';
+import { btnSecondary } from '../../components/buttons.js';
 
 // these pages are the admin view; read-only staff behaviour is covered in readOnly.test.jsx
 vi.mock('../../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 1, displayName: 'Admin', role: 'admin' } }) }));
@@ -131,6 +132,8 @@ test('centre page has the four sections and a link back to the list', async () =
   }
   expect(screen.getByRole('link', { name: '← ศูนย์ทั้งหมด' })).toHaveAttribute('href', '/admin/rooms');
   expect(screen.getByRole('link', { name: 'แก้ไขผัง' })).toHaveAttribute('href', '/floorplan?roomId=1');
+  // page-level secondary action: same style as รีเฟรช on Gateway / สถานะระบบ
+  expect(screen.getByRole('link', { name: 'แก้ไขผัง' })).toHaveClass(...btnSecondary.split(' '));
   expect(calls.some((c) => c.url === '/api/sensors?roomId=1')).toBe(true);
   expect(calls.some((c) => c.url === '/api/sensors?state=unassigned')).toBe(true);
 });
