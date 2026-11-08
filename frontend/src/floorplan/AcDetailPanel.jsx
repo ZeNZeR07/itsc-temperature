@@ -4,6 +4,7 @@ import { apiFetch } from '../api.js';
 import { reasonText } from '../lib/acReason.js';
 import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatDateTime, formatEstimate, formatTemp } from '../lib/format.js';
 import { stateLabel, typeTitle } from '../lib/incidents.js';
+import { acKindText } from './acKind.js';
 
 const metres = (v) => Number(v).toFixed(2);
 
@@ -43,6 +44,8 @@ export default function AcDetailPanel({ ac, refreshKey = null, onClose }) {
         </h2>
         {onClose && <button type="button" onClick={onClose} aria-label="ปิดรายละเอียด" className="rounded border px-2 text-sm">ปิด</button>}
       </div>
+
+      <p data-testid="ac-detail-kind" className="text-sm text-slate-600">{acKindText(ac.kind !== undefined ? ac : (data ?? ac))}</p>
 
       {failed && !data && <p role="alert" className="text-sm text-red-600">โหลดรายละเอียดแอร์ไม่สำเร็จ</p>}
       {!data && !failed && <p className="text-sm text-slate-500" aria-busy="true">กำลังโหลด...</p>}

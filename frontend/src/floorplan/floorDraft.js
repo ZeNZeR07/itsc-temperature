@@ -3,14 +3,19 @@
 // listChanges() turns the draft into the API requests that "บันทึก" sends, one request per touched item.
 //
 // present.entries: { [key]: entry } in the order items were first touched (keys are 'ac:<id>' / 'sensor:<id>').
-//   AC entry:     { kind: 'ac', id, isNew, orig: {code, name, x_m, y_m} | null, cur: {code, name, x_m, y_m, disabled} }
+//   AC entry:     { kind: 'ac', id, isNew, orig: {code, name, x_m, y_m, kind, facing_deg, mount_height_m} | null, cur: {same + disabled} }
+//                 (`kind` of the AC: 'cassette' | 'wall' — display only; facing/height are null for a cassette)
 //   sensor entry: { kind: 'sensor', id, name, orig: {x_m, y_m, room_id, state}, cur: {x_m, y_m, place, roomId} }
 //   model entry:  { kind: 'model', id: roomId, orig: {scale, rotation_y, offset_x, offset_z}, cur: {same} }
 //                 (alignment of the room's uploaded 3D model; saved with PATCH /api/rooms/:id)
 // New ACs get a temporary id 'new-<n>' until they are saved.
 
 const HISTORY_MAX = 100;
-const AC_FIELDS = ['code', 'name', 'x_m', 'y_m'];
+const AC_FIELDS = ['code', 'name', 'x_m', 'y_m', 'kind', 'facing_deg', 'mount_height_m'];
+const WALL_FIELDS = ['kind', 'facing_deg', 'mount_height_m'];
+// wall units change these when they are dragged along / between walls, so that is still a "move"
+const MOVE_FIELDS = ['x_m', 'y_m', 'facing_deg'];
+const acKindFields = (a) => ({ kind: a.kind ?? 'cassette', facing_deg: a.facing_deg ?? null, mount_height_m: a.mount_height_m ?? null });
 
 export const initialDraft = () => ({ past: [], present: { entries: {}, seq: 0 }, future: [] });
 export const canUndo = (d) => d.past.length > 0;
@@ -22,7 +27,7 @@ function acEntry(entries, id, current) {
   const existing = entries[keyOf('ac', id)];
   if (existing) return existing;
   if (!current) return null;
-  const orig = { code: current.code, name: current.name ?? current.code, x_m: current.x_m, y_m: current.y_m };
+  const orig = { code: current.code, name: current.name ?? current.code, x_m: current.x_m, y_m: current.y_m, ...acKindFields(current) };
   return { kind: 'ac', id, isNew: false, orig, cur: { ...orig, disabled: false } };
 }
 
@@ -51,7 +56,7 @@ function acDiff(e) {
   if (e.cur.disabled) return 'disable';
   const changed = AC_FIELDS.filter((f) => e.cur[f] !== e.orig[f]);
   if (!changed.length) return null;
-  return changed.every((f) => f === 'x_m' || f === 'y_m') ? 'move' : 'edit';
+  return changed.every((f) => MOVE_FIELDS.includes(f)) ? 'move' : 'edit';
 }
 
 function sensorDiff(e) {
@@ -80,7 +85,7 @@ function edit(present, action) {
     case 'placeAc': {
       seq += 1;
       const { code, name, x_m, y_m } = action;
-      put({ kind: 'ac', id: `new-${seq}`, isNew: true, orig: null, cur: { code, name, x_m, y_m, disabled: false } });
+      put({ kind: 'ac', id: `new-${seq}`, isNew: true, orig: null, cur: { code, name, x_m, y_m, ...acKindFields(action), disabled: false } });
       break;
     }
     case 'placeSensor': {
@@ -90,7 +95,9 @@ function edit(present, action) {
     }
     case 'move':
     case 'updateFields': {
-      const fields = action.type === 'move' ? { x_m: action.x_m, y_m: action.y_m } : action.fields;
+      const fields = action.type === 'move'
+        ? { x_m: action.x_m, y_m: action.y_m, ...(action.facing_deg !== undefined && { facing_deg: action.facing_deg }) }
+        : action.fields;
       const e = action.kind === 'ac' ? acEntry(entries, action.id, action.current) : sensorEntry(entries, action.id, action.current);
       if (!e) return present;
       const allowed = action.kind === 'ac' ? AC_FIELDS : ['x_m', 'y_m'];
@@ -203,7 +210,7 @@ export function listChanges(present, roomId) {
     } else if (e.kind === 'ac') {
       const code = e.cur.code;
       if (op === 'create') {
-        out.push({ key, kind: 'ac', op, label: `เพิ่มแอร์ ${code}`, method: 'POST', url: `/api/rooms/${roomId}/ac-units`, body: pick(e.cur, AC_FIELDS) });
+        out.push({ key, kind: 'ac', op, label: `เพิ่มแอร์ ${code}`, method: 'POST', url: `/api/rooms/${roomId}/ac-units`, body: pick(e.cur, e.cur.kind === 'wall' ? AC_FIELDS : AC_FIELDS.filter((f) => !WALL_FIELDS.includes(f))) });
       } else if (op === 'disable') {
         out.push({ key, kind: 'ac', op, label: `ปิดใช้งานแอร์ ${e.orig.code}`, method: 'DELETE', url: `/api/ac-units/${e.id}` });
       } else {

@@ -42,6 +42,7 @@ test('returns the AC, its position, nearest sensors (closest first) and the esti
     acId: ac.id, code: ac.code, name: ac.name, roomId: 1, x_m: ac.x_m, y_m: ac.y_m,
     estimate: { est_temp: 24, enough: true }, reason: null,
   });
+  expect(res.body).toMatchObject({ kind: 'cassette', facing_deg: null, mount_height_m: null });
   expect(res.body.roomName).toEqual(expect.any(String));
   expect(res.body.nearestSensors).toEqual([
     { sensorId: e.sensor.id, name: 'โต๊ะกลาง', distance_m: expect.any(Number), online: true, temp: 24 },

@@ -165,3 +165,30 @@ describe('room hours', () => {
     expect(repo.createRoom({ name: 'None', width_m: 5, depth_m: 5, height_m: 3 }).hours).toEqual([]);
   });
 });
+
+describe('AC kind (cassette | wall)', () => {
+  test('seeded and new ACs default to cassette with no facing/height', () => {
+    expect(repo.listAcUnits(1).every((a) => a.kind === 'cassette' && a.facing_deg === null && a.mount_height_m === null)).toBe(true);
+    expect(repo.createAcUnit({ roomId: 1, code: 'C', name: 'C', x_m: 5, y_m: 3 })).toMatchObject({ kind: 'cassette', facing_deg: null, mount_height_m: null });
+  });
+  test('wall AC: snapped to the wall, facing into the room, default height 2.2', () => {
+    const ac = repo.createAcUnit({ roomId: 1, code: 'W1', name: 'W', x_m: 0.04, y_m: 3, kind: 'wall' });
+    expect(ac).toMatchObject({ kind: 'wall', x_m: 0, y_m: 3, facing_deg: 0, mount_height_m: 2.2 });
+    const top = repo.createAcUnit({ roomId: 1, code: 'W2', name: 'W', x_m: 5, y_m: 0, kind: 'wall', mount_height_m: 2.5 });
+    expect(top).toMatchObject({ facing_deg: 90, mount_height_m: 2.5 });
+  });
+  test('wall AC must sit on a wall and below the ceiling', () => {
+    expect(() => repo.createAcUnit({ roomId: 1, code: 'W', x_m: 5, y_m: 3, kind: 'wall' })).toThrow('ac_wall_required');
+    expect(() => repo.createAcUnit({ roomId: 1, code: 'W', x_m: 0, y_m: 3, kind: 'wall', mount_height_m: 3.5 })).toThrow('invalid_mount_height');
+  });
+  test('update: cassette -> wall, move along/between walls re-derives facing, back to cassette clears the fields', () => {
+    const ac = repo.createAcUnit({ roomId: 1, code: 'C', name: 'C', x_m: 0, y_m: 3 });
+    const wall = repo.updateAcUnit(ac.id, { kind: 'wall' });
+    expect(wall).toMatchObject({ kind: 'wall', facing_deg: 0, mount_height_m: 2.2 });
+    expect(repo.updateAcUnit(ac.id, { x_m: 5, y_m: 0 })).toMatchObject({ kind: 'wall', x_m: 5, y_m: 0, facing_deg: 90 });
+    expect(repo.updateAcUnit(ac.id, { mount_height_m: 2 }).mount_height_m).toBe(2);
+    expect(() => repo.updateAcUnit(ac.id, { x_m: 5, y_m: 3 })).toThrow('ac_wall_required');
+    expect(repo.updateAcUnit(ac.id, { kind: 'cassette' })).toMatchObject({ kind: 'cassette', facing_deg: null, mount_height_m: null });
+    expect(repo.updateAcUnit(ac.id, { x_m: 6, y_m: 3 })).toMatchObject({ kind: 'cassette', x_m: 6 });
+  });
+});

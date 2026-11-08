@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
 import { acEstimateText } from './acLabel.js';
+import { isWallAc, snapToWall, wallBar2d } from './acKind.js';
 import { pixelToMetres } from './coords.js';
 import { gridToDataUrl } from './heatColor.js';
 import { labelFontMetres, layoutLabels, nextZoom, pinchZoom, ZOOM_STEPS } from './labelLayout.js';
@@ -27,6 +28,8 @@ const ticks = (len, step) => Array.from({ length: Math.floor(len / step) + 1 }, 
  * `noDataReason` -> why the room has no data (e.g. no sensors); replaces the bare "ไม่มีข้อมูล" on AC labels and the heatmap note.
  * `compact`    -> phone layout: zoom +/- controls (the plan scrolls when zoomed), labels at a constant readable size
  *                 and any label that would overlap another is hidden (the cards list under the plan has every value).
+ * AC `kind`: 'cassette' (default) = square; 'wall' = thin bar flush with the wall + an airflow arrow (facing_deg). A wall AC being
+ *   dragged snaps to the nearest wall, and onMove then also carries facing_deg.
  * Pins with `draft: true` (changed but not saved) get a dashed outline.
  */
 export default function Plan2D({
@@ -69,11 +72,19 @@ export default function Plan2D({
     if (editable && onPlace) onPlace(toMetres(e));
   }
 
+  const wallIds = new Set(acUnits.filter(isWallAc).map((a) => a.id));
+  // a wall AC follows the pointer along the nearest wall (and turns to face into the room)
+  function snapped(kind, id, p) {
+    if (kind !== 'ac' || !wallIds.has(id)) return p;
+    const { x_m, y_m, facing_deg } = snapToWall(room, p.x_m, p.y_m);
+    return { x_m, y_m, facing_deg };
+  }
+
   function startDrag(kind, id) {
     return (e) => {
       if (!draggable) return;
       e.stopPropagation();
-      setDrag({ kind, id, ...toMetres(e), moved: false });
+      setDrag({ kind, id, ...snapped(kind, id, toMetres(e)), moved: false });
     };
   }
 
@@ -82,7 +93,7 @@ export default function Plan2D({
 
   function onPointerMove(e) {
     if (activeDrag) {
-      const p = toMetres(e);
+      const p = snapped(activeDrag.kind, activeDrag.id, toMetres(e));
       setDrag((d) => ({ ...d, ...p, moved: true }));
       onPointer?.(p);
     } else if (editable) {
@@ -103,7 +114,7 @@ export default function Plan2D({
     if (!editable) onPointer?.(null);
     if (activeDrag?.moved) {
       justDragged.current = true;
-      onMove?.({ kind: drag.kind, id: drag.id, x_m: drag.x_m, y_m: drag.y_m });
+      onMove?.({ kind: drag.kind, id: drag.id, x_m: drag.x_m, y_m: drag.y_m, ...(drag.facing_deg !== undefined && { facing_deg: drag.facing_deg }) });
     }
     setDrag(null);
   }
@@ -121,7 +132,20 @@ export default function Plan2D({
   }
   const isSel = (kind, id) => selected?.kind === kind && selected.id === id;
 
-  const pos = (kind, id, x, y) => (activeDrag?.kind === kind && activeDrag.id === id ? { x: activeDrag.x_m, y: activeDrag.y_m } : { x, y });
+  const dragging = (kind, id) => activeDrag?.kind === kind && activeDrag.id === id;
+  const pos = (kind, id, x, y) => (dragging(kind, id) ? { x: activeDrag.x_m, y: activeDrag.y_m } : { x, y });
+  // wall AC: bar + arrow geometry and where its code / estimate text goes (beside the arrow tip, inside the room)
+  const wallGeo = (ac, x, y) => {
+    const facing = dragging('ac', ac.id) ? activeDrag.facing_deg : ac.facing_deg;
+    const g = wallBar2d({ x_m: x, y_m: y, facing_deg: facing ?? 0 });
+    const { to, dx, dy } = g.arrow;
+    const side = dx !== 0;
+    const anchor = side ? (dx > 0 ? 'start' : 'end') : 'middle';
+    const tx = side ? to.x + dx * 0.1 : to.x;
+    const codeY = side ? y - 0.05 : dy > 0 ? to.y + FONT + 0.05 : to.y - FONT * 2.2 - 0.1;
+    const estY = side ? y + FONT * 1.1 - 0.05 : dy > 0 ? codeY + FONT * 1.1 : to.y - 0.1;
+    return { ...g, anchor, tx, codeY, estY };
+  };
   const noHeat = !heatmap || !heatmap.values?.some((v) => v != null);
 
   const W = room.width_m;
@@ -137,7 +161,12 @@ export default function Plan2D({
     for (const ac of acUnits) {
       const { x, y } = pos('ac', ac.id, ac.x_m, ac.y_m);
       const text = acEstimateText(ac, noDataReason);
-      items.push({ key: `ac-${ac.id}`, x, y: y + AC_SIZE / 2 + font * 1.1, text });
+      if (isWallAc(ac)) {
+        const w = wallGeo(ac, x, y);
+        items.push({ key: `ac-${ac.id}`, x: w.arrow.to.x + w.arrow.dx * 1, y: w.estY, text });
+      } else {
+        items.push({ key: `ac-${ac.id}`, x, y: y + AC_SIZE / 2 + font * 1.1, text });
+      }
     }
     for (const s of placedSensors) {
       const { x, y } = pos('sensor', s.sensorId, s.x_m, s.y_m);
@@ -187,6 +216,7 @@ export default function Plan2D({
 
       {acUnits.map((ac) => {
         const { x, y } = pos('ac', ac.id, ac.x_m, ac.y_m);
+        const wall = isWallAc(ac) ? wallGeo(ac, x, y) : null;
         return (
           <g
             key={ac.id}
@@ -198,16 +228,37 @@ export default function Plan2D({
             className={draggable ? 'cursor-move' : onSelect && !editable ? 'cursor-pointer' : ''}
           >
             <title>{`${ac.code}: ${ESTIMATE_NOTE}`}</title>
-            <rect
-              x={x - AC_SIZE / 2} y={y - AC_SIZE / 2} width={AC_SIZE} height={AC_SIZE} rx="0.08"
-              fill={ac.draft ? '#fae8ff' : '#e2e8f0'}
-              stroke={isSel('ac', ac.id) ? SELECT : ac.draft ? GHOST : '#334155'}
-              strokeWidth={isSel('ac', ac.id) ? 0.12 : 0.06}
-              strokeDasharray={ac.draft ? DASH : undefined}
-            />
+            {wall ? (
+              <>
+                <rect
+                  data-testid="ac-icon-wall"
+                  x={wall.rect.x} y={wall.rect.y} width={wall.rect.width} height={wall.rect.height} rx="0.05"
+                  fill={ac.draft ? '#fae8ff' : '#e2e8f0'}
+                  stroke={isSel('ac', ac.id) ? SELECT : ac.draft ? GHOST : '#334155'}
+                  strokeWidth={isSel('ac', ac.id) ? 0.1 : 0.05}
+                  strokeDasharray={ac.draft ? DASH : undefined}
+                />
+                <g data-testid="ac-wall-arrow" pointerEvents="none" stroke="#0369a1" fill="#0369a1" strokeWidth="0.06" strokeLinecap="round">
+                  <line x1={wall.arrow.from.x} y1={wall.arrow.from.y} x2={wall.arrow.to.x - wall.arrow.dx * 0.12} y2={wall.arrow.to.y - wall.arrow.dy * 0.12} />
+                  <polygon
+                    stroke="none"
+                    points={`${wall.arrow.to.x},${wall.arrow.to.y} ${wall.arrow.to.x - wall.arrow.dx * 0.2 - wall.arrow.dy * 0.1},${wall.arrow.to.y - wall.arrow.dy * 0.2 + wall.arrow.dx * 0.1} ${wall.arrow.to.x - wall.arrow.dx * 0.2 + wall.arrow.dy * 0.1},${wall.arrow.to.y - wall.arrow.dy * 0.2 - wall.arrow.dx * 0.1}`}
+                  />
+                </g>
+              </>
+            ) : (
+              <rect
+                data-testid="ac-icon-cassette"
+                x={x - AC_SIZE / 2} y={y - AC_SIZE / 2} width={AC_SIZE} height={AC_SIZE} rx="0.08"
+                fill={ac.draft ? '#fae8ff' : '#e2e8f0'}
+                stroke={isSel('ac', ac.id) ? SELECT : ac.draft ? GHOST : '#334155'}
+                strokeWidth={isSel('ac', ac.id) ? 0.12 : 0.06}
+                strokeDasharray={ac.draft ? DASH : undefined}
+              />
+            )}
             {compact ? (
               <>
-                <text data-testid="ac-code" x={x} y={y + codeFont(ac.code) / 3} fontSize={codeFont(ac.code)} textAnchor="middle" fill="#0f172a" fontWeight="bold">{ac.code}</text>
+                <text data-testid="ac-code" x={wall ? wall.tx : x} y={wall ? wall.codeY : y + codeFont(ac.code) / 3} fontSize={codeFont(ac.code)} textAnchor={wall ? wall.anchor : 'middle'} fill="#0f172a" fontWeight="bold">{ac.code}</text>
                 {labelOf[`ac-${ac.id}`] && (
                 <text data-testid="pin-label" x={labelOf[`ac-${ac.id}`].x} y={labelOf[`ac-${ac.id}`].y} fontSize={font} textAnchor="middle" fill="#0f172a" fontWeight="bold" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
                   {labelOf[`ac-${ac.id}`].text}
@@ -216,8 +267,8 @@ export default function Plan2D({
               </>
             ) : (
               <>
-                <text x={x} y={y + FONT / 3} fontSize={FONT} textAnchor="middle" fill="#0f172a" fontWeight="bold">{ac.code}</text>
-                <text x={x} y={y + AC_SIZE / 2 + FONT * 1.1} fontSize={FONT} textAnchor="middle" fill="#0f172a">
+                <text x={wall ? wall.tx : x} y={wall ? wall.codeY : y + FONT / 3} fontSize={FONT} textAnchor={wall ? wall.anchor : 'middle'} fill="#0f172a" fontWeight="bold">{ac.code}</text>
+                <text x={wall ? wall.tx : x} y={wall ? wall.estY : y + AC_SIZE / 2 + FONT * 1.1} fontSize={FONT} textAnchor={wall ? wall.anchor : 'middle'} fill="#0f172a">
                   {acEstimateText(ac, noDataReason)}
                 </text>
               </>

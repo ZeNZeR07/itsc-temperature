@@ -46,3 +46,13 @@ test('noDataReason replaces the bare ไม่มีข้อมูล on ACs wi
   expect(cards[0].value).toBe('ห้องนี้ยังไม่มีเซนเซอร์');
   expect(cards[0].draft).toBe(true);
 });
+
+test('AC cards carry the kind text (ฝังเพดาน by default, ติดผนัง with the height); sensor cards have none', () => {
+  const cards = buildPinCards({
+    acUnits: [{ id: 1, code: 'AC-1', x_m: 3, y_m: 3, est_temp: 24 }, { id: 5, code: 'AC-W', x_m: 0, y_m: 3, kind: 'wall', mount_height_m: 2.2, est_temp: 24 }],
+    sensors, tMin: 18, tMax: 26,
+  });
+  expect(cards.find((c) => c.key === 'ac-1').kindText).toBe('ชนิด: ฝังเพดาน');
+  expect(cards.find((c) => c.key === 'ac-5').kindText).toBe('ชนิด: ติดผนัง · สูงจากพื้น 2.20 ม.');
+  expect(cards.find((c) => c.key === 'sensor-1').kindText).toBeNull();
+});

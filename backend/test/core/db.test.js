@@ -124,8 +124,28 @@ test('005_sensor_registered marks existing assigned/active sensors registered an
   add.run('m1', 'heard', null, 'unassigned');
   add.run('m2', 'in room', 99, 'active');
   add.run('m3', 'ignored', null, 'disabled');
-  expect(runMigrations(db)).toEqual(['005_sensor_registered.sql']);
+  expect(runMigrations(db)[0]).toBe('005_sensor_registered.sql');
   const reg = Object.fromEntries(db.prepare('SELECT mac, registered FROM sensors').all().map((r) => [r.mac, r.registered]));
   expect(reg).toEqual({ m1: 0, m2: 1, m3: 1 });
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('006_ac_kind: existing ACs become cassette with no facing/height; kind is restricted to cassette|wall', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const migDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migrations');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-'));
+  for (const f of fs.readdirSync(migDir).filter((f) => f < '006')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
+  const db = openDb(':memory:');
+  runMigrations(db, tmp);
+  expect(runMigrations(db)).toEqual(['006_ac_kind.sql']);
+  const rows = db.prepare('SELECT kind, facing_deg, mount_height_m FROM ac_units').all();
+  expect(rows).toHaveLength(4);
+  for (const r of rows) expect(r).toEqual({ kind: 'cassette', facing_deg: null, mount_height_m: null });
+  const ins = db.prepare('INSERT INTO ac_units(room_id, code, x_m, y_m, kind) VALUES (1, ?, 1, 1, ?)');
+  expect(() => ins.run('W', 'wall')).not.toThrow();
+  expect(() => ins.run('X', 'window')).toThrow();
   fs.rmSync(tmp, { recursive: true, force: true });
 });

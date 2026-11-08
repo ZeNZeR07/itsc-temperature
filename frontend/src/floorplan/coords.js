@@ -97,7 +97,8 @@ export function pickPinOnRay(ray, { acs = [], sensors = [] }, { acHeight, sensor
       bestT = t;
     }
   };
-  for (const a of acs) consider('ac', a.id, a.x_m, a.y_m, acHeight, acRadius);
+  // a wall AC hangs at its mounting height, a cassette under the ceiling
+  for (const a of acs) consider('ac', a.id, a.x_m, a.y_m, a.kind === 'wall' ? (a.mount_height_m ?? 2.2) : acHeight, acRadius);
   for (const s of sensors) consider('sensor', s.sensorId, s.x_m, s.y_m, sensorHeight, sensorRadius);
   return best;
 }

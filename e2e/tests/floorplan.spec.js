@@ -160,6 +160,57 @@ test.describe('admin', () => {
     await page.request.patch(`/api/ac-units/${ac1.id}`, { data: { x_m: 2.985 } });
   });
 
+  test('t10: admin sets an AC to ติดผนัง, drags it to another wall, saves; after a reload it is still a wall AC with the wall icon', async ({ page }) => {
+    page.on('dialog', (d) => d.accept());
+    const ac1Of = async () => (await (await page.request.get('/api/rooms/1/ac-units')).json()).acUnits.find((a) => a.code === 'AC-1');
+    const before = await ac1Of();
+    expect(before.kind).toBe('cassette');
+    try {
+      await page.goto('/floorplan');
+      await page.getByTestId('ac-pin').first().click();
+      const panel = page.getByRole('complementary', { name: 'รายละเอียดที่เลือก' });
+      await panel.getByLabel('ชนิด').selectOption('wall');
+      await expect(page.getByTestId('ac-pin').first().getByTestId('ac-icon-wall')).toHaveCount(1);
+      await expect(panel.getByLabel('ความสูงจากพื้น (ม.)')).toHaveValue('2.2');
+      await expect(page.getByText('มีการเปลี่ยนแปลง 1 รายการที่ยังไม่บันทึก')).toBeVisible();
+      expect((await ac1Of()).kind).toBe('cassette'); // draft only
+
+      // drag it to the bottom wall (the plan has no image here, so the svg is the whole room)
+      await page.getByRole('button', { name: 'เลื่อน' }).click();
+      const plan = page.getByRole('img', { name: /^ผังห้อง/ });
+      const pb = await plan.boundingBox();
+      const bar = await page.getByTestId('ac-pin').first().getByTestId('ac-icon-wall').boundingBox();
+      await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(pb.x + pb.width * 0.4, pb.y + pb.height * 0.8, { steps: 6 });
+      await page.mouse.move(pb.x + pb.width * 0.4, pb.y + pb.height * 0.95, { steps: 4 });
+      await page.mouse.up();
+
+      // 3D shows it too (a flat box on the wall) without breaking the view
+      await page.getByRole('button', { name: '3D', exact: true }).click();
+      await expect(page.locator('canvas')).toBeVisible();
+      await expect(page.getByText(/^AC-1\s/)).toBeVisible();
+      await page.getByRole('button', { name: '2D', exact: true }).click();
+
+      await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
+      await expect(page.getByTestId('toast')).toContainText('บันทึกการเปลี่ยนแปลงแล้ว');
+      const saved = await ac1Of();
+      expect(saved).toMatchObject({ kind: 'wall', facing_deg: 270, mount_height_m: 2.2 });
+      expect(saved.y_m).toBeCloseTo(6.31, 2);
+
+      await page.reload();
+      const pin = page.getByTestId('ac-pin').filter({ hasText: 'AC-1' });
+      await expect(pin.getByTestId('ac-icon-wall')).toHaveCount(1);
+      await expect(pin.getByTestId('ac-wall-arrow')).toHaveCount(1);
+      await expect(page.getByTestId('ac-pin').filter({ hasText: 'AC-2' }).getByTestId('ac-icon-cassette')).toHaveCount(1);
+      await pin.click();
+      await expect(page.getByRole('complementary', { name: 'รายละเอียดแอร์' })).toContainText('ชนิด: ติดผนัง · สูงจากพื้น 2.20 ม.');
+    } finally {
+      // put the seeded AC back so the other specs still see four ceiling cassettes
+      await page.request.patch(`/api/ac-units/${before.id}`, { data: { kind: 'cassette', x_m: before.x_m, y_m: before.y_m } });
+    }
+  });
+
   test('browser Back with unsaved changes asks first; no keeps the draft, yes leaves without saving', async ({ page }) => {
     const answers = [false, true];
     const dialogs = [];

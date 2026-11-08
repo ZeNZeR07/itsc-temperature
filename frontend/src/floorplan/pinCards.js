@@ -1,5 +1,6 @@
 import { NO_DATA, formatTemp } from '../lib/format.js';
 import { acEstimateText } from './acLabel.js';
+import { acKindText } from './acKind.js';
 
 // Cards for the phone layout: every sensor (with coordinates) and AC on the plan, sorted left → right.
 // tone: ok | bad | off (drives the colour; the status text always says the same thing in words).
@@ -17,6 +18,7 @@ function sensorCard(s) {
     status: offline ? 'ออฟไลน์' : out ? 'นอกช่วง' : s.inRange ? 'ปกติ' : NO_DATA,
     tone: offline ? 'off' : out ? 'bad' : s.inRange ? 'ok' : 'off',
     draft: !!s.draft,
+    kindText: null,
   };
 }
 
@@ -39,7 +41,7 @@ function acCard(a, { tMin, tMax, noDataReason }) {
     status = 'ปกติ (ค่าประมาณ)';
     tone = 'ok';
   }
-  return { key: `ac-${a.id}`, kind: 'ac', id: a.id, x_m: a.x_m, title: a.code, subtitle: a.name ?? null, value, status, tone, draft: !!a.draft };
+  return { key: `ac-${a.id}`, kind: 'ac', id: a.id, x_m: a.x_m, title: a.code, subtitle: a.name ?? null, value, status, tone, draft: !!a.draft, kindText: acKindText(a) };
 }
 
 export function buildPinCards({ acUnits = [], sensors = [], tMin, tMax, noDataReason = null }) {

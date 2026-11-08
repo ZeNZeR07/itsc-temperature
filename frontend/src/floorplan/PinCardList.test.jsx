@@ -34,3 +34,14 @@ test('empty list shows a Thai note', () => {
   render(<PinCardList cards={[]} />);
   expect(screen.getByText('ยังไม่มีเซนเซอร์หรือแอร์บนผัง')).toBeInTheDocument();
 });
+
+test('an AC card shows its kind line; a sensor card does not', () => {
+  const cards = [
+    { key: 'ac-5', kind: 'ac', id: 5, title: 'AC-W', subtitle: null, value: '~24.2 °C', status: 'ปกติ (ค่าประมาณ)', tone: 'ok', draft: false, kindText: 'ชนิด: ติดผนัง · สูงจากพื้น 2.20 ม.' },
+    { key: 'sensor-1', kind: 'sensor', id: 1, title: 'โต๊ะ', subtitle: null, value: '24.0 °C', status: 'ปกติ', tone: 'ok', draft: false, kindText: null },
+  ];
+  render(<PinCardList cards={cards} />);
+  const [ac, sensor] = screen.getAllByTestId('pin-card');
+  expect(ac).toHaveTextContent('ชนิด: ติดผนัง · สูงจากพื้น 2.20 ม.');
+  expect(sensor.textContent).not.toContain('ชนิด');
+});

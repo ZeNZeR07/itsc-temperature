@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../core/http.js';
+import { AC_KINDS } from './acKind.js';
 import { normalizeMac } from './mac.js';
 
 const id = z.coerce.number().int().positive();
@@ -64,11 +65,19 @@ const roomPatch = z.strictObject({
 })
   .refine((b) => Object.keys(b).length > 0, 'at least one field is required');
 
+const acKindFields = {
+  kind: z.enum(AC_KINDS),
+  facing_deg: z.number().min(0).max(360).nullable(),
+  mount_height_m: z.number().min(0.3).max(6).nullable(),
+};
 const acCreate = z.strictObject({
   code: z.string().trim().min(1).max(16),
   name: z.string().trim().min(1).max(64).optional(),
   x_m: coord,
   y_m: coord,
+  kind: acKindFields.kind.optional(),
+  facing_deg: acKindFields.facing_deg.optional(),
+  mount_height_m: acKindFields.mount_height_m.optional(),
 });
 const acPatch = z.strictObject({
   code: z.string().trim().min(1).max(16).optional(),
@@ -76,9 +85,12 @@ const acPatch = z.strictObject({
   x_m: coord.optional(),
   y_m: coord.optional(),
   active: z.union([z.literal(0), z.literal(1)]).optional(),
+  kind: acKindFields.kind.optional(),
+  facing_deg: acKindFields.facing_deg.optional(),
+  mount_height_m: acKindFields.mount_height_m.optional(),
 }).refine((b) => Object.keys(b).length > 0, 'at least one field is required');
 
-const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found']);
+const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height']);
 
 export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }) {
   const router = Router();
@@ -154,7 +166,7 @@ export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }
   router.post('/rooms/:id/ac-units', ...admin, validate({ params: idParams, body: acCreate }), guard((req, res) => {
     if (!roomOr404(req, res)) return;
     const ac = devices.createAcUnit({ roomId: req.valid.params.id, ...req.valid.body });
-    log(req, 'devices.ac.create', { id: ac.id, roomId: ac.room_id, code: ac.code });
+    log(req, 'devices.ac.create', { id: ac.id, roomId: ac.room_id, code: ac.code, kind: ac.kind });
     res.status(201).json({ acUnit: ac });
   }));
   router.patch('/ac-units/:id', ...admin, validate({ params: idParams, body: acPatch }), guard((req, res) => {

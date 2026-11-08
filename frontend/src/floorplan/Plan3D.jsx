@@ -7,6 +7,7 @@ import { acEstimateText } from './acLabel.js';
 import { cameraFor, VIEWS } from './camera3d.js';
 import { clientToNdc, metresToWorld, pickPinOnRay, rayFloorHit, rayPlaneHit } from './coords.js';
 import { COARSE_QUERY, useMediaQuery } from '../hooks/useMediaQuery.js';
+import { snapToWall, wallAcPlacement3d, isWallAc } from './acKind.js';
 import { createFloorEditor } from './floorEditor.js';
 import { gridToCanvas } from './heatColor.js';
 import { hint3d } from './hint3d.js';
@@ -143,6 +144,32 @@ export function hideOverlapping3dLabels(root) {
 
 const DRAFT_TAG = ' (ยังไม่บันทึก)';
 
+// A wall AC follows the pointer along the nearest wall while it is dragged.
+const dragPos = (room, a, drag) => ({ ...a, ...snapToWall(room, drag.x_m, drag.y_m) });
+
+// Wall-mounted AC: a flat box on the wall at mount_height_m, its depth axis along the facing (into the room).
+function WallAc3D({ ac, draft, dragging, sel }) {
+  const { size, position, rotationY } = wallAcPlacement3d(ac);
+  const edges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(...size)), [size]);
+  return (
+    <group position={position} rotation={[0, rotationY, 0]} userData={{ kind: 'wall-ac' }}>
+      <mesh>
+        <boxGeometry args={size} />
+        <meshStandardMaterial color={draft ? '#f5d0fe' : '#f2f4f8'} emissive={dragging ? GHOST : '#000000'} emissiveIntensity={dragging ? 0.5 : 0} />
+      </mesh>
+      <mesh position={[0, -size[1] / 2 + 0.03, size[2] / 2 + 0.002]}>
+        <boxGeometry args={[size[0] * 0.8, 0.03, 0.01]} />
+        <meshStandardMaterial color="#2b3040" />
+      </mesh>
+      {(draft || sel) && (
+        <lineSegments geometry={edges}>
+          <lineBasicMaterial color={sel ? SELECT : GHOST} />
+        </lineSegments>
+      )}
+    </group>
+  );
+}
+
 // One ceiling cassette per AC from the data. Draft (unsaved) units are tinted and outlined in the ghost colour.
 function AcUnits3D({ room, acUnits, drag, selected }) {
   const y = acHeight(room);
@@ -150,6 +177,7 @@ function AcUnits3D({ room, acUnits, drag, selected }) {
   return acUnits.map((a) => {
     const dragging = drag?.kind === 'ac' && drag.id === a.id;
     const sel = selected?.kind === 'ac' && selected.id === a.id;
+    if (isWallAc(a)) return <WallAc3D key={`acm-${a.id}`} ac={dragging ? dragPos(room, a, drag) : a} draft={a.draft} dragging={dragging} sel={sel} />;
     const x = dragging ? drag.x_m : a.x_m;
     const z = dragging ? drag.y_m : a.y_m;
     return (
@@ -191,8 +219,10 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataR
       {acUnits.map((a) => {
         const dragging = drag?.kind === 'ac' && drag.id === a.id;
         const sel = selected?.kind === 'ac' && selected.id === a.id;
+        const at = dragging && isWallAc(a) ? dragPos(room, a, drag) : null;
+        const labelY = isWallAc(a) ? (a.mount_height_m ?? 2.2) + 0.35 : h - 0.35;
         return (
-          <Html key={`ac-${a.id}`} portal={portal} position={[dragging ? drag.x_m : a.x_m, h - 0.35, dragging ? drag.y_m : a.y_m]} center>
+          <Html key={`ac-${a.id}`} portal={portal} position={[at ? at.x_m : dragging ? drag.x_m : a.x_m, labelY, at ? at.y_m : dragging ? drag.y_m : a.y_m]} center>
             <div style={labelStyle(a.draft, sel, compact)} data-testid="ac-label-3d" data-label3d="" title={ESTIMATE_NOTE}>
               {compact ? a.code : acLabelText(a, noDataReason)}
               {a.draft ? DRAFT_TAG : ''}
@@ -306,7 +336,10 @@ function FloorEditLayer({ editor, container, sensors, acUnits, room, tool, selec
     // a dragged AC follows the cursor on the plane at its own (ceiling) height; everything else uses the floor
     const hitOf = (e) => {
       const ray = rayOf(e);
-      if (editor.state.drag?.kind === 'ac') return rayPlaneHit(ray.origin, ray.direction, acHeight(pinsRef.current.room));
+      if (editor.state.drag?.kind === 'ac') {
+        const dragged = pinsRef.current.acs.find((a) => a.id === editor.state.drag.id);
+        return rayPlaneHit(ray.origin, ray.direction, isWallAc(dragged) ? (dragged.mount_height_m ?? 2.2) : acHeight(pinsRef.current.room));
+      }
       return rayFloorHit(ray.origin, ray.direction);
     };
     const pinAt = (e) => {

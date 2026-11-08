@@ -1,4 +1,4 @@
-import { test, expect, vi, afterEach, beforeEach } from 'vitest';
+import { test, expect, vi, afterEach, beforeEach, describe } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import Plan2D from './Plan2D.jsx';
 
@@ -299,4 +299,53 @@ test('compact: two-finger pinch on the plan zooms it (clamped), one finger does 
   fireEvent.touchStart(scroller, { touches: [t(100, 100)] });
   fireEvent.touchMove(scroller, { touches: [t(300, 100)] });
   expect(inner.style.width).toBe('100%');
+});
+
+describe('AC kind icons', () => {
+  const wallAc = { id: 9, code: 'AC-W', x_m: 0, y_m: 3, est_temp: 24.2, confidence: 0.6, kind: 'wall', facing_deg: 0, mount_height_m: 2.2 };
+
+  test('cassette keeps the square icon; wall AC is a thin bar flush with the wall plus an airflow arrow', () => {
+    render(<Plan2D room={room} acUnits={[acUnits[0], wallAc]} sensors={[]} tMin={18} tMax={26} />);
+    const [cassette, wall] = screen.getAllByTestId('ac-pin');
+    expect(cassette.querySelector('[data-testid="ac-icon-cassette"]')).not.toBeNull();
+    expect(cassette.querySelector('[data-testid="ac-icon-wall"]')).toBeNull();
+    const bar = wall.querySelector('[data-testid="ac-icon-wall"]');
+    expect(bar).not.toBeNull();
+    expect(bar.getAttribute('width')).toBe('0.22');
+    expect(bar.getAttribute('height')).toBe('0.9');
+    expect(bar.getAttribute('x')).toBe('0');
+    expect(wall.querySelector('[data-testid="ac-wall-arrow"]')).not.toBeNull();
+    expect(wall.querySelector('[data-testid="ac-icon-cassette"]')).toBeNull();
+  });
+
+  test('wall AC keeps the code and the ~X °C label', () => {
+    render(<Plan2D room={room} acUnits={[wallAc]} sensors={[]} tMin={18} tMax={26} />);
+    const pin = screen.getByTestId('ac-pin');
+    expect(pin.textContent).toContain('AC-W');
+    expect(pin.textContent).toContain('~24.2 °C');
+  });
+
+  test('dragging a wall AC snaps it to the nearest wall (live) and onMove reports position + facing', () => {
+    const onMove = vi.fn();
+    const { container } = render(<Plan2D room={room} acUnits={[wallAc]} sensors={[]} tMin={18} tMax={26} draggable onMove={onMove} />);
+    const svg = container.querySelector('svg');
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 955, height: 252.4, right: 955, bottom: 252.4 });
+    fireEvent.pointerDown(screen.getByTestId('ac-pin'), { clientX: 2, clientY: 120 });
+    // 477.5 px = 11.94 m across, y 10 px = 0.25 m: nearest wall is the top one
+    fireEvent.pointerMove(svg, { clientX: 477.5, clientY: 10 });
+    expect(screen.getByTestId('ac-icon-wall').getAttribute('width')).toBe('0.9'); // now a horizontal bar on the top wall
+    fireEvent.pointerUp(svg);
+    expect(onMove).toHaveBeenCalledWith({ kind: 'ac', id: 9, x_m: 11.94, y_m: 0, facing_deg: 90 });
+  });
+
+  test('dragging a cassette is not snapped and sends no facing', () => {
+    const onMove = vi.fn();
+    const { container } = render(<Plan2D room={room} acUnits={[acUnits[0]]} sensors={[]} tMin={18} tMax={26} draggable onMove={onMove} />);
+    const svg = container.querySelector('svg');
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 955, height: 252.4, right: 955, bottom: 252.4 });
+    fireEvent.pointerDown(screen.getByTestId('ac-pin'), { clientX: 100, clientY: 120 });
+    fireEvent.pointerMove(svg, { clientX: 477.5, clientY: 126.2 });
+    fireEvent.pointerUp(svg);
+    expect(onMove).toHaveBeenCalledWith({ kind: 'ac', id: 1, x_m: 11.94, y_m: 3.16 });
+  });
 });

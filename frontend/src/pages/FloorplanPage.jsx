@@ -3,6 +3,7 @@ import { apiFetch } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import AcDetailPanel from '../floorplan/AcDetailPanel.jsx';
 import AcPlaceForm from '../floorplan/AcPlaceForm.jsx';
+import { isWallAc, kindChangeFields, snapToWall } from '../floorplan/acKind.js';
 import { ESC_HINT, toolHint, toolsFor } from '../floorplan/editorTools.js';
 import {
   applyDraft, canRedo, canUndo, draftReducer, initialDraft, listChanges, nextAcDefaults, summarize,
@@ -266,16 +267,22 @@ export default function FloorplanPage() {
     }
   }
 
-  function confirmAc({ code, name }) {
+  function confirmAc({ code, name, kind = 'cassette', mount_height_m = null }) {
     const p = pendingAc;
-    dispatch({ type: 'placeAc', code, name, x_m: p.x_m, y_m: p.y_m });
+    // a wall AC is put on the nearest wall, facing into the room
+    const at = kind === 'wall' ? snapToWall(room, p.x_m, p.y_m) : p;
+    const extra = kind === 'wall' ? { kind, facing_deg: at.facing_deg, mount_height_m } : {};
+    dispatch({ type: 'placeAc', code, name, x_m: at.x_m, y_m: at.y_m, ...extra });
     setPendingAc(null);
-    setNotice(draftText(`เพิ่มแอร์ ${code}`, p));
+    setNotice(draftText(`เพิ่มแอร์ ${code}`, at));
   }
 
-  function onMove({ kind, id, x_m, y_m }) {
+  function onMove({ kind, id, x_m, y_m, facing_deg }) {
     clearMessages();
-    dispatch({ type: 'move', kind, id, x_m, y_m, current: kind === 'ac' ? baseAc(id) : baseSensor(id) });
+    const wallFields = kind === 'ac' && isWallAc(view.acs.find((a) => a.id === id)) ? snapToWall(room, x_m, y_m) : null;
+    dispatch(wallFields
+      ? { type: 'move', kind, id, x_m: wallFields.x_m, y_m: wallFields.y_m, facing_deg: wallFields.facing_deg, current: baseAc(id) }
+      : { type: 'move', kind, id, x_m, y_m, ...(facing_deg !== undefined && { facing_deg }), current: kind === 'ac' ? baseAc(id) : baseSensor(id) });
   }
 
   // Everyone can open an AC (read-only stats; admins also get the position editor); sensor details are admin-only.
@@ -299,7 +306,16 @@ export default function FloorplanPage() {
   function updateSelected(fields) {
     const { kind, id } = selected;
     clearMessages();
-    if (kind === 'ac') dispatch({ type: 'updateFields', kind, id, fields, current: baseAc(id) });
+    if (kind === 'ac') {
+      let next = fields;
+      if (fields.kind !== undefined) next = kindChangeFields(room, selectedItem, fields.kind);
+      else if (isWallAc(selectedItem) && (fields.x_m !== undefined || fields.y_m !== undefined)) {
+        // typed x / y of a wall AC: put it on the nearest wall again
+        const { wall, ...at } = snapToWall(room, fields.x_m ?? selectedItem.x_m, fields.y_m ?? selectedItem.y_m);
+        next = { ...fields, ...at };
+      }
+      dispatch({ type: 'updateFields', kind, id, fields: next, current: baseAc(id) });
+    }
     else dispatch({ type: 'move', kind, id, x_m: fields.x_m ?? selectedItem.x_m, y_m: fields.y_m ?? selectedItem.y_m, current: baseSensor(id) });
   }
 
@@ -465,6 +481,7 @@ export default function FloorplanPage() {
             <AcPlaceForm
               key={`${pendingAc.x_m},${pendingAc.y_m}`}
               position={pendingAc}
+              room={room}
               defaults={nextAcDefaults(view.acs)}
               existingCodes={activeCodes}
               onConfirm={confirmAc}
@@ -562,7 +579,7 @@ export default function FloorplanPage() {
               <div ref={panelRef} className="w-full lg:w-72 shrink-0 space-y-3">
                 {isAdmin && (
                   <PinPanel
-                    key={`${selected.kind}:${selected.id}:${selectedItem.x_m}:${selectedItem.y_m}:${selectedItem.code ?? ''}:${selectedItem.name}`}
+                    key={`${selected.kind}:${selected.id}:${selectedItem.x_m}:${selectedItem.y_m}:${selectedItem.code ?? ''}:${selectedItem.name}:${selectedItem.kind ?? ''}:${selectedItem.mount_height_m ?? ''}`}
                     kind={selected.kind}
                     item={selectedItem}
                     room={room}

@@ -203,3 +203,34 @@ test('POST /api/sensors: validation (name, MAC shape, unknown centre) and RBAC',
   expect(audits('devices.sensor.create')).toHaveLength(0);
   expect(db.prepare("SELECT COUNT(*) AS n FROM sensors WHERE mac = 'a4c1384167e1'").get().n).toBe(0);
 });
+
+test('AC kind via the API: default cassette, wall validation, snapping, enum, audit', async () => {
+  let r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'K1', x_m: 5, y_m: 2 });
+  expect(r.body.acUnit).toMatchObject({ kind: 'cassette', facing_deg: null, mount_height_m: null });
+  const cassetteId = r.body.acUnit.id;
+  expect((await as(admin, 'get', '/api/rooms/1/ac-units')).body.acUnits.every((a) => a.kind === 'cassette')).toBe(true);
+
+  r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'K2', x_m: 5, y_m: 3, kind: 'wall' });
+  expect(r.status).toBe(400);
+  expect(r.body.error).toBe('ac_wall_required');
+  r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'K2', x_m: 5, y_m: 3, kind: 'ceiling' });
+  expect(r.status).toBe(400);
+  r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'K2', x_m: 0, y_m: 3, kind: 'wall', facing_deg: 400 });
+  expect(r.status).toBe(400);
+  r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'K2', x_m: 0, y_m: 3, kind: 'wall', mount_height_m: 9 });
+  expect(r.status).toBe(400);
+  r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'K2', x_m: 0, y_m: 3, kind: 'wall', mount_height_m: 3.5 });
+  expect(r.body.error).toBe('invalid_mount_height');
+
+  r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'K3', x_m: 0.02, y_m: 3, kind: 'wall' });
+  expect(r.status).toBe(201);
+  expect(r.body.acUnit).toMatchObject({ kind: 'wall', x_m: 0, y_m: 3, facing_deg: 0, mount_height_m: 2.2 });
+  expect(JSON.parse(audits('devices.ac.create').at(-1).detail)).toMatchObject({ code: 'K3', kind: 'wall' });
+
+  r = await as(admin, 'patch', `/api/ac-units/${cassetteId}`, { kind: 'wall', x_m: 5, y_m: 0, mount_height_m: 2.4 });
+  expect(r.body.acUnit).toMatchObject({ kind: 'wall', y_m: 0, facing_deg: 90, mount_height_m: 2.4 });
+  expect(JSON.parse(audits('devices.ac.update').at(-1).detail).fields).toEqual(expect.arrayContaining(['kind', 'mount_height_m']));
+  r = await as(admin, 'patch', `/api/ac-units/${cassetteId}`, { kind: 'cassette', x_m: 5, y_m: 2 });
+  expect(r.body.acUnit).toMatchObject({ kind: 'cassette', facing_deg: null, mount_height_m: null });
+  expect((await as(staff, 'patch', `/api/ac-units/${cassetteId}`, { kind: 'wall' })).status).toBe(403);
+});

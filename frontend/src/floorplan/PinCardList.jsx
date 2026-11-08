@@ -25,6 +25,7 @@ export default function PinCardList({ cards, selectableKinds = [], onSelect, sel
                 {c.title}
                 {c.subtitle && <span className="ml-1 text-sm font-normal text-slate-600">{c.subtitle}</span>}
               </span>
+              {c.kindText && <span data-testid="pin-card-kind" className="block text-sm text-slate-600">{c.kindText}</span>}
             </span>
             <span className="shrink-0 text-right">
               <span className="block text-lg font-semibold tabular-nums">{c.value}</span>

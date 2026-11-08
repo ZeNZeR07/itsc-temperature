@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ESTIMATE_NOTE, formatEstimate, formatTemp } from '../lib/format.js';
 import { round2 } from './coords.js';
 import { validateAcFields } from './AcPlaceForm.jsx';
+import { AC_KIND_OPTIONS, isWallAc, validateMountHeight } from './acKind.js';
 
 /**
  * Side panel for the selected pin: name/code, exact x/y in metres, and the remove action.
@@ -15,12 +16,23 @@ export default function PinPanel({ kind, item, room, existingCodes = [], onUpdat
     name: item.name ?? '',
     x: String(item.x_m ?? ''),
     y: String(item.y_m ?? ''),
+    height: String(item.mount_height_m ?? ''),
   });
   const [error, setError] = useState(null);
   const isAc = kind === 'ac';
 
   function commit(field) {
     setError(null);
+    if (field === 'height') {
+      const err = validateMountHeight(f.height, room);
+      if (err) {
+        setError(err);
+        return;
+      }
+      const v = round2(Number(f.height));
+      if (v !== item.mount_height_m) onUpdate({ mount_height_m: v });
+      return;
+    }
     if (field === 'x' || field === 'y') {
       const max = field === 'x' ? room.width_m : room.depth_m;
       const v = Number(f[field]);
@@ -81,6 +93,14 @@ export default function PinPanel({ kind, item, room, existingCodes = [], onUpdat
           )}
           {input('code', 'รหัสแอร์', { maxLength: 16 })}
           {input('name', 'ชื่อแอร์', { maxLength: 64 })}
+          <label className="flex flex-col text-sm">
+            <span>ชนิด</span>
+            <select value={item.kind ?? 'cassette'} onChange={(e) => onUpdate({ kind: e.target.value })} className="rounded border px-2 py-1">
+              {AC_KIND_OPTIONS.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+            </select>
+          </label>
+          {isWallAc(item) && input('height', 'ความสูงจากพื้น (ม.)', { type: 'number', step: '0.01', min: 0.3, max: room.height_m, inputMode: 'decimal' })}
+          {isWallAc(item) && <p className="text-xs text-slate-500">แอร์ติดผนังลากได้เฉพาะตามผนัง (ระบบดึงเข้าผนังที่ใกล้ที่สุด)</p>}
         </>
       ) : (
         <>

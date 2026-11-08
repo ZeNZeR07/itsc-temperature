@@ -1,3 +1,4 @@
+import { resolveAcKind } from './acKind.js';
 import { validateHours } from './hours.js';
 
 const GATEWAY_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -33,7 +34,8 @@ export function createDevicesRepo(db, { clock }) {
     hoursInsert: db.prepare('INSERT INTO room_hours(room_id, weekday, open_time, close_time) VALUES (?, ?, ?, ?)'),
     acById: db.prepare('SELECT * FROM ac_units WHERE id = ?'),
     acList: db.prepare('SELECT * FROM ac_units WHERE room_id = ? AND active = 1 ORDER BY x_m, id'),
-    acInsert: db.prepare('INSERT INTO ac_units(room_id, code, name, x_m, y_m) VALUES (?, ?, ?, ?, ?)'),
+    acInsert: db.prepare(`INSERT INTO ac_units(room_id, code, name, x_m, y_m, kind, facing_deg, mount_height_m)
+      VALUES (@roomId, @code, @name, @x_m, @y_m, @kind, @facing_deg, @mount_height_m)`),
     acDelete: db.prepare('UPDATE ac_units SET active = 0 WHERE id = ?'),
   };
 
@@ -142,17 +144,24 @@ export function createDevicesRepo(db, { clock }) {
 
     listAcUnits: (roomId) => q.acList.all(roomId),
     getAcUnit: (id) => q.acById.get(id),
-    createAcUnit({ roomId, code, name, x_m, y_m }) {
+    // kind 'wall' (display only): the AC must sit on a wall (<= 0.05 m); position is snapped onto it, facing defaults to
+    // "into the room", height to 2.2 m. A cassette never keeps facing / height.
+    createAcUnit({ roomId, code, name, x_m, y_m, kind = 'cassette', facing_deg = null, mount_height_m = null }) {
       checkInRoom(roomId, x_m, y_m);
-      return q.acById.get(Number(q.acInsert.run(roomId, code, name ?? code, x_m, y_m).lastInsertRowid));
+      const k = resolveAcKind(getRoom(roomId), { kind, x_m, y_m, facing_deg, mount_height_m });
+      return q.acById.get(Number(q.acInsert.run({ roomId, code, name: name ?? code, ...k }).lastInsertRowid));
     },
     updateAcUnit(id, patch) {
       const cur = q.acById.get(id);
       if (!cur) throw new Error('not_found');
       const next = { ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
       checkInRoom(cur.room_id, next.x_m, next.y_m);
-      db.prepare('UPDATE ac_units SET code=?, name=?, x_m=?, y_m=?, active=? WHERE id=?')
-        .run(next.code, next.name, next.x_m, next.y_m, next.active, id);
+      const moved = next.x_m !== cur.x_m || next.y_m !== cur.y_m || next.kind !== cur.kind;
+      // facing follows the wall again when the AC became a wall AC or moved, unless the caller sets it
+      const facing = patch.facing_deg !== undefined ? patch.facing_deg : moved ? null : cur.facing_deg;
+      const k = resolveAcKind(getRoom(cur.room_id), { kind: next.kind, x_m: next.x_m, y_m: next.y_m, facing_deg: facing, mount_height_m: next.mount_height_m });
+      db.prepare('UPDATE ac_units SET code=?, name=?, x_m=?, y_m=?, active=?, kind=?, facing_deg=?, mount_height_m=? WHERE id=?')
+        .run(next.code, next.name, k.x_m, k.y_m, next.active, k.kind, k.facing_deg, k.mount_height_m, id);
       return q.acById.get(id);
     },
     deleteAcUnit(id) {

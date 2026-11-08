@@ -81,3 +81,17 @@ test('a failed load shows an error, not stale or zero numbers', async () => {
   await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
   expect(screen.queryByTestId('ac-count-7d')).not.toBeInTheDocument();
 });
+
+test('shows ชนิด: ฝังเพดาน by default and ชนิด: ติดผนัง with the mounting height for a wall AC', async () => {
+  const { unmount } = show();
+  expect(await screen.findByTestId('ac-detail-kind')).toHaveTextContent('ชนิด: ฝังเพดาน');
+  unmount();
+  show({ ac: { ...ac, kind: 'wall', facing_deg: 0, mount_height_m: 2.2 } });
+  expect(await screen.findByTestId('ac-detail-kind')).toHaveTextContent('ชนิด: ติดผนัง · สูงจากพื้น 2.20 ม.');
+});
+
+test('the kind comes from the stats when the clicked AC object has none', async () => {
+  body = { ...STATS, kind: 'wall', facing_deg: 90, mount_height_m: 2.5 };
+  show();
+  expect(await screen.findByTestId('ac-detail-kind')).toHaveTextContent('ชนิด: ติดผนัง · สูงจากพื้น 2.50 ม.');
+});

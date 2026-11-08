@@ -111,6 +111,14 @@ describe('3D: ACs at ceiling height', () => {
     expect(pickPinOnRay(ray, { acs, sensors }, opts)).toEqual({ kind: 'ac', id: 1, x_m: 3, y_m: 3 });
   });
 
+  test('a wall AC is picked at its own mounting height, not at the ceiling', () => {
+    const wall = { id: 5, x_m: 0, y_m: 3, kind: 'wall', mount_height_m: 2.2 };
+    const atWall = { origin: { x: 10, y: 2.2, z: 3 }, direction: { x: -1, y: 0, z: 0 } };
+    expect(pickPinOnRay(atWall, { acs: [wall], sensors: [] }, opts)).toMatchObject({ kind: 'ac', id: 5 });
+    const atCeiling = { origin: { x: 10, y: 3.1, z: 3 }, direction: { x: -1, y: 0, z: 0 } };
+    expect(pickPinOnRay(atCeiling, { acs: [wall], sensors: [] }, opts)).toBeNull();
+  });
+
   test('looking down on an AC above a sensor picks the AC (it is nearer the camera)', () => {
     const ray = { origin: { x: 9, y: 10, z: 3 }, direction: { x: 0, y: -1, z: 0 } };
     expect(pickPinOnRay(ray, { acs, sensors }, opts)).toMatchObject({ kind: 'ac', id: 'new-1' });

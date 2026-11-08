@@ -237,3 +237,46 @@ describe('3D model alignment (draft, saved only on บันทึก)', () => {
     expect(changesOf(d)[0].body).toEqual({ model3d_scale: 2 });
   });
 });
+
+describe('AC kind (cassette | wall) in the draft', () => {
+  const WALL_AC = { id: 3, code: 'AC-W', name: 'แอร์ผนัง', x_m: 0, y_m: 3, active: 1, kind: 'wall', facing_deg: 0, mount_height_m: 2.2 };
+  const WALL_FIELDS = { kind: 'wall', x_m: 0, y_m: 3, facing_deg: 0, mount_height_m: 2.2 };
+
+  test('placeAc with kind wall -> POST carries kind, facing and height; a cassette POST does not', () => {
+    const d = run({ type: 'placeAc', code: 'W', name: 'W', ...WALL_FIELDS });
+    expect(view(d).acs[2]).toMatchObject({ kind: 'wall', facing_deg: 0, mount_height_m: 2.2, draft: true });
+    expect(changesOf(d)[0].body).toEqual({ code: 'W', name: 'W', ...WALL_FIELDS });
+    const c = run({ type: 'placeAc', code: 'C', name: 'C', x_m: 5, y_m: 3 });
+    expect(changesOf(c)[0].body).toEqual({ code: 'C', name: 'C', x_m: 5, y_m: 3 });
+  });
+
+  test('switching an AC to wall is one edit with kind, position, facing and height; undo takes it back', () => {
+    let d = run({ type: 'updateFields', kind: 'ac', id: 1, fields: WALL_FIELDS, current: AC1 });
+    const [c] = changesOf(d);
+    expect(c).toMatchObject({ op: 'edit', method: 'PATCH', url: '/api/ac-units/1', body: { kind: 'wall', x_m: 0, y_m: 3, facing_deg: 0, mount_height_m: 2.2 } });
+    expect(view(d).acs[0]).toMatchObject({ kind: 'wall', facing_deg: 0, mount_height_m: 2.2, draft: true });
+    d = draftReducer(d, { type: 'undo' });
+    expect(changesOf(d)).toEqual([]);
+  });
+
+  test('switching back to cassette clears facing and height; wall -> cassette -> wall with the same values is no change', () => {
+    const toCassette = { type: 'updateFields', kind: 'ac', id: 3, fields: { kind: 'cassette', facing_deg: null, mount_height_m: null }, current: WALL_AC };
+    const d = run(toCassette);
+    expect(changesOf(d)[0].body).toEqual({ kind: 'cassette', facing_deg: null, mount_height_m: null });
+    expect(view(d, [WALL_AC]).acs[0]).toMatchObject({ kind: 'cassette', facing_deg: null, mount_height_m: null });
+    const back = draftReducer(d, { type: 'updateFields', kind: 'ac', id: 3, fields: { kind: 'wall', facing_deg: 0, mount_height_m: 2.2 }, current: WALL_AC });
+    expect(changesOf(back)).toEqual([]);
+  });
+
+  test('moving a wall AC along/between walls (x, y, facing) is a "move"; the height alone is an "edit"', () => {
+    const moved = run({ type: 'move', kind: 'ac', id: 3, x_m: 5, y_m: 0, facing_deg: 90, current: WALL_AC });
+    expect(changesOf(moved).map(({ op, body }) => ({ op, body }))).toEqual([{ op: 'move', body: { x_m: 5, y_m: 0, facing_deg: 90 } }]);
+    const higher = run({ type: 'updateFields', kind: 'ac', id: 3, fields: { mount_height_m: 2.6 }, current: WALL_AC });
+    expect(changesOf(higher).map(({ op, body }) => ({ op, body }))).toEqual([{ op: 'edit', body: { mount_height_m: 2.6 } }]);
+  });
+
+  test('a plain move of a cassette still sends only x/y', () => {
+    const d = run({ type: 'move', kind: 'ac', id: 1, x_m: 4, y_m: 2, current: AC1 });
+    expect(changesOf(d)[0].body).toEqual({ x_m: 4, y_m: 2 });
+  });
+});

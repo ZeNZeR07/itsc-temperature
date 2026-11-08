@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AC_KIND_OPTIONS, DEFAULT_WALL_HEIGHT_M, validateMountHeight } from './acKind.js';
 
 const metres = (v) => Number(v).toFixed(2);
 
@@ -17,9 +18,11 @@ export function validateAcFields({ code, name }, existingCodes, ownCode = null) 
  * Small inline form shown after clicking where a new AC goes. Enter confirms; Esc is handled by the page
  * (it closes this form before leaving the tool).
  */
-export default function AcPlaceForm({ position, defaults, existingCodes, onConfirm, onCancel }) {
+export default function AcPlaceForm({ position, room, defaults, existingCodes, onConfirm, onCancel }) {
   const [code, setCode] = useState(defaults.code);
   const [name, setName] = useState(defaults.name);
+  const [kind, setKind] = useState('cassette');
+  const [height, setHeight] = useState(String(DEFAULT_WALL_HEIGHT_M));
   const [error, setError] = useState(null);
   const codeRef = useRef(null);
 
@@ -35,7 +38,14 @@ export default function AcPlaceForm({ position, defaults, existingCodes, onConfi
       setError(err);
       return;
     }
-    onConfirm({ code: code.trim(), name: name.trim() });
+    if (kind === 'wall') {
+      const heightErr = validateMountHeight(height, room ?? {});
+      if (heightErr) {
+        setError(heightErr);
+        return;
+      }
+    }
+    onConfirm({ code: code.trim(), name: name.trim(), kind, mount_height_m: kind === 'wall' ? Number(height) : null });
   }
 
   return (
@@ -55,9 +65,22 @@ export default function AcPlaceForm({ position, defaults, existingCodes, onConfi
         <span>ชื่อแอร์</span>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} className="w-40 rounded border px-2 py-1" />
       </label>
+      <label className="flex flex-col">
+        <span>ชนิด</span>
+        <select value={kind} onChange={(e) => setKind(e.target.value)} className="rounded border px-2 py-1">
+          {AC_KIND_OPTIONS.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+        </select>
+      </label>
+      {kind === 'wall' && (
+        <label className="flex flex-col">
+          <span>ความสูงจากพื้น (ม.)</span>
+          <input type="number" step="0.01" min="0.3" value={height} onChange={(e) => setHeight(e.target.value)} className="w-24 rounded border px-2 py-1" />
+        </label>
+      )}
       <button type="submit" className="rounded bg-fuchsia-700 px-3 py-1 text-white">เพิ่มแอร์</button>
       <button type="button" onClick={onCancel} className="rounded border px-3 py-1">ไม่เพิ่ม</button>
       <span className="text-xs text-slate-500">Enter = เพิ่ม · Esc = ไม่เพิ่ม</span>
+      {kind === 'wall' && <p className="w-full text-xs text-slate-600">แอร์ติดผนังจะถูกวางชิดผนังที่ใกล้ที่สุด และหันเป่าลมเข้าห้อง</p>}
       {error && <p role="alert" className="w-full text-red-600">{error}</p>}
     </form>
   );

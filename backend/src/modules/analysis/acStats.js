@@ -65,7 +65,7 @@ export function createAcStatsRoutes({ db, devices, readings, clock, requireAuth 
     const c = counts.get(args);
     res.json({
       acId: ac.id, code: ac.code, name: ac.name, roomId: ac.room_id, roomName: room?.name ?? null,
-      x_m: ac.x_m, y_m: ac.y_m,
+      x_m: ac.x_m, y_m: ac.y_m, kind: ac.kind, facing_deg: ac.facing_deg, mount_height_m: ac.mount_height_m,
       estimate, reason, nearestSensors,
       incidents: { count7d: c.c7, count30d: c.c30, latest: latestIncidents.all({ id: ac.id }) },
     });
