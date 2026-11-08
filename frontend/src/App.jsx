@@ -10,6 +10,7 @@ import IncidentDetailPage from './pages/IncidentDetailPage.jsx';
 import RulesPage from './pages/admin/RulesPage.jsx';
 import TelegramPage from './pages/admin/TelegramPage.jsx';
 import SystemPage from './pages/admin/SystemPage.jsx';
+import GatewaysPage from './pages/admin/GatewaysPage.jsx';
 import AuditPage from './pages/admin/AuditPage.jsx';
 import FloorplanPage from './pages/FloorplanPage.jsx';
 import HistoryPage from './pages/HistoryPage.jsx';
@@ -52,6 +53,8 @@ function Router() {
         <Route path="/admin/rules" element={<RulesPage />} />
         <Route path="/admin/telegram" element={<TelegramPage />} />
         <Route path="/admin/system" element={<SystemPage />} />
+        {/* t14 adds /admin/gateways/:id (install + settings) next to this list */}
+        <Route path="/admin/gateways" element={<GatewaysPage />} />
         <Route path="/admin/audit" element={<AuditPage />} />
         <Route path="/floorplan" element={<FloorplanPage />} />
         <Route path="/history" element={<HistoryPage />} />

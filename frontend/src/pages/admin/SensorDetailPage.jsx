@@ -10,6 +10,7 @@ import Notice from '../../components/Notice.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
+import { gwLabel } from '../../lib/gateways.js';
 import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { Wizard, Compare } from '../CalibrationPage.jsx';
@@ -75,7 +76,9 @@ function GatewaysHearing({ sensorId }) {
           <tbody>
             {rows.map((g) => (
               <tr key={g.gatewayId}>
-                <td className="break-all" data-label="Gateway">{g.name && g.name !== g.topic ? g.name : g.topic}</td>
+                <td className="break-all" data-label="Gateway">
+                  <Link to="/admin/gateways" className="text-sky-700 hover:underline">{gwLabel(g)}</Link>
+                </td>
                 <td className="sm:whitespace-nowrap" data-label="สัญญาณ"><SignalLabel rssi={g.rssi} empty="ไม่ทราบ" /></td>
                 <td className="sm:whitespace-nowrap" data-label="ได้ยินล่าสุด">
                   <span title={formatDateTime(g.lastSeen)}>{`${formatDateTime(g.lastSeen)} (${formatAgo(g.lastSeen)})`}</span>

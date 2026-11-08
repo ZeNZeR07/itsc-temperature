@@ -63,7 +63,7 @@ test('menu labels are Thai and admin items are grouped', () => {
   expect(within(group('ศูนย์และเซนเซอร์')).getAllByRole('link').map((a) => a.textContent)).toEqual(['ตั้งค่าศูนย์', 'เซนเซอร์']);
   expect(within(admin).queryByRole('link', { name: 'อุปกรณ์' })).not.toBeInTheDocument();
   expect(within(group('การแจ้งเตือน')).getAllByRole('link').map((a) => a.textContent)).toEqual(['กฎแจ้งเตือน', 'Telegram']);
-  expect(within(group('ระบบ')).getAllByRole('link').map((a) => a.textContent)).toEqual(['ผู้ใช้', 'สถานะระบบ', 'บันทึกการใช้งาน']);
+  expect(within(group('ระบบ')).getAllByRole('link').map((a) => a.textContent)).toEqual(['ผู้ใช้', 'สถานะระบบ', 'Gateway', 'บันทึกการใช้งาน']);
 });
 
 test('the current page is marked active', () => {
@@ -97,6 +97,7 @@ test('staff sees the จัดการ menu read-only but not ผู้ใช�
   expect(within(admin).getByRole('link', { name: 'ตั้งค่าศูนย์' })).toBeInTheDocument();
   expect(within(admin).getByRole('link', { name: 'กฎแจ้งเตือน' })).toBeInTheDocument();
   expect(within(admin).getByRole('link', { name: 'สถานะระบบ' })).toBeInTheDocument();
+  expect(within(admin).getByRole('link', { name: 'Gateway' })).toBeInTheDocument();
   expect(within(admin).getByRole('link', { name: 'บันทึกการใช้งาน' })).toBeInTheDocument();
   expect(within(admin).queryByRole('link', { name: 'ผู้ใช้' })).not.toBeInTheDocument();
   expect(within(admin).queryByRole('link', { name: 'Telegram' })).not.toBeInTheDocument();

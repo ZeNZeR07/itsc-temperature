@@ -1,8 +1,8 @@
-// Sensor / AC / gateway lifecycle. Switching a device off, deleting it, moving a sensor out of its centre or retiring a
+// Sensor / AC / gateway lifecycle. Switching a device off, deleting it, moving a sensor out of its centre or deleting a
 // gateway means the rules stop evaluating it, so its still-active incidents could never clear (and Telegram would keep
 // repeating them). Every such change therefore closes those incidents through the normal incident close path (timeline
 // event + incident.changed, no Telegram message) and forgets the device's rule counters.
-// All writes here are admin actions; the routes audit them. Errors: not_found, already_retired, not_retired (+ repo codes).
+// All writes here are admin actions; the routes audit them. Errors: not_found (+ repo codes).
 const NOTE = 'ปิดอัตโนมัติ: ';
 
 export function createDeviceLifecycle({ db, devices, incidents }) {
@@ -57,13 +57,12 @@ export function createDeviceLifecycle({ db, devices, incidents }) {
       })();
     },
     renameGateway: (id, name) => devices.renameGateway(id, name),
-    // Retired gateways disappear from the system status and from gateway_offline; their open incident is closed.
-    retireGateway(id, userId) {
+    // "ลบ gateway": credentials revoked, sensors unlinked, hidden everywhere, its open incident closed. No way back.
+    deleteGateway(id, userId) {
       return db.transaction(() => {
-        const gateway = devices.retireGateway(id);
-        return { gateway, closedIncidents: closeFor('gateway', id, userId, 'เลิกใช้ gateway') };
+        const { gateway, unlinkedSensors } = devices.deleteGateway(id);
+        return { gateway, unlinkedSensors, closedIncidents: closeFor('gateway', id, userId, 'ลบ gateway') };
       })();
     },
-    restoreGateway: (id) => devices.restoreGateway(id),
   };
 }

@@ -50,7 +50,4 @@ test('socket with a valid cookie receives relayed bus events', async () => {
   const mq = new Promise((resolve) => c.on('system:mqtt', resolve));
   bus.emit('mqtt.status', { connected: true });
   expect(await mq).toEqual({ connected: true });
-  const rv = new Promise((resolve) => c.on('gateway:revived', resolve));
-  bus.emit('gateway.revived', { gatewayId: 2, topic: 'gw_2' });
-  expect(await rv).toEqual({ gatewayId: 2, topic: 'gw_2' });
 });

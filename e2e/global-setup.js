@@ -99,6 +99,13 @@ export default async function globalSetup() {
   const incidentId = await seed(path.join(TMP, 'itsc.sqlite'));
   fs.writeFileSync(path.join(TMP, 'seed.json'), JSON.stringify({ incidentId }));
 
+  // A backup made 3 h ago by an earlier run of the server: after the (re)start the status page must still show it
+  // and must not start a catch-up backup (t17-system-status).
+  const { stampName } = await imp('backend/src/core/time.js');
+  const bkDir = path.join(TMP, 'data', 'backups');
+  fs.mkdirSync(bkDir, { recursive: true });
+  fs.writeFileSync(path.join(bkDir, `itsc-${stampName(Date.now() - 3 * 3600_000, 'Asia/Bangkok')}.sqlite`), 'seed');
+
   if (!process.env.E2E_SKIP_BUILD) {
     execFileSync(npmCmd, ['run', 'build', '-w', 'frontend'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
   }

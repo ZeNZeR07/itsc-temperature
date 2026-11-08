@@ -98,7 +98,7 @@ const acPatch = z.strictObject({
 
 const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height', 'invalid_facing', 'invalid_gateway', 'reserved_name']);
 
-const CONFLICTS = new Set(['room_archived', 'already_archived', 'already_retired', 'not_retired', 'gateway_exists']);
+const CONFLICTS = new Set(['room_archived', 'already_archived', 'gateway_exists']);
 
 export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, requireAuth, requireRole, mqttUsername = null }) {
   const router = Router();
@@ -179,7 +179,7 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
     res.json({ mode, closedIncidents: closedIncidents.length });
   }));
 
-  // Gateways: name, retire ("เลิกใช้ gateway") and bring back. A retired gateway also revives itself when it sends data again.
+  // Gateways: add, name, MQTT password, delete ("ลบ gateway": no way back).
   // Add a gateway before it is installed, so its MQTT password exists before it first connects.
   router.post('/gateways', ...admin, validate({ body: gatewayCreate }), guard((req, res) => {
     const { topic, name } = req.valid.body;
@@ -206,15 +206,11 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
     log(req, 'devices.gateway.rename', { id: gateway.id, topic: gateway.topic, name: gateway.name });
     res.json({ gateway });
   }));
-  router.post('/gateways/:id/retire', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
-    const { gateway, closedIncidents } = lifecycle.retireGateway(req.valid.params.id, req.user.id);
-    log(req, 'devices.gateway.retire', { id: gateway.id, topic: gateway.topic, closedIncidents });
-    res.json({ gateway });
-  }));
-  router.post('/gateways/:id/restore', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
-    const gateway = lifecycle.restoreGateway(req.valid.params.id);
-    log(req, 'devices.gateway.restore', { id: gateway.id, topic: gateway.topic });
-    res.json({ gateway });
+  // Revokes its MQTT login, closes its incidents, unlinks its sensors and hides it. There is no restore.
+  router.delete('/gateways/:id', ...admin, validate({ params: idParams }), guard((req, res) => {
+    const { gateway, closedIncidents, unlinkedSensors } = lifecycle.deleteGateway(req.valid.params.id, req.user.id);
+    log(req, 'devices.gateway.delete', { id: gateway.id, topic: gateway.topic, name: gateway.name, closedIncidents, unlinkedSensors });
+    res.json({ closedIncidents: closedIncidents.length, unlinkedSensors });
   }));
 
   router.post('/rooms', ...admin, validate({ body: roomCreate }), (req, res) => {

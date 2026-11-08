@@ -23,24 +23,26 @@ export function createDevicesRepo(db, { clock }) {
     gwInsert: db.prepare('INSERT INTO gateways(topic, name, online, last_seen) VALUES (?, ?, 1, ?)'),
     gwSeen: db.prepare('UPDATE gateways SET last_seen = ?, online = 1 WHERE id = ?'),
     gwOnline: db.prepare('UPDATE gateways SET online = ?, last_seen = ? WHERE topic = ?'),
-    gwList: db.prepare('SELECT * FROM gateways WHERE retired_at IS NULL ORDER BY id'),
-    gwListRetired: db.prepare('SELECT * FROM gateways WHERE retired_at IS NOT NULL ORDER BY retired_at DESC, id DESC'),
-    gwById: db.prepare('SELECT * FROM gateways WHERE id = ?'),
+    gwList: db.prepare('SELECT * FROM gateways WHERE deleted_at IS NULL ORDER BY id'),
+    // a deleted gateway is never returned (rename / password / delete on it are not_found)
+    gwById: db.prepare('SELECT * FROM gateways WHERE id = ? AND deleted_at IS NULL'),
     gwCreate: db.prepare('INSERT INTO gateways(topic, name, online, last_seen) VALUES (?, ?, 0, NULL)'),
     credGet: db.prepare('SELECT password_hash, set_at FROM gateway_credentials WHERE gateway_id = ?'),
     credHashByTopic: db.prepare('SELECT c.password_hash AS hash FROM gateway_credentials c JOIN gateways g ON g.id = c.gateway_id WHERE g.topic = ?'),
     credSet: db.prepare(`INSERT INTO gateway_credentials(gateway_id, password_hash, set_at) VALUES (?, ?, ?)
       ON CONFLICT(gateway_id) DO UPDATE SET password_hash = excluded.password_hash, set_at = excluded.set_at`),
     credList: db.prepare(`SELECT g.id, g.topic, c.password_hash AS hash, c.set_at FROM gateways g
-      LEFT JOIN gateway_credentials c ON c.gateway_id = g.id ORDER BY g.id`),
+      LEFT JOIN gateway_credentials c ON c.gateway_id = g.id WHERE g.deleted_at IS NULL ORDER BY g.id`),
     heardUpsert: db.prepare(`INSERT INTO sensor_gateways(sensor_id, gateway_id, rssi, last_seen) VALUES (?, ?, ?, ?)
       ON CONFLICT(sensor_id, gateway_id) DO UPDATE SET rssi = excluded.rssi, last_seen = excluded.last_seen`),
     heardRecent: db.prepare('SELECT gateway_id, rssi, last_seen FROM sensor_gateways WHERE sensor_id = ? AND last_seen >= ?'),
     heardList: db.prepare(`SELECT sg.gateway_id AS gatewayId, g.topic, g.name, sg.rssi, sg.last_seen AS lastSeen
       FROM sensor_gateways sg JOIN gateways g ON g.id = sg.gateway_id WHERE sg.sensor_id = ? ORDER BY sg.last_seen DESC, sg.gateway_id`),
     gwRename: db.prepare('UPDATE gateways SET name = ? WHERE id = ?'),
-    gwRetire: db.prepare('UPDATE gateways SET retired_at = ? WHERE id = ?'),
-    gwRevive: db.prepare('UPDATE gateways SET retired_at = NULL WHERE id = ?'),
+    gwDelete: db.prepare("UPDATE gateways SET deleted_at = ?, online = 0, topic = topic || '~deleted~' || id WHERE id = ?"),
+    gwDeleteCred: db.prepare('DELETE FROM gateway_credentials WHERE gateway_id = ?'),
+    gwDeleteHeard: db.prepare('DELETE FROM sensor_gateways WHERE gateway_id = ?'),
+    gwUnlinkSensors: db.prepare('UPDATE sensors SET gateway_id = NULL WHERE gateway_id = ?'),
     sensorByMac: db.prepare('SELECT * FROM sensors WHERE mac = ?'),
     sensorById: db.prepare('SELECT * FROM sensors WHERE id = ?'),
     sensorInsert: db.prepare("INSERT INTO sensors(mac, name, gateway_id, state) VALUES (?, ?, ?, 'unassigned')"),
@@ -110,8 +112,6 @@ export function createDevicesRepo(db, { clock }) {
   }
 
   return {
-    // Any message from a gateway proves it is alive. A retired gateway that talks again is put back in use (`revived: true` on the
-    // returned row, once) unless the caller passes revive:false (an LWT "Offline" must not bring it back; it is left untouched).
     // Admin adds a gateway before it is installed (so its MQTT password exists before it first connects). Not online, never seen.
     createGateway({ topic, name }) {
       if (typeof topic !== 'string' || !GATEWAY_RE.test(topic)) throw new Error('invalid_gateway');
@@ -131,7 +131,7 @@ export function createDevicesRepo(db, { clock }) {
       return { hasPassword: Boolean(c), setAt: c?.set_at ?? null };
     },
     getMqttHashByTopic: (topic) => q.credHashByTopic.get(topic)?.hash ?? null,
-    // Every gateway (retired too) with its hash or null, for the Mosquitto passwd export.
+    // Every live gateway with its hash or null, for the Mosquitto passwd export (a deleted gateway has no line = cannot log in).
     listGatewayMqtt: () => q.credList.all().map((r) => ({ id: r.id, topic: r.topic, hash: r.hash ?? null, setAt: r.set_at ?? null })),
 
     // A gateway heard this sensor (even when its reading was a duplicate of another gateway's): remember its RSSI and
@@ -153,44 +153,43 @@ export function createDevicesRepo(db, { clock }) {
       return q.heardList.all(sensorId).map((r) => ({ ...r, used: r.gatewayId === owner }));
     },
 
-    touchGateway(topic, { revive = true } = {}) {
+    // Any message from a gateway proves it is alive. An unknown topic becomes a new gateway (a deleted gateway's topic was renamed
+    // on delete, so it also comes back as a brand-new unknown gateway, never as the deleted one).
+    touchGateway(topic) {
       if (typeof topic !== 'string' || !GATEWAY_RE.test(topic)) throw new Error('invalid_gateway');
       const now = clock.now();
       const gw = q.gwByTopic.get(topic);
       if (!gw) {
         q.gwInsert.run(topic, topic, now);
-        return { ...q.gwByTopic.get(topic), revived: false };
+        return q.gwByTopic.get(topic);
       }
-      if (gw.retired_at != null && !revive) return { ...gw, revived: false };
       q.gwSeen.run(now, gw.id);
-      if (gw.retired_at != null) q.gwRevive.run(gw.id);
-      return { ...q.gwByTopic.get(topic), revived: gw.retired_at != null };
+      return q.gwByTopic.get(topic);
     },
     setGatewayOnline(topic, online) {
       q.gwOnline.run(online ? 1 : 0, clock.now(), topic);
       return q.gwByTopic.get(topic);
     },
-    // In-use gateways by default; { retired: true } lists the retired ones (newest first).
-    listGateways: ({ retired = false } = {}) => (retired ? q.gwListRetired : q.gwList).all(),
+    // Live gateways only.
+    listGateways: () => q.gwList.all(),
     getGateway: (id) => q.gwById.get(id),
     renameGateway(id, name) {
       if (!q.gwById.get(id)) throw new Error('not_found');
       q.gwRename.run(name, id);
       return q.gwById.get(id);
     },
-    retireGateway(id) {
+    // "ลบ gateway": no way back. MQTT credentials and sensor links go; the row stays (history points at it) with a renamed topic.
+    // Closing its incidents is the caller's job (devices/lifecycle.js). Returns the gateway as it was + how many sensors lost it.
+    deleteGateway(id) {
       const gw = q.gwById.get(id);
       if (!gw) throw new Error('not_found');
-      if (gw.retired_at != null) throw new Error('already_retired');
-      q.gwRetire.run(clock.now(), id);
-      return q.gwById.get(id);
-    },
-    restoreGateway(id) {
-      const gw = q.gwById.get(id);
-      if (!gw) throw new Error('not_found');
-      if (gw.retired_at == null) throw new Error('not_retired');
-      q.gwRevive.run(id);
-      return q.gwById.get(id);
+      return db.transaction(() => {
+        q.gwDeleteCred.run(id);
+        q.gwDeleteHeard.run(id);
+        const unlinkedSensors = q.gwUnlinkSensors.run(id).changes;
+        q.gwDelete.run(clock.now(), id);
+        return { gateway: gw, unlinkedSensors };
+      })();
     },
 
     ensureSensor({ mac, gatewayId, label }) {

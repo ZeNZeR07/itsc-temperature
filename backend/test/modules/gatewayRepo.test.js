@@ -15,7 +15,7 @@ beforeEach(() => {
 describe('createGateway', () => {
   test('creates an offline gateway that never talked (so its MQTT password can be made before install)', () => {
     const g = repo.createGateway({ topic: 'esp32_lab1', name: 'ห้องแล็บ 1' });
-    expect(g).toMatchObject({ topic: 'esp32_lab1', name: 'ห้องแล็บ 1', online: 0, last_seen: null, retired_at: null });
+    expect(g).toMatchObject({ topic: 'esp32_lab1', name: 'ห้องแล็บ 1', online: 0, last_seen: null, deleted_at: null });
     expect(repo.listGateways()).toHaveLength(1);
   });
   test('rejects a bad topic and a duplicate; the name defaults to the topic', () => {
@@ -57,7 +57,7 @@ describe('gateway MQTT credentials', () => {
     expect(repo.getMqttHashByTopic('nope')).toBeNull();
     expect(() => repo.setGatewayMqttPassword(99, 'x')).toThrow('not_found');
   });
-  test('listGatewayMqtt gives every gateway (also retired) with its hash for the Mosquitto export', () => {
+  test('listGatewayMqtt gives every live gateway with its hash for the Mosquitto export', () => {
     const a = repo.touchGateway('gw_a');
     repo.touchGateway('gw_b');
     repo.setGatewayMqttPassword(a.id, 'pw');

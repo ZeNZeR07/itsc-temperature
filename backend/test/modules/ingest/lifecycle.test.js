@@ -28,10 +28,9 @@ beforeEach(async () => {
   devices = createDevicesRepo(db, { clock: systemClock });
   lifecycle = createDeviceLifecycle({ db, devices, incidents: createIncidentsService({ db, bus, clock: systemClock }) });
   audit = createAuditLog(db);
-  events = { reading: [], gw: [], revived: [] };
+  events = { reading: [], gw: [] };
   bus.on('reading.corrected', (p) => events.reading.push(p));
   bus.on('gateway.status', (p) => events.gw.push(p));
-  bus.on('gateway.revived', (p) => events.revived.push(p));
   ingest = createIngestService({ config: { mqttUrl: url }, devices, bus, clock: systemClock, logger: silent, audit });
   await ingest.start();
   pub = await mqtt.connectAsync(url);
@@ -56,34 +55,24 @@ test('a soft-deleted sensor is ignored by ingest and is not re-created as a new 
   expect(devices.listSensors().map((x) => x.mac)).not.toContain('a4c1384167e1');
 });
 
-test('a retired gateway that sends data is revived automatically, with an audit entry by the system', async () => {
+test('a deleted gateway that publishes again appears as a NEW unknown gateway; the deleted one stays hidden and unrevived', async () => {
   const gw = devices.touchGateway('gw_1');
-  lifecycle.retireGateway(gw.id, null);
+  lifecycle.deleteGateway(gw.id, null);
   expect(devices.listGateways()).toEqual([]);
   await pub.publishAsync('tele/gw_1/SENSOR', fixture);
   await vi.waitFor(() => expect(events.reading.length).toBeGreaterThan(0));
-  expect(devices.listGateways().map((g) => g.topic)).toEqual(['gw_1']);
-  expect(devices.listGateways({ retired: true })).toEqual([]);
-  expect(events.revived).toEqual([{ gatewayId: gw.id, topic: 'gw_1' }]);
-  const a = audit.list({ limit: 10, action: 'devices.gateway.revive' });
-  expect(a).toHaveLength(1);
-  expect(a[0]).toMatchObject({ user_id: null, detail: { id: gw.id, topic: 'gw_1', reason: 'data_received' } });
-  // second message: no second audit entry
-  await pub.publishAsync('tele/gw_1/SENSOR', fixture);
-  // (an identical repeat inside the dedupe window is not a new reading, but it is still received)
-  await vi.waitFor(() => expect(ingest.status().received).toBeGreaterThan(2));
-  expect(audit.list({ limit: 10, action: 'devices.gateway.revive' })).toHaveLength(1);
+  const list = devices.listGateways();
+  expect(list.map((g) => g.topic)).toEqual(['gw_1']);
+  expect(list[0].id).not.toBe(gw.id);
+  expect(devices.getGateway(gw.id)).toBeUndefined();
+  expect(audit.list({ limit: 10, action: 'devices.gateway.revive' })).toHaveLength(0);
 });
 
-test('LWT Offline from a retired gateway does not revive it; LWT Online does', async () => {
+test('LWT from a deleted gateway topic also creates a new unknown gateway, never the deleted one', async () => {
   const gw = devices.touchGateway('gw_1');
-  lifecycle.retireGateway(gw.id, null);
-  await pub.publishAsync('tele/gw_1/LWT', 'Offline');
-  await new Promise((r) => setTimeout(r, 150));
-  expect(devices.listGateways()).toEqual([]);
-  expect(events.gw).toEqual([]);
+  lifecycle.deleteGateway(gw.id, null);
   await pub.publishAsync('tele/gw_1/LWT', 'Online');
   await vi.waitFor(() => expect(events.gw).toHaveLength(1));
+  expect(events.gw[0].gatewayId).not.toBe(gw.id);
   expect(devices.listGateways().map((g) => g.topic)).toEqual(['gw_1']);
-  expect(audit.list({ limit: 10, action: 'devices.gateway.revive' })).toHaveLength(1);
 });

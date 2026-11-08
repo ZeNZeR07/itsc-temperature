@@ -5,6 +5,7 @@ export function createNotificationQueue({ db, clock }) {
     sent: db.prepare('UPDATE notification_queue SET sent_at = ? WHERE id = ?'),
     failed: db.prepare('UPDATE notification_queue SET attempts = attempts + 1, next_attempt_at = ? WHERE id = ?'),
     pending: db.prepare('SELECT COUNT(*) AS c FROM notification_queue WHERE sent_at IS NULL'),
+    lastSent: db.prepare('SELECT MAX(sent_at) AS at FROM notification_queue'),
   };
   return {
     enqueue(incidentId, text) {
@@ -15,5 +16,7 @@ export function createNotificationQueue({ db, clock }) {
     markSent: (id) => { q.sent.run(clock.now(), id); },
     markFailed: (id, retryAfterMs) => { q.failed.run(clock.now() + retryAfterMs, id); },
     pendingCount: () => q.pending.get().c,
+    // newest send time in the table: survives a restart (the sender keeps its own copy only in memory)
+    lastSentAt: () => q.lastSent.get().at ?? null,
   };
 }

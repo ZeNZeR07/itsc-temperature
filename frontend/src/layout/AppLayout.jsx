@@ -34,6 +34,7 @@ export const ADMIN_GROUPS = [
     items: [
       { to: '/admin/users', label: 'ผู้ใช้', adminOnly: true },
       { to: '/admin/system', label: 'สถานะระบบ' },
+      { to: '/admin/gateways', label: 'Gateway' },
       { to: '/admin/audit', label: 'บันทึกการใช้งาน' },
     ],
   },

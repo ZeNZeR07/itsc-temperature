@@ -3,7 +3,6 @@ import { Server } from 'socket.io';
 const RELAYS = [
   ['reading.corrected', 'reading:new', (p) => ({ sensorId: p.sensorId, ts: p.ts, temp: p.temp, humidity: p.humidity, battery: p.battery, rssi: p.rssi })],
   ['gateway.status', 'gateway:status', (p) => p],
-  ['gateway.revived', 'gateway:revived', (p) => ({ gatewayId: p.gatewayId, topic: p.topic })],
   ['incident.changed', 'incident:changed', (p) => p],
   ['estimates.updated', 'estimates:updated', (p) => p],
   ['mqtt.status', 'system:mqtt', (p) => p],

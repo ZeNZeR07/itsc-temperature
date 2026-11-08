@@ -104,20 +104,18 @@ test('sensor lifecycle writes are admin only (403 staff/viewer, 401 anonymous)',
     expect((await as(cookie, 'delete', `/api/sensors/${sid}`)).status).toBe(403);
     expect((await as(cookie, 'patch', `/api/sensors/${sid}`, { state: 'disabled' })).status).toBe(403);
     expect((await as(cookie, 'patch', '/api/gateways/1', { name: 'x' })).status).toBe(403);
-    expect((await as(cookie, 'post', '/api/gateways/1/retire', {})).status).toBe(403);
-    expect((await as(cookie, 'post', '/api/gateways/1/restore', {})).status).toBe(403);
+    expect((await as(cookie, 'delete', '/api/gateways/1')).status).toBe(403);
   }
   expect((await request(app).delete(`/api/sensors/${sid}`)).status).toBe(401);
-  expect((await request(app).post('/api/gateways/1/retire').send({})).status).toBe(401);
+  expect((await request(app).delete('/api/gateways/1')).status).toBe(401);
   expect(db.prepare('SELECT state, deleted_at FROM sensors WHERE id = ?').get(sid)).toEqual({ state: 'active', deleted_at: null });
 });
 
 test('bad ids and bodies are rejected by zod', async () => {
   expect((await as(admin, 'delete', '/api/sensors/abc')).status).toBe(400);
-  expect((await as(admin, 'post', '/api/gateways/abc/retire', {})).status).toBe(400);
+  expect((await as(admin, 'delete', '/api/gateways/abc')).status).toBe(400);
   expect((await as(admin, 'patch', '/api/gateways/1', { name: '' })).status).toBe(400);
   expect((await as(admin, 'patch', '/api/gateways/1', { name: 'x', extra: 1 })).status).toBe(400);
-  expect((await as(admin, 'post', '/api/gateways/1/retire', { x: 1 })).status).toBe(400);
 });
 
 function addGateway(topic = 'gw_x', name = null) {
@@ -125,35 +123,37 @@ function addGateway(topic = 'gw_x', name = null) {
   return id;
 }
 
-test('gateway: rename, retire (closes incident, hides from system status, lists under retired), restore; audited', async () => {
+test('gateway: rename; delete (closes incident, revokes MQTT password, unlinks sensors, hides everywhere, no restore); audited', async () => {
   const gw = addGateway('gw_old');
+  db.prepare("INSERT INTO gateway_credentials(gateway_id, password_hash, set_at) VALUES (?, 'h', 1)").run(gw);
+  const sid = addSensor(db, { mac: 'aa05' });
+  db.prepare('UPDATE sensors SET gateway_id = ? WHERE id = ?').run(gw, sid);
   const inc = openIncident('gateway_offline', 'gateway', gw, { topic: 'gw_old' });
   let r = await as(admin, 'patch', `/api/gateways/${gw}`, { name: 'ชั้น 2' });
   expect(r.status).toBe(200);
   expect(r.body.gateway.name).toBe('ชั้น 2');
   expect(audits('devices.gateway.rename')[0].detail).toMatchObject({ id: gw, name: 'ชั้น 2' });
 
-  r = await as(admin, 'post', `/api/gateways/${gw}/retire`, {});
+  r = await as(admin, 'delete', `/api/gateways/${gw}`);
   expect(r.status).toBe(200);
-  expect(r.body.gateway.retired_at).toEqual(expect.any(Number));
+  expect(r.body).toEqual({ closedIncidents: 1, unlinkedSensors: 1 });
   expect(stateOf(inc)).toBe('resolved');
-  expect(audits('devices.gateway.retire')[0].detail).toMatchObject({ id: gw, topic: 'gw_old', closedIncidents: [inc] });
-  expect((await as(admin, 'post', `/api/gateways/${gw}/retire`, {})).status).toBe(409);
+  expect(audits('devices.gateway.delete')[0].detail).toMatchObject({ id: gw, topic: 'gw_old', name: 'ชั้น 2', closedIncidents: [inc], unlinkedSensors: 1 });
+  expect(db.prepare('SELECT COUNT(*) AS n FROM gateway_credentials WHERE gateway_id = ?').get(gw).n).toBe(0);
+  expect(db.prepare('SELECT gateway_id FROM sensors WHERE id = ?').get(sid).gateway_id).toBeNull();
 
-  let st = (await as(staff, 'get', '/api/system/status')).body;
+  const st = (await as(staff, 'get', '/api/system/status')).body;
   expect(st.gateways.map((g) => g.id)).not.toContain(gw);
-  expect(st.retiredGateways.map((g) => g.id)).toEqual([gw]);
+  expect(st.retiredGateways).toBeUndefined();
   expect((await as(viewer, 'get', '/api/gateways')).body.gateways.map((g) => g.id)).not.toContain(gw);
 
-  r = await as(admin, 'post', `/api/gateways/${gw}/restore`, {});
-  expect(r.status).toBe(200);
-  expect(r.body.gateway.retired_at).toBeNull();
-  expect(audits('devices.gateway.restore')[0].detail).toMatchObject({ id: gw, topic: 'gw_old' });
-  st = (await as(staff, 'get', '/api/system/status')).body;
-  expect(st.gateways.map((g) => g.id)).toContain(gw);
-  expect(st.retiredGateways).toEqual([]);
-  expect((await as(admin, 'post', `/api/gateways/${gw}/restore`, {})).status).toBe(409);
-  expect((await as(admin, 'post', '/api/gateways/9999/retire', {})).status).toBe(404);
+  // no way back: a second delete, rename, new password and the old restore/retire endpoints all fail
+  expect((await as(admin, 'delete', `/api/gateways/${gw}`)).status).toBe(404);
+  expect((await as(admin, 'patch', `/api/gateways/${gw}`, { name: 'x' })).status).toBe(404);
+  expect((await as(admin, 'post', `/api/gateways/${gw}/mqtt-password`, {})).status).toBe(404);
+  expect((await as(admin, 'post', `/api/gateways/${gw}/restore`, {})).status).toBe(404);
+  expect((await as(admin, 'post', `/api/gateways/${gw}/retire`, {})).status).toBe(404);
+  expect((await as(admin, 'delete', '/api/gateways/9999')).status).toBe(404);
   expect((await as(admin, 'patch', '/api/gateways/9999', { name: 'x' })).status).toBe(404);
 });
 

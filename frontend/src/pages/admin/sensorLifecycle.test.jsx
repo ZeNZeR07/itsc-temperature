@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import SensorsPage from './SensorsPage.jsx';
 import SensorDetailPage from './SensorDetailPage.jsx';
 import SystemPage from './SystemPage.jsx';
+import GatewaysPage from './GatewaysPage.jsx';
 import { DELETE_HELP, DISABLE_HELP, ENABLE_HELP, ENABLE_LOOSE_HELP, IGNORE_HELP } from './SensorLifecycle.jsx';
 
 const socketHandlers = vi.hoisted(() => ({}));
@@ -33,7 +34,6 @@ beforeEach(() => {
   status = {
     mqtt: { connected: true, lastMessageAt: Date.now(), received: 1, rejected: 0, invalid: 0 },
     gateways: [{ id: 1, topic: 'sim_gw', name: 'sim_gw', online: 1, last_seen: Date.now() }, { id: 2, topic: 'gw_floor2', name: 'ชั้น 2', online: 0, last_seen: 1000 }],
-    retiredGateways: [{ id: 9, topic: 'gw_old', name: 'gw_old', last_seen: 2000, retired_at: 3000 }],
     db: { sizeBytes: 1024, rawRows: 1, m1Rows: 1 },
     storage: { pendingWrites: 0 },
     notifier: { pending: 0, tokenConfigured: true, chatConfigured: true },
@@ -69,6 +69,7 @@ const renderAt = (path) => render(
       <Route path="/admin/sensors" element={<SensorsPage />} />
       <Route path="/admin/sensors/:id" element={<SensorDetailPage />} />
       <Route path="/admin/system" element={<SystemPage />} />
+      <Route path="/admin/gateways" element={<GatewaysPage />} />
     </Routes>
     <Where />
   </MemoryRouter>,
@@ -212,48 +213,53 @@ test('staff / viewer see no disable, enable or delete buttons on the list or the
   expect(writes()).toEqual([]);
 });
 
-test('system page: admin renames a gateway, retires one after a confirm, and brings a retired one back', async () => {
+test('gateways page: admin renames a gateway and deletes one only after typing its name; there is no restore', async () => {
   const user = userEvent.setup();
-  renderAt('/admin/system');
-  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  renderAt('/admin/gateways');
+  const card = await screen.findByTestId('gateways-page');
   // rename
   await user.click(within(card).getByRole('button', { name: 'ตั้งชื่อ sim_gw' }));
   const input = within(card).getByLabelText('ชื่อ gateway sim_gw');
   await user.clear(input);
   await user.type(input, 'ชั้น 1{Enter}');
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/gateways/1', method: 'PATCH', body: { name: 'ชั้น 1' } }));
-  // retire (with confirm)
-  await user.click(within(card).getByRole('button', { name: 'เลิกใช้ gateway gw_floor2' }));
+  // delete: the dialog says it cannot be undone and asks for the name
+  await user.click(within(card).getByRole('button', { name: 'เมนูอื่น gw_floor2' }));
+  await user.click(within(card).getByRole('menuitem', { name: 'ลบ gateway' }));
   const dlg = screen.getByRole('dialog');
+  expect(dlg).toHaveTextContent('เรียกคืนไม่ได้');
   expect(dlg).toHaveTextContent('ปิดอัตโนมัติ');
+  const confirmBtn = within(dlg).getByRole('button', { name: 'ยืนยันลบ gateway' });
+  expect(confirmBtn).toBeDisabled();
+  await user.type(within(dlg).getByLabelText('พิมพ์ชื่อ gateway เพื่อยืนยัน'), 'ชั้น');
+  expect(confirmBtn).toBeDisabled();
   await user.click(within(dlg).getByRole('button', { name: 'ยกเลิก' }));
   expect(writes()).toHaveLength(1);
-  await user.click(within(card).getByRole('button', { name: 'เลิกใช้ gateway gw_floor2' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'เลิกใช้ gateway' }));
-  await waitFor(() => expect(writes()[1]).toMatchObject({ url: '/api/gateways/2/retire', method: 'POST' }));
-  // retired list
-  const retired = within(card).getByTestId('retired-gateways');
-  expect(retired).toHaveTextContent('gateway ที่เลิกใช้แล้ว');
-  expect(retired).toHaveTextContent('gw_old');
-  await user.click(within(retired).getByRole('button', { name: 'กลับมาใช้ gw_old' }));
-  await waitFor(() => expect(writes()[2]).toMatchObject({ url: '/api/gateways/9/restore', method: 'POST' }));
+  await user.click(within(card).getByRole('button', { name: 'เมนูอื่น gw_floor2' }));
+  await user.click(within(card).getByRole('menuitem', { name: 'ลบ gateway' }));
+  const dlg2 = screen.getByRole('dialog');
+  await user.type(within(dlg2).getByLabelText('พิมพ์ชื่อ gateway เพื่อยืนยัน'), 'ชั้น 2');
+  await user.click(within(dlg2).getByRole('button', { name: 'ยืนยันลบ gateway' }));
+  await waitFor(() => expect(writes()[1]).toMatchObject({ url: '/api/gateways/2', method: 'DELETE' }));
+  // nothing about "retired / bring back" exists any more
+  expect(screen.queryByTestId('retired-gateways')).not.toBeInTheDocument();
+  expect(screen.queryByText(/เลิกใช้|กลับมาใช้/)).not.toBeInTheDocument();
 });
 
-test('system page: retired gateways are not counted; staff see the retired list but no buttons', async () => {
+test('gateways page: staff see the table but no buttons', async () => {
   role = 'staff';
-  renderAt('/admin/system');
-  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  renderAt('/admin/gateways');
+  const card = await screen.findByTestId('gateways-page');
   expect(within(card).getByText('ออนไลน์ 1/2')).toBeInTheDocument();
-  expect(within(card).getByTestId('retired-gateways')).toHaveTextContent('gw_old');
-  expect(within(card).queryByRole('button')).not.toBeInTheDocument();
+  expect(within(card).queryByRole('button', { name: /รหัสผ่าน|ตั้งชื่อ|เมนูอื่น|เพิ่ม gateway/ })).not.toBeInTheDocument();
 });
 
-test('system page: reloads the status when a retired gateway revives itself (gateway:revived)', async () => {
+test('system page: reloads the status when a gateway goes online / offline (gateway:status)', async () => {
   renderAt('/admin/system');
-  await screen.findByText('Gateway');
+  await screen.findByText('Gateway', { selector: 'h2' });
   const loads = () => calls.filter((c) => c.url === '/api/system/status').length;
   const before = loads();
-  expect(socketHandlers['gateway:revived']).toBeTypeOf('function');
-  act(() => socketHandlers['gateway:revived']({ gatewayId: 9, topic: 'gw_old' }));
+  expect(socketHandlers['gateway:status']).toBeTypeOf('function');
+  act(() => socketHandlers['gateway:status']({ gatewayId: 2, online: false }));
   await waitFor(() => expect(loads()).toBe(before + 1));
 });

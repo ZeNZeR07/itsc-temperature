@@ -192,3 +192,77 @@ test('createNotifier turns incident.notify into a queued formatted message', () 
   expect(notifier.queue.nextDue().text).toContain('แบตเตอรี่เซนเซอร์ต่ำ');
   notifier.stop();
 });
+
+// ---- t17-system-status: the status page shows the last successful send and the last error ----
+test('sender.status() starts empty, records the last success time and clears the error on success', async () => {
+  const e = setup();
+  expect(e.sender.status()).toEqual({ lastSentAt: null, lastError: null });
+  e.queue.enqueue(1, 'a');
+  e.sender.start();
+  await e.clock.advance(1000);
+  expect(e.sender.status()).toEqual({ lastSentAt: 1_001_000, lastError: null });
+});
+
+test('sender.status() keeps the time and a short reason of the last failure (5xx, network, rejected, rate limit)', async () => {
+  const e = setup();
+  e.responses.push({ status: 502, body: null });
+  e.queue.enqueue(1, 'a');
+  e.sender.start();
+  await e.clock.advance(1000);
+  expect(e.sender.status().lastError).toEqual({ at: 1_001_000, reason: 'http_502' });
+  await e.clock.advance(5000); // retry succeeds → error cleared
+  expect(e.sender.status().lastError).toBeNull();
+  expect(e.sender.status().lastSentAt).not.toBeNull();
+
+  const f = setup();
+  f.fetch.mockRejectedValueOnce(new Error('ECONNRESET T0KEN'));
+  f.queue.enqueue(1, 'y');
+  f.sender.start();
+  await f.clock.advance(1000);
+  expect(f.sender.status().lastError.reason).toBe('network_error');
+  expect(JSON.stringify(f.sender.status())).not.toContain('T0KEN');
+
+  const g = setup();
+  g.responses.push({ status: 400, body: { ok: false, description: 'Bad Request: chat not found' } });
+  g.queue.enqueue(1, 'z');
+  g.sender.start();
+  await g.clock.advance(1000);
+  expect(g.sender.status().lastError.reason).toBe('Bad Request: chat not found');
+
+  const h = setup();
+  h.responses.push({ status: 429, body: { ok: false, parameters: { retry_after: 7 } } });
+  h.queue.enqueue(1, 'w');
+  h.sender.start();
+  await h.clock.advance(1000);
+  expect(h.sender.status().lastError.reason).toBe('rate_limited');
+});
+
+test('sendTest also updates status() (success and failure)', async () => {
+  const e = setup();
+  e.responses.push({ status: 401, body: { ok: false, description: 'Unauthorized' } });
+  await e.sender.sendTest();
+  expect(e.sender.status().lastError).toMatchObject({ reason: 'Unauthorized' });
+  await e.sender.sendTest();
+  expect(e.sender.status()).toEqual({ lastSentAt: e.clock.now(), lastError: null });
+});
+
+// ---- t17 fix: after a restart the last successful send comes from the queue table, not from memory ----
+test('sender.status().lastSentAt falls back to the newest sent_at in the queue after a restart', async () => {
+  const e = setup();
+  e.queue.enqueue(1, 'a');
+  e.sender.start();
+  await e.clock.advance(1000);
+  const sentAt = e.sender.status().lastSentAt;
+  expect(sentAt).not.toBeNull();
+  e.sender.stop();
+  // a "restarted" process: new sender over the same DB, nothing sent in memory yet
+  const fresh = createTelegramSender({ queue: e.queue, settings: e.settings, config: { telegramBotToken: 'T0KEN' }, clock: e.clock, fetch: e.fetch, logger: silent });
+  expect(fresh.status()).toEqual({ lastSentAt: sentAt, lastError: null });
+});
+
+test('queue.lastSentAt() is null for an empty queue and ignores unsent rows', () => {
+  const e = setup();
+  expect(e.queue.lastSentAt()).toBeNull();
+  e.queue.enqueue(1, 'pending');
+  expect(e.queue.lastSentAt()).toBeNull();
+});

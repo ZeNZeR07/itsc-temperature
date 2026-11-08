@@ -160,10 +160,10 @@ test('minute.closed drives evaluateMinute once started', () => {
   eng.stop();
 });
 
-test('retired gateways are not evaluated for gateway_offline', () => {
+test('deleted gateways are not evaluated for gateway_offline', () => {
   const e = setup();
   const eng = e.mk();
-  e.db.prepare('UPDATE gateways SET retired_at = 1 WHERE id = ?').run(e.gw.id);
+  e.db.prepare('UPDATE gateways SET deleted_at = 1 WHERE id = ?').run(e.gw.id);
   eng.evaluateMinute(e.clock.now());
   expect(e.signals.filter((x) => x.targetKind === 'gateway')).toHaveLength(0);
 });

@@ -20,14 +20,14 @@ async function canConnect(username, password) {
 
 // t13-gateway-hardening: add a gateway, make its MQTT password (shown once), and the real broker accepts exactly that password.
 test('admin adds a gateway, gets its MQTT password once, and regenerating makes the old one stop working', async ({ page }) => {
-  await page.goto('/admin/system');
-  const card = page.getByTestId('status-card').filter({ has: page.getByRole('heading', { name: 'Gateway' }) });
+  await page.goto('/admin/gateways');
+  const card = page.getByTestId('gateways-page');
 
   await card.getByRole('button', { name: 'เพิ่ม gateway' }).click();
   await card.getByLabel('Topic ของ gateway').fill(TOPIC);
   await card.getByRole('button', { name: 'เพิ่ม', exact: true }).click();
   const row = card.getByRole('row').filter({ hasText: TOPIC });
-  await expect(row).toContainText('ยังไม่ตั้งรหัสผ่าน MQTT');
+  await expect(row).toContainText('ยังไม่ตั้ง');
   expect(await canConnect(TOPIC, 'whatever')).toBe(false);
 
   await row.getByRole('button', { name: `สร้างรหัสผ่าน MQTT ${TOPIC}` }).click();
@@ -43,7 +43,7 @@ test('admin adds a gateway, gets its MQTT password once, and regenerating makes 
   await expect(panel).toHaveCount(0);
   await page.reload();
   await expect(page.locator('body')).not.toContainText(first);
-  await expect(row).toContainText('ตั้งรหัสผ่าน MQTT แล้ว');
+  await expect(row).toContainText('ตั้งแล้ว');
 
   // regenerate (with confirm): the old password is refused by the broker from now on
   await row.getByRole('button', { name: `สร้างรหัสผ่านใหม่ ${TOPIC}` }).click();
@@ -60,10 +60,23 @@ test('admin adds a gateway, gets its MQTT password once, and regenerating makes 
   expect(text).not.toContain(first);
   expect(text).not.toContain(second);
 
-  // leave the shared e2e database as other specs expect it: the gateway is retired (hidden from the status)
+  // "ลบ gateway" (also leaves the shared e2e database as other specs expect it): type the name, then the broker refuses its login
+  await row.getByRole('button', { name: `เมนูอื่น ${TOPIC}` }).click();
+  await row.getByRole('menuitem', { name: 'ลบ gateway' }).click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('เรียกคืนไม่ได้');
+  const confirmBtn = dlg.getByRole('button', { name: 'ยืนยันลบ gateway' });
+  await expect(confirmBtn).toBeDisabled();
+  await dlg.getByLabel('พิมพ์ชื่อ gateway เพื่อยืนยัน').fill(TOPIC);
+  await confirmBtn.click();
+  await expect(card.getByRole('row').filter({ hasText: TOPIC })).toHaveCount(0);
+  expect(await canConnect(TOPIC, second)).toBe(false); // credentials revoked
   const gws = (await (await page.request.get('/api/gateways')).json()).gateways;
-  const id = gws.find((g) => g.topic === TOPIC).id;
-  expect((await page.request.post(`/api/gateways/${id}/retire`, { data: {} })).status()).toBe(200);
+  expect(gws.map((g) => g.topic)).not.toContain(TOPIC);
+  const del = await (await page.request.get('/api/audit?limit=20&action=devices.gateway.delete')).json();
+  expect(JSON.stringify(del)).toContain(TOPIC);
+  // the simulator gateway is unaffected
+  await expect(card.getByRole('row').filter({ hasText: 'sim_gw' })).toBeVisible();
 });
 
 test('a gateway cannot publish under another gateway topic, and anonymous clients are refused', async () => {

@@ -46,7 +46,7 @@ export function createIncidentsService({ db, bus, clock }) {
     // target liveness for the reminder loop
     sensorLive: db.prepare("SELECT 1 FROM sensors s JOIN rooms r ON r.id = s.room_id WHERE s.id = ? AND s.state = 'active' AND s.deleted_at IS NULL AND r.archived_at IS NULL"),
     acLive: db.prepare('SELECT 1 FROM ac_units a JOIN rooms r ON r.id = a.room_id WHERE a.id = ? AND a.active = 1 AND r.archived_at IS NULL'),
-    gatewayLive: db.prepare('SELECT 1 FROM gateways WHERE id = ? AND retired_at IS NULL'),
+    gatewayLive: db.prepare('SELECT 1 FROM gateways WHERE id = ? AND deleted_at IS NULL'),
     ac: db.prepare('SELECT a.name, a.code, a.room_id, r.name AS room_name, r.archived_at FROM ac_units a LEFT JOIN rooms r ON r.id = a.room_id WHERE a.id = ?'),
     acById: db.prepare('SELECT id, code, name, room_id, x_m, y_m FROM ac_units WHERE id = ?'),
     roomSensors: db.prepare(`SELECT id, name, x_m, y_m FROM sensors
@@ -100,7 +100,7 @@ export function createIncidentsService({ db, bus, clock }) {
     return parseDetail(q.byId.get(id));
   }
 
-  // Defence in depth: an incident whose target was switched off / deleted / retired must never remind again, even if it was
+  // Defence in depth: an incident whose target was switched off / deleted must never remind again, even if it was
   // somehow left open (closeForTarget normally closes it at that moment).
   function targetLive(inc) {
     if (inc.target_kind === 'sensor') return Boolean(q.sensorLive.get(inc.target_id));
@@ -227,7 +227,7 @@ export function createIncidentsService({ db, bus, clock }) {
     closeForRoom(roomId, userId, note) {
       return closeIds(q.activeOfRoom.all(roomId).map((r) => r.id), userId, note);
     },
-    // A sensor / AC / gateway was switched off, deleted, moved out of its centre or retired: its still-active incidents can
+    // A sensor / AC / gateway was switched off, deleted, moved out of its centre or deleted: its still-active incidents can
     // never clear (the rules no longer evaluate it), so close them as 'resolved' by `userId` with `note`. No incident.notify
     // (no Telegram message) and the reminder loop never sees them again. Returns the closed ids.
     closeForTarget(kind, targetId, userId, note) {

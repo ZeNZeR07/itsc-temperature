@@ -9,6 +9,10 @@ export function createTelegramSender({ queue, settings, config, clock, fetch = g
   let lastSendAt = -Infinity;
   let pausedUntil = 0;
   let sentTimes = [];
+  let lastSentAt = null; // last time Telegram accepted a message
+  let lastError = null; // { at, reason } of the last failed attempt; cleared by the next success
+  const ok = () => { lastSentAt = clock.now(); lastError = null; };
+  const fail = (reason) => { lastError = { at: clock.now(), reason: String(reason).slice(0, 120) }; };
 
   const credentials = () => {
     const chatId = settings.get('telegram_chat_id');
@@ -44,19 +48,24 @@ export function createTelegramSender({ queue, settings, config, clock, fetch = g
       const r = await post(row.text, creds);
       if (r.ok) {
         queue.markSent(row.id);
+        ok();
       } else if (r.status === 429) {
+        fail('rate_limited');
         const wait = Math.max(1, Number(r.body?.parameters?.retry_after) || 1) * 1000;
         pausedUntil = clock.now() + wait;
         queue.markFailed(row.id, wait);
         logger.warn({ retryAfterMs: wait }, 'telegram rate limited');
       } else if (r.status >= 500) {
+        fail(`http_${r.status}`);
         queue.markFailed(row.id, Math.min(2 ** row.attempts * 5000, MAX_BACKOFF_MS));
         logger.warn({ status: r.status }, 'telegram server error, will retry');
       } else {
+        fail(r.body?.description ?? `http_${r.status}`);
         logger.error({ status: r.status, description: r.body?.description }, 'telegram rejected message, dropping it');
         queue.markSent(row.id);
       }
     } catch (err) {
+      fail('network_error');
       queue.markFailed(row.id, Math.min(2 ** row.attempts * 5000, MAX_BACKOFF_MS));
       logger.warn({ err: err.name }, 'telegram request failed, will retry');
     } finally {
@@ -66,6 +75,10 @@ export function createTelegramSender({ queue, settings, config, clock, fetch = g
 
   return {
     tick,
+    status: () => ({
+      lastSentAt: Math.max(lastSentAt ?? 0, queue.lastSentAt?.() ?? 0) || null, // memory + the queue table (survives a restart)
+      lastError: lastError ? { ...lastError } : null,
+    }),
     start() {
       if (timer === null) timer = clock.setInterval(tick, 1000);
     },
@@ -78,8 +91,10 @@ export function createTelegramSender({ queue, settings, config, clock, fetch = g
       if (!creds) return { ok: false, error: config.telegramBotToken ? 'chat_id_missing' : 'token_missing' };
       try {
         const r = await post('✅ ทดสอบการแจ้งเตือน ITSC Temperature Monitoring', creds);
+        if (r.ok) ok(); else fail(r.body?.description ?? `http_${r.status}`);
         return r.ok ? { ok: true } : { ok: false, error: r.body?.description ?? `http_${r.status}` };
       } catch {
+        fail('network_error');
         return { ok: false, error: 'network_error' };
       }
     },

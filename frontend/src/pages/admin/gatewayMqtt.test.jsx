@@ -2,7 +2,7 @@ import { test, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import SystemPage from './SystemPage.jsx';
+import GatewaysPage from './GatewaysPage.jsx';
 import SensorDetailPage from './SensorDetailPage.jsx';
 
 vi.mock('../../hooks/useSocket.js', () => ({
@@ -34,7 +34,6 @@ beforeEach(() => {
       { id: 1, topic: 'esp32_lab1', name: 'ห้องแล็บ 1', online: 1, last_seen: Date.now(), mqtt: { hasPassword: false, setAt: null } },
       { id: 2, topic: 'esp32_lab2', name: 'esp32_lab2', online: 1, last_seen: Date.now(), mqtt: { hasPassword: true, setAt: Date.UTC(2026, 10, 3, 3, 0) } },
     ],
-    retiredGateways: [],
     db: { sizeBytes: 1024, rawRows: 1, m1Rows: 1 },
     storage: { pendingWrites: 0 },
     notifier: { pending: 0, tokenConfigured: true, chatConfigured: true },
@@ -62,15 +61,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const writes = () => calls.filter((c) => c.method !== 'GET');
-const renderSystem = () => render(<MemoryRouter initialEntries={['/admin/system']}><Routes><Route path="/admin/system" element={<SystemPage />} /></Routes></MemoryRouter>);
+const renderSystem = () => render(<MemoryRouter initialEntries={['/admin/gateways']}><Routes><Route path="/admin/gateways" element={<GatewaysPage />} /></Routes></MemoryRouter>);
+// the gateways page holds every gateway action (they used to live in the system status card)
+const gatewaysPage = async () => (await screen.findByTestId('gateways-page'));
 
 test('gateway card shows whether each gateway has an MQTT password', async () => {
   renderSystem();
-  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  const card = await gatewaysPage();
   const r1 = within(card).getByRole('button', { name: 'สร้างรหัสผ่าน MQTT esp32_lab1' }).closest('tr');
   const r2 = within(card).getByRole('button', { name: 'สร้างรหัสผ่านใหม่ esp32_lab2' }).closest('tr');
-  expect(r1).toHaveTextContent('ยังไม่ตั้งรหัสผ่าน MQTT');
-  expect(r2).toHaveTextContent('ตั้งรหัสผ่าน MQTT แล้ว');
+  expect(r1).toHaveTextContent('ยังไม่ตั้ง');
+  expect(r2).toHaveTextContent('ตั้งแล้ว');
   expect(within(r1).getByRole('button', { name: 'สร้างรหัสผ่าน MQTT esp32_lab1' })).toBeInTheDocument();
   expect(within(r2).getByRole('button', { name: 'สร้างรหัสผ่านใหม่ esp32_lab2' })).toBeInTheDocument();
 });
@@ -80,7 +81,7 @@ test('admin creates an MQTT password: shown once with a copy button, gone after 
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   renderSystem();
-  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  const card = await gatewaysPage();
   await user.click(within(card).getByRole('button', { name: 'สร้างรหัสผ่าน MQTT esp32_lab1' }));
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/gateways/1/mqtt-password', method: 'POST' }));
   const panel = await screen.findByTestId('mqtt-secret');
@@ -97,7 +98,7 @@ test('admin creates an MQTT password: shown once with a copy button, gone after 
 test('regenerating asks first (the old password stops working); cancel does nothing', async () => {
   const user = userEvent.setup();
   renderSystem();
-  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  const card = await gatewaysPage();
   await user.click(within(card).getByRole('button', { name: 'สร้างรหัสผ่านใหม่ esp32_lab2' }));
   const dlg = screen.getByRole('dialog');
   expect(dlg).toHaveTextContent('รหัสผ่านเดิมจะใช้ไม่ได้');
@@ -112,7 +113,7 @@ test('regenerating asks first (the old password stops working); cancel does noth
 test('admin adds a gateway before it is installed', async () => {
   const user = userEvent.setup();
   renderSystem();
-  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  const card = await gatewaysPage();
   await user.click(within(card).getByRole('button', { name: 'เพิ่ม gateway' }));
   await user.type(within(card).getByLabelText('Topic ของ gateway'), 'esp32_new');
   await user.click(within(card).getByRole('button', { name: 'เพิ่ม' }));
@@ -122,7 +123,7 @@ test('admin adds a gateway before it is installed', async () => {
 test('add gateway rejects a topic with spaces or Thai characters before calling the server', async () => {
   const user = userEvent.setup();
   renderSystem();
-  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  const card = await gatewaysPage();
   await user.click(within(card).getByRole('button', { name: 'เพิ่ม gateway' }));
   await user.type(within(card).getByLabelText('Topic ของ gateway'), 'ห้อง 1');
   await user.click(within(card).getByRole('button', { name: 'เพิ่ม' }));
@@ -133,9 +134,9 @@ test('add gateway rejects a topic with spaces or Thai characters before calling 
 test('staff see the password status but no buttons to add or generate', async () => {
   role = 'staff';
   renderSystem();
-  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
-  expect(within(card).getByText('ตั้งรหัสผ่าน MQTT แล้ว')).toBeInTheDocument();
-  expect(within(card).getByText('ยังไม่ตั้งรหัสผ่าน MQTT')).toBeInTheDocument();
+  const card = await gatewaysPage();
+  expect(within(card).getByText('ตั้งแล้ว')).toBeInTheDocument();
+  expect(within(card).getByText('ยังไม่ตั้ง')).toBeInTheDocument();
   expect(within(card).queryByRole('button', { name: /รหัสผ่าน|เพิ่ม gateway/ })).not.toBeInTheDocument();
 });
 

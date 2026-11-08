@@ -126,7 +126,7 @@ test('snapshot writes BOM csv with latest values and prunes to max files', () =>
   expect(text).not.toContain('99');
   expect(fs.readdirSync(dir)).toHaveLength(2000);
   expect(fs.existsSync(file)).toBe(true);
-});
+}, 30_000); // writes ~2000 files: slow on a busy Windows disk
 
 test('backup creates a readable db copy and keeps only 14', async () => {
   const dir = path.join(tmp, 'bk');
@@ -164,4 +164,120 @@ test('snapshot skips deleted sensors', () => {
   const text = fs.readFileSync(w.writeOnce(), 'utf8');
   expect(text).toContain('เซนเซอร์ A');
   expect(text).not.toContain(',B,');
+});
+
+// ---- t17-system-status: backup status survives a restart, catches up a missed night, records failures ----
+const openedDbs = [];
+afterEach(() => { for (const d of openedDbs.splice(0)) d.close(); });
+async function fileDb() {
+  const d = openDb(path.join(tmp, 'live.sqlite'));
+  runMigrations(d);
+  openedDbs.push(d);
+  return d;
+}
+const bkDir = () => { const d = path.join(tmp, 'bk17'); fs.mkdirSync(d, { recursive: true }); return d; };
+
+test('backup last() after a restart falls back to the newest itsc-*.sqlite in the folder (time from its name, Bangkok)', async () => {
+  const dir = bkDir();
+  fs.writeFileSync(path.join(dir, 'itsc-20261101-023000.sqlite'), 'x');
+  fs.writeFileSync(path.join(dir, 'itsc-20261103-023000.sqlite'), 'x');
+  fs.writeFileSync(path.join(dir, 'notes.txt'), 'x');
+  const job = createBackupJob({ db: await fileDb(), clock, dir });
+  const last = job.last();
+  expect(path.basename(last.file)).toBe('itsc-20261103-023000.sqlite');
+  expect(last.at).toBe(Date.UTC(2026, 10, 2, 19, 30, 0)); // 02:30 Bangkok = 19:30 UTC the day before
+  expect(last.count).toBe(2);
+  expect(last.error).toBeNull();
+});
+
+test('backup last() with an empty/missing folder has no file', async () => {
+  const job = createBackupJob({ db: await fileDb(), clock, dir: path.join(tmp, 'nope') });
+  expect(job.last()).toMatchObject({ file: null, at: null, count: 0, error: null });
+});
+
+test('a failed backup is remembered (time + message) and cleared by the next success', async () => {
+  const dir = bkDir();
+  const good = await fileDb();
+  const bad = { backup: async () => { throw new Error('disk full'); } };
+  const failing = createBackupJob({ db: bad, clock, dir, logger: silent });
+  await expect(failing.runOnce()).rejects.toThrow('disk full');
+  expect(failing.last().error).toEqual({ at: T0, message: 'disk full' });
+  const job = createBackupJob({ db: good, clock, dir, logger: silent });
+  await job.runOnce();
+  expect(job.last().error).toBeNull();
+  expect(job.last().at).toBe(T0);
+});
+
+test('on start, a backup older than 24 h (or none) triggers one catch-up shortly after start, then the 02:30 schedule continues', async () => {
+  const dir = bkDir();
+  fs.writeFileSync(path.join(dir, 'itsc-20261101-023000.sqlite'), 'x'); // 2 days old
+  const job = createBackupJob({ db: await fileDb(), clock, dir, logger: silent });
+  job.start();
+  expect(fs.readdirSync(dir)).toHaveLength(1); // not blocking startup
+  await clock.advance(60_000);
+  expect(fs.readdirSync(dir)).toHaveLength(2);
+  expect(job.last().file).toMatch(/itsc-20261103-100030\.sqlite$/);
+  // the regular schedule still fires at the next 02:30
+  await clock.advance(17 * 3600_000);
+  expect(fs.readdirSync(dir).filter((f) => f.startsWith('itsc-20261104-0230'))).toHaveLength(1);
+  job.stop();
+});
+
+test('on start, a recent backup (< 24 h) does not trigger a catch-up', async () => {
+  const dir = bkDir();
+  fs.writeFileSync(path.join(dir, 'itsc-20261103-023000.sqlite'), 'x'); // 7.5 h before T0
+  const job = createBackupJob({ db: await fileDb(), clock, dir, logger: silent });
+  job.start();
+  await clock.advance(5 * 60_000);
+  expect(fs.readdirSync(dir)).toHaveLength(1);
+  job.stop();
+});
+
+test('on start with no backup at all, a catch-up backup runs', async () => {
+  const dir = path.join(tmp, 'empty-bk');
+  const job = createBackupJob({ db: await fileDb(), clock, dir, logger: silent });
+  job.start();
+  await clock.advance(60_000);
+  expect(fs.readdirSync(dir)).toHaveLength(1);
+  job.stop();
+});
+
+test('runNow refuses a second backup while one is running', async () => {
+  const dir = bkDir();
+  let release;
+  const slow = { backup: () => new Promise((r) => { release = r; }) };
+  const job = createBackupJob({ db: slow, clock, dir, logger: silent });
+  const first = job.runNow();
+  expect(job.last().running).toBe(true);
+  await expect(job.runNow()).rejects.toThrow('backup_running');
+  release();
+  await first;
+  expect(job.last().running).toBe(false);
+});
+
+test('the 02:30 schedule and the catch-up never run while "Backup ตอนนี้" is running (runOnce refuses, nothing is overwritten)', async () => {
+  const dir = bkDir();
+  let release;
+  const slow = { backup: () => new Promise((r) => { release = r; }) };
+  const job = createBackupJob({ db: slow, clock, dir, logger: silent });
+  const first = job.runNow();
+  await expect(job.runOnce()).rejects.toThrow('backup_running');
+  expect(job.last().error).toBeNull(); // refusing is not a failure
+  release();
+  await first;
+});
+
+test('a catch-up that fires while a manual backup is running is skipped quietly', async () => {
+  const dir = bkDir();
+  let calls = 0;
+  let release;
+  const slow = { backup: () => { calls++; return new Promise((r) => { release = r; }); } };
+  const job = createBackupJob({ db: slow, clock, dir, logger: silent, catchUpDelayMs: 1000 });
+  job.start();
+  const manual = job.runNow(); // started before the catch-up timer fires
+  await clock.advance(2000);
+  expect(calls).toBe(1);
+  release();
+  await manual;
+  job.stop();
 });

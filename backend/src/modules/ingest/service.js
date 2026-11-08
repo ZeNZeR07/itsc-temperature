@@ -9,13 +9,6 @@ export function createIngestService({ config, devices, bus, clock, logger, audit
   const stats = { connected: false, lastMessageAt: null, received: 0, rejected: 0, invalid: 0, duplicates: 0 };
   const deduper = createDeduper(dedupeWindowMs === undefined ? {} : { windowMs: dedupeWindowMs });
 
-  // A retired gateway that talks again is back in use (touchGateway already cleared retired_at); say so once.
-  function noteRevived(gw) {
-    if (!gw.revived) return;
-    audit?.write({ userId: null, ip: null, action: 'devices.gateway.revive', detail: { id: gw.id, topic: gw.topic, reason: 'data_received' } });
-    bus.emit('gateway.revived', { gatewayId: gw.id, topic: gw.topic });
-  }
-
   function handleSensor(topic, text) {
     const now = clock.now();
     const parsed = parseSensorMessage(topic, text, now);
@@ -27,7 +20,6 @@ export function createIngestService({ config, devices, bus, clock, logger, audit
     let gateway;
     try {
       gateway = devices.touchGateway(parsed.gateway);
-      noteRevived(gateway);
     } catch (err) {
       stats.invalid++;
       logger.warn({ topic, err: err.message }, 'invalid gateway topic');
@@ -71,15 +63,12 @@ export function createIngestService({ config, devices, bus, clock, logger, audit
     }
     let touched;
     try {
-      // "Offline" must not bring a retired gateway back; "Online" (it is connected again) does
-      touched = devices.touchGateway(lwt.gateway, { revive: lwt.online });
+      touched = devices.touchGateway(lwt.gateway);
     } catch {
       stats.invalid++;
       logger.warn({ topic }, 'invalid gateway topic');
       return;
     }
-    if (touched.retired_at != null) return;
-    noteRevived(touched);
     const gw = devices.setGatewayOnline(lwt.gateway, lwt.online);
     bus.emit('gateway.status', { gatewayId: gw.id, topic: lwt.gateway, online: lwt.online });
   }

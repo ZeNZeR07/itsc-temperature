@@ -98,20 +98,31 @@ test('disabling an AC (patch active=0) or deleting it closes its incidents, incl
   expect(e.lifecycle.updateAc(ac3.id, { name: 'ชื่อใหม่' }, e.user).closedIncidents).toEqual([]);
 });
 
-test('retiring a gateway closes its gateway_offline incident; restore brings it back', () => {
+test('deleting a gateway closes its incident, revokes the MQTT password, unlinks sensors and hides it; there is no way back', () => {
   const e = setup();
+  e.devices.setGatewayMqttPassword(e.gw.id, 'secret');
+  e.devices.noteHeard({ sensorId: e.s.id, gatewayId: e.gw.id, rssi: -50, ts: e.clock.now() });
+  expect(e.devices.getSensor(e.s.id).gateway_id).toBe(e.gw.id);
   e.open('gateway_offline', 'gateway', e.gw.id, { topic: 'gw_1' });
-  const r = e.lifecycle.retireGateway(e.gw.id, e.user);
+  const r = e.lifecycle.deleteGateway(e.gw.id, e.user);
   expect(r.closedIncidents).toHaveLength(1);
-  expect(r.gateway.retired_at).toBe(e.clock.now());
+  expect(r.unlinkedSensors).toBe(1);
+  expect(r.gateway).toMatchObject({ id: e.gw.id, topic: 'gw_1' });
   expect(e.states()[0].state).toBe('resolved');
-  expect(e.db.prepare("SELECT note FROM incident_events WHERE action = 'resolved'").get().note).toBe('ปิดอัตโนมัติ: เลิกใช้ gateway');
-  expect(e.devices.listGateways().map((g) => g.id)).toEqual([]);
-  expect(e.devices.listGateways({ retired: true }).map((g) => g.id)).toEqual([e.gw.id]);
-  expect(e.lifecycle.restoreGateway(e.gw.id).retired_at).toBeNull();
-  expect(e.devices.listGateways().map((g) => g.id)).toEqual([e.gw.id]);
-  expect(() => e.lifecycle.restoreGateway(e.gw.id)).toThrow('not_retired');
-  expect(() => e.lifecycle.retireGateway(9999, e.user)).toThrow('not_found');
+  expect(e.db.prepare("SELECT note FROM incident_events WHERE action = 'resolved'").get().note).toBe('ปิดอัตโนมัติ: ลบ gateway');
+  expect(e.devices.listGateways()).toEqual([]);
+  expect(e.devices.getGateway(e.gw.id)).toBeUndefined();
+  expect(e.devices.getMqttHashByTopic('gw_1')).toBeNull();
+  expect(e.devices.listGatewayMqtt()).toEqual([]); // no line in the Mosquitto passwd export
+  expect(e.devices.getSensor(e.s.id).gateway_id).toBeNull();
+  expect(e.devices.listSensorGateways(e.s.id)).toEqual([]);
+  expect(e.db.prepare('SELECT COUNT(*) AS n FROM gateway_credentials').get().n).toBe(0);
+  // nothing can bring it back: second delete / rename / password are not_found
+  expect(() => e.lifecycle.deleteGateway(e.gw.id, e.user)).toThrow('not_found');
+  expect(() => e.lifecycle.renameGateway(e.gw.id, 'x')).toThrow('not_found');
+  expect(() => e.devices.setGatewayMqttPassword(e.gw.id, 'x')).toThrow('not_found');
+  expect(() => e.lifecycle.deleteGateway(9999, e.user)).toThrow('not_found');
+  expect(e.lifecycle.restoreGateway).toBeUndefined();
 });
 
 test('gateway name can be set', () => {
@@ -140,7 +151,7 @@ test('... and the reminder loop itself skips incidents whose target is no longer
   e.open('ac_zone_hotter', 'ac', ac.id, { roomId: 1, acIds: [ac.id] });
   // make the targets inactive behind the service's back (incidents stay 'open')
   e.db.prepare("UPDATE sensors SET state = 'disabled' WHERE id = ?").run(e.s.id);
-  e.db.prepare('UPDATE gateways SET retired_at = 1 WHERE id = ?').run(e.gw.id);
+  e.db.prepare('UPDATE gateways SET deleted_at = 1 WHERE id = ?').run(e.gw.id);
   e.db.prepare('UPDATE ac_units SET active = 0 WHERE id = ?').run(ac.id);
   await e.clock.advance(120 * 60000);
   expect(e.notes.filter((n) => n.kind === 'reminder')).toHaveLength(0);
@@ -216,14 +227,13 @@ test('a discovered (registered=0) sensor is always soft-deleted so it is never r
   expect(e.db.prepare('SELECT COUNT(*) AS n FROM sensors WHERE mac = ?').get('a4c138000777').n).toBe(1);
 });
 
-test('touchGateway: retired gateway is revived by data but not by an LWT offline', () => {
+test('touchGateway: a deleted gateway\'s topic comes back as a NEW unknown gateway (the deleted row stays hidden)', () => {
   const e = setup();
-  e.lifecycle.retireGateway(e.gw.id, e.user);
-  const lwt = e.devices.touchGateway('gw_1', { revive: false });
-  expect(lwt.retired_at).not.toBeNull();
-  expect(lwt.revived).toBe(false);
-  const data = e.devices.touchGateway('gw_1');
-  expect(data.retired_at).toBeNull();
-  expect(data.revived).toBe(true);
-  expect(e.devices.touchGateway('gw_1').revived).toBe(false);
+  e.lifecycle.deleteGateway(e.gw.id, e.user);
+  const again = e.devices.touchGateway('gw_1');
+  expect(again.id).not.toBe(e.gw.id);
+  expect(again).toMatchObject({ topic: 'gw_1', deleted_at: null, name: 'gw_1' });
+  expect(e.devices.getMqttHashByTopic('gw_1')).toBeNull(); // the old password does not carry over
+  expect(e.devices.listGateways().map((g) => g.id)).toEqual([again.id]);
+  expect(e.db.prepare('SELECT topic FROM gateways WHERE id = ?').get(e.gw.id).topic).toBe(`gw_1~deleted~${e.gw.id}`);
 });
