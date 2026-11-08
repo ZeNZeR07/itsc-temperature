@@ -42,7 +42,8 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY day ORDER BY day`);
   // `@archived` = 1: the centre was deleted, so its (unassigned) sensors no longer point at it — match the centre
   // recorded in the incident detail when it opened.
-  const qInc = db.prepare(`SELECT i.id, i.type, i.state, i.opened_at, i.closed_at, COALESCE(s.name, a.name) AS target
+  const qInc = db.prepare(`SELECT i.id, i.type, i.state, i.opened_at, i.closed_at,
+      COALESCE(CASE WHEN s.deleted_at IS NOT NULL THEN s.name || ' (ลบแล้ว)' ELSE s.name END, a.name) AS target
     FROM incidents i
     LEFT JOIN sensors s ON i.target_kind = 'sensor' AND s.id = i.target_id
     LEFT JOIN ac_units a ON i.target_kind IN ('ac','ac_zone') AND a.id = i.target_id
@@ -61,19 +62,22 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     const tempMax = settings.get('temp_max');
     const archived = found.archived_at != null;
     // a deleted centre reports the sensors it had when it was deleted, each up to when it left (afterwards it may serve another centre)
-    let sensors = devices.listSensors({ roomId });
+    // deleted sensors keep their history in the report (named "(ลบแล้ว)"), but only when they have data in the range
+    let sensors = devices.listSensors({ roomId, includeDeleted: true });
     let members = null;
     if (archived) {
       members = devices.archivedSensors(roomId);
-      sensors = devices.listSensors().filter((s) => members.has(s.id));
+      sensors = devices.listSensors({ includeDeleted: true }).filter((s) => members.has(s.id));
     }
     const perSensor = [];
     const daily = [];
     for (const s of sensors) {
       const end = members ? Math.min(to, members.get(s.id)) : to;
       const r = qPer.get({ id: s.id, from, to: end, lo: tempMin, hi: tempMax });
-      perSensor.push({ sensorId: s.id, name: s.name, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: r.n ? round1((r.ok / r.n) * 100) : null });
-      for (const d of qDaily.all({ id: s.id, from, to: end })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: s.name, avg: round1(d.avg), min: d.min, max: d.max });
+      if (s.deleted_at != null && !r.n) continue;
+      const label = s.deleted_at != null ? `${s.name} (ลบแล้ว)` : s.name;
+      perSensor.push({ sensorId: s.id, name: label, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: r.n ? round1((r.ok / r.n) * 100) : null });
+      for (const d of qDaily.all({ id: s.id, from, to: end })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: label, avg: round1(d.avg), min: d.min, max: d.max });
     }
     daily.sort((a, b) => a.date.localeCompare(b.date) || a.sensorId - b.sensorId);
     const incidents = qInc.all({ from, to, room: roomId, archived: archived ? 1 : 0 });
@@ -86,7 +90,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
 
   router.get('/reports/readings.csv', requireAuth, requireRole('viewer', 'staff', 'admin'), validate({ query: csvQuery }), (req, res) => {
     const { roomId, from, to, bucket } = req.valid.query;
-    const known = new Map(devices.listSensors().map((s) => [s.id, s]));
+    const known = new Map(devices.listSensors({ includeDeleted: true }).map((s) => [s.id, s]));
     // a deleted centre exports the sensors it had when it was deleted (they are unassigned now)
     const members = roomId !== undefined && devices.getRoom(roomId)?.archived_at != null ? devices.archivedSensors(roomId) : null;
     const inRoom = (s) => (members ? members.has(s.id) : s.room_id === roomId);
@@ -101,7 +105,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     }
     // ...each only up to when it left the deleted centre
     const rows = data.series.flatMap((s) => s.points.filter((p) => !members || p.ts <= members.get(s.sensorId)).map((p) => ({
-      time: isoBangkok(p.ts), sensorId: s.sensorId, sensorName: known.get(s.sensorId).name,
+      time: isoBangkok(p.ts), sensorId: s.sensorId, sensorName: known.get(s.sensorId).deleted_at != null ? `${known.get(s.sensorId).name} (ลบแล้ว)` : known.get(s.sensorId).name,
       avg: p.avg, min: p.min, max: p.max,
     })));
     audit.write({

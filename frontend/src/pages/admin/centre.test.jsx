@@ -328,12 +328,13 @@ test('centre sensors rename on Enter and confirm with a toast', async () => {
 test('centre sensors: disabling asks first; enabling a disabled sensor does not', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
-  await user.click(await screen.findByRole('button', { name: 'ปิดใช้งาน โต๊ะกลาง' }));
+  await user.click(await screen.findByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' }));
   expect(screen.getByRole('dialog')).toHaveTextContent('โต๊ะกลาง');
+  expect(screen.getByRole('dialog')).toHaveTextContent('สีเทา');
   await user.click(screen.getByRole('button', { name: 'ยกเลิก' }));
   expect(patches()).toHaveLength(0);
-  await user.click(screen.getByRole('button', { name: 'ปิดใช้งาน โต๊ะกลาง' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้งาน' }));
+  await user.click(screen.getByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้งานชั่วคราว' }));
   await waitFor(() => expect(patches()[0]).toMatchObject({ url: '/api/sensors/2', body: { state: 'disabled' } }));
   await user.click(screen.getByRole('button', { name: 'เปิดใช้งาน มุมห้อง' }));
   await waitFor(() => expect(patches()[1]).toMatchObject({ url: '/api/sensors/3', body: { state: 'active' } }));
@@ -420,4 +421,31 @@ test('sensors not used and not in any centre are listed (not ones of a centre) a
   await waitFor(() => expect(patches()[0]).toEqual({
     url: '/api/sensors/7', method: 'PATCH', body: { name: 'ริมหน้าต่าง', roomId: 1, state: 'active' },
   }));
+});
+
+test('centre sensors: both temporary-disable and delete are offered with a one-line explanation under each', async () => {
+  renderAt('/admin/rooms/1');
+  const row = await screen.findByTestId('sensor-row-2');
+  expect(within(row).getByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' })).toBeInTheDocument();
+  expect(within(row).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' })).toBeInTheDocument();
+  expect(within(row).getByText(/พักเซนเซอร์ที่แบตหมด/)).toBeInTheDocument();
+  expect(within(row).getByText(/ใช้เมื่อทิ้งไปแล้ว/)).toBeInTheDocument();
+});
+
+test('centre sensors: delete needs the typed name, then DELETEs /api/sensors/:id', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/rooms/1');
+  await user.click(await screen.findByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
+  const dlg = screen.getByRole('dialog');
+  expect(within(dlg).getByRole('button', { name: 'ยืนยันลบเซนเซอร์' })).toBeDisabled();
+  await user.type(within(dlg).getByRole('textbox'), 'โต๊ะกลาง');
+  await user.click(within(dlg).getByRole('button', { name: 'ยืนยันลบเซนเซอร์' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'DELETE')).toMatchObject({ url: '/api/sensors/2' }));
+});
+
+test('new sensors (heard by the gateway) get a delete button but no temporary-disable', async () => {
+  renderAt('/admin/rooms/1');
+  const sec = await section('เซนเซอร์ใหม่ที่ยังไม่ผูก');
+  expect(await within(sec).findByRole('button', { name: 'ลบเซนเซอร์ MI_A4C1384167E1' })).toBeInTheDocument();
+  expect(within(sec).queryByRole('button', { name: /ปิดใช้งานชั่วคราว/ })).not.toBeInTheDocument();
 });

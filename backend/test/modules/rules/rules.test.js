@@ -159,3 +159,19 @@ test('minute.closed drives evaluateMinute once started', () => {
   expect(e.signals.some((x) => x.ruleKey === 'sensor_offline')).toBe(true);
   eng.stop();
 });
+
+test('retired gateways are not evaluated for gateway_offline', () => {
+  const e = setup();
+  const eng = e.mk();
+  e.db.prepare('UPDATE gateways SET retired_at = 1 WHERE id = ?').run(e.gw.id);
+  eng.evaluateMinute(e.clock.now());
+  expect(e.signals.filter((x) => x.targetKind === 'gateway')).toHaveLength(0);
+});
+
+test('deleted sensors are not evaluated', () => {
+  const e = setup();
+  e.db.prepare("UPDATE sensors SET deleted_at = 1, state = 'active' WHERE id = ?").run(e.s.id);
+  const eng = e.mk();
+  eng.evaluateMinute(e.clock.now());
+  expect(e.signals.filter((x) => x.targetKind === 'sensor')).toHaveLength(0);
+});

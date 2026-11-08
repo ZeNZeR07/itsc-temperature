@@ -56,3 +56,8 @@ test('AC cards carry the kind text (ฝังเพดาน by default, ติ�
   expect(cards.find((c) => c.key === 'ac-5').kindText).toBe('ชนิด: ติดผนัง · สูงจากพื้น 2.20 ม.');
   expect(cards.find((c) => c.key === 'sensor-1').kindText).toBeNull();
 });
+
+test('a switched-off sensor keeps its place as a grey "ปิดใช้" card (no value)', () => {
+  const cards = buildPinCards({ acUnits: [], sensors: [{ sensorId: 9, name: 'ซ่อมอยู่', state: 'disabled', x_m: 4, y_m: 3, temp: null, online: false, inRange: null }], tMin: 18, tMax: 26 });
+  expect(cards).toEqual([expect.objectContaining({ key: 'sensor-9', value: 'ปิดใช้', status: 'ปิดใช้', tone: 'off' })]);
+});

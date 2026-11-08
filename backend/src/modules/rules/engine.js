@@ -184,7 +184,7 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
         apply('low_battery', 'sensor', sensor.id, lowBattery, { battery: b ? b.battery : null }, rules.battery.params, ctx, detail);
       }
     }
-    for (const gw of devices.listGateways()) evaluateGateway(gw, now);
+    for (const gw of devices.listGateways()) evaluateGateway(gw, now); // retired gateways are not listed
   }
 
   return {
@@ -197,7 +197,7 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       unsubs.push(bus.on('estimates.updated', evaluateEstimates));
       unsubs.push(bus.on('gateway.status', ({ gatewayId }) => {
         const gw = q.gateway.get(gatewayId);
-        if (gw) evaluateGateway(gw, clock.now());
+        if (gw && gw.retired_at == null) evaluateGateway(gw, clock.now());
       }));
     },
     stop() {

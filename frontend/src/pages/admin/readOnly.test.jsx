@@ -96,7 +96,7 @@ test('staff: sensor info tab is text only (no save, no disable, no inputs)', asy
   renderAt('/admin/sensors/2');
   expect(await screen.findByRole('heading', { name: 'โต๊ะกลาง' })).toBeInTheDocument();
   noButton(/^บันทึก$/);
-  noButton(/ปิดใช้งาน|เปิดใช้งาน/);
+  noButton(/ปิดใช้งาน|เปิดใช้งาน|ลบเซนเซอร์/);
   expect(screen.queryByRole('link', { name: 'วางบนผัง' })).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();

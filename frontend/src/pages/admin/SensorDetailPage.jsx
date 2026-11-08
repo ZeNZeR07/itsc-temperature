@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
@@ -15,6 +15,7 @@ import { toast } from '../../components/Toast.jsx';
 import { Wizard, Compare } from '../CalibrationPage.jsx';
 import { STATE_LABEL } from './SensorsPage.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
+import SensorLifecycle from './SensorLifecycle.jsx';
 
 const TABS = [
   { id: 'info', label: 'ข้อมูลเซนเซอร์' },
@@ -43,7 +44,7 @@ function InfoReadOnly({ sensor, rooms }) {
   );
 }
 
-function InfoTab({ sensor, rooms, onSaved }) {
+function InfoTab({ sensor, rooms, onSaved, onChanged, onDeleted }) {
   const [name, setName] = useState(sensor.name);
   const [roomId, setRoomId] = useState(sensor.room_id != null ? String(sensor.room_id) : '');
   const [error, setError] = useState(null);
@@ -75,8 +76,8 @@ function InfoTab({ sensor, rooms, onSaved }) {
     patch(body, moved && sensor.x_m != null ? 'บันทึกแล้ว — ตำแหน่งบนผังถูกล้าง ต้องวางบนผังของศูนย์ใหม่อีกครั้ง' : 'บันทึกแล้ว');
   }
 
-  const disabled = sensor.state === 'disabled';
   return (
+    <div className="space-y-4">
     <form onSubmit={save} className="bg-white rounded-xl shadow p-4 space-y-3">
       {error && <Notice tone="error">{error}</Notice>}
       <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
@@ -97,12 +98,13 @@ function InfoTab({ sensor, rooms, onSaved }) {
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={btn} disabled={!dirty || busy}>บันทึก</button>
         {sensor.room_id != null && <Link to={`/floorplan?roomId=${sensor.room_id}&placeSensor=${sensor.id}`} className={btnGhost}>วางบนผัง</Link>}
-        <button type="button" className={btnGhost} disabled={busy}
-          onClick={() => patch({ state: disabled ? (sensor.room_id != null ? 'active' : 'unassigned') : 'disabled' }, disabled ? 'เปิดใช้งานแล้ว' : 'ปิดใช้งานแล้ว')}>
-          {disabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน (ไม่ใช้ค่าจากตัวนี้)'}
-        </button>
       </div>
     </form>
+    {/* outside the form so Enter in the delete confirmation never submits the rename form */}
+    <section aria-label="ปิดใช้งานหรือลบเซนเซอร์" className="bg-white rounded-xl shadow p-4">
+      <SensorLifecycle sensor={sensor} onChanged={onChanged} onDeleted={onDeleted} />
+    </section>
+    </div>
   );
 }
 
@@ -217,6 +219,7 @@ function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
 export default function SensorDetailPage() {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'info';
   const [sensors, setSensors] = useState(null);
   const [rooms, setRooms] = useState([]);
@@ -251,7 +254,8 @@ export default function SensorDetailPage() {
           </div>
           {tab === 'info' && !canEdit && <InfoReadOnly sensor={sensor} rooms={rooms} />}
           {tab === 'info' && canEdit && <InfoTab key={`${sensor.id}-${sensor.name}-${sensor.room_id}-${sensor.state}`} sensor={sensor} rooms={rooms}
-            onSaved={(s) => setSensors((all) => all.map((x) => (x.id === s.id ? s : x)))} />}
+            onSaved={(s) => setSensors((all) => all.map((x) => (x.id === s.id ? s : x)))}
+            onChanged={load} onDeleted={() => navigate('/admin/sensors')} />}
           {tab === 'raw' && <RawTab sensorId={sensor.id} />}
           {tab === 'calibration' && (
             <CalibrationTab sensor={sensor} allSensors={sensors.filter((s) => s.state !== 'disabled')} onApplied={load} canEdit={canEdit} />

@@ -18,11 +18,27 @@ export function createDevicesRepo(db, { clock }) {
     gwInsert: db.prepare('INSERT INTO gateways(topic, name, online, last_seen) VALUES (?, ?, 1, ?)'),
     gwSeen: db.prepare('UPDATE gateways SET last_seen = ?, online = 1 WHERE id = ?'),
     gwOnline: db.prepare('UPDATE gateways SET online = ?, last_seen = ? WHERE topic = ?'),
-    gwList: db.prepare('SELECT * FROM gateways ORDER BY id'),
+    gwList: db.prepare('SELECT * FROM gateways WHERE retired_at IS NULL ORDER BY id'),
+    gwListRetired: db.prepare('SELECT * FROM gateways WHERE retired_at IS NOT NULL ORDER BY retired_at DESC, id DESC'),
+    gwById: db.prepare('SELECT * FROM gateways WHERE id = ?'),
+    gwRename: db.prepare('UPDATE gateways SET name = ? WHERE id = ?'),
+    gwRetire: db.prepare('UPDATE gateways SET retired_at = ? WHERE id = ?'),
+    gwRevive: db.prepare('UPDATE gateways SET retired_at = NULL WHERE id = ?'),
     sensorByMac: db.prepare('SELECT * FROM sensors WHERE mac = ?'),
     sensorById: db.prepare('SELECT * FROM sensors WHERE id = ?'),
     sensorInsert: db.prepare("INSERT INTO sensors(mac, name, gateway_id, state) VALUES (?, ?, ?, 'unassigned')"),
     sensorCreate: db.prepare('INSERT INTO sensors(mac, name, room_id, state, registered) VALUES (?, ?, ?, ?, 1)'),
+    // Re-adding a MAC that was deleted: same row (its history stays), fresh name / centre, no position yet.
+    sensorRestore: db.prepare('UPDATE sensors SET name = ?, room_id = ?, x_m = NULL, y_m = NULL, state = ?, registered = 1, deleted_at = NULL WHERE id = ?'),
+    sensorSoftDelete: db.prepare("UPDATE sensors SET deleted_at = ?, x_m = NULL, y_m = NULL, state = 'unassigned' WHERE id = ?"),
+    sensorHardDelete: db.prepare('DELETE FROM sensors WHERE id = ?'),
+    ruleStateDelete: db.prepare('DELETE FROM rule_state WHERE target_kind = ? AND target_id = ?'),
+    sensorHasData: db.prepare(`SELECT (
+        EXISTS (SELECT 1 FROM readings_raw WHERE sensor_id = @id)
+        OR EXISTS (SELECT 1 FROM readings_1m WHERE sensor_id = @id)
+        OR EXISTS (SELECT 1 FROM incidents WHERE target_kind = 'sensor' AND target_id = @id)
+        OR EXISTS (SELECT 1 FROM calibration_sessions WHERE sensor_id = @id)
+        OR EXISTS (SELECT 1 FROM room_archive_sensors WHERE sensor_id = @id)) AS has`),
     sensorGw: db.prepare('UPDATE sensors SET gateway_id = ? WHERE id = ?'),
     sensorOffset: db.prepare('UPDATE sensors SET offset_c = ?, calibrated_at = ? WHERE id = ?'),
     roomById: db.prepare('SELECT * FROM rooms WHERE id = ?'),
@@ -37,7 +53,7 @@ export function createDevicesRepo(db, { clock }) {
       ON CONFLICT(room_id, sensor_id) DO UPDATE SET until_ts = excluded.until_ts`),
     archivedSensorsOf: db.prepare(`SELECT ras.sensor_id, COALESCE(ras.until_ts, r.archived_at) AS until_ts
       FROM room_archive_sensors ras JOIN rooms r ON r.id = ras.room_id WHERE ras.room_id = ? ORDER BY ras.sensor_id`),
-    roomSensorCount: db.prepare('SELECT COUNT(*) AS n FROM sensors WHERE room_id = ?'),
+    roomSensorCount: db.prepare('SELECT COUNT(*) AS n FROM sensors WHERE room_id = ? AND deleted_at IS NULL'),
     roomAcCount: db.prepare('SELECT COUNT(*) AS n FROM ac_units WHERE room_id = ? AND active = 1'),
     roomInsert: db.prepare(`INSERT INTO rooms(name, site, width_m, depth_m, height_m)
       VALUES (@name, @site, @width_m, @depth_m, @height_m)`),
@@ -79,19 +95,47 @@ export function createDevicesRepo(db, { clock }) {
   }
 
   return {
-    touchGateway(topic) {
+    // Any message from a gateway proves it is alive. A retired gateway that talks again is put back in use (`revived: true` on the
+    // returned row, once) unless the caller passes revive:false (an LWT "Offline" must not bring it back; it is left untouched).
+    touchGateway(topic, { revive = true } = {}) {
       if (typeof topic !== 'string' || !GATEWAY_RE.test(topic)) throw new Error('invalid_gateway');
       const now = clock.now();
-      let gw = q.gwByTopic.get(topic);
-      if (!gw) q.gwInsert.run(topic, topic, now);
-      else q.gwSeen.run(now, gw.id);
-      return q.gwByTopic.get(topic);
+      const gw = q.gwByTopic.get(topic);
+      if (!gw) {
+        q.gwInsert.run(topic, topic, now);
+        return { ...q.gwByTopic.get(topic), revived: false };
+      }
+      if (gw.retired_at != null && !revive) return { ...gw, revived: false };
+      q.gwSeen.run(now, gw.id);
+      if (gw.retired_at != null) q.gwRevive.run(gw.id);
+      return { ...q.gwByTopic.get(topic), revived: gw.retired_at != null };
     },
     setGatewayOnline(topic, online) {
       q.gwOnline.run(online ? 1 : 0, clock.now(), topic);
       return q.gwByTopic.get(topic);
     },
-    listGateways: () => q.gwList.all(),
+    // In-use gateways by default; { retired: true } lists the retired ones (newest first).
+    listGateways: ({ retired = false } = {}) => (retired ? q.gwListRetired : q.gwList).all(),
+    getGateway: (id) => q.gwById.get(id),
+    renameGateway(id, name) {
+      if (!q.gwById.get(id)) throw new Error('not_found');
+      q.gwRename.run(name, id);
+      return q.gwById.get(id);
+    },
+    retireGateway(id) {
+      const gw = q.gwById.get(id);
+      if (!gw) throw new Error('not_found');
+      if (gw.retired_at != null) throw new Error('already_retired');
+      q.gwRetire.run(clock.now(), id);
+      return q.gwById.get(id);
+    },
+    restoreGateway(id) {
+      const gw = q.gwById.get(id);
+      if (!gw) throw new Error('not_found');
+      if (gw.retired_at == null) throw new Error('not_retired');
+      q.gwRevive.run(id);
+      return q.gwById.get(id);
+    },
 
     ensureSensor({ mac, gatewayId, label }) {
       const existing = q.sensorByMac.get(mac);
@@ -104,16 +148,40 @@ export function createDevicesRepo(db, { clock }) {
     },
     getSensor,
     // Admin pre-registration (name + MAC, optional centre). Data with this MAC later lands on this row via ensureSensor.
+    // A MAC that was deleted earlier is restored (same row and history) instead of failing with mac_taken.
     createSensor({ mac, name, roomId = null }) {
-      if (q.sensorByMac.get(mac)) throw new Error('mac_taken');
+      const existing = q.sensorByMac.get(mac);
+      if (existing && existing.deleted_at == null) throw new Error('mac_taken');
       if (roomId != null) assertAssignable(roomId);
       const state = roomId == null ? 'unassigned' : 'active';
+      if (existing) {
+        q.sensorRestore.run(name, roomId, state, existing.id);
+        return getSensor(existing.id);
+      }
       return getSensor(Number(q.sensorCreate.run(mac, name, roomId, state).lastInsertRowid));
     },
+    // Hard delete when an admin added the sensor and it has no data at all (typed a wrong MAC); otherwise soft delete.
+    // A MAC the gateway merely heard (registered = 0) is always soft-deleted so it is never rediscovered.
+    // Returns 'hard' | 'soft'. Closing incidents is the caller's job (devices/lifecycle.js).
+    removeSensor(id) {
+      const s = getSensor(id);
+      if (!s || s.deleted_at != null) throw new Error('not_found');
+      if (s.registered === 1 && !q.sensorHasData.get({ id }).has) {
+        q.ruleStateDelete.run('sensor', id);
+        q.sensorHardDelete.run(id);
+        return 'hard';
+      }
+      q.sensorSoftDelete.run(clock.now(), id);
+      return 'soft';
+    },
+    // Counters of a rule for a target that stopped being evaluated would otherwise resume from stale values.
+    forgetRuleState: (kind, id) => q.ruleStateDelete.run(kind, id),
     getSensorByMac: (mac) => q.sensorByMac.get(mac),
-    listSensors({ roomId, state } = {}) {
+    // Live sensors only; { includeDeleted: true } also returns the soft-deleted ones (history / reports).
+    listSensors({ roomId, state, includeDeleted = false } = {}) {
       const where = [];
       const args = [];
+      if (!includeDeleted) where.push('deleted_at IS NULL');
       if (roomId !== undefined) { where.push('room_id = ?'); args.push(roomId); }
       if (state !== undefined) { where.push('state = ?'); args.push(state); }
       const sql = `SELECT * FROM sensors${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id`;
@@ -121,7 +189,7 @@ export function createDevicesRepo(db, { clock }) {
     },
     updateSensor(id, patch) {
       const cur = getSensor(id);
-      if (!cur) throw new Error('not_found');
+      if (!cur || cur.deleted_at != null) throw new Error('not_found');
       const next = { ...cur };
       if (patch.name !== undefined) next.name = patch.name;
       if (patch.roomId !== undefined) {

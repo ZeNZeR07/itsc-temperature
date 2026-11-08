@@ -3,9 +3,16 @@ import { parseSensorMessage, parseLwt } from './parseTasmota.js';
 
 const round2 = (v) => Math.round(v * 100) / 100;
 
-export function createIngestService({ config, devices, bus, clock, logger, mqttConnect = mqtt.connect }) {
+export function createIngestService({ config, devices, bus, clock, logger, audit = null, mqttConnect = mqtt.connect }) {
   let client = null;
   const stats = { connected: false, lastMessageAt: null, received: 0, rejected: 0, invalid: 0 };
+
+  // A retired gateway that talks again is back in use (touchGateway already cleared retired_at); say so once.
+  function noteRevived(gw) {
+    if (!gw.revived) return;
+    audit?.write({ userId: null, ip: null, action: 'devices.gateway.revive', detail: { id: gw.id, topic: gw.topic, reason: 'data_received' } });
+    bus.emit('gateway.revived', { gatewayId: gw.id, topic: gw.topic });
+  }
 
   function handleSensor(topic, text) {
     const now = clock.now();
@@ -18,6 +25,7 @@ export function createIngestService({ config, devices, bus, clock, logger, mqttC
     let gateway;
     try {
       gateway = devices.touchGateway(parsed.gateway);
+      noteRevived(gateway);
     } catch (err) {
       stats.invalid++;
       logger.warn({ topic, err: err.message }, 'invalid gateway topic');
@@ -27,7 +35,8 @@ export function createIngestService({ config, devices, bus, clock, logger, mqttC
     for (const r of parsed.readings) {
       const sensor = devices.ensureSensor({ mac: r.mac, gatewayId: gateway.id, label: r.label });
       stats.received++;
-      if (sensor.state === 'disabled') continue;
+      // switched off or deleted by an admin: the value is ignored (a deleted MAC is never turned into a new discovery)
+      if (sensor.state === 'disabled' || sensor.deleted_at != null) continue;
       bus.emit('reading.corrected', {
         sensorId: sensor.id,
         mac: r.mac,
@@ -48,13 +57,17 @@ export function createIngestService({ config, devices, bus, clock, logger, mqttC
       stats.invalid++;
       return;
     }
+    let touched;
     try {
-      devices.touchGateway(lwt.gateway);
+      // "Offline" must not bring a retired gateway back; "Online" (it is connected again) does
+      touched = devices.touchGateway(lwt.gateway, { revive: lwt.online });
     } catch {
       stats.invalid++;
       logger.warn({ topic }, 'invalid gateway topic');
       return;
     }
+    if (touched.retired_at != null) return;
+    noteRevived(touched);
     const gw = devices.setGatewayOnline(lwt.gateway, lwt.online);
     bus.emit('gateway.status', { gatewayId: gw.id, topic: lwt.gateway, online: lwt.online });
   }

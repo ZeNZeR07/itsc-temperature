@@ -15,6 +15,7 @@ export const historyQuery = z.object({
 });
 
 const roomQuery = z.object({ roomId: z.coerce.number().int().positive().optional() });
+const latestQuery = roomQuery.extend({ includeDisabled: z.enum(['0', '1']).optional().transform((v) => v === '1') });
 
 const RANGE_ERRORS = new Set(['invalid_range', 'range_too_large', 'range_too_large_for_raw']);
 export const isRangeError = (err) => RANGE_ERRORS.has(err?.message);
@@ -22,7 +23,7 @@ export const isRangeError = (err) => RANGE_ERRORS.has(err?.message);
 export function createReadingsRoutes({ readings, requireAuth, requireRole }) {
   const router = Router();
 
-  router.get('/readings/latest', requireAuth, validate({ query: roomQuery }), (req, res) => {
+  router.get('/readings/latest', requireAuth, validate({ query: latestQuery }), (req, res) => {
     res.json(readings.latest(req.valid.query));
   });
 

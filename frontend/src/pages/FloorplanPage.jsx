@@ -82,7 +82,7 @@ export default function FloorplanPage() {
   const loadSensors = useCallback(() => {
     if (roomId == null) return Promise.resolve();
     return Promise.all([
-      apiFetch(`/api/readings/latest?roomId=${roomId}`).then((d) => setSensors(d.sensors ?? [])).catch(() => {}),
+      apiFetch(`/api/readings/latest?roomId=${roomId}&includeDisabled=1`).then((d) => setSensors(d.sensors ?? [])).catch(() => {}),
       isAdmin ? apiFetch('/api/sensors').then((d) => setAllSensors(d.sensors ?? [])).catch(() => {}) : null,
     ]);
   }, [roomId, isAdmin]);

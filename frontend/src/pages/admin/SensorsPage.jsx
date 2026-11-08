@@ -12,6 +12,7 @@ import StatusBadge from '../../components/StatusBadge.jsx';
 import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
+import SensorLifecycle from './SensorLifecycle.jsx';
 
 const btn = 'rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50';
 const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
@@ -179,10 +180,12 @@ export default function SensorsPage() {
               <h2 className="font-medium">พบเซนเซอร์ใหม่จาก gateway (ยังไม่ได้เพิ่ม)</h2>
               <ul className="divide-y divide-amber-200">
                 {discovered.map((s) => (
-                  <li key={s.id} className="flex items-center justify-between gap-2 py-1.5 text-sm">
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-sm">
                     <span className="font-mono">{formatMac(s.mac)}</span>
                     <span className="text-slate-600">{latest[s.id]?.temp != null ? formatTemp(latest[s.id].temp) : 'ยังไม่มีค่า'}</span>
                     {canEdit && <button type="button" className={btnGhost} aria-label={`เพิ่มเข้าระบบ ${formatMac(s.mac)}`} onClick={() => addDiscovered(s)}>เพิ่มเข้าระบบ</button>}
+                    {/* a neighbour's sensor the gateway hears: delete it so it stops showing (it is never rediscovered) */}
+                    <SensorLifecycle sensor={s} only="delete" onChanged={load} />
                   </li>
                 ))}
               </ul>
@@ -225,7 +228,10 @@ export default function SensorsPage() {
                           <td>{l?.battery != null ? `${l.battery}%` : '-'}</td>
                           <td>{l?.rssi != null ? `${l.rssi} dBm` : '-'}</td>
                           <td>{s.calibrated_at != null ? `offset ${Number(s.offset_c ?? 0).toFixed(2)} °C` : <span className="text-slate-500">ยังไม่สอบเทียบ</span>}</td>
-                          <td><Link to={`/admin/sensors/${s.id}`} aria-label={`รายละเอียด ${s.name}`} className="text-sky-700 underline">รายละเอียด</Link></td>
+                          <td className="space-y-2 py-1.5">
+                            <Link to={`/admin/sensors/${s.id}`} aria-label={`รายละเอียด ${s.name}`} className="block text-sky-700 underline">รายละเอียด</Link>
+                            <SensorLifecycle sensor={s} onChanged={load} />
+                          </td>
                         </tr>
                       );
                     })}

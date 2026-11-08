@@ -9,8 +9,8 @@ export const MAX_RANGE_MS = 400 * DAY;
 
 export function createReadingsRepo({ db, settings, clock }) {
   const q = {
-    sensors: db.prepare('SELECT * FROM sensors ORDER BY id'),
-    sensorsByRoom: db.prepare('SELECT * FROM sensors WHERE room_id = ? ORDER BY id'),
+    sensors: db.prepare('SELECT * FROM sensors WHERE deleted_at IS NULL ORDER BY id'),
+    sensorsByRoom: db.prepare('SELECT * FROM sensors WHERE room_id = ? AND deleted_at IS NULL ORDER BY id'),
     lastRaw: db.prepare('SELECT ts, temp, humidity, battery, rssi FROM readings_raw WHERE sensor_id = ? ORDER BY ts DESC LIMIT 1'),
     rule: db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?'),
     raw: db.prepare('SELECT ts, temp FROM readings_raw WHERE sensor_id = ? AND ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT ?'),
@@ -48,12 +48,20 @@ export function createReadingsRepo({ db, settings, clock }) {
     return roomId === undefined ? q.sensors.all() : q.sensorsByRoom.all(roomId);
   }
 
-  function latest({ roomId } = {}) {
+  // includeDisabled: the floor plan also shows switched-off sensors (grey "ปิดใช้") at their place, without any value —
+  // their readings are ignored everywhere else (dashboard, summary, week keep excluding them).
+  function latest({ roomId, includeDisabled = false } = {}) {
     const now = clock.now();
     const tMin = settings.get('temp_min');
     const tMax = settings.get('temp_max');
     const offlineMs = offlineAfterMs();
-    const sensors = sensorsOf(roomId).filter((s) => s.state !== 'disabled').map((s) => {
+    const sensors = sensorsOf(roomId).filter((s) => includeDisabled || s.state !== 'disabled').map((s) => {
+      if (s.state === 'disabled') {
+        return {
+          sensorId: s.id, name: s.name, roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m,
+          ts: null, temp: null, humidity: null, battery: null, rssi: null, online: false, inRange: null,
+        };
+      }
       const r = q.lastRaw.get(s.id);
       return {
         sensorId: s.id, name: s.name, roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m,

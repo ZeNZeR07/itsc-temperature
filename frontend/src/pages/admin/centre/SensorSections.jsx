@@ -11,6 +11,7 @@ import Field, { inputClass } from '../../../components/Field.jsx';
 import { useConfirm } from '../../../components/ConfirmDialog.jsx';
 import { toast } from '../../../components/Toast.jsx';
 import { useCanEdit } from '../../../auth/useCanEdit.js';
+import SensorLifecycle from '../SensorLifecycle.jsx';
 
 const LOW_BATTERY = 20;
 const linkBtn = 'rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50 whitespace-nowrap';
@@ -88,15 +89,6 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
     }
   }
 
-  async function disable(s) {
-    const ok = await confirm({
-      title: `ปิดใช้งาน “${s.name}”?`,
-      message: 'เซนเซอร์จะหายจากหน้าภาพรวมและผังห้อง และระบบจะไม่ตรวจกฎแจ้งเตือนของเซนเซอร์นี้ เปิดใช้งานกลับได้ภายหลัง',
-      confirmLabel: 'ปิดใช้งาน',
-    });
-    if (ok) run(s.id, { state: 'disabled' }, `ปิดใช้งาน “${s.name}” แล้ว`);
-  }
-
   async function moveOut(s) {
     const ok = await confirm({
       title: `ย้าย “${s.name}” ออกจากศูนย์นี้?`,
@@ -146,16 +138,12 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                     <td data-label="สถานะ">{stateBadge(s)}</td>
                     <td data-label="" className="text-right">
                       <div className="flex flex-wrap justify-end gap-1 text-sm">
-                        {canEdit && (s.state === 'active' ? (
-                          <button type="button" aria-label={`ปิดใช้งาน ${s.name}`} onClick={() => disable(s)} className={linkBtn}>ปิดใช้งาน</button>
-                        ) : (
-                          <button type="button" aria-label={`เปิดใช้งาน ${s.name}`} onClick={() => run(s.id, { state: 'active' }, `เปิดใช้งาน “${s.name}” แล้ว`)} className={linkBtn}>เปิดใช้งาน</button>
-                        ))}
                         {canEdit && <Link to={`/floorplan?roomId=${room.id}&placeSensor=${s.id}`} aria-label={`วางบนผัง ${s.name}`} className={linkBtn}>วางบนผัง</Link>}
                         <Link to={`/admin/sensors/${s.id}?tab=calibration`} aria-label={`Calibration ${s.name}`} className={linkBtn}>{canEdit ? 'Calibration' : 'ประวัติสอบเทียบ'}</Link>
                         <Link to={`/admin/sensors/${s.id}?tab=raw`} aria-label={`ข้อมูลดิบ ${s.name}`} className={linkBtn}>ข้อมูลดิบ</Link>
                         {canEdit && <button type="button" aria-label={`ย้ายออกจากศูนย์ ${s.name}`} onClick={() => moveOut(s)} className="rounded-md border border-red-300 text-red-700 px-2 py-1 hover:bg-red-50 whitespace-nowrap">ย้ายออกจากศูนย์</button>}
                       </div>
+                      {canEdit && <div className="mt-2 flex justify-end"><SensorLifecycle sensor={s} onChanged={onChanged} /></div>}
                     </td>
                   </tr>
                 );
@@ -286,6 +274,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
                       </span>
                     )}
                   </div>
+                  {canEdit && adding !== s.id && <div className="mt-2"><SensorLifecycle sensor={s} only="delete" onChanged={onChanged} /></div>}
                   {adding === s.id && (
                     <AddForm
                       sensor={s}
@@ -339,6 +328,7 @@ export function IgnoredSensors({ room, sensors, latest, onChanged }) {
               </button>
             )}
           </div>
+          {canEdit && adding !== s.id && <div className="mt-2"><SensorLifecycle sensor={s} only="delete" onChanged={onChanged} /></div>}
           {adding === s.id && (
             <AddForm
               sensor={s}

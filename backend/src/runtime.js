@@ -11,6 +11,7 @@ import { createIncidentsService } from './modules/incidents/service.js';
 import { createRulesEngine } from './modules/rules/engine.js';
 import { createNotifier } from './modules/notifier/index.js';
 import { createEstimator } from './modules/analysis/estimator.js';
+import { createAuditLog } from './modules/audit/log.js';
 
 // Wires every background service. Later tasks add rules, incidents, notifier and estimator here.
 export async function startRuntime({ db, config, logger, bus, clock }) {
@@ -29,7 +30,7 @@ export async function startRuntime({ db, config, logger, bus, clock }) {
   const rules = createRulesEngine({ db, bus, clock, settings, devices, timezone: config.timezone });
   const notifier = createNotifier({ db, bus, clock, settings, config, logger, incidents });
   const estimator = createEstimator({ db, bus, devices, settings });
-  const ingest = config.mqttEnabled ? createIngestService({ config, devices, bus, clock, logger }) : null;
+  const ingest = config.mqttEnabled ? createIngestService({ config, devices, bus, clock, logger, audit: createAuditLog(db) }) : null;
 
   const services = { settings, devices, rawWriter, aggregator, retention, snapshots, backup, incidents, rules, notifier, estimator, ingest };
   const started = [];

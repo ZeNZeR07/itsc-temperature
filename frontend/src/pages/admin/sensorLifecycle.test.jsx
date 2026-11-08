@@ -1,0 +1,198 @@
+import { test, expect, vi, afterEach, beforeEach } from 'vitest';
+import { render, screen, within, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import SensorsPage from './SensorsPage.jsx';
+import SensorDetailPage from './SensorDetailPage.jsx';
+import SystemPage from './SystemPage.jsx';
+import { DELETE_HELP, DISABLE_HELP, ENABLE_HELP } from './SensorLifecycle.jsx';
+
+let role;
+vi.mock('../../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 1, displayName: 'ทดสอบ', role } }) }));
+
+const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
+const calls = [];
+let sensors;
+let status;
+const ACTIVE = { id: 2, mac: 'a4c138ea7953', name: 'โต๊ะกลาง', room_id: 1, state: 'active', x_m: 6, y_m: 3, offset_c: 0, registered: 1 };
+const OFF = { id: 3, mac: 'a4c138000003', name: 'มุมห้อง', room_id: 1, state: 'disabled', x_m: 18, y_m: 3, offset_c: 0, registered: 1 };
+const LOOSE_OFF = { id: 4, mac: 'a4c138000004', name: 'ตัวสำรอง', room_id: null, state: 'disabled', x_m: null, y_m: null, offset_c: 0, registered: 1 };
+const HEARD = { id: 5, mac: 'a4c138aaaaaa', name: 'MI_A4C138AAAAAA', room_id: null, state: 'unassigned', offset_c: 0, registered: 0 };
+
+beforeEach(() => {
+  role = 'admin';
+  calls.length = 0;
+  sensors = [ACTIVE, OFF, LOOSE_OFF, HEARD];
+  status = {
+    mqtt: { connected: true, lastMessageAt: Date.now(), received: 1, rejected: 0, invalid: 0 },
+    gateways: [{ id: 1, topic: 'sim_gw', name: 'sim_gw', online: 1, last_seen: Date.now() }, { id: 2, topic: 'gw_floor2', name: 'ชั้น 2', online: 0, last_seen: 1000 }],
+    retiredGateways: [{ id: 9, topic: 'gw_old', name: 'gw_old', last_seen: 2000, retired_at: 3000 }],
+    db: { sizeBytes: 1024, rawRows: 1, m1Rows: 1 },
+    storage: { pendingWrites: 0 },
+    notifier: { pending: 0, tokenConfigured: true, chatConfigured: true },
+    backup: { lastFile: 'b', lastAt: Date.now() },
+    snapshots: { count: 1 },
+    uptimeS: 100,
+    version: '0.1.0',
+  };
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const method = init.method ?? 'GET';
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ url, method, body });
+    const key = `${method} ${url}`;
+    if (key === 'GET /api/sensors') return res(200, { sensors });
+    if (key === 'GET /api/rooms') return res(200, { rooms: [{ id: 1, name: 'Co-Working' }] });
+    if (key === 'GET /api/readings/latest') return res(200, { sensors: [] });
+    if (key === 'GET /api/system/status') return res(200, status);
+    if (method === 'PATCH' && url.startsWith('/api/sensors/')) return res(200, { sensor: { ...ACTIVE, ...body } });
+    if (method === 'DELETE' && url.startsWith('/api/sensors/')) return res(200, { mode: 'soft', closedIncidents: 0 });
+    return res(200, {});
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const writes = () => calls.filter((c) => c.method !== 'GET');
+function Where() {
+  const loc = useLocation();
+  return <p data-testid="where">{loc.pathname + loc.search}</p>;
+}
+const renderAt = (path) => render(
+  <MemoryRouter initialEntries={[path]}>
+    <Routes>
+      <Route path="/admin/sensors" element={<SensorsPage />} />
+      <Route path="/admin/sensors/:id" element={<SensorDetailPage />} />
+      <Route path="/admin/system" element={<SystemPage />} />
+    </Routes>
+    <Where />
+  </MemoryRouter>,
+);
+
+test('sensor list: each row has two different actions, each with a one-line explanation', async () => {
+  renderAt('/admin/sensors');
+  const row = (await screen.findByText('โต๊ะกลาง')).closest('tr');
+  expect(within(row).getByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' })).toBeInTheDocument();
+  expect(within(row).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' })).toBeInTheDocument();
+  expect(within(row).getByText(DISABLE_HELP)).toBeInTheDocument();
+  expect(within(row).getByText(DELETE_HELP)).toBeInTheDocument();
+  // a disabled sensor offers "เปิดใช้งาน" instead
+  const off = screen.getByText('มุมห้อง').closest('tr');
+  expect(within(off).getByRole('button', { name: 'เปิดใช้งาน มุมห้อง' })).toBeInTheDocument();
+  expect(within(off).getByText(ENABLE_HELP)).toBeInTheDocument();
+  expect(within(off).queryByRole('button', { name: /ปิดใช้งานชั่วคราว/ })).not.toBeInTheDocument();
+});
+
+test('disable temporarily: the dialog says the sensor stays on the plan (grey), then PATCHes state disabled', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors');
+  await user.click(await screen.findByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' }));
+  const dlg = screen.getByRole('dialog');
+  expect(dlg).toHaveTextContent('สีเทา');
+  expect(dlg).toHaveTextContent('ตำแหน่งเดิม');
+  await user.click(within(dlg).getByRole('button', { name: 'ยกเลิก' }));
+  expect(writes()).toEqual([]);
+  await user.click(screen.getByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้งานชั่วคราว' }));
+  await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/2', method: 'PATCH', body: { state: 'disabled' } }));
+});
+
+test('enable: restores active when the sensor has a centre, unassigned when it has none (no confirm)', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors');
+  await user.click(await screen.findByRole('button', { name: 'เปิดใช้งาน มุมห้อง' }));
+  await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/3', body: { state: 'active' } }));
+  await user.click(screen.getByRole('button', { name: 'เปิดใช้งาน ตัวสำรอง' }));
+  await waitFor(() => expect(writes()[1]).toMatchObject({ url: '/api/sensors/4', body: { state: 'unassigned' } }));
+});
+
+test('delete: the confirm button stays disabled until the exact sensor name is typed, then DELETEs', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors');
+  await user.click(await screen.findByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
+  const dlg = screen.getByRole('dialog');
+  const ok = within(dlg).getByRole('button', { name: 'ยืนยันลบเซนเซอร์' });
+  expect(ok).toBeDisabled();
+  await user.type(within(dlg).getByRole('textbox'), 'โต๊ะ');
+  expect(ok).toBeDisabled();
+  await user.type(within(dlg).getByRole('textbox'), 'กลาง');
+  expect(ok).toBeEnabled();
+  await user.click(ok);
+  await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/2', method: 'DELETE' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+test('a discovered MAC (heard by the gateway) can be deleted too, but has no temporary-disable button', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors');
+  const box = await screen.findByRole('region', { name: 'พบเซนเซอร์ใหม่' });
+  expect(within(box).queryByRole('button', { name: /ปิดใช้งานชั่วคราว/ })).not.toBeInTheDocument();
+  await user.click(within(box).getByRole('button', { name: 'ลบเซนเซอร์ MI_A4C138AAAAAA' }));
+  await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'MI_A4C138AAAAAA');
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ยืนยันลบเซนเซอร์' }));
+  await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/5', method: 'DELETE' }));
+});
+
+test('sensor detail page: both actions + explanations; deleting returns to the list', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors/2');
+  const sec = await screen.findByRole('region', { name: 'ปิดใช้งานหรือลบเซนเซอร์' });
+  expect(within(sec).getByText(DISABLE_HELP)).toBeInTheDocument();
+  expect(within(sec).getByText(DELETE_HELP)).toBeInTheDocument();
+  await user.click(within(sec).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
+  await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'โต๊ะกลาง{Enter}');
+  // Enter in the confirmation must not submit the rename form
+  expect(writes()).toEqual([]);
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ยืนยันลบเซนเซอร์' }));
+  await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/2', method: 'DELETE' }));
+  await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/sensors'));
+});
+
+test('staff / viewer see no disable, enable or delete buttons on the list or the detail page', async () => {
+  for (const r of ['staff', 'viewer']) {
+    role = r;
+    const first = renderAt('/admin/sensors');
+    await screen.findByText('โต๊ะกลาง');
+    expect(screen.queryByRole('button', { name: /ปิดใช้งาน|เปิดใช้งาน|ลบเซนเซอร์/ })).not.toBeInTheDocument();
+    first.unmount();
+    const second = renderAt('/admin/sensors/2');
+    await screen.findByRole('heading', { name: 'โต๊ะกลาง' });
+    expect(screen.queryByRole('button', { name: /ปิดใช้งาน|เปิดใช้งาน|ลบเซนเซอร์/ })).not.toBeInTheDocument();
+    second.unmount();
+  }
+  expect(writes()).toEqual([]);
+});
+
+test('system page: admin renames a gateway, retires one after a confirm, and brings a retired one back', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/system');
+  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  // rename
+  await user.click(within(card).getByRole('button', { name: 'ตั้งชื่อ sim_gw' }));
+  const input = within(card).getByLabelText('ชื่อ gateway sim_gw');
+  await user.clear(input);
+  await user.type(input, 'ชั้น 1{Enter}');
+  await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/gateways/1', method: 'PATCH', body: { name: 'ชั้น 1' } }));
+  // retire (with confirm)
+  await user.click(within(card).getByRole('button', { name: 'เลิกใช้ gateway gw_floor2' }));
+  const dlg = screen.getByRole('dialog');
+  expect(dlg).toHaveTextContent('ปิดอัตโนมัติ');
+  await user.click(within(dlg).getByRole('button', { name: 'ยกเลิก' }));
+  expect(writes()).toHaveLength(1);
+  await user.click(within(card).getByRole('button', { name: 'เลิกใช้ gateway gw_floor2' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'เลิกใช้ gateway' }));
+  await waitFor(() => expect(writes()[1]).toMatchObject({ url: '/api/gateways/2/retire', method: 'POST' }));
+  // retired list
+  const retired = within(card).getByTestId('retired-gateways');
+  expect(retired).toHaveTextContent('gateway ที่เลิกใช้แล้ว');
+  expect(retired).toHaveTextContent('gw_old');
+  await user.click(within(retired).getByRole('button', { name: 'กลับมาใช้ gw_old' }));
+  await waitFor(() => expect(writes()[2]).toMatchObject({ url: '/api/gateways/9/restore', method: 'POST' }));
+});
+
+test('system page: retired gateways are not counted; staff see the retired list but no buttons', async () => {
+  role = 'staff';
+  renderAt('/admin/system');
+  const card = (await screen.findByText('Gateway')).closest('[data-testid="status-card"]');
+  expect(within(card).getByText('ออนไลน์ 1/2')).toBeInTheDocument();
+  expect(within(card).getByTestId('retired-gateways')).toHaveTextContent('gw_old');
+  expect(within(card).queryByRole('button')).not.toBeInTheDocument();
+});

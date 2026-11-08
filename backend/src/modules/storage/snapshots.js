@@ -15,7 +15,7 @@ function cell(v) {
 export function createSnapshotWriter({ db, settings, clock, dir, timezone = 'Asia/Bangkok' }) {
   const latest = db.prepare(`
     SELECT r.ts, r.sensor_id, s.name, r.temp, r.humidity, r.battery
-    FROM readings_raw r JOIN sensors s ON s.id = r.sensor_id
+    FROM readings_raw r JOIN sensors s ON s.id = r.sensor_id AND s.deleted_at IS NULL
     WHERE r.ts = (SELECT MAX(ts) FROM readings_raw WHERE sensor_id = r.sensor_id AND ts >= ?) AND r.ts >= ?
     GROUP BY r.sensor_id ORDER BY r.sensor_id`);
   let timer = null;

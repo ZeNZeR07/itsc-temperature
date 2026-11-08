@@ -29,7 +29,8 @@ export function createSystemRoutes({ db, audit, settings, config, clock, getRunt
     pageSize: db.prepare('PRAGMA page_size'),
     raw24h: db.prepare('SELECT COUNT(*) AS c FROM readings_raw WHERE ts > ?'),
     m1: db.prepare('SELECT COUNT(*) AS c FROM readings_1m'),
-    gateways: db.prepare('SELECT id, topic, name, online, last_seen FROM gateways ORDER BY id'),
+    gateways: db.prepare('SELECT id, topic, name, online, last_seen FROM gateways WHERE retired_at IS NULL ORDER BY id'),
+    retired: db.prepare('SELECT id, topic, name, last_seen, retired_at FROM gateways WHERE retired_at IS NOT NULL ORDER BY retired_at DESC, id DESC'),
     gwRule: db.prepare("SELECT params FROM alert_rules WHERE rule_key = 'gateway_offline'"),
   };
 
@@ -59,6 +60,7 @@ export function createSystemRoutes({ db, audit, settings, config, clock, getRunt
         invalid: mqtt?.invalid ?? 0,
       },
       gateways: gatewaysNow(),
+      retiredGateways: q.retired.all(),
       db: {
         sizeBytes: q.pageCount.get().page_count * q.pageSize.get().page_size,
         rawRows: q.raw24h.get(clock.now() - DAY_MS).c, // last 24 hours only

@@ -144,3 +144,24 @@ test('backup creates a readable db copy and keeps only 14', async () => {
   expect(job.last().file).toBe(out);
   fileDb.close();
 });
+
+test('raw writer drops only the readings of a sensor that no longer exists and keeps writing the rest', async () => {
+  const w = createRawWriter({ db, bus, clock, logger: silent, maxBatch: 1000 });
+  w.start();
+  bus.emit('reading.corrected', reading({ sensorId: 1 }));
+  bus.emit('reading.corrected', reading({ sensorId: 999 })); // hard-deleted sensor
+  bus.emit('reading.corrected', reading({ sensorId: 2 }));
+  await clock.advance(1000);
+  expect(db.prepare('SELECT sensor_id FROM readings_raw ORDER BY sensor_id').all().map((r) => r.sensor_id)).toEqual([1, 2]);
+  expect(w.pending()).toBe(0);
+  await w.stop();
+});
+
+test('snapshot skips deleted sensors', () => {
+  db.prepare('INSERT INTO readings_raw(ts, sensor_id, temp_raw, temp) VALUES (?, 1, 24, 24), (?, 2, 25, 25)').run(T0, T0);
+  db.prepare('UPDATE sensors SET deleted_at = 1 WHERE id = 2').run();
+  const w = createSnapshotWriter({ db, settings: createSettingsRepo(db), clock, dir: tmp });
+  const text = fs.readFileSync(w.writeOnce(), 'utf8');
+  expect(text).toContain('เซนเซอร์ A');
+  expect(text).not.toContain(',B,');
+});

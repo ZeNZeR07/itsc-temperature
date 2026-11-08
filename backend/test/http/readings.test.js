@@ -189,3 +189,14 @@ test('week: full coverage is not flagged incomplete; thresholds come from settin
   db.prepare("UPDATE settings SET value = '31' WHERE key = 'temp_max'").run();
   expect((await get('/api/dashboard/week?roomId=1')).body.inRangePct7d).toBe(100);
 });
+
+test('latest?includeDisabled=1 lists a switched-off sensor at its place without any value; default still hides it', async () => {
+  const sid = addSensor(db, { mac: 'dz', name: 'ปิดอยู่', state: 'disabled', x: 3, y: 2 });
+  addRaw(db, sid, Date.now(), 99);
+  const plain = await request(app).get('/api/readings/latest?roomId=1').set('Cookie', cookie);
+  expect(plain.body.sensors.map((s) => s.sensorId)).not.toContain(sid);
+  const plan = await request(app).get('/api/readings/latest?roomId=1&includeDisabled=1').set('Cookie', cookie);
+  expect(plan.body.sensors.find((s) => s.sensorId === sid)).toMatchObject({ state: 'disabled', x_m: 3, y_m: 2, temp: null, ts: null, online: false, inRange: null });
+  const sum = await request(app).get('/api/dashboard/summary?roomId=1').set('Cookie', cookie);
+  expect(sum.body.totalSensors).toBe(2); // s1 + s2 only: the disabled one is not counted
+});

@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useConfirm } from '../../components/ConfirmDialog.jsx';
+import { toast } from '../../components/Toast.jsx';
+import { useCanEdit } from '../../auth/useCanEdit.js';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatAgo, formatDateTime, formatTime } from '../../lib/format.js';
@@ -30,11 +33,125 @@ function Card({ title, ok, children }) {
   );
 }
 
+const smallBtn = 'rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 whitespace-nowrap';
+const gwLabel = (g) => (g.name && g.name !== g.topic ? g.name : g.topic);
+
+// Gateway table of the status card: name (admin can rename) and "เลิกใช้ gateway" for one that was replaced / switched off for good.
+// Retired gateways are not counted in the status and listed below with "กลับมาใช้".
+function GatewayCard({ gateways, retired, ok, gwOnline, canEdit, reload }) {
+  const [confirm, confirmDialog] = useConfirm();
+  const [editing, setEditing] = useState(null); // { id, name }
+  const [error, setError] = useState(null);
+
+  async function call(url, options, done) {
+    setError(null);
+    try {
+      await apiFetch(url, options);
+      toast(done);
+      await reload();
+      return true;
+    } catch (err) {
+      setError(errorMessage(err));
+      return false;
+    }
+  }
+
+  async function retire(g) {
+    const yes = await confirm({
+      title: `เลิกใช้ gateway “${gwLabel(g)}”?`,
+      message: 'Gateway จะถูกซ่อนจากสถานะระบบและระบบจะไม่แจ้งเตือน “gateway ออฟไลน์” ของตัวนี้อีก เหตุการณ์ที่ยังเปิดอยู่ของ gateway นี้จะถูกปิดอัตโนมัติ (ไม่ส่ง Telegram) ถ้า gateway นี้ส่งข้อมูลมาอีกครั้งจะกลับมาใช้งานเอง และกด “กลับมาใช้” ได้จากรายการด้านล่าง',
+      confirmLabel: 'เลิกใช้ gateway',
+    });
+    if (yes) call(`/api/gateways/${g.id}/retire`, { method: 'POST', body: {} }, `เลิกใช้ gateway “${gwLabel(g)}” แล้ว`);
+  }
+
+  async function saveName(e) {
+    e.preventDefault();
+    const name = editing.name.trim();
+    if (!name) return setError('กรุณากรอกชื่อ gateway');
+    if (await call(`/api/gateways/${editing.id}`, { method: 'PATCH', body: { name } }, `ตั้งชื่อ gateway เป็น “${name}” แล้ว`)) setEditing(null);
+  }
+
+  return (
+    <Card title="Gateway" ok={ok}>
+      <p>ออนไลน์ {gwOnline}/{gateways.length}</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      {gateways.length === 0 && <p>ยังไม่มี gateway ส่งข้อมูลเข้ามา</p>}
+      {gateways.length > 0 && (
+        <table className="data-table mt-1">
+          <thead>
+            <tr><th>ชื่อ / topic</th><th>สถานะ</th><th>เห็นล่าสุด</th>{canEdit && <th><span className="sr-only">การจัดการ</span></th>}</tr>
+          </thead>
+          <tbody>
+            {gateways.map((g) => (
+              <tr key={g.id}>
+                <td className="break-all">
+                  {editing?.id === g.id ? (
+                    <form onSubmit={saveName} className="flex flex-wrap items-center gap-1">
+                      <input aria-label={`ชื่อ gateway ${g.topic}`} autoFocus value={editing.name} maxLength={64}
+                        onChange={(e) => setEditing({ id: g.id, name: e.target.value })} className="rounded border border-slate-300 px-2 py-1 text-sm" />
+                      <button type="submit" className={smallBtn}>บันทึก</button>
+                      <button type="button" className={smallBtn} onClick={() => setEditing(null)}>ยกเลิก</button>
+                    </form>
+                  ) : (
+                    <>
+                      {gwLabel(g)}
+                      {gwLabel(g) !== g.topic && <span className="block text-xs text-slate-500">{g.topic}</span>}
+                    </>
+                  )}
+                </td>
+                <td><StatusBadge tone={g.online ? 'ok' : 'danger'}>{g.online ? 'ออนไลน์' : 'ออฟไลน์'}</StatusBadge></td>
+                <td>
+                  {g.last_seen ? (
+                    <span title={formatDateTime(g.last_seen)}>{`${formatDateTime(g.last_seen)} (${formatAgo(g.last_seen)})`}</span>
+                  ) : (
+                    'ยังไม่เคยส่งข้อมูล'
+                  )}
+                </td>
+                {canEdit && (
+                  <td>
+                    <div className="flex flex-wrap gap-1">
+                      <button type="button" className={smallBtn} aria-label={`ตั้งชื่อ ${g.topic}`} onClick={() => setEditing({ id: g.id, name: gwLabel(g) })}>ตั้งชื่อ</button>
+                      <button type="button" className={`${smallBtn} border-red-300 text-red-700`} aria-label={`เลิกใช้ gateway ${g.topic}`} onClick={() => retire(g)}>เลิกใช้ gateway</button>
+                    </div>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {retired.length > 0 && (
+        <div className="mt-3 border-t pt-2" data-testid="retired-gateways">
+          <h3 className="font-medium text-slate-800">gateway ที่เลิกใช้แล้ว</h3>
+          <p className="text-xs text-slate-500">ไม่นับในสถานะระบบ — ถ้าส่งข้อมูลมาอีกจะกลับมาใช้งานเอง</p>
+          <ul className="divide-y">
+            {retired.map((g) => (
+              <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-1">
+                <span className="break-all">
+                  {gwLabel(g)}
+                  <span className="block text-xs text-slate-500">{g.last_seen ? `เห็นล่าสุด ${formatDateTime(g.last_seen)}` : 'ยังไม่เคยส่งข้อมูล'} · เลิกใช้เมื่อ {formatDateTime(g.retired_at)}</span>
+                </span>
+                {canEdit && (
+                  <button type="button" className={smallBtn} aria-label={`กลับมาใช้ ${g.topic}`}
+                    onClick={() => call(`/api/gateways/${g.id}/restore`, { method: 'POST', body: {} }, `นำ gateway “${gwLabel(g)}” กลับมาใช้แล้ว`)}>กลับมาใช้</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {confirmDialog}
+    </Card>
+  );
+}
+
 export default function SystemPage() {
   const [s, setS] = useState(null);
   const [error, setError] = useState(null);
   const [loadedAt, setLoadedAt] = useState(null);
   const [busy, setBusy] = useState(false);
+  const canEdit = useCanEdit();
 
   const load = useCallback(() => {
     setBusy(true);
@@ -107,32 +224,7 @@ export default function SystemPage() {
           <p>รับแล้ว {nf.format(s.mqtt.received)} · ถูกปฏิเสธ {nf.format(s.mqtt.rejected)} · รูปแบบผิด {nf.format(s.mqtt.invalid)}</p>
           <p>ข้อความล่าสุด: {s.mqtt.lastMessageAt ? `${formatDateTime(s.mqtt.lastMessageAt)} (${formatAgo(s.mqtt.lastMessageAt)})` : 'ไม่มีข้อมูล'}</p>
         </Card>
-        <Card title="Gateway" ok={ok.Gateway}>
-          <p>ออนไลน์ {gwOnline}/{s.gateways.length}</p>
-          {s.gateways.length === 0 && <p>ยังไม่มี gateway ส่งข้อมูลเข้ามา</p>}
-          {s.gateways.length > 0 && (
-            <table className="data-table mt-1">
-              <thead>
-                <tr><th>Topic</th><th>สถานะ</th><th>เห็นล่าสุด</th></tr>
-              </thead>
-              <tbody>
-                {s.gateways.map((g) => (
-                  <tr key={g.id}>
-                    <td className="break-all">{g.topic}</td>
-                    <td><StatusBadge tone={g.online ? 'ok' : 'danger'}>{g.online ? 'ออนไลน์' : 'ออฟไลน์'}</StatusBadge></td>
-                    <td>
-                      {g.last_seen ? (
-                        <span title={formatDateTime(g.last_seen)}>{`${formatDateTime(g.last_seen)} (${formatAgo(g.last_seen)})`}</span>
-                      ) : (
-                        'ยังไม่เคยส่งข้อมูล'
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Card>
+        <GatewayCard gateways={s.gateways} retired={s.retiredGateways ?? []} ok={ok.Gateway} gwOnline={gwOnline} canEdit={canEdit} reload={load} />
         <Card title="ฐานข้อมูล" ok={ok['ฐานข้อมูล']}>
           <p>ขนาดไฟล์ {mb(s.db.sizeBytes)}</p>
           <p>แถวข้อมูลดิบ 24 ชั่วโมงล่าสุด: {nf.format(s.db.rawRows)}</p>

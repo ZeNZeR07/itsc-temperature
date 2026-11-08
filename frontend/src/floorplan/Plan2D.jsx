@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
+import { ESTIMATE_NOTE } from '../lib/format.js';
 import { acEstimateText } from './acLabel.js';
+import { sensorFill, sensorValueText } from './sensorLabel.js';
 import { isWallAc, snapToWall, wallBar2d } from './acKind.js';
 import { pixelToMetres } from './coords.js';
 import { gridToDataUrl } from './heatColor.js';
@@ -170,7 +171,7 @@ export default function Plan2D({
     }
     for (const s of placedSensors) {
       const { x, y } = pos('sensor', s.sensorId, s.x_m, s.y_m);
-      const text = `${s.name} ${s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}`;
+      const text = `${s.name} ${sensorValueText(s)}`;
       items.push({ key: `sensor-${s.sensorId}`, x, y: y - SENSOR_R - 0.12, text });
     }
     for (const [key, it] of layoutLabels(items, font, W)) labelOf[key] = it;
@@ -281,7 +282,7 @@ export default function Plan2D({
         .map((s) => {
           const { x, y } = pos('sensor', s.sensorId, s.x_m, s.y_m);
           const out = s.online && s.inRange === false;
-          const fill = !s.online ? '#94a3b8' : out ? '#dc2626' : '#16a34a';
+          const fill = sensorFill(s);
           return (
             <g
               key={s.sensorId}
@@ -307,7 +308,7 @@ export default function Plan2D({
                 )
               ) : (
                 <text x={x} y={y - SENSOR_R - 0.12} fontSize={FONT} textAnchor="middle" fill="#0f172a">
-                  {s.name} {s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}
+                  {s.name} {sensorValueText(s)}
                 </text>
               )}
             </g>

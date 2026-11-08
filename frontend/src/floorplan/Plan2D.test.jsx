@@ -349,3 +349,12 @@ describe('AC kind icons', () => {
     expect(onMove).toHaveBeenCalledWith({ kind: 'ac', id: 1, x_m: 11.94, y_m: 3.16 });
   });
 });
+
+test('a switched-off sensor stays on the plan as a grey pin labelled "ปิดใช้" (no temperature)', () => {
+  const off = { sensorId: 7, name: 'ส่งซ่อม', state: 'disabled', x_m: 9, y_m: 3, temp: null, online: false, inRange: null };
+  render(<Plan2D room={room} acUnits={[]} sensors={[off]} tMin={18} tMax={26} />);
+  const pin = screen.getByTestId('sensor-pin');
+  expect(pin.textContent).toContain('ส่งซ่อม ปิดใช้');
+  expect(pin.textContent).not.toContain('ออฟไลน์');
+  expect(pin.querySelector('circle').getAttribute('fill')).toBe('#94a3b8');
+});

@@ -15,6 +15,18 @@ export function createRawWriter({ db, bus, clock, logger, flushMs = 1000, maxBat
         for (const r of batch) insert.run(r.ts, r.sensorId, r.temp_raw, r.temp, r.humidity ?? null, r.battery ?? null, r.rssi ?? null);
       })();
     } catch (err) {
+      if (err?.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') {
+        // a sensor row was hard-deleted while its reading was still buffered: drop only those rows, never loop on them
+        const keep = [];
+        for (const r of batch) {
+          try { insert.run(r.ts, r.sensorId, r.temp_raw, r.temp, r.humidity ?? null, r.battery ?? null, r.rssi ?? null); } catch (e) {
+            if (e?.code !== 'SQLITE_CONSTRAINT_FOREIGNKEY') keep.push(r);
+          }
+        }
+        logger.warn({ dropped: batch.length - keep.length }, 'dropped buffered readings of a deleted sensor');
+        if (keep.length) { buffer = keep.concat(buffer); trim(); }
+        return;
+      }
       logger.error({ err }, 'raw write failed; will retry');
       buffer = batch.concat(buffer);
       trim();

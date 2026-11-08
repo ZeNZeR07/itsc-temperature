@@ -56,7 +56,7 @@ beforeEach(() => {
     }
     if (url === '/api/rooms') return res(200, { rooms });
     if (url === '/api/settings/public') return res(200, { temp_min: 18, temp_max: 26 });
-    if (url === '/api/readings/latest?roomId=1') {
+    if (url === '/api/readings/latest?roomId=1&includeDisabled=1') {
       return res(200, { sensors: [{ sensorId: 1, name: 'โต๊ะกลาง', roomId: 1, state: 'active', x_m: 6, y_m: 3, temp: 24, online: true, inRange: true }] });
     }
     if (url.startsWith('/api/readings/latest')) return res(200, { sensors: [] });

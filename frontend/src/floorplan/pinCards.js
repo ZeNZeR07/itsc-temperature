@@ -5,6 +5,9 @@ import { acKindText } from './acKind.js';
 // Cards for the phone layout: every sensor (with coordinates) and AC on the plan, sorted left → right.
 // tone: ok | bad | off (drives the colour; the status text always says the same thing in words).
 function sensorCard(s) {
+  if (s.state === 'disabled') {
+    return { key: `sensor-${s.sensorId}`, kind: 'sensor', id: s.sensorId, x_m: s.x_m, title: s.name, subtitle: null, value: 'ปิดใช้', status: 'ปิดใช้', tone: 'off', draft: !!s.draft, kindText: null };
+  }
   const offline = !s.online;
   const out = !offline && s.inRange === false;
   return {

@@ -160,7 +160,7 @@ test('007_room_archive adds rooms.archived_at (NULL for existing centres)', asyn
   for (const f of fs.readdirSync(migDir).filter((f) => f < '007')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
   const db = openDb(':memory:');
   runMigrations(db, tmp);
-  expect(runMigrations(db)).toEqual(['007_room_archive.sql', '008_room_archive_sensors.sql', '009_room_archive_sensors_until.sql']);
+  expect(runMigrations(db)).toEqual(['007_room_archive.sql', '008_room_archive_sensors.sql', '009_room_archive_sensors_until.sql', '010_sensor_gateway_lifecycle.sql']);
   expect(db.prepare('SELECT id, archived_at FROM rooms').all()).toEqual([{ id: 1, archived_at: null }]);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
@@ -170,4 +170,22 @@ test('008_room_archive_sensors creates room_archive_sensors (empty for existing 
   runMigrations(db);
   expect(db.prepare('SELECT COUNT(*) AS n FROM room_archive_sensors').get().n).toBe(0);
   expect(db.prepare("SELECT name FROM pragma_table_info('room_archive_sensors') ORDER BY cid").all().map((c) => c.name)).toEqual(['room_id', 'sensor_id', 'until_ts']);
+});
+
+test('010_sensor_gateway_lifecycle adds sensors.deleted_at and gateways.retired_at (NULL for existing rows)', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const migDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migrations');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-'));
+  for (const f of fs.readdirSync(migDir).filter((f) => f < '010')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
+  const db = openDb(':memory:');
+  runMigrations(db, tmp);
+  db.prepare("INSERT INTO gateways(topic, name) VALUES ('gw', 'gw')").run();
+  db.prepare("INSERT INTO sensors(mac, name) VALUES ('aa', 'aa')").run();
+  expect(runMigrations(db)).toEqual(['010_sensor_gateway_lifecycle.sql']);
+  expect(db.prepare('SELECT deleted_at FROM sensors').all()).toEqual([{ deleted_at: null }]);
+  expect(db.prepare('SELECT retired_at FROM gateways').all()).toEqual([{ retired_at: null }]);
+  fs.rmSync(tmp, { recursive: true, force: true });
 });

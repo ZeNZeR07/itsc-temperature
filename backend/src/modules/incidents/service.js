@@ -35,10 +35,18 @@ export function createIncidentsService({ db, bus, clock }) {
     openForReminder: db.prepare("SELECT * FROM incidents WHERE state = 'open'"),
     rule: db.prepare('SELECT repeat_max, repeat_interval_min FROM alert_rules WHERE rule_key = ?'),
     bump: db.prepare('UPDATE incidents SET notify_count = notify_count + 1, last_notified_at = ? WHERE id = ?'),
-    sensor: db.prepare('SELECT s.name, s.room_id, r.name AS room_name, r.archived_at FROM sensors s LEFT JOIN rooms r ON r.id = s.room_id WHERE s.id = ?'),
+    sensor: db.prepare('SELECT s.name, s.deleted_at, s.room_id, r.name AS room_name, r.archived_at FROM sensors s LEFT JOIN rooms r ON r.id = s.room_id WHERE s.id = ?'),
     roomById: db.prepare('SELECT id, name, archived_at FROM rooms WHERE id = ?'),
     activeOfRoom: db.prepare(`SELECT i.id FROM incidents i WHERE i.state IN ${ACTIVE} AND ${ROOM_OF} = ? ORDER BY i.id`),
     gateway: db.prepare('SELECT name FROM gateways WHERE id = ?'),
+    // still-active incidents whose target is this sensor / AC / gateway (an ac_zone also belongs to every AC listed in detail.acIds)
+    activeOfTarget: db.prepare(`SELECT id FROM incidents WHERE state IN ${ACTIVE} AND target_kind = ? AND target_id = ? ORDER BY id`),
+    activeOfAcMember: db.prepare(`SELECT i.id FROM incidents i WHERE i.state IN ${ACTIVE} AND i.target_kind = 'ac_zone' AND json_valid(i.detail)
+      AND EXISTS (SELECT 1 FROM json_each(i.detail, '$.acIds') WHERE value = ?) ORDER BY i.id`),
+    // target liveness for the reminder loop
+    sensorLive: db.prepare("SELECT 1 FROM sensors s JOIN rooms r ON r.id = s.room_id WHERE s.id = ? AND s.state = 'active' AND s.deleted_at IS NULL AND r.archived_at IS NULL"),
+    acLive: db.prepare('SELECT 1 FROM ac_units a JOIN rooms r ON r.id = a.room_id WHERE a.id = ? AND a.active = 1 AND r.archived_at IS NULL'),
+    gatewayLive: db.prepare('SELECT 1 FROM gateways WHERE id = ? AND retired_at IS NULL'),
     ac: db.prepare('SELECT a.name, a.code, a.room_id, r.name AS room_name, r.archived_at FROM ac_units a LEFT JOIN rooms r ON r.id = a.room_id WHERE a.id = ?'),
     acById: db.prepare('SELECT id, code, name, room_id, x_m, y_m FROM ac_units WHERE id = ?'),
     roomSensors: db.prepare(`SELECT id, name, x_m, y_m FROM sensors
@@ -92,11 +100,21 @@ export function createIncidentsService({ db, bus, clock }) {
     return parseDetail(q.byId.get(id));
   }
 
+  // Defence in depth: an incident whose target was switched off / deleted / retired must never remind again, even if it was
+  // somehow left open (closeForTarget normally closes it at that moment).
+  function targetLive(inc) {
+    if (inc.target_kind === 'sensor') return Boolean(q.sensorLive.get(inc.target_id));
+    if (inc.target_kind === 'ac' || inc.target_kind === 'ac_zone') return Boolean(q.acLive.get(inc.target_id));
+    if (inc.target_kind === 'gateway') return Boolean(q.gatewayLive.get(inc.target_id));
+    return true;
+  }
+
   function tickReminders() {
     const now = clock.now();
     for (const inc of q.openForReminder.all()) {
       const rule = q.rule.get(inc.type);
       if (!rule) continue;
+      if (!targetLive(inc)) continue;
       if (inc.notify_count - 1 >= rule.repeat_max) continue;
       if (now - (inc.last_notified_at ?? inc.opened_at) < rule.repeat_interval_min * MIN) continue;
       q.bump.run(now, inc.id);
@@ -105,12 +123,25 @@ export function createIncidentsService({ db, bus, clock }) {
     }
   }
 
+  // Normal close path for admin / automatic closes: state 'resolved', one timeline event with `note`, incident.changed for
+  // realtime. Deliberately no incident.notify (no Telegram message).
+  function closeIds(ids, userId, note) {
+    db.transaction(() => {
+      for (const id of ids) {
+        q.setState.run('resolved', clock.now(), id);
+        log(id, userId, 'resolved', note);
+      }
+    })();
+    for (const id of ids) changed(id, 'resolved');
+    return ids;
+  }
+
   function targetInfo(inc) {
     const detail = inc.detail ? JSON.parse(inc.detail) : {};
     let t = { name: null, roomId: null, roomName: null, roomArchived: false };
     if (inc.target_kind === 'sensor') {
       const s = q.sensor.get(inc.target_id);
-      if (s) t = { name: s.name, roomId: s.room_id, roomName: s.room_name, roomArchived: s.archived_at != null };
+      if (s) t = { name: s.deleted_at != null ? `${s.name} (ลบแล้ว)` : s.name, roomId: s.room_id, roomName: s.room_name, roomArchived: s.archived_at != null };
       // unassigned when its centre was archived: the centre it belonged to when the incident opened
       if (s && s.room_id == null && detail.roomId != null) {
         const r = q.roomById.get(detail.roomId);
@@ -194,15 +225,19 @@ export function createIncidentsService({ db, bus, clock }) {
     // Archiving a centre: every still-active incident of it is closed as 'resolved' by the admin with `note`.
     // Deliberately no incident.notify (no Telegram message). Returns the closed ids. Call before the sensors are unassigned.
     closeForRoom(roomId, userId, note) {
-      const ids = q.activeOfRoom.all(roomId).map((r) => r.id);
-      db.transaction(() => {
-        for (const id of ids) {
-          q.setState.run('resolved', clock.now(), id);
-          log(id, userId, 'resolved', note);
-        }
-      })();
-      for (const id of ids) changed(id, 'resolved');
-      return ids;
+      return closeIds(q.activeOfRoom.all(roomId).map((r) => r.id), userId, note);
+    },
+    // A sensor / AC / gateway was switched off, deleted, moved out of its centre or retired: its still-active incidents can
+    // never clear (the rules no longer evaluate it), so close them as 'resolved' by `userId` with `note`. No incident.notify
+    // (no Telegram message) and the reminder loop never sees them again. Returns the closed ids.
+    closeForTarget(kind, targetId, userId, note) {
+      const ids = new Set(q.activeOfTarget.all(kind, targetId).map((r) => r.id));
+      if (kind === 'ac') {
+        // an AC is the target of 'ac' incidents, the first AC of an 'ac_zone', and a member of every zone listing it
+        for (const r of q.activeOfTarget.all('ac_zone', targetId)) ids.add(r.id);
+        for (const r of q.activeOfAcMember.all(targetId)) ids.add(r.id);
+      }
+      return closeIds([...ids].sort((a, b) => a - b), userId, note);
     },
     countActiveForRoom: (roomId) => q.activeOfRoom.all(roomId).length,
     requestTechnician: (id, userId, note) => transition(id, userId, ['open'], 'technician_requested', 'technician_requested', note),

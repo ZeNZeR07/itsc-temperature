@@ -45,6 +45,7 @@ const sensorQuery = z.object({
 });
 
 // ?archived=1 lists the archived (soft-deleted) centres for the restore list — admin only.
+const gatewayPatch = z.strictObject({ name: z.string().trim().min(1).max(64) });
 const roomListQuery = z.object({ archived: z.enum(['0', '1']).optional() });
 const emptyBody = z.preprocess((v) => v ?? {}, z.strictObject({}));
 
@@ -96,9 +97,9 @@ const acPatch = z.strictObject({
 
 const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height', 'invalid_facing']);
 
-const CONFLICTS = new Set(['room_archived', 'already_archived', 'not_archived']);
+const CONFLICTS = new Set(['room_archived', 'already_archived', 'not_archived', 'already_retired', 'not_retired']);
 
-export function createDevicesRoutes({ devices, roomArchive, audit, requireAuth, requireRole }) {
+export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, requireAuth, requireRole }) {
   const router = Router();
   const admin = [requireAuth, requireRole('admin')];
   const log = (req, action, detail) => audit.write({ userId: req.user.id, ip: req.ip ?? null, action, detail });
@@ -151,18 +152,43 @@ export function createDevicesRoutes({ devices, roomArchive, audit, requireAuth, 
     const { name, mac, roomId = null } = req.valid.body;
     if (roomId != null && !devices.getRoom(roomId)) throw new Error('room_not_found');
     const existing = devices.getSensorByMac(mac);
-    if (existing) return res.status(409).json({ error: 'mac_taken', sensorId: existing.id, state: existing.state });
+    if (existing && existing.deleted_at == null) return res.status(409).json({ error: 'mac_taken', sensorId: existing.id, state: existing.state });
+    // a MAC deleted earlier comes back as the same record (its history stays) instead of mac_taken
     const sensor = devices.createSensor({ mac, name, roomId });
-    log(req, 'devices.sensor.create', { id: sensor.id, mac, roomId });
+    log(req, existing ? 'devices.sensor.restore' : 'devices.sensor.create', { id: sensor.id, mac, roomId });
     res.status(201).json({ sensor });
   }));
 
   router.patch('/sensors/:id', ...admin, validate({ params: idParams, body: sensorPatch }), guard((req, res) => {
     const b = req.valid.body;
     if (b.roomId != null && !devices.getRoom(b.roomId)) throw new Error('room_not_found');
-    const sensor = devices.updateSensor(req.valid.params.id, b);
-    log(req, 'devices.sensor.update', { id: sensor.id, fields: Object.keys(b) });
+    const { sensor, closedIncidents } = lifecycle.updateSensor(req.valid.params.id, b, req.user.id);
+    log(req, 'devices.sensor.update', { id: sensor.id, fields: Object.keys(b), ...(closedIncidents.length && { closedIncidents: closedIncidents.length }) });
     res.json({ sensor });
+  }));
+
+  // "ลบเซนเซอร์": hard delete when it never had any data, otherwise soft delete (history is kept, shown as "(ลบแล้ว)").
+  router.delete('/sensors/:id', ...admin, validate({ params: idParams }), guard((req, res) => {
+    const { mode, closedIncidents, sensor } = lifecycle.deleteSensor(req.valid.params.id, req.user.id);
+    log(req, 'devices.sensor.delete', { id: sensor.id, mac: sensor.mac, name: sensor.name, mode, closedIncidents: closedIncidents.length });
+    res.json({ mode, closedIncidents: closedIncidents.length });
+  }));
+
+  // Gateways: name, retire ("เลิกใช้ gateway") and bring back. A retired gateway also revives itself when it sends data again.
+  router.patch('/gateways/:id', ...admin, validate({ params: idParams, body: gatewayPatch }), guard((req, res) => {
+    const gateway = lifecycle.renameGateway(req.valid.params.id, req.valid.body.name);
+    log(req, 'devices.gateway.rename', { id: gateway.id, topic: gateway.topic, name: gateway.name });
+    res.json({ gateway });
+  }));
+  router.post('/gateways/:id/retire', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
+    const { gateway, closedIncidents } = lifecycle.retireGateway(req.valid.params.id, req.user.id);
+    log(req, 'devices.gateway.retire', { id: gateway.id, topic: gateway.topic, closedIncidents: closedIncidents.length });
+    res.json({ gateway });
+  }));
+  router.post('/gateways/:id/restore', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
+    const gateway = lifecycle.restoreGateway(req.valid.params.id);
+    log(req, 'devices.gateway.restore', { id: gateway.id, topic: gateway.topic });
+    res.json({ gateway });
   }));
 
   router.post('/rooms', ...admin, validate({ body: roomCreate }), (req, res) => {
@@ -217,14 +243,14 @@ export function createDevicesRoutes({ devices, roomArchive, audit, requireAuth, 
   };
   router.patch('/ac-units/:id', ...admin, validate({ params: idParams, body: acPatch }), guard((req, res) => {
     if (!acInLiveRoom(req, res)) return;
-    const ac = devices.updateAcUnit(req.valid.params.id, req.valid.body);
-    log(req, 'devices.ac.update', { id: ac.id, fields: Object.keys(req.valid.body) });
+    const { acUnit: ac, closedIncidents } = lifecycle.updateAc(req.valid.params.id, req.valid.body, req.user.id);
+    log(req, 'devices.ac.update', { id: ac.id, fields: Object.keys(req.valid.body), ...(closedIncidents.length && { closedIncidents: closedIncidents.length }) });
     res.json({ acUnit: ac });
   }));
   router.delete('/ac-units/:id', ...admin, validate({ params: idParams }), (req, res) => {
     if (!acInLiveRoom(req, res)) return;
-    devices.deleteAcUnit(req.valid.params.id);
-    log(req, 'devices.ac.delete', { id: req.valid.params.id });
+    const { closedIncidents } = lifecycle.deleteAc(req.valid.params.id, req.user.id);
+    log(req, 'devices.ac.delete', { id: req.valid.params.id, ...(closedIncidents.length && { closedIncidents: closedIncidents.length }) });
     res.status(204).end();
   });
 

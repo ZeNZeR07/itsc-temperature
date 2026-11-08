@@ -2,8 +2,9 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Html, OrbitControls, useGLTF } from '@react-three/drei';
-import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
+import { ESTIMATE_NOTE } from '../lib/format.js';
 import { acEstimateText } from './acLabel.js';
+import { sensorFill, sensorValueText } from './sensorLabel.js';
 import { cameraFor, VIEWS } from './camera3d.js';
 import { clientToNdc, metresToWorld, pickPinOnRay, rayFloorHit, rayPlaneHit } from './coords.js';
 import { COARSE_QUERY, useMediaQuery } from '../hooks/useMediaQuery.js';
@@ -243,7 +244,7 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataR
               <mesh>
                 <sphereGeometry args={[movable ? 0.2 : 0.15, 16, 16]} />
                 <meshStandardMaterial
-                  color={!s.online ? '#94a3b8' : out ? '#dc2626' : '#16a34a'}
+                  color={sensorFill(s)}
                   emissive={dragging || s.draft ? GHOST : sel ? SELECT : '#000000'}
                   emissiveIntensity={dragging ? 0.6 : s.draft || sel ? 0.35 : 0}
                 />
@@ -257,7 +258,7 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataR
               )}
               <Html portal={portal} center position={[0, 0.3, 0]}>
                 <div style={labelStyle(s.draft, sel, compact)} className={out ? 'animate-blink' : undefined} data-testid="sensor-label-3d" data-label3d="">
-                  {compact ? `${shortName(s.name)} ` : `${s.name} `}{s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์'}
+                  {compact ? `${shortName(s.name)} ` : `${s.name} `}{sensorValueText(s)}
                   {s.draft ? DRAFT_TAG : ''}
                 </div>
               </Html>
