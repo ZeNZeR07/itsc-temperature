@@ -1,11 +1,18 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { render, screen, within, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import SensorsPage from './SensorsPage.jsx';
 import SensorDetailPage from './SensorDetailPage.jsx';
 import SystemPage from './SystemPage.jsx';
 import { DELETE_HELP, DISABLE_HELP, ENABLE_HELP } from './SensorLifecycle.jsx';
+
+const socketHandlers = vi.hoisted(() => ({}));
+vi.mock('../../hooks/useSocket.js', () => ({
+  useSocket: (event, fn) => { socketHandlers[event] = fn; },
+  useSocketStatus: () => ({ connected: true, fallbackPolling: false }),
+  useFallbackPolling: () => {},
+}));
 
 let role;
 vi.mock('../../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 1, displayName: 'ทดสอบ', role } }) }));
@@ -195,4 +202,14 @@ test('system page: retired gateways are not counted; staff see the retired list 
   expect(within(card).getByText('ออนไลน์ 1/2')).toBeInTheDocument();
   expect(within(card).getByTestId('retired-gateways')).toHaveTextContent('gw_old');
   expect(within(card).queryByRole('button')).not.toBeInTheDocument();
+});
+
+test('system page: reloads the status when a retired gateway revives itself (gateway:revived)', async () => {
+  renderAt('/admin/system');
+  await screen.findByText('Gateway');
+  const loads = () => calls.filter((c) => c.url === '/api/system/status').length;
+  const before = loads();
+  expect(socketHandlers['gateway:revived']).toBeTypeOf('function');
+  act(() => socketHandlers['gateway:revived']({ gatewayId: 9, topic: 'gw_old' }));
+  await waitFor(() => expect(loads()).toBe(before + 1));
 });

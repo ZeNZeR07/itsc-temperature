@@ -10,6 +10,7 @@ vi.mock('../auth/AuthContext.jsx', () => ({
 }));
 vi.mock('../hooks/useSocket.js', () => ({
   useSocketStatus: () => ({ connected: true, fallbackPolling: false }),
+  useSocket: () => {},
 }));
 
 function renderAs(role, path = '/admin/rooms') {

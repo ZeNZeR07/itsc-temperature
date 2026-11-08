@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useConfirm } from '../../components/ConfirmDialog.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
+import { useSocket } from '../../hooks/useSocket.js';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatAgo, formatDateTime, formatTime } from '../../lib/format.js';
@@ -164,6 +165,8 @@ export default function SystemPage() {
       .catch((e) => setError(errorMessage(e)))
       .finally(() => setBusy(false));
   }, []);
+  // a retired gateway that sends data again returns to the list at once
+  useSocket('gateway:revived', load);
   useEffect(() => {
     load();
     const t = setInterval(load, 30_000);

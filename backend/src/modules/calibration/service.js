@@ -32,7 +32,8 @@ export function createCalibrationService({ db, devices, clock }) {
 
   return {
     startSession(sensorId, userId) {
-      if (!devices.getSensor(sensorId)) throw new Error('not_found');
+      const sensor = devices.getSensor(sensorId);
+      if (!sensor || sensor.deleted_at != null) throw new Error('not_found');
       const info = q.insertSession.run(sensorId, userId ?? null, clock.now());
       return q.session.get(Number(info.lastInsertRowid));
     },

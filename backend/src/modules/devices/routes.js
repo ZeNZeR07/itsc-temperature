@@ -163,14 +163,14 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
     const b = req.valid.body;
     if (b.roomId != null && !devices.getRoom(b.roomId)) throw new Error('room_not_found');
     const { sensor, closedIncidents } = lifecycle.updateSensor(req.valid.params.id, b, req.user.id);
-    log(req, 'devices.sensor.update', { id: sensor.id, fields: Object.keys(b), ...(closedIncidents.length && { closedIncidents: closedIncidents.length }) });
+    log(req, 'devices.sensor.update', { id: sensor.id, fields: Object.keys(b), ...(closedIncidents.length && { closedIncidents }) });
     res.json({ sensor });
   }));
 
   // "ลบเซนเซอร์": hard delete when it never had any data, otherwise soft delete (history is kept, shown as "(ลบแล้ว)").
   router.delete('/sensors/:id', ...admin, validate({ params: idParams }), guard((req, res) => {
     const { mode, closedIncidents, sensor } = lifecycle.deleteSensor(req.valid.params.id, req.user.id);
-    log(req, 'devices.sensor.delete', { id: sensor.id, mac: sensor.mac, name: sensor.name, mode, closedIncidents: closedIncidents.length });
+    log(req, 'devices.sensor.delete', { id: sensor.id, mac: sensor.mac, name: sensor.name, mode, closedIncidents });
     res.json({ mode, closedIncidents: closedIncidents.length });
   }));
 
@@ -182,7 +182,7 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
   }));
   router.post('/gateways/:id/retire', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
     const { gateway, closedIncidents } = lifecycle.retireGateway(req.valid.params.id, req.user.id);
-    log(req, 'devices.gateway.retire', { id: gateway.id, topic: gateway.topic, closedIncidents: closedIncidents.length });
+    log(req, 'devices.gateway.retire', { id: gateway.id, topic: gateway.topic, closedIncidents });
     res.json({ gateway });
   }));
   router.post('/gateways/:id/restore', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
@@ -244,13 +244,13 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
   router.patch('/ac-units/:id', ...admin, validate({ params: idParams, body: acPatch }), guard((req, res) => {
     if (!acInLiveRoom(req, res)) return;
     const { acUnit: ac, closedIncidents } = lifecycle.updateAc(req.valid.params.id, req.valid.body, req.user.id);
-    log(req, 'devices.ac.update', { id: ac.id, fields: Object.keys(req.valid.body), ...(closedIncidents.length && { closedIncidents: closedIncidents.length }) });
+    log(req, 'devices.ac.update', { id: ac.id, fields: Object.keys(req.valid.body), ...(closedIncidents.length && { closedIncidents }) });
     res.json({ acUnit: ac });
   }));
   router.delete('/ac-units/:id', ...admin, validate({ params: idParams }), (req, res) => {
     if (!acInLiveRoom(req, res)) return;
     const { closedIncidents } = lifecycle.deleteAc(req.valid.params.id, req.user.id);
-    log(req, 'devices.ac.delete', { id: req.valid.params.id, ...(closedIncidents.length && { closedIncidents: closedIncidents.length }) });
+    log(req, 'devices.ac.delete', { id: req.valid.params.id, ...(closedIncidents.length && { closedIncidents }) });
     res.status(204).end();
   });
 

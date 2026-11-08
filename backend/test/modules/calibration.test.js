@@ -130,3 +130,8 @@ test('integration: reading after apply is corrected by the new offset', async ()
     await new Promise((r) => server.close(r));
   }
 });
+
+test('startSession on a soft-deleted sensor is not_found', () => {
+  db.prepare('UPDATE sensors SET deleted_at = ? WHERE id = ?').run(NOW, sensorId);
+  expect(() => svc.startSession(sensorId, null)).toThrow('not_found');
+});

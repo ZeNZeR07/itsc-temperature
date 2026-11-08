@@ -161,12 +161,12 @@ export function createDevicesRepo(db, { clock }) {
       return getSensor(Number(q.sensorCreate.run(mac, name, roomId, state).lastInsertRowid));
     },
     // Hard delete when an admin added the sensor and it has no data at all (typed a wrong MAC); otherwise soft delete.
-    // A MAC the gateway merely heard (registered = 0) is always soft-deleted so it is never rediscovered.
+    // A MAC a gateway has heard (registered = 0, or gateway_id set) is always soft-deleted so it is never rediscovered.
     // Returns 'hard' | 'soft'. Closing incidents is the caller's job (devices/lifecycle.js).
     removeSensor(id) {
       const s = getSensor(id);
       if (!s || s.deleted_at != null) throw new Error('not_found');
-      if (s.registered === 1 && !q.sensorHasData.get({ id }).has) {
+      if (s.registered === 1 && s.gateway_id == null && !q.sensorHasData.get({ id }).has) {
         q.ruleStateDelete.run('sensor', id);
         q.sensorHardDelete.run(id);
         return 'hard';

@@ -29,7 +29,7 @@ test('PATCH state disabled keeps room + position, closes incidents, audits; enab
   expect(r.status).toBe(200);
   expect(r.body.sensor).toMatchObject({ state: 'disabled', room_id: 1, x_m: 4, y_m: 2 });
   expect(stateOf(inc)).toBe('resolved');
-  expect(audits('devices.sensor.update')[0].detail).toMatchObject({ id: sid, fields: ['state'], closedIncidents: 1 });
+  expect(audits('devices.sensor.update')[0].detail).toMatchObject({ id: sid, fields: ['state'], closedIncidents: [inc] });
   const on = await as(admin, 'patch', `/api/sensors/${sid}`, { state: 'active' });
   expect(on.body.sensor).toMatchObject({ state: 'active', room_id: 1, x_m: 4, y_m: 2 });
 });
@@ -50,10 +50,10 @@ test('disabling an AC (PATCH active 0) and deleting an AC close their incidents'
   expect((await as(admin, 'patch', `/api/ac-units/${ac.id}`, { active: 0 })).status).toBe(200);
   expect(stateOf(i1)).toBe('resolved');
   expect(stateOf(i2)).toBe('open');
-  expect(audits('devices.ac.update')[0].detail).toMatchObject({ id: ac.id, closedIncidents: 1 });
+  expect(audits('devices.ac.update')[0].detail).toMatchObject({ id: ac.id, closedIncidents: [i1] });
   expect((await as(admin, 'delete', `/api/ac-units/${ac2.id}`)).status).toBe(204);
   expect(stateOf(i2)).toBe('resolved');
-  expect(audits('devices.ac.delete')[0].detail).toMatchObject({ id: ac2.id, closedIncidents: 1 });
+  expect(audits('devices.ac.delete')[0].detail).toMatchObject({ id: ac2.id, closedIncidents: [i2] });
 });
 
 test('DELETE sensor without any data: hard delete, 200 mode hard, audit', async () => {
@@ -82,7 +82,7 @@ test('DELETE sensor with data: soft delete — gone from lists, readings kept, i
   // incident history still shows the name with (ลบแล้ว)
   const inc2 = (await as(viewer, 'get', '/api/incidents?state=resolved')).body.incidents.find((i) => i.id === inc);
   expect(inc2.target.name).toBe('หน้าต่าง (ลบแล้ว)');
-  expect(audits('devices.sensor.delete')[0].detail).toMatchObject({ id: sid, mode: 'soft', closedIncidents: 1 });
+  expect(audits('devices.sensor.delete')[0].detail).toMatchObject({ id: sid, mode: 'soft', closedIncidents: [inc] });
 });
 
 test('POST /api/sensors with a soft-deleted MAC restores it (201), audited; a live MAC is still 409', async () => {
@@ -137,7 +137,7 @@ test('gateway: rename, retire (closes incident, hides from system status, lists 
   expect(r.status).toBe(200);
   expect(r.body.gateway.retired_at).toEqual(expect.any(Number));
   expect(stateOf(inc)).toBe('resolved');
-  expect(audits('devices.gateway.retire')[0].detail).toMatchObject({ id: gw, topic: 'gw_old', closedIncidents: 1 });
+  expect(audits('devices.gateway.retire')[0].detail).toMatchObject({ id: gw, topic: 'gw_old', closedIncidents: [inc] });
   expect((await as(admin, 'post', `/api/gateways/${gw}/retire`, {})).status).toBe(409);
 
   let st = (await as(staff, 'get', '/api/system/status')).body;
@@ -168,4 +168,20 @@ test('reports keep a deleted sensor’s history, named with (ลบแล้ว)
   expect(csv.text).toContain('เซนเซอร์ที่ลบ (ลบแล้ว)');
   const pdf = await as(viewer, 'get', `/api/reports/summary.pdf?roomId=1&from=${now - 86400000}&to=${now}`);
   expect(pdf.status).toBe(200);
+});
+
+test('moving a sensor to another centre audits the ids of the incidents it closed', async () => {
+  const sid = addSensor(db, { mac: 'aa06' });
+  const inc = openIncident('temp_out_of_range', 'sensor', sid, { roomId: 1 });
+  await as(admin, 'patch', `/api/sensors/${sid}`, { roomId: null, x_m: null, y_m: null, state: 'unassigned' });
+  expect(audits('devices.sensor.update')[0].detail.closedIncidents).toEqual([inc]);
+});
+
+test('a registered sensor that a gateway has heard is soft-deleted even without data, so it is not rediscovered', async () => {
+  const sid = (await as(admin, 'post', '/api/sensors', { name: 'ปิดตั้งแต่แรก', mac: 'a4c138000ccc', roomId: 1 })).body.sensor.id;
+  db.prepare("INSERT INTO gateways(topic, name, online, last_seen) VALUES ('gw_h', 'gw_h', 1, 1000)").run();
+  db.prepare('UPDATE sensors SET gateway_id = 1, state = ? WHERE id = ?').run('disabled', sid); // heard, but ingest skipped it (disabled) -> no readings
+  const r = await as(admin, 'delete', `/api/sensors/${sid}`);
+  expect(r.body.mode).toBe('soft');
+  expect(db.prepare('SELECT deleted_at FROM sensors WHERE id = ?').get(sid).deleted_at).toEqual(expect.any(Number));
 });
