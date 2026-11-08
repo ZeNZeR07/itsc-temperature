@@ -171,7 +171,8 @@ export default function Plan2D({
     }
     for (const s of placedSensors) {
       const { x, y } = pos('sensor', s.sensorId, s.x_m, s.y_m);
-      const text = `${s.name} ${sensorValueText(s)}`;
+      // value only on a phone: the name is in the cards under the plan, and a long label covers the neighbouring AC boxes
+      const text = sensorValueText(s);
       items.push({ key: `sensor-${s.sensorId}`, x, y: y - SENSOR_R - 0.12, text });
     }
     for (const [key, it] of layoutLabels(items, font, W)) labelOf[key] = it;

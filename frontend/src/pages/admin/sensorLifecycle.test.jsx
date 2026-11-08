@@ -75,35 +75,48 @@ const renderAt = (path) => render(
   </MemoryRouter>,
 );
 
-test('sensor list: one small switch button per row, no explanation text, no delete button', async () => {
+const openMenu = async (user, name) => user.click(await screen.findByRole('button', { name: `เมนูเพิ่มเติม ${name}` }));
+
+test('sensor list: the same row actions as the centre page (place button + ⋯ menu), no explanation text, no delete', async () => {
+  const user = userEvent.setup();
   renderAt('/admin/sensors');
   const row = (await screen.findByText('โต๊ะกลาง')).closest('tr');
-  expect(within(row).getByRole('button', { name: 'ปิดใช้ชั่วคราว โต๊ะกลาง' })).toBeInTheDocument();
-  expect(within(row).getAllByRole('button')).toHaveLength(1);
+  expect(within(row).getByRole('link', { name: 'ย้ายบนผัง โต๊ะกลาง' })).toHaveAttribute('href', '/floorplan?roomId=1&placeSensor=2');
+  expect(within(row).getAllByRole('button')).toHaveLength(1); // only ⋯
   expect(within(row).queryByText(DISABLE_HELP)).not.toBeInTheDocument();
   expect(screen.queryByText(DELETE_HELP)).not.toBeInTheDocument();
   expect(screen.queryByText(ENABLE_HELP)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
+  await openMenu(user, 'โต๊ะกลาง');
+  const menu = screen.getByRole('menu', { name: 'เมนูเพิ่มเติม โต๊ะกลาง' });
+  expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['สอบเทียบ', 'ข้อมูลดิบ', 'ปิดใช้ชั่วคราว']);
+  expect(within(menu).queryByRole('menuitem', { name: /ลบ/ })).not.toBeInTheDocument();
   // the name is the link to the detail page; there is no separate "รายละเอียด" link in the row
   expect(within(row).getByRole('link', { name: 'โต๊ะกลาง' })).toHaveAttribute('href', '/admin/sensors/2');
   expect(within(row).queryByRole('link', { name: /^รายละเอียด/ })).not.toBeInTheDocument();
-  // a disabled sensor offers "เปิดใช้" instead
-  const off = screen.getByText('มุมห้อง').closest('tr');
-  expect(within(off).getByRole('button', { name: 'เปิดใช้ มุมห้อง' })).toBeInTheDocument();
-  expect(within(off).queryByRole('button', { name: /ปิดใช้ชั่วคราว/ })).not.toBeInTheDocument();
+  // a disabled sensor offers "เปิดใช้" in the same menu
+  await user.keyboard('{Escape}');
+  await openMenu(user, 'มุมห้อง');
+  expect(within(screen.getByRole('menu', { name: 'เมนูเพิ่มเติม มุมห้อง' })).getByRole('menuitem', { name: 'เปิดใช้' })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' })).not.toBeInTheDocument();
+  // a sensor in no centre has no plan to be placed on
+  const loose = screen.getByText('ตัวสำรอง').closest('tr');
+  expect(within(loose).queryByRole('link', { name: /บนผัง/ })).not.toBeInTheDocument();
 });
 
 test('disable temporarily: the dialog carries the explanation (stays on the plan, grey), then PATCHes state disabled', async () => {
   const user = userEvent.setup();
   renderAt('/admin/sensors');
-  await user.click(await screen.findByRole('button', { name: 'ปิดใช้ชั่วคราว โต๊ะกลาง' }));
+  await openMenu(user, 'โต๊ะกลาง');
+  await user.click(screen.getByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' }));
   const dlg = screen.getByRole('dialog');
   expect(dlg).toHaveTextContent(DISABLE_HELP);
   expect(dlg).toHaveTextContent('สีเทา');
   expect(dlg).toHaveTextContent('ตำแหน่งเดิม');
   await user.click(within(dlg).getByRole('button', { name: 'ยกเลิก' }));
   expect(writes()).toEqual([]);
-  await user.click(screen.getByRole('button', { name: 'ปิดใช้ชั่วคราว โต๊ะกลาง' }));
+  await openMenu(user, 'โต๊ะกลาง');
+  await user.click(screen.getByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้ชั่วคราว' }));
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/2', method: 'PATCH', body: { state: 'disabled' } }));
 });
@@ -111,10 +124,21 @@ test('disable temporarily: the dialog carries the explanation (stays on the plan
 test('enable: restores active when the sensor has a centre, unassigned when it has none (no confirm)', async () => {
   const user = userEvent.setup();
   renderAt('/admin/sensors');
-  await user.click(await screen.findByRole('button', { name: 'เปิดใช้ มุมห้อง' }));
+  await openMenu(user, 'มุมห้อง');
+  await user.click(screen.getByRole('menuitem', { name: 'เปิดใช้' }));
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/3', body: { state: 'active' } }));
-  await user.click(screen.getByRole('button', { name: 'เปิดใช้ ตัวสำรอง' }));
+  await openMenu(user, 'ตัวสำรอง');
+  await user.click(screen.getByRole('menuitem', { name: 'เปิดใช้' }));
   await waitFor(() => expect(writes()[1]).toMatchObject({ url: '/api/sensors/4', body: { state: 'unassigned' } }));
+});
+
+test('detail page: the place button says ย้ายบนผัง once the sensor is placed, วางบนผัง before (same as the lists)', async () => {
+  const { unmount } = renderAt('/admin/sensors/2');
+  expect(await screen.findByRole('link', { name: 'ย้ายบนผัง' })).toHaveAttribute('href', '/floorplan?roomId=1&placeSensor=2');
+  unmount();
+  sensors = [{ ...ACTIVE, x_m: null, y_m: null }];
+  renderAt('/admin/sensors/2');
+  expect(await screen.findByRole('link', { name: 'วางบนผัง' })).toBeInTheDocument();
 });
 
 test('delete: only on the detail page, in the danger zone; the confirm button stays disabled until the exact name is typed', async () => {

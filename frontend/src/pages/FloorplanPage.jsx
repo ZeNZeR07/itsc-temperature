@@ -18,6 +18,7 @@ import { failureMessage, saveChanges } from '../floorplan/saveDraft.js';
 import { LEAVE_CONFIRM, useUnsavedGuard } from '../floorplan/useUnsavedGuard.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { NARROW_QUERY, useMediaQuery } from '../hooks/useMediaQuery.js';
+import { btnSecondary } from '../components/buttons.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { roomNoDataReason } from '../lib/acReason.js';
 import { pickRoomId } from '../lib/rooms.js';
@@ -53,6 +54,7 @@ export default function FloorplanPage() {
   const [pointer, setPointer] = useState(null);
   const [mode, setMode] = useState('2d');
   const [no3d, setNo3d] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [draft, dispatch] = useReducer(draftReducer, undefined, initialDraft);
   const [selected, setSelected] = useState(null);
   const panelRef = useRef(null);
@@ -137,6 +139,7 @@ export default function FloorplanPage() {
   const changes = useMemo(() => listChanges(draft.present, roomId), [draft.present, roomId]);
   const dirty = changes.length > 0;
   useUnsavedGuard(isAdmin && dirty);
+  const showEditor = !narrow || editorOpen || dirty || activeTool != null || pendingAc != null || busy !== null;
 
   const acPins = useMemo(
     () => view.acs.map((a) => ({
@@ -405,7 +408,11 @@ export default function FloorplanPage() {
       </div>
       {no3d && <p role="alert" className="rounded bg-amber-50 text-amber-800 p-3">เบราว์เซอร์นี้ไม่รองรับมุมมอง 3D</p>}
 
-      {tools.length > 0 && room && (
+      {/* phone: the editor (tools, draft buttons, upload) would push the plan below the fold, so it stays folded until asked */}
+      {tools.length > 0 && room && !showEditor && (
+        <button type="button" aria-expanded="false" onClick={() => setEditorOpen(true)} className={btnSecondary}>แก้ไขผัง</button>
+      )}
+      {tools.length > 0 && room && showEditor && (
         <div className="bg-white rounded-xl shadow p-3 space-y-2">
           <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="เครื่องมือแก้ไขผัง">
             <span className="text-sm text-slate-500">แก้ไขผัง ({mode === '3d' ? '3D' : '2D'}):</span>

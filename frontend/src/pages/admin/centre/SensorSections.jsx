@@ -5,7 +5,6 @@ import { errorMessage } from '../../../lib/errors.js';
 import { formatAgo, formatDateTime, formatTemp } from '../../../lib/format.js';
 import { formatMac } from '../../../lib/mac.js';
 import SensorNameLink from '../../../components/SensorNameLink.jsx';
-import RowMenu from '../../../components/RowMenu.jsx';
 import { SignalLabel, BatteryLabel } from '../../../components/SensorHealth.jsx';
 import StatusBadge from '../../../components/StatusBadge.jsx';
 import LoadingState from '../../../components/LoadingState.jsx';
@@ -15,10 +14,9 @@ import Field, { inputClass } from '../../../components/Field.jsx';
 import { useConfirm } from '../../../components/ConfirmDialog.jsx';
 import { toast } from '../../../components/Toast.jsx';
 import { useCanEdit } from '../../../auth/useCanEdit.js';
-import { SensorSwitchButton, useSensorSwitch } from '../SensorLifecycle.jsx';
+import { SensorSwitchButton } from '../SensorLifecycle.jsx';
+import SensorRowActions from '../SensorRowActions.jsx';
 import { SensorStatus, calibrationText } from '../SensorsPage.jsx';
-
-const linkBtn = 'rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50 whitespace-nowrap';
 
 // Sensors of one centre + sensors not bound to any centre yet + sensors switched off while not in any centre
 // ("ไม่ใช้", e.g. a neighbour's sensor the gateway hears), with the latest reading of each.
@@ -62,29 +60,6 @@ function Connection({ l, sensor }) {
       <StatusBadge tone={l.online ? 'ok' : 'offline'}>{l.online ? 'ออนไลน์' : 'ออฟไลน์'}</StatusBadge>
       <span className="text-xs text-slate-500" title={formatDateTime(l.ts)}>{formatAgo(l.ts)}</span>
     </span>
-  );
-}
-
-// One row's actions: the single primary button (admin: วางบนผัง) + "⋯" with the rest. No delete here (detail page only).
-function SensorRowActions({ room, sensor, canEdit, onMoveOut, onChanged }) {
-  const sw = useSensorSwitch(sensor, onChanged);
-  const base = `/admin/sensors/${sensor.id}`;
-  const placed = sensor.x_m != null && sensor.y_m != null;
-  return (
-    <div className="inline-flex items-center justify-end gap-1.5">
-      {canEdit && <Link to={`/floorplan?roomId=${room.id}&placeSensor=${sensor.id}`} aria-label={`${placed ? 'ย้ายบนผัง' : 'วางบนผัง'} ${sensor.name}`} className={linkBtn}>{placed ? 'ย้ายบนผัง' : 'วางบนผัง'}</Link>}
-      <RowMenu
-        label={`เมนูเพิ่มเติม ${sensor.name}`}
-        items={[
-          { label: canEdit ? 'สอบเทียบ' : 'ประวัติสอบเทียบ', to: `${base}?tab=calibration` },
-          { label: 'ข้อมูลดิบ', to: `${base}?tab=raw` },
-          canEdit && { label: sw.label, onClick: sw.toggle, disabled: sw.busy },
-          canEdit && { label: 'ย้ายออกจากศูนย์', onClick: onMoveOut, danger: true },
-        ]}
-      />
-      {sw.error && <span role="alert" className="basis-full text-xs text-red-600">{sw.error}</span>}
-      {sw.dialog}
-    </div>
   );
 }
 
@@ -139,7 +114,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                       {notPlaced && <span className="text-xs text-amber-700">ยังไม่วางบนผัง</span>}
                     </div>
                   </td>
-                  <td data-label="MAC" className="whitespace-nowrap hide-mobile"><code className="text-xs">{formatMac(s.mac)}</code></td>
+                  <td data-label="MAC" className="font-mono whitespace-nowrap hide-mobile">{formatMac(s.mac)}</td>
                   <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
                   <td data-label="ค่าล่าสุด" className="whitespace-nowrap">
                     {off || l?.temp == null ? '-' : <span>{formatTemp(l.temp)} <span className="text-xs text-slate-500" title={formatDateTime(l.ts)}>{formatAgo(l.ts)}</span></span>}
@@ -148,7 +123,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                   <td data-label="สัญญาณ" className="whitespace-nowrap">{off ? '-' : <SignalLabel rssi={l?.rssi} />}</td>
                   <td data-label="สอบเทียบ" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>
                   <td data-label="" className="sm:text-right">
-                    <SensorRowActions room={room} sensor={s} canEdit={canEdit} onMoveOut={() => moveOut(s)} onChanged={onChanged} />
+                    <SensorRowActions sensor={s} canEdit={canEdit} onMoveOut={() => moveOut(s)} onChanged={onChanged} />
                   </td>
                 </tr>
               );

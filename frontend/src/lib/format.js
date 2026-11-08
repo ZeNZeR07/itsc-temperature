@@ -92,7 +92,7 @@ export function formatDuration(sec) {
   return rest ? `${h} ชั่วโมง ${rest} นาที` : `${h} ชั่วโมง`;
 }
 
-const ROLE_LABEL = { admin: 'admin', staff: 'เจ้าหน้าที่', viewer: 'ผู้เข้าชม' };
+const ROLE_LABEL = { admin: 'ผู้ดูแลระบบ', staff: 'เจ้าหน้าที่', viewer: 'ผู้เข้าชม' };
 export function roleLabel(role) {
   return ROLE_LABEL[role] ?? role;
 }

@@ -61,7 +61,7 @@ test('formatDateTime uses Buddhist year in Asia/Bangkok', () => {
 });
 
 test('roleLabel', () => {
-  expect(roleLabel('admin')).toBe('admin');
+  expect(roleLabel('admin')).toBe('ผู้ดูแลระบบ');
   expect(roleLabel('staff')).toBe('เจ้าหน้าที่');
   expect(roleLabel('viewer')).toBe('ผู้เข้าชม');
 });

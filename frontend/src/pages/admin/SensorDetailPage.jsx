@@ -17,6 +17,7 @@ import { Wizard, Compare } from '../CalibrationPage.jsx';
 import { SensorStatus } from './SensorsPage.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 import { SensorSwitchSection, SensorDangerZone } from './SensorLifecycle.jsx';
+import { placeHref, placeLabel } from './SensorRowActions.jsx';
 import { SignalLabel, BatteryLabel } from '../../components/SensorHealth.jsx';
 
 const TABS = [
@@ -148,7 +149,7 @@ function InfoTab({ sensor, rooms, latest, onSaved, onChanged, onDeleted }) {
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={btn} disabled={!dirty || busy}>บันทึก</button>
-        {sensor.room_id != null && <Link to={`/floorplan?roomId=${sensor.room_id}&placeSensor=${sensor.id}`} className={btnGhost}>วางบนผัง</Link>}
+        {sensor.room_id != null && <Link to={placeHref(sensor)} className={btnGhost}>{placeLabel(sensor)}</Link>}
       </div>
     </form>
     {/* outside the form so Enter in the delete confirmation never submits the rename form */}

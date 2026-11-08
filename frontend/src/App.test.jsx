@@ -63,7 +63,7 @@ test('staff label is เจ้าหน้าที่; จัดการ menu 
 test('admin sees จัดการ menu', async () => {
   mockMe({ id: 1, username: 'a', displayName: 'Admin', role: 'admin', active: true });
   render(<App />);
-  expect(await screen.findByText('Admin (admin)')).toBeInTheDocument();
+  expect(await screen.findByText('Admin (ผู้ดูแลระบบ)')).toBeInTheDocument();
   expect(screen.getByText('จัดการ')).toBeInTheDocument();
 });
 

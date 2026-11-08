@@ -9,6 +9,7 @@ import { useConfirm } from '../../../components/ConfirmDialog.jsx';
 import { toast } from '../../../components/Toast.jsx';
 import { useCanEdit } from '../../../auth/useCanEdit.js';
 import { acKindLabel, isWallAc } from '../../../floorplan/acKind.js';
+import { btnRow } from '../../../components/buttons.js';
 
 const EMPTY = { code: '', name: '', x_m: '', y_m: '' };
 const cellInput = 'w-full min-w-[5rem] rounded-md border border-slate-300 px-2 py-1 aria-[invalid=true]:border-red-500';
@@ -144,13 +145,13 @@ export default function AcSection({ room }) {
                   <td data-label="x (ม.)">{ac.x_m}</td>
                   <td data-label="y (ม.)">{ac.y_m}</td>
                   <td data-label="ชนิด">{acKindLabel(ac.kind)}{isWallAc(ac) && ac.mount_height_m != null ? ` · สูง ${Number(ac.mount_height_m).toFixed(2)} ม.` : ''}</td>
-                  <td data-label="สถานะ"><StatusBadge tone={ac.active ? 'ok' : 'neutral'}>{ac.active ? 'ใช้งาน' : 'ปิดใช้'}</StatusBadge></td>
+                  <td data-label="สถานะ"><StatusBadge tone={ac.active ? 'ok' : 'neutral'}>{ac.active ? 'ใช้งาน' : 'ปิดใช้ชั่วคราว'}</StatusBadge></td>
                   {canEdit && <td className="text-right whitespace-nowrap space-x-1">
-                    <button type="button" aria-label={`แก้ไข ${ac.code}`} onClick={() => setEditing(ac.id)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">แก้ไข</button>
+                    <button type="button" aria-label={`แก้ไข ${ac.code}`} onClick={() => setEditing(ac.id)} className={btnRow}>แก้ไข</button>
                     {ac.active ? (
                       <RowMenu label={`เมนูเพิ่มเติม ${ac.code}`} items={[{ label: 'ปิดใช้ชั่วคราว', danger: true, onClick: () => disable(ac) }]} />
                     ) : (
-                      <button type="button" aria-label={`เปิดใช้ ${ac.code}`} onClick={() => update(ac, { active: 1 }, `เปิดใช้แอร์ ${ac.code} แล้ว`)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">เปิดใช้</button>
+                      <button type="button" aria-label={`เปิดใช้ ${ac.code}`} onClick={() => update(ac, { active: 1 }, `เปิดใช้แอร์ ${ac.code} แล้ว`)} className={btnRow}>เปิดใช้</button>
                     )}
                   </td>}
                 </tr>

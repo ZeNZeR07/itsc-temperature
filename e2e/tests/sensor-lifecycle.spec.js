@@ -22,7 +22,8 @@ test('admin disables a sensor temporarily (it stays on the plan, grey) and re-en
   const row = page.getByRole('row').filter({ hasText: NAME });
   // no explanation text in the row: it is in the confirm dialog
   await expect(row.getByText(/พักเซนเซอร์ที่แบตหมด/)).toHaveCount(0);
-  await row.getByRole('button', { name: `ปิดใช้ชั่วคราว ${NAME}` }).click();
+  await row.getByRole('button', { name: `เมนูเพิ่มเติม ${NAME}` }).click();
+  await page.getByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' }).click();
   await expect(page.getByRole('dialog')).toContainText('สีเทา');
   await expect(page.getByRole('dialog')).toContainText('พักเซนเซอร์ที่แบตหมด');
   await page.getByRole('dialog').getByRole('button', { name: 'ปิดใช้ชั่วคราว' }).click();
@@ -36,8 +37,9 @@ test('admin disables a sensor temporarily (it stays on the plan, grey) and re-en
 
   // enable again: same room and position
   await page.goto('/admin/sensors');
-  await page.getByRole('row').filter({ hasText: NAME }).getByRole('button', { name: `เปิดใช้ ${NAME}` }).click();
-  await expect(page.getByRole('row').filter({ hasText: NAME }).getByRole('button', { name: `ปิดใช้ชั่วคราว ${NAME}` })).toBeVisible();
+  await page.getByRole('row').filter({ hasText: NAME }).getByRole('button', { name: `เมนูเพิ่มเติม ${NAME}` }).click();
+  await page.getByRole('menuitem', { name: 'เปิดใช้' }).click();
+  await expect(page.getByRole('row').filter({ hasText: NAME }).getByText('ปิดใช้ชั่วคราว', { exact: true })).toHaveCount(0);
   const back = (await (await page.request.get('/api/sensors')).json()).sensors.find((s) => s.id === sensor.id);
   expect(back).toMatchObject({ state: 'active', room_id: 1, x_m: 5, y_m: 3 });
 
@@ -51,7 +53,7 @@ test('admin deletes a sensor from its detail page (danger zone) by typing its na
   const row = page.getByRole('row').filter({ hasText: GONE });
   // the list has no delete button
   await expect(row.getByRole('button', { name: /ลบเซนเซอร์/ })).toHaveCount(0);
-  await row.getByRole('link', { name: GONE }).click();
+  await row.getByRole('link', { name: GONE, exact: true }).click();
   const zone = page.getByRole('region', { name: 'โซนอันตราย' });
   await zone.getByRole('button', { name: `ลบเซนเซอร์ ${GONE}` }).click();
   const dialog = page.getByRole('dialog');

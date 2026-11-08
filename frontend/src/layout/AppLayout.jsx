@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useSocketStatus } from '../hooks/useSocket.js';
 import { roleLabel } from '../lib/format.js';
+import { btnPrimary } from '../components/buttons.js';
 import { Toaster } from '../components/Toast.jsx';
 
 const MENU = [
@@ -124,7 +125,11 @@ export default function AppLayout() {
       </header>
       <main className="max-w-7xl mx-auto p-4 space-y-4">
         {forbidden ? (
-          <p className="rounded-md bg-red-50 text-red-700 p-4">ไม่มีสิทธิ์เข้าถึงหน้านี้</p>
+          <div className="space-y-3 py-8 text-center">
+            <p role="alert" className="text-xl font-semibold text-red-700">ไม่มีสิทธิ์เข้าถึงหน้านี้</p>
+            <p className="text-slate-600">หน้านี้สำหรับเจ้าหน้าที่และผู้ดูแลระบบ</p>
+            <Link to="/" className={`inline-block ${btnPrimary}`}>กลับหน้าภาพรวม</Link>
+          </div>
         ) : (
           <Outlet />
         )}

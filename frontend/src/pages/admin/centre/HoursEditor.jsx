@@ -1,16 +1,31 @@
 import { useState } from 'react';
 import { apiFetch } from '../../../api.js';
 import { errorMessage } from '../../../lib/errors.js';
-import { WEEKDAYS, toRows, fromRows, validateRows, copyToOpenDays } from '../../../lib/hours.js';
+import { WEEKDAYS, toRows, fromRows, validateRows, copyToOpenDays, summarizeHours } from '../../../lib/hours.js';
+import { btnPrimary, btnSecondary } from '../../../components/buttons.js';
+import { NARROW_QUERY, useMediaQuery } from '../../../hooks/useMediaQuery.js';
 import { toast } from '../../../components/Toast.jsx';
 import { useCanEdit } from '../../../auth/useCanEdit.js';
 
-const timeClass = 'rounded-md border border-slate-300 px-2 py-1 disabled:bg-slate-100 disabled:text-slate-400 aria-[invalid=true]:border-red-500';
+const timeClass = 'rounded-md border border-slate-300 bg-white px-2 py-1 disabled:bg-slate-100 disabled:text-slate-400 aria-[invalid=true]:border-red-500';
+
+// 24-hour time picker (a native <input type="time"> shows 08:00 AM or mm/dd in the browser's own locale; the page is Thai, 24 h).
+// Every 15 minutes; a value outside that grid (saved earlier) is kept as an extra option.
+const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
+function TimeSelect({ value, ...rest }) {
+  const options = value && !TIMES.includes(value) ? [...TIMES, value].sort() : TIMES;
+  return (
+    <select value={value} {...rest}>
+      {options.map((t) => <option key={t} value={t}>{t}</option>)}
+    </select>
+  );
+}
 
 // 7-row weekly table (Monday..Sunday): เปิด/ปิด switch + open/close time per day. Controlled: rows + onChange.
 export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', readOnly = false }) {
   const update = (weekday, patch) => onChange(rows.map((r) => (r.weekday === weekday ? { ...r, ...patch } : r)));
   const openCount = rows.filter((r) => r.open).length;
+  const firstOpen = rows.find((r) => r.open);
 
   if (readOnly) {
     // viewers/staff: plain text, not greyed-out form controls that look editable
@@ -39,7 +54,7 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', re
     <div className="space-y-2">
       <table className="data-table table-stack" aria-label="เวลาเปิด-ปิดแต่ละวัน">
         <thead>
-          <tr><th>วัน</th><th>เปิดทำการ</th><th>เวลาเปิด</th><th>เวลาปิด</th><th><span className="sr-only">คัดลอก</span></th></tr>
+          <tr><th>วัน</th><th>เปิดทำการ</th><th>เวลาเปิด</th><th>เวลาปิด</th></tr>
         </thead>
         <tbody>
           {rows.map((r) => {
@@ -63,8 +78,7 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', re
                   </label>
                 </td>
                 <td data-label="เวลาเปิด">
-                  <input
-                    type="time"
+                  <TimeSelect
                     aria-label={`เวลาเปิดวัน${day}`}
                     value={r.open_time}
                     disabled={!r.open || readOnly}
@@ -75,8 +89,7 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', re
                   />
                 </td>
                 <td data-label="เวลาปิด">
-                  <input
-                    type="time"
+                  <TimeSelect
                     aria-label={`เวลาปิดวัน${day}`}
                     value={r.close_time}
                     disabled={!r.open || readOnly}
@@ -87,24 +100,20 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', re
                   />
                   {err && <p id={errId} className="mt-1 text-xs font-medium text-red-600">{err}</p>}
                 </td>
-                <td className="text-right">
-                  {!readOnly && r.open && openCount > 1 && (
-                    <button
-                      type="button"
-                      aria-label={`คัดลอกเวลาวัน${day}ไปทุกวันทำการ`}
-                      title="ใช้เวลาเปิด-ปิดของวันนี้กับทุกวันที่เปิดทำการ"
-                      onClick={() => onChange(copyToOpenDays(rows, r.weekday))}
-                      className="rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
-                    >
-                      คัดลอกเวลานี้ไปทุกวันทำการ
-                    </button>
-                  )}
-                </td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      {firstOpen && openCount > 1 && (
+        <button
+          type="button"
+          onClick={() => onChange(copyToOpenDays(rows, firstOpen.weekday))}
+          className={`${btnSecondary} text-sm`}
+        >
+          {`ใช้เวลาของวัน${WEEKDAYS.find((d) => d.weekday === firstOpen.weekday).name}กับทุกวันทำการ`}
+        </button>
+      )}
       {openCount === 0 && (
         <p className="text-xs font-medium text-amber-800">ศูนย์ปิดทุกวัน — กฎแจ้งเตือนแอร์ที่ใช้เวลาเปิดทำการจะไม่ทำงาน</p>
       )}
@@ -132,6 +141,8 @@ export default function HoursEditor({ room, onSaved }) {
   const [status, setStatus] = useState(null);
   const dirty = JSON.stringify(fromRows(rows)) !== saved;
   const canEdit = useCanEdit();
+  const mobile = useMediaQuery(NARROW_QUERY);
+  const [expanded, setExpanded] = useState(false);
 
   function change(next) {
     setRows(next);
@@ -162,11 +173,23 @@ export default function HoursEditor({ room, onSaved }) {
     }
   }
 
+  // phone: the 7-row table is half a screen, so show the week as one line of text until asked
+  if (mobile && !expanded && !dirty) {
+    return (
+      <div className="space-y-2" aria-label="เวลาเปิด-ปิดแต่ละวัน">
+        <p className="text-sm">{summarizeHours(fromRows(rows))}</p>
+        <button type="button" onClick={() => setExpanded(true)} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm hover:bg-slate-50">
+          {canEdit ? 'แก้ไขเวลาเปิด-ปิด' : 'ดูเวลารายวัน'}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <form noValidate onSubmit={save} className="space-y-3" aria-label="เวลาเปิด-ปิดแต่ละวัน">
       <HoursTable rows={rows} onChange={change} errors={errors} idPrefix={`room-${room.id}-hours`} readOnly={!canEdit} />
       {canEdit && <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50">
+        <button type="submit" disabled={busy} className={btnPrimary}>
           บันทึกเวลาเปิด-ปิด
         </button>
         {dirty && !status && <span className="text-xs text-amber-800">มีการแก้ไขที่ยังไม่ได้บันทึก</span>}

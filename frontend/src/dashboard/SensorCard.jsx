@@ -11,7 +11,7 @@ export function sensorStatus(s) {
 export const STATUS_BADGE = {
   out: { tone: 'danger', label: 'นอกเกณฑ์' },
   offline: { tone: 'offline', label: 'ออฟไลน์' },
-  ok: { tone: 'ok', label: 'ปกติ' },
+  ok: { tone: 'ok', label: 'ในเกณฑ์' },
 };
 
 export default function SensorCard({ sensor: s }) {

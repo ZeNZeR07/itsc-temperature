@@ -107,7 +107,7 @@ test('AuditPage translates known actions to Thai', async () => {
   });
   render(<AuditPage />);
   expect(await screen.findByText('เข้าสู่ระบบไม่สำเร็จ')).toBeInTheDocument();
-  expect(screen.getByText('auth.login_failed')).toBeInTheDocument();
+  expect(screen.getByTitle('auth.login_failed')).toBeInTheDocument();
   expect(screen.getByText('ระบบ')).toBeInTheDocument();
 });
 
@@ -322,4 +322,19 @@ test('AuditPage names the backup actions in Thai', async () => {
   render(<AuditPage />);
   expect(await screen.findByText('สั่ง Backup ตอนนี้')).toBeInTheDocument();
   expect(screen.getByText('สั่ง Backup ตอนนี้ — ไม่สำเร็จ')).toBeInTheDocument();
+});
+
+test('AuditPage: the action code is a tooltip when there is a Thai label (not repeated under every row), and the user is not repeated when the display name equals the username', async () => {
+  fetch.mockImplementation(async () => res(200, { entries: [
+    { id: 6, at: Date.now(), user_id: 1, username: 'e2e_admin', display_name: 'e2e_admin', ip: null, action: 'auth.login_success', detail: null },
+    { id: 7, at: Date.now(), user_id: 1, username: 'x', display_name: 'ผู้ดูแล', ip: null, action: 'some.unknown_action', detail: null },
+  ] }));
+  render(<AuditPage />);
+  expect(await screen.findByText('เข้าสู่ระบบ')).toBeInTheDocument();
+  expect(screen.queryByText('auth.login_success')).not.toBeInTheDocument();
+  expect(screen.getByTitle('auth.login_success')).toBeInTheDocument();
+  expect(screen.getByText('e2e_admin')).toBeInTheDocument();
+  expect(screen.queryByText('e2e_admin (e2e_admin)')).not.toBeInTheDocument();
+  expect(screen.getByText('some.unknown_action')).toBeInTheDocument(); // no label → the code is all there is
+  expect(screen.getByText('ผู้ดูแล (x)')).toBeInTheDocument();
 });

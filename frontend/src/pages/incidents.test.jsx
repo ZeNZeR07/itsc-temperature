@@ -460,3 +460,34 @@ test('detail: heading for a non-graphable AC-type target does not claim an AC gr
   expect(screen.queryByText(/กราฟอุณหภูมิแอร์/)).not.toBeInTheDocument();
   expect(screen.getByText('ไม่มีกราฟสำหรับเป้าหมายประเภทนี้')).toBeInTheDocument();
 });
+
+test('the target is a link like the sensor name elsewhere: sensor → detail page, AC → floor plan; viewers get no /admin link', async () => {
+  listBody = { incidents: [
+    { ...base, id: 5 },
+    { ...base, id: 6, type: 'ac_zone_hotter', target_kind: 'ac', target_id: 3, target: { name: 'AC-2', roomId: 7, roomName: 'ห้อง 1' } },
+    { ...base, id: 7, target: { name: 'โต๊ะเก่า (ลบแล้ว)', roomId: 1, roomName: 'ห้อง 1' } },
+  ] };
+  const { unmount } = render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const table = await screen.findByRole('table');
+  await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(4));
+  expect(within(table).getByRole('link', { name: 'โต๊ะกลาง' })).toHaveAttribute('href', '/admin/sensors/1');
+  expect(within(table).getByRole('link', { name: 'AC-2' })).toHaveAttribute('href', '/floorplan?roomId=7');
+  expect(within(table).queryByRole('link', { name: 'โต๊ะเก่า (ลบแล้ว)' })).not.toBeInTheDocument();
+  expect(within(table).getByText('โต๊ะเก่า (ลบแล้ว)')).toBeInTheDocument();
+  unmount();
+  authUser = { id: 3, role: 'viewer' };
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const t2 = await screen.findByRole('table');
+  await waitFor(() => expect(within(t2).getAllByRole('row').length).toBe(4));
+  expect(within(t2).queryByRole('link', { name: 'โต๊ะกลาง' })).not.toBeInTheDocument();
+  expect(within(t2).getByRole('link', { name: 'AC-2' })).toBeInTheDocument();
+});
+
+test('detail page: the target is a link too', async () => {
+  render(
+    <MemoryRouter initialEntries={['/incidents/5']}>
+      <Routes><Route path="/incidents/:id" element={<IncidentDetailPage />} /></Routes>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole('link', { name: 'โต๊ะกลาง' })).toHaveAttribute('href', '/admin/sensors/1');
+});

@@ -18,7 +18,7 @@ function sensorCard(s) {
     title: s.name,
     subtitle: null,
     value: offline ? 'ออฟไลน์' : formatTemp(s.temp ?? null),
-    status: offline ? 'ออฟไลน์' : out ? 'นอกช่วง' : s.inRange ? 'ปกติ' : NO_DATA,
+    status: offline ? 'ออฟไลน์' : out ? 'นอกเกณฑ์' : s.inRange ? 'ในเกณฑ์' : NO_DATA,
     tone: offline ? 'off' : out ? 'bad' : s.inRange ? 'ok' : 'off',
     draft: !!s.draft,
     kindText: null,
@@ -38,10 +38,10 @@ function acCard(a, { tMin, tMax, noDataReason }) {
     status = 'ข้อมูลไม่พอ';
     tone = 'off';
   } else if (a.est_temp < tMin || a.est_temp > tMax) {
-    status = 'นอกช่วง (ค่าประมาณ)';
+    status = 'นอกเกณฑ์ (ค่าประมาณ)';
     tone = 'bad';
   } else {
-    status = 'ปกติ (ค่าประมาณ)';
+    status = 'ในเกณฑ์ (ค่าประมาณ)';
     tone = 'ok';
   }
   return { key: `ac-${a.id}`, kind: 'ac', id: a.id, x_m: a.x_m, title: a.code, subtitle: a.name ?? null, value, status, tone, draft: !!a.draft, kindText: acKindText(a) };

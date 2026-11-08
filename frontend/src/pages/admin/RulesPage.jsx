@@ -4,6 +4,7 @@ import { errorMessage } from '../../lib/errors.js';
 import { typeTitle } from '../../lib/incidents.js';
 import { usePublicSettings } from '../../hooks/usePublicSettings.js';
 import { formatDuration, formatRange } from '../../lib/format.js';
+import { btnPrimary } from '../../components/buttons.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -12,26 +13,31 @@ import { toast } from '../../components/Toast.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 
 // kind drives client-side validation, mirroring backend rules/routes.js (RULE_PARAMS).
+// hint = short unit shown under the field; help = the longer explanation (screen readers + the "อธิบายค่าที่ตั้งได้" block once per page).
 const PARAMS = {
-  consecutive_min: { label: 'จำนวนนาทีติดต่อกัน', kind: 'int', hint: () => 'นาที — ต้องนอกเกณฑ์ติดกันเท่านี้จึงแจ้ง และต้องกลับเข้าเกณฑ์ติดกันเท่านี้จึงปิดเอง' },
+  consecutive_min: { label: 'จำนวนนาทีติดต่อกัน', kind: 'int', hint: () => 'นาที', help: 'ต้องนอกเกณฑ์ติดกันเท่านี้จึงแจ้ง และต้องกลับเข้าเกณฑ์ติดกันเท่านี้จึงปิดเอง' },
   after_s: { label: 'ไม่มีข้อมูลเกิน (วินาที)', kind: 'int', hint: (v) => (num(v) ? `วินาที (= ${formatDuration(Number(v))})` : 'วินาที') },
-  below_pct: { label: 'แบตเตอรี่ต่ำกว่า (%)', kind: 'pct', hint: () => '% — แจ้งเมื่อแบตต่ำกว่าค่านี้' },
-  clear_pct: { label: 'กลับสู่ปกติเมื่อแบตตั้งแต่ (%)', kind: 'pct', hint: () => '% — ควรสูงกว่าค่าแจ้งเล็กน้อย กันการแจ้งสลับไปมา' },
-  delta_c: { label: 'ต่างจากเกณฑ์เปรียบเทียบ (°C)', kind: 'pos', hint: () => '°C — ร้อนกว่าตั้งแต่กี่องศาจึงนับว่าผิดปกติ' },
-  duration_min: { label: 'นานอย่างน้อย (นาที)', kind: 'int', hint: () => 'นาที — ต้องร้อนกว่าต่อเนื่องนานเท่านี้จึงแจ้ง' },
+  below_pct: { label: 'แบตเตอรี่ต่ำกว่า (%)', kind: 'pct', hint: () => '%', help: 'แจ้งเมื่อแบตต่ำกว่าค่านี้' },
+  clear_pct: { label: 'กลับสู่ปกติเมื่อแบตตั้งแต่ (%)', kind: 'pct', hint: () => '%', help: 'ควรสูงกว่าค่าแจ้งเล็กน้อย กันการแจ้งสลับไปมา' },
+  delta_c: { label: 'ต่างจากเกณฑ์เปรียบเทียบ (°C)', kind: 'pos', hint: () => '°C', help: 'ร้อนกว่าตั้งแต่กี่องศาจึงนับว่าผิดปกติ' },
+  duration_min: { label: 'นานอย่างน้อย (นาที)', kind: 'int', hint: () => 'นาที', help: 'ต้องร้อนกว่าต่อเนื่องนานเท่านี้จึงแจ้ง' },
   clear_delta_c: { label: 'กลับสู่ปกติเมื่อต่างน้อยกว่า (°C)', kind: 'pos', hint: () => '°C' },
-  clear_min: { label: 'ต้องปกตินาน (นาที)', kind: 'int', hint: () => 'นาที — ต้องปกติต่อเนื่องนานเท่านี้จึงปิดเอง' },
+  clear_min: { label: 'ต้องปกตินาน (นาที)', kind: 'int', hint: () => 'นาที', help: 'ต้องปกติต่อเนื่องนานเท่านี้จึงปิดเอง' },
   // Internally the estimate's confidence = 1 − (distance to the nearest sensor) / 6 m; shown here as a distance.
   min_confidence: {
     label: 'ความใกล้เซนเซอร์ขั้นต่ำ (0–1)',
     kind: 'unit',
-    hint: (v) => `ใช้กฎนี้เฉพาะแอร์ที่อยู่ใกล้เซนเซอร์พอ${num(v) && Number(v) >= 0 && Number(v) <= 1 ? ` — ${v} = มีเซนเซอร์ห่างจากแอร์ไม่เกิน ${maxSensorDistance(v)} ม.` : ''} (ค่ามาก = ต้องใกล้มาก, 0 = ไม่จำกัดระยะ) แอร์ที่ไกลเซนเซอร์เกินไปจะไม่ถูกตรวจ เพราะค่าประมาณไม่น่าเชื่อถือ`,
+    hint: (v) => (num(v) && Number(v) >= 0 && Number(v) <= 1 ? `${v} = เซนเซอร์ห่างจากแอร์ไม่เกิน ${maxSensorDistance(v)} ม.` : ''),
+    help: 'ใช้กฎนี้เฉพาะแอร์ที่อยู่ใกล้เซนเซอร์พอ (ค่ามาก = ต้องใกล้มาก, 0 = ไม่จำกัดระยะ) แอร์ที่ไกลเซนเซอร์เกินไปจะไม่ถูกตรวจ เพราะค่าประมาณไม่น่าเชื่อถือ',
   },
-  baseline_days: { label: 'จำนวนวันย้อนหลังของ baseline', kind: 'int', hint: () => 'วัน — ใช้ค่าเฉลี่ยของวันก่อนหน้าเป็น “ค่าปกติ”' },
-  window_min: { label: 'ช่วงเวลารอบจุดเทียบ ± (นาที)', kind: 'int', hint: () => 'นาที — เทียบกับเวลาเดียวกันของวันก่อน ๆ ± ค่านี้' },
-  min_days: { label: 'จำนวนวันขั้นต่ำที่ต้องมีข้อมูล', kind: 'int', hint: () => 'วัน — ถ้ามีข้อมูลน้อยกว่านี้จะยังไม่ตรวจ' },
-  after_open_min: { label: 'ตรวจหลังเปิดศูนย์ (นาที)', kind: 'int', hint: () => 'นาที — ตรวจวันละครั้งหลังเวลาเปิดศูนย์' },
+  baseline_days: { label: 'จำนวนวันย้อนหลังของ baseline', kind: 'int', hint: () => 'วัน', help: 'ใช้ค่าเฉลี่ยของวันก่อนหน้าเป็น “ค่าปกติ”' },
+  window_min: { label: 'ช่วงเวลารอบจุดเทียบ ± (นาที)', kind: 'int', hint: () => 'นาที', help: 'เทียบกับเวลาเดียวกันของวันก่อน ๆ ± ค่านี้' },
+  min_days: { label: 'จำนวนวันขั้นต่ำที่ต้องมีข้อมูล', kind: 'int', hint: () => 'วัน', help: 'ถ้ามีข้อมูลน้อยกว่านี้จะยังไม่ตรวจ' },
+  after_open_min: { label: 'ตรวจหลังเปิดศูนย์ (นาที)', kind: 'int', hint: () => 'นาที', help: 'ตรวจวันละครั้งหลังเวลาเปิดศูนย์' },
 };
+
+const REPEAT_HELP = '0 = แจ้งครั้งเดียว (สูงสุด 10 ครั้ง)';
+const INTERVAL_HELP = 'ระยะห่าง 5–1440 นาที';
 
 // Same scale as the backend estimator (analysis/idw.js confidence(): 1 − d / 6 m).
 const CONFIDENCE_RANGE_M = 6;
@@ -185,7 +191,7 @@ function RuleCard({ rule, settings }) {
       </div>
       <div className="flex flex-wrap gap-4">
         {Object.keys(params).map((k) => (
-          <Field key={k} label={PARAMS[k]?.label ?? k} hint={PARAMS[k]?.hint(params[k])} error={errors[k]} className="max-w-[14rem]">
+          <Field key={k} label={PARAMS[k]?.label ?? k} hint={PARAMS[k]?.hint(params[k])} srHint={PARAMS[k]?.help} error={errors[k]} className="max-w-[14rem]">
             <input
               type="number"
               step="any"
@@ -197,15 +203,15 @@ function RuleCard({ rule, settings }) {
             />
           </Field>
         ))}
-        <Field label="จำนวนครั้งที่แจ้งซ้ำ" hint="0 = แจ้งครั้งเดียว (สูงสุด 10)" error={errors.repeat_max} className="max-w-[14rem]">
+        <Field label="จำนวนครั้งที่แจ้งซ้ำ" srHint={REPEAT_HELP} error={errors.repeat_max} className="max-w-[14rem]">
           <input type="number" min="0" max="10" disabled={!canEdit} value={repeatMax} onChange={(e) => setRepeatMax(e.target.value)} className={field} />
         </Field>
-        <Field label="ระยะห่างการแจ้งซ้ำ (นาที)" hint="5–1440 นาที" error={errors.repeat_interval_min} className="max-w-[14rem]">
+        <Field label="ระยะห่างการแจ้งซ้ำ (นาที)" hint="นาที" srHint={INTERVAL_HELP} error={errors.repeat_interval_min} className="max-w-[14rem]">
           <input type="number" min="5" max="1440" disabled={!canEdit} value={repeatInterval} onChange={(e) => setRepeatInterval(e.target.value)} className={field} />
         </Field>
       </div>
       {canEdit && <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50">บันทึก</button>
+        <button type="submit" disabled={busy} className={btnPrimary}>บันทึก</button>
         {dirty ? (
           <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>
         ) : (
@@ -291,7 +297,7 @@ function ThresholdsCard({ settings, onSaved }) {
       </div>
       {canEdit && (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" disabled={busy || !loaded} className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50">บันทึกเกณฑ์อุณหภูมิ</button>
+          <button type="submit" disabled={busy || !loaded} className={btnPrimary}>บันทึกเกณฑ์อุณหภูมิ</button>
           {dirty && <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>}
         </div>
       )}
@@ -318,6 +324,14 @@ export default function RulesPage() {
         title="กฎแจ้งเตือน"
         description={canEdit ? 'เปิด/ปิดกฎและปรับค่าที่ใช้ตัดสินว่าเมื่อไรจะเปิดเหตุการณ์และส่ง Telegram — สวิตช์มีผลทันที ส่วนตัวเลขต้องกด “บันทึก”' : 'ดูกฎและค่าที่ใช้ตัดสินว่าเมื่อไรจะเปิดเหตุการณ์และส่ง Telegram (ดูได้อย่างเดียว — การแก้ไขทำได้เฉพาะผู้ดูแลระบบ)'}
       />
+      <details className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700">
+        <summary className="cursor-pointer font-medium">อธิบายค่าที่ตั้งได้ (อ่านครั้งเดียว ใช้กับทุกกฎ)</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li><strong>จำนวนครั้งที่แจ้งซ้ำ</strong> — {REPEAT_HELP}; <strong>ระยะห่างการแจ้งซ้ำ</strong> — {INTERVAL_HELP} (แจ้งซ้ำจนกว่าจะกดแจ้งช่างหรือปิดเหตุการณ์)</li>
+          <li><strong>กลับสู่ปกติเมื่อ… / ต้องปกตินาน</strong> — เงื่อนไขที่ระบบใช้ปิดเหตุการณ์เอง เมื่อค่ากลับมาปกติต่อเนื่อง</li>
+          <li><strong>ความใกล้เซนเซอร์ขั้นต่ำ</strong> — {PARAMS.min_confidence.help}</li>
+        </ul>
+      </details>
       <ThresholdsCard settings={settings} onSaved={setSaved} />
       {error && <Notice tone="error">{error}</Notice>}
       {rules === null && !error && <LoadingState />}

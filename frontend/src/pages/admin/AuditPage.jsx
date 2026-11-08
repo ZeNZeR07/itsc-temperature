@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
-import { formatDateTime } from '../../lib/format.js';
+import { formatDate, formatDateTime } from '../../lib/format.js';
 import { formatMac } from '../../lib/mac.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import Notice from '../../components/Notice.jsx';
+import { btnSecondary } from '../../components/buttons.js';
 import Field, { inputClass } from '../../components/Field.jsx';
 
 const PAGE = 100;
@@ -147,7 +148,8 @@ export default function AuditPage() {
   // The backend joins users into each entry, so staff (who cannot call /api/users) still see names.
   const userName = (r) => {
     if (r.user_id == null) return 'ระบบ';
-    return r.username ? `${r.display_name || r.username} (${r.username})` : `#${r.user_id}`;
+    if (!r.username) return `#${r.user_id}`;
+    return r.display_name && r.display_name !== r.username ? `${r.display_name} (${r.username})` : r.username;
   };
 
   return (
@@ -171,14 +173,14 @@ export default function AuditPage() {
               ))}
             </select>
           </Field>
-          <Field label="ตั้งแต่วันที่">
+          <Field label="ตั้งแต่วันที่" hint={fromDate ? `พ.ศ. ${formatDate(fromDate)}` : undefined}>
             <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputClass} />
           </Field>
-          <Field label="ถึงวันที่" error={dateError}>
+          <Field label="ถึงวันที่" error={dateError} hint={toDate ? `พ.ศ. ${formatDate(toDate)}` : undefined}>
             <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputClass} />
           </Field>
           {filtered && (
-            <button type="button" onClick={clearFilters} className="mt-6 rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50">
+            <button type="button" onClick={clearFilters} className={`mt-6 ${btnSecondary}`}>
               ล้างตัวกรอง
             </button>
           )}
@@ -206,8 +208,7 @@ export default function AuditPage() {
                     <td data-label="ผู้ใช้">{userName(r)}</td>
                     <td data-label="การกระทำ">
                       <div className="text-right sm:text-left">
-                        {label && <span className="block">{label}</span>}
-                        <code className={label ? 'text-xs text-slate-500' : ''}>{r.action}</code>
+                        {label ? <span title={r.action}>{label}</span> : <code>{r.action}</code>}
                       </div>
                     </td>
                     <td data-label="รายละเอียด" className="break-all text-slate-600">{formatDetail(r.detail)}</td>
@@ -219,7 +220,7 @@ export default function AuditPage() {
           </table>
         )}
         {!dateError && rows !== null && more && (
-          <button type="button" disabled={loading} onClick={() => load(rows.at(-1)?.id)} className="mt-3 rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50 disabled:opacity-50">
+          <button type="button" disabled={loading} onClick={() => load(rows.at(-1)?.id)} className={`mt-3 ${btnSecondary}`}>
             โหลดเพิ่ม
           </button>
         )}

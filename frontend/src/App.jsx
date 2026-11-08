@@ -20,12 +20,14 @@ import RoomsPage from './pages/admin/RoomsPage.jsx';
 import CentrePage from './pages/admin/CentrePage.jsx';
 import UsersPage from './pages/admin/UsersPage.jsx';
 
+import { btnPrimary } from './components/buttons.js';
+
 function NotFound() {
   return (
     <div className="space-y-3 py-8 text-center">
       <h1 className="text-xl font-semibold">ไม่พบหน้านี้</h1>
       <p className="text-slate-600">ที่อยู่นี้ไม่มีในระบบ หรือลิงก์อาจพิมพ์ผิด</p>
-      <Link to="/" className="inline-block rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700">กลับหน้าภาพรวม</Link>
+      <Link to="/" className={`inline-block ${btnPrimary}`}>กลับหน้าภาพรวม</Link>
     </div>
   );
 }

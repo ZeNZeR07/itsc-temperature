@@ -13,7 +13,7 @@ import Notice from '../../components/Notice.jsx';
 import RowMenu from '../../components/RowMenu.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 
-const smallBtn = 'rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 whitespace-nowrap';
+import { btnPrimary, btnSecondary, btnRow as smallBtn } from '../../components/buttons.js';
 
 // The generated MQTT password: shown right after creating it and never again (the server keeps only a hash).
 function SecretPanel({ secret, onClose }) {
@@ -154,8 +154,8 @@ export default function GatewaysPage() {
       description={canEdit ? 'ตัวรับสัญญาณเซนเซอร์ที่ส่งข้อมูลเข้าระบบ — เพิ่ม ตั้งชื่อ และสร้างรหัสผ่าน MQTT ได้ที่นี่' : 'ตัวรับสัญญาณเซนเซอร์ที่ส่งข้อมูลเข้าระบบ (ดูอย่างเดียว)'}
       actions={(
         <>
-          {canEdit && !adding && <button type="button" className="rounded-md bg-sky-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-sky-700" onClick={() => setAdding({ topic: '', name: '' })}>เพิ่ม gateway</button>}
-          <button type="button" onClick={load} disabled={busy} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50">รีเฟรช</button>
+          {canEdit && !adding && <button type="button" className={btnPrimary} onClick={() => setAdding({ topic: '', name: '' })}>เพิ่ม gateway</button>}
+          <button type="button" onClick={load} disabled={busy} className={btnSecondary}>รีเฟรช</button>
         </>
       )}
     />

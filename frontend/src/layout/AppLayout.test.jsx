@@ -43,6 +43,8 @@ test('viewer on an admin route sees the forbidden message', () => {
   renderAs('viewer');
   expect(screen.getByText('ไม่มีสิทธิ์เข้าถึงหน้านี้')).toBeInTheDocument();
   expect(screen.queryByText('หน้าตั้งค่าศูนย์')).not.toBeInTheDocument();
+  // same way out as the 404 page
+  expect(screen.getByRole('link', { name: 'กลับหน้าภาพรวม' })).toHaveAttribute('href', '/');
 });
 
 test('admin sees admin menus and the page', () => {

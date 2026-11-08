@@ -194,3 +194,13 @@ test('RulesPage describes min_confidence in plain Thai (distance to a sensor), w
   expect(field).toHaveAccessibleDescription(/ห่างจากแอร์ไม่เกิน 4\.2 ม\./);
   expect(card.textContent).not.toMatch(/ความมั่นใจ|30%/);
 });
+
+test('RulesPage explains the shared values once (details block) and keeps only short unit hints under the fields', async () => {
+  render(<RulesPage />);
+  const card = await cardOf('เซนเซอร์หยุดส่งข้อมูล');
+  expect(screen.getByText('อธิบายค่าที่ตั้งได้ (อ่านครั้งเดียว ใช้กับทุกกฎ)')).toBeInTheDocument();
+  // the long explanation is for screen readers (sr-only) in the card, not a visible paragraph per field
+  const repeatHelp = within(card).getByText('0 = แจ้งครั้งเดียว (สูงสุด 10 ครั้ง)');
+  expect(repeatHelp).toHaveClass('sr-only');
+  expect(within(card).getByLabelText('ระยะห่างการแจ้งซ้ำ (นาที)')).toHaveAccessibleDescription(/ระยะห่าง 5–1440 นาที/);
+});

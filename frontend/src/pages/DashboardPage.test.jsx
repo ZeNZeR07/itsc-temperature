@@ -105,13 +105,13 @@ test('problems come first: summary banner lists out-of-range and offline sensors
   expect(off).toHaveTextContent('มุมห้อง');
 });
 
-test('sensor cards are ordered out-of-range, offline, then normal; normal shows ปกติ', async () => {
+test('sensor cards are ordered out-of-range, offline, then normal; normal shows ในเกณฑ์', async () => {
   render(<DashboardPage />);
   await screen.findByRole('heading', { name: 'โต๊ะกลาง' });
   const names = screen.getAllByTestId('sensor-card').map((c) => within(c).getByRole('heading').textContent);
   expect(names).toEqual(['โต๊ะกลาง', 'มุมห้อง', 'ประตู']);
   const normal = screen.getAllByTestId('sensor-card')[2];
-  expect(within(normal).getByText('ปกติ')).toBeInTheDocument();
+  expect(within(normal).getByText('ในเกณฑ์')).toBeInTheDocument();
   expect(within(normal).getByText(/อ่านล่าสุด/)).toBeInTheDocument();
 });
 

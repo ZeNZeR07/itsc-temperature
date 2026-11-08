@@ -203,13 +203,14 @@ test('hours: closing time before opening time shows เวลาปิดต้�
   expect(within(form).queryByText('เวลาปิดต้องหลังเวลาเปิด')).not.toBeInTheDocument();
 });
 
-test('hours: คัดลอกเวลานี้ไปทุกวันทำการ copies one day to every open day', async () => {
+test('hours: one button under the table copies the first open day to every open day (not one per row)', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
   const form = await screen.findByRole('form', { name: 'เวลาเปิด-ปิดแต่ละวัน' });
   fireEvent.change(within(form).getByLabelText('เวลาเปิดวันจันทร์'), { target: { value: '07:30' } });
   fireEvent.change(within(form).getByLabelText('เวลาปิดวันจันทร์'), { target: { value: '18:00' } });
-  await user.click(within(form).getByRole('button', { name: 'คัดลอกเวลาวันจันทร์ไปทุกวันทำการ' }));
+  expect(within(form).getAllByRole('button', { name: /กับทุกวันทำการ/ })).toHaveLength(1);
+  await user.click(within(form).getByRole('button', { name: 'ใช้เวลาของวันจันทร์กับทุกวันทำการ' }));
   for (const d of ['อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์']) {
     expect(within(form).getByLabelText(`เวลาเปิดวัน${d}`)).toHaveValue('07:30');
     expect(within(form).getByLabelText(`เวลาปิดวัน${d}`)).toHaveValue('18:00');
@@ -475,4 +476,28 @@ test('unused sensors: a switched-off sensor shows one "ปิดใช้ชั�
   expect(within(item).getAllByText('ปิดใช้ชั่วคราว')).toHaveLength(1); // only the status badge — the row button is "เปิดใช้"
   expect(within(item).queryByText('ไม่มีข้อมูล')).not.toBeInTheDocument();
   expect(within(item).getByText('MI_C')).toBeInTheDocument();
+});
+
+test('hours: times are 24-hour selects (not locale-dependent time inputs)', async () => {
+  renderAt('/admin/rooms/1');
+  const form = await screen.findByRole('form', { name: 'เวลาเปิด-ปิดแต่ละวัน' });
+  const open = within(form).getByLabelText('เวลาเปิดวันจันทร์');
+  expect(open.tagName).toBe('SELECT');
+  const values = [...open.querySelectorAll('option')].map((o) => o.value);
+  expect(values).toContain('08:00');
+  expect(values).toContain('20:00');
+  expect(values.every((v) => /^\d{2}:\d{2}$/.test(v))).toBe(true);
+  expect(within(form).getByLabelText('เวลาปิดวันจันทร์')).toHaveValue('20:00');
+});
+
+test('hours on a phone: one line of text + an edit button until asked', async () => {
+  vi.stubGlobal('matchMedia', (q) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} }));
+  const user = userEvent.setup();
+  renderAt('/admin/rooms/1');
+  const box = await screen.findByLabelText('เวลาเปิด-ปิดแต่ละวัน');
+  expect(box.tagName).not.toBe('FORM');
+  expect(within(box).getByText(/จ\.–ศ\. 08:00–20:00/)).toBeInTheDocument();
+  expect(screen.queryByLabelText('เวลาเปิดวันจันทร์')).not.toBeInTheDocument();
+  await user.click(within(box).getByRole('button', { name: 'แก้ไขเวลาเปิด-ปิด' }));
+  expect(await screen.findByLabelText('เวลาเปิดวันจันทร์')).toBeInTheDocument();
 });

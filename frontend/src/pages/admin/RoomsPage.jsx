@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../api.js';
 import { summarizeHours } from '../../lib/hours.js';
+import { btnPrimary, btnRow } from '../../components/buttons.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
@@ -42,7 +43,7 @@ export default function RoomsPage() {
         title="ตั้งค่าศูนย์"
         description={canEdit ? 'เลือกศูนย์เพื่อตั้งค่าข้อมูลศูนย์ เวลาเปิด-ปิด แอร์ และเซนเซอร์ของศูนย์นั้น' : 'เลือกศูนย์เพื่อดูข้อมูลศูนย์ เวลาเปิด-ปิด แอร์ และเซนเซอร์ (ดูได้อย่างเดียว)'}
         actions={canEdit ? (
-          <button type="button" onClick={() => setAdding((a) => !a)} className="rounded-md border border-sky-600 text-sky-700 px-3 py-1.5 text-sm font-medium hover:bg-sky-50">
+          <button type="button" onClick={() => setAdding((a) => !a)} className={btnPrimary}>
             {adding ? 'ปิดฟอร์ม' : 'เพิ่มศูนย์ใหม่'}
           </button>
         ) : null}
@@ -80,7 +81,7 @@ export default function RoomsPage() {
                   <h2 className="font-medium text-slate-900">{r.name}</h2>
                   <p className="text-sm text-slate-500">{`${r.site ? `${r.site} · ` : ''}${r.width_m} × ${r.depth_m} × ${r.height_m} ม.`}</p>
                 </div>
-                <Link to={`/admin/rooms/${r.id}`} aria-label={`ตั้งค่า ${r.name}`} className="rounded-md bg-sky-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-sky-700">
+                <Link to={`/admin/rooms/${r.id}`} aria-label={`ตั้งค่า ${r.name}`} className={btnRow}>
                   {canEdit ? 'ตั้งค่า' : 'ดู'}
                 </Link>
               </div>

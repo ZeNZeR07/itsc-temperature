@@ -8,7 +8,8 @@ import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { roomLabel } from '../lib/rooms.js';
 import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
-import { ACTION_LABEL, formatTriggerValue, isAcIncident, nextStep, stateLabel, stateTone, targetName, typeTitle } from '../lib/incidents.js';
+import { ACTION_LABEL, formatTriggerValue, isAcIncident, nextStep, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
+import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import LoadingState from '../components/LoadingState.jsx';
@@ -243,7 +244,7 @@ export default function IncidentDetailPage() {
 
       <section className="bg-white rounded-xl shadow p-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
         <div><p className="text-slate-500">สถานะ</p><StatusBadge data-testid="state" tone={stateTone(incident.state)}>{stateLabel(incident.state)}</StatusBadge></div>
-        <div><p className="text-slate-500">เป้าหมาย</p><p className="font-medium">{targetName(incident)}</p></div>
+        <div><p className="text-slate-500">เป้าหมาย</p><p className="font-medium"><TargetLink incident={incident} /></p></div>
         <div><p className="text-slate-500">ศูนย์</p><p>{roomLabel(incident.target)}</p></div>
         <div>
           <p className="text-slate-500">{isAcIncident(incident.type) ? 'ค่าประมาณที่ทำให้เกิดเหตุ' : 'ค่าที่ทำให้เกิดเหตุ'}</p>

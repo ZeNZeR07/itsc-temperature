@@ -235,7 +235,7 @@ test('narrow screen: the cards list shows sensors and ACs left → right, with v
   await waitFor(() => expect(first).toHaveTextContent('~24.5 °C'));
   expect(second).toHaveTextContent('โต๊ะกลาง');
   expect(second).toHaveTextContent('24.0 °C');
-  expect(second).toHaveTextContent('ปกติ');
+  expect(second).toHaveTextContent('ในเกณฑ์');
   expect(screen.getByRole('button', { name: 'ซูมเข้า' })).toBeInTheDocument();
 });
 

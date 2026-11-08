@@ -358,3 +358,11 @@ test('a switched-off sensor stays on the plan as a grey pin labelled "ปิด�
   expect(pin.textContent).not.toContain('ออฟไลน์');
   expect(pin.querySelector('circle').getAttribute('fill')).toBe('#94a3b8');
 });
+
+test('compact: a sensor label is the value only (the name is in the cards), not name + value', () => {
+  const s = [{ sensorId: 1, name: 'โต๊ะกลางยาวมาก', x_m: 10, y_m: 3, y: 3, temp: 24.2, online: true, inRange: true }];
+  render(<Plan2D room={room} acUnits={[]} sensors={s} tMin={18} tMax={26} compact />);
+  const label = screen.getByTestId('pin-label');
+  expect(label).toHaveTextContent('24.2 °C');
+  expect(label.textContent).not.toMatch(/โต๊ะกลาง/);
+});

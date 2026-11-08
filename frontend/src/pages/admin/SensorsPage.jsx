@@ -13,6 +13,7 @@ import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 import { SensorSwitchButton } from './SensorLifecycle.jsx';
+import SensorRowActions from './SensorRowActions.jsx';
 import { SignalLabel, BatteryLabel } from '../../components/SensorHealth.jsx';
 import SensorNameLink from '../../components/SensorNameLink.jsx';
 
@@ -241,7 +242,7 @@ export default function SensorsPage() {
                         <td data-label="แบตเตอรี่" className="whitespace-nowrap"><BatteryLabel value={l?.battery} /></td>
                         <td data-label="สัญญาณ" className="whitespace-nowrap"><SignalLabel rssi={l?.rssi} /></td>
                         <td data-label="สอบเทียบ" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>
-                        <td data-label="" className="sm:text-right"><SensorSwitchButton sensor={s} onChanged={load} /></td>
+                        <td data-label="" className="sm:text-right"><SensorRowActions sensor={s} canEdit={canEdit} onChanged={load} /></td>
                       </tr>
                     );
                   })}

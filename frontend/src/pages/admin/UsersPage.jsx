@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { roleLabel } from '../../lib/format.js';
+import { btnPrimary, btnRow } from '../../components/buttons.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import RowMenu from '../../components/RowMenu.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
@@ -178,7 +179,7 @@ export default function UsersPage() {
                       aria-label={`สิทธิ์ ${u.username}`}
                       value={u.role}
                       onChange={(e) => changeRole(u, e.target.value)}
-                      className="rounded-md border border-slate-300 bg-white px-2 py-1"
+                      className="min-w-[9.5rem] rounded-md border border-slate-300 bg-white py-1 pl-2 pr-7 text-sm"
                     >
                       {ROLES.map((r) => (
                         <option key={r} value={r}>{roleLabel(r)}</option>
@@ -190,8 +191,8 @@ export default function UsersPage() {
                   </td>
                   <td>
                     <div className="flex flex-wrap items-center justify-end gap-2">
-                      {!u.active && <button type="button" onClick={() => toggleActive(u)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">เปิดบัญชี</button>}
-                      <button type="button" onClick={() => setResetting(u)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">รีเซ็ตรหัส</button>
+                      {!u.active && <button type="button" onClick={() => toggleActive(u)} className={btnRow}>เปิดบัญชี</button>}
+                      <button type="button" onClick={() => setResetting(u)} className={btnRow}>รีเซ็ตรหัส</button>
                       {u.active && <RowMenu label={`เมนูเพิ่มเติม ${u.username}`} items={[{ label: 'ปิดบัญชี', danger: true, onClick: () => toggleActive(u) }]} />}
                     </div>
                   </td>
@@ -222,7 +223,7 @@ export default function UsersPage() {
             </select>
           </Field>
           <div className="sm:col-span-2 lg:col-span-4">
-            <button type="submit" className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700">เพิ่มผู้ใช้</button>
+            <button type="submit" className={btnPrimary}>เพิ่มผู้ใช้</button>
           </div>
         </form>
         {formError && <p role="alert" className="text-sm text-red-600 mt-2">{formError}</p>}

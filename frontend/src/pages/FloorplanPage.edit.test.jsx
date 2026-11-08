@@ -201,3 +201,22 @@ test('a colour legend is shown in both modes', async () => {
   await screen.findByTestId('plan3d');
   expect(screen.getByRole('list', { name: 'คำอธิบายสี' })).toBeInTheDocument();
 });
+
+test('phone: the editing tools stay folded behind "แก้ไขผัง" so the plan is the first thing seen; a chosen tool keeps it open', async () => {
+  vi.stubGlobal('matchMedia', (q) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+  const user = userEvent.setup();
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  await screen.findByTestId('ac-pin');
+  expect(screen.queryByRole('toolbar', { name: 'เครื่องมือแก้ไขผัง' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'แก้ไขผัง' }));
+  expect(screen.getByRole('toolbar', { name: 'เครื่องมือแก้ไขผัง' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'วางเซนเซอร์' }));
+  expect(screen.getByRole('button', { name: 'วางเซนเซอร์' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('desktop: the editing toolbar is open from the start (no "แก้ไขผัง" fold button)', async () => {
+  render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
+  await screen.findByTestId('ac-pin');
+  expect(screen.getByRole('toolbar', { name: 'เครื่องมือแก้ไขผัง' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'แก้ไขผัง' })).not.toBeInTheDocument();
+});

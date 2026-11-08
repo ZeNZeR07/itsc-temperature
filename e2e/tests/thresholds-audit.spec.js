@@ -39,12 +39,12 @@ test('audit log shows the threshold change and the action filter narrows the tab
   const before = await rows.count();
 
   await page.getByLabel('การกระทำ').selectOption('settings.thresholds');
-  await expect(page.getByRole('table').locator('tbody tr').first()).toContainText('settings.thresholds');
+  await expect(page.getByRole('table').locator('tbody tr').first()).toContainText('แก้ไขเกณฑ์อุณหภูมิ');
   const filtered = page.getByRole('table').locator('tbody tr');
   const n = await filtered.count();
   expect(n).toBeGreaterThanOrEqual(2); // the edit and the restore from the previous test
   expect(n).toBeLessThan(before - 1); // fewer rows than the unfiltered log
-  for (let i = 0; i < n; i++) await expect(filtered.nth(i)).toContainText('settings.thresholds');
+  for (let i = 0; i < n; i++) await expect(filtered.nth(i)).toContainText('แก้ไขเกณฑ์อุณหภูมิ');
 
   await page.getByRole('button', { name: 'ล้างตัวกรอง' }).click();
   await expect(page.getByLabel('การกระทำ')).toHaveValue('');

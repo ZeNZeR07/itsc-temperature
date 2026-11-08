@@ -75,11 +75,14 @@ test.describe('mobile long name', () => {
 
 test.describe('staff', () => {
   test.use({ storageState: storageStateFor('staff') });
-  test('staff sees the same lists without any action button', async ({ page }) => {
+  test('staff sees the same lists with no edit action (only the read-only ⋯ menu)', async ({ page }) => {
     await page.goto('/admin/sensors');
     const row = page.getByRole('row').filter({ hasText: 'เซนเซอร์ 1' });
     await expect(row).toBeVisible();
-    await expect(row.getByRole('button')).toHaveCount(0);
+    await expect(row.getByRole('link', { name: /บนผัง/ })).toHaveCount(0);
+    await row.getByRole('button', { name: /^เมนูเพิ่มเติม/ }).click();
+    await expect(page.getByRole('menuitem', { name: 'ประวัติสอบเทียบ' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /ปิดใช้|เปิดใช้/ })).toHaveCount(0);
     await expect(row.getByRole('link', { name: 'เซนเซอร์ 1', exact: true })).toBeVisible();
   });
 });

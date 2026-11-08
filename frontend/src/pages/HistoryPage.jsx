@@ -156,10 +156,10 @@ export default function HistoryPage() {
 
       <section className="bg-white rounded-xl shadow p-4 space-y-3">
         <div className="flex flex-wrap items-start gap-3">
-          <Field label="วันที่เริ่ม" error={dateError === FROM_AFTER_TO ? dateError : null}>
+          <Field label="วันที่เริ่ม" error={dateError === FROM_AFTER_TO ? dateError : null} hint={fromDate ? `พ.ศ. ${formatDate(fromDate)}` : undefined}>
             <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputClass} />
           </Field>
-          <Field label="วันที่สิ้นสุด" error={dateError && dateError !== FROM_AFTER_TO ? dateError : null}>
+          <Field label="วันที่สิ้นสุด" error={dateError && dateError !== FROM_AFTER_TO ? dateError : null} hint={toDate ? `พ.ศ. ${formatDate(toDate)}` : undefined}>
             <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputClass} />
           </Field>
           <label className="text-sm font-medium text-slate-700">ศูนย์

@@ -3,8 +3,8 @@ import { render, screen, within, fireEvent } from '@testing-library/react';
 import PinCardList from './PinCardList.jsx';
 
 const cards = [
-  { key: 'sensor-1', kind: 'sensor', id: 1, title: 'โต๊ะกลาง', subtitle: null, value: '27.1 °C', status: 'นอกช่วง', tone: 'bad', draft: false },
-  { key: 'ac-1', kind: 'ac', id: 1, title: 'AC-1', subtitle: 'แอร์ 1', value: '~24.2 °C', status: 'ปกติ (ค่าประมาณ)', tone: 'ok', draft: true },
+  { key: 'sensor-1', kind: 'sensor', id: 1, title: 'โต๊ะกลาง', subtitle: null, value: '27.1 °C', status: 'นอกเกณฑ์', tone: 'bad', draft: false },
+  { key: 'ac-1', kind: 'ac', id: 1, title: 'AC-1', subtitle: 'แอร์ 1', value: '~24.2 °C', status: 'ในเกณฑ์ (ค่าประมาณ)', tone: 'ok', draft: true },
 ];
 
 test('renders a labelled list with one card per item: name, value, status', () => {
@@ -14,7 +14,7 @@ test('renders a labelled list with one card per item: name, value, status', () =
   expect(items).toHaveLength(2);
   expect(items[0]).toHaveTextContent('โต๊ะกลาง');
   expect(items[0]).toHaveTextContent('27.1 °C');
-  expect(items[0]).toHaveTextContent('นอกช่วง');
+  expect(items[0]).toHaveTextContent('นอกเกณฑ์');
   expect(items[1]).toHaveTextContent('AC-1');
   expect(items[1]).toHaveTextContent('~24.2 °C');
   expect(items[1]).toHaveTextContent('ยังไม่บันทึก');
@@ -37,8 +37,8 @@ test('empty list shows a Thai note', () => {
 
 test('an AC card shows its kind line; a sensor card does not', () => {
   const cards = [
-    { key: 'ac-5', kind: 'ac', id: 5, title: 'AC-W', subtitle: null, value: '~24.2 °C', status: 'ปกติ (ค่าประมาณ)', tone: 'ok', draft: false, kindText: 'ชนิด: ติดผนัง · สูงจากพื้น 2.20 ม.' },
-    { key: 'sensor-1', kind: 'sensor', id: 1, title: 'โต๊ะ', subtitle: null, value: '24.0 °C', status: 'ปกติ', tone: 'ok', draft: false, kindText: null },
+    { key: 'ac-5', kind: 'ac', id: 5, title: 'AC-W', subtitle: null, value: '~24.2 °C', status: 'ในเกณฑ์ (ค่าประมาณ)', tone: 'ok', draft: false, kindText: 'ชนิด: ติดผนัง · สูงจากพื้น 2.20 ม.' },
+    { key: 'sensor-1', kind: 'sensor', id: 1, title: 'โต๊ะ', subtitle: null, value: '24.0 °C', status: 'ในเกณฑ์', tone: 'ok', draft: false, kindText: null },
   ];
   render(<PinCardList cards={cards} />);
   const [ac, sensor] = screen.getAllByTestId('pin-card');

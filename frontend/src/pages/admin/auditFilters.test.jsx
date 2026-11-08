@@ -99,7 +99,7 @@ test('filters are kept when loading more, and "ล้างตัวกรอง
   render(<AuditPage />);
   const sel = await ready();
   await user.selectOptions(sel, 'rules.update');
-  await screen.findAllByText('rules.update');
+  await screen.findAllByTitle('rules.update');
   await user.click(await screen.findByRole('button', { name: 'โหลดเพิ่ม' }));
   await waitFor(() => expect(lastAudit().get('before')).toBe('900'));
   expect(lastAudit().get('action')).toBe('rules.update');
