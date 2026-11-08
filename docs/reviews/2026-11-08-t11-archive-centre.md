@@ -29,3 +29,11 @@ Checks (Opus รันเอง): lint ✓ · npm test ✓ (backend 379, fronten
 - docs/user-guide.md + spec (ตาราง `room_archive_sensors`, 409 เพิ่ม, รายงาน) อัปเดต
 
 Checks: lint ✓ · npm test ✓ (backend 384, frontend 560, simulator 9) · build ✓ · playwright 34/34 ✓
+
+## ตรวจซ้ำ (Opus)
+- ต้องแก้ 1–4 + ขาด 1/2 แก้จริงแล้ว (ตรวจ diff 3fcdc04): PDF/CSV ของศูนย์ที่ลบมีเซนเซอร์/เหตุการณ์เดิม, แอร์และไฟล์ผังของศูนย์ที่ลบ 409 `room_archived`, หน้าศูนย์ที่ลบมีลิงก์เหตุการณ์ + ปุ่มกู้คืน (admin เท่านั้น) · ข้อ 5: รอบนี้ไม่ normalise line ending
+- พบเพิ่ม: ลบ → กู้คืน → ลบซ้ำ ล้าง `room_archive_sensors` ทิ้ง (เซนเซอร์ไม่ถูกผูกคืน) → รายงานศูนย์ที่ลบว่างอีก และเทสเดิมยืนยันพฤติกรรมนี้
+- Opus แก้แล้ว (b125796): migration 009 `until_ts`, สะสมสมาชิกทุกรอบ (upsert), PDF/CSV ใช้ข้อมูลแต่ละเซนเซอร์ถึงเวลาที่ออกจากศูนย์ + เทส 2 ตัว (ตรวจ mutation ว่าเทส CSV จับได้จริง) + spec
+- ข้อจำกัดที่ยอมรับ: ศูนย์ที่กู้คืนแล้วรายงานช่วงก่อนลบไม่รวมเซนเซอร์เดิม (เหมือนการย้ายเซนเซอร์ทั่วไป)
+- Checks: lint ✓ · npm test ✓ (backend 385, frontend 560, simulator 9) · build ✓ · playwright 34/34 ✓
+FINAL: OK
