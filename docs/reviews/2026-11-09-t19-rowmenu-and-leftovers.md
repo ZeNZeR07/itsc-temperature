@@ -30,3 +30,13 @@ Checks: lint ✓ · npm test ✓ (554 + 739 + 19 = 1312) · build ✓ · E2E ✓
 - ข้อ 4 → ไม่ได้เปลี่ยน line ending (ไฟล์ที่แก้เป็น LF อยู่แล้วใน HEAD); ประวัติเดิมแก้ไม่ได้ ไม่ได้เพิ่ม `.gitattributes`
 
 Checks: lint ✓ · npm test ✓ (554 + 740 + 19) · build ✓ · E2E ✓ (79 passed) · ภาพ `G:\ITSC\_runs\shots\t19-rowmenu-and-leftovers` สร้างใหม่ 4/4
+
+## ตรวจซ้ำ (Opus)
+- ขาด/spec §7: เพิ่ม `model3d_offset_y`, min y บนพื้น, ปุ่มจัดมุมใหม่, confirm, 1 undo, ข้อความรูปภายนอก แล้ว ✓ · offset อังกฤษใน SensorDetailPage เหลือแค่ "ค่าชดเชย (offset)" ที่ป้ายแรก ✓
+- ข้อ 1: `DELETE_HELP` กลับเป็นประโยคเดิม + "ลบแล้วกู้คืนไม่ได้" ตรงกับ "ลบศูนย์" (ภาพ `admin-sensor-detail-danger-1280/390.png`, `admin-centre-danger-390.png`) ✓
+- ข้อ 2: `modelEdited()` เทียบกับค่าที่ระบบวางให้ (ref `autoModel`) + test อัปโหลดซ้ำไม่ถาม; ภาพ/ข้อความ confirm ขึ้นเฉพาะหลังหมุน 90° + จัดมุมใหม่ (`admin-replace-confirm-text-*.txt`) ✓
+- ข้อ 3: user-guide รวมเป็นย่อหน้าเดียว ✓ · ข้อ 4: commit แก้รอบนี้ไม่เปลี่ยน line ending (diff 29+/7-) ✓ ประวัติเดิมยอมรับ
+- เมนู ⋯ แถวแรก/สุดท้าย ทุกตาราง admin+staff 1280/390 (ภาพใหม่): แถวสุดท้ายเปิดขึ้นบน, ไม่มี scrollbar ในตาราง, หัวตารางอยู่ครบ, เมนูอยู่ในจอ ✓
+- ไม่มี "โซนอันตราย" ใน UI ✓ (มีเฉพาะ test ที่ยืนยันว่าไม่มี)
+- Checks: lint ✓ · npm test ✓ (554 + 740 + 19 = 1313) · build ✓ · E2E ✓ (79 passed) · screenshot spec t19 4/4 ✓
+FINAL: OK
