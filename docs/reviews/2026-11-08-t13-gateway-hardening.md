@@ -23,3 +23,16 @@ E2E รันผ่าน broker ที่เปิด auth จริง, `.env.
 - ไม่มี — ไม่พบส่วนที่ใช้งานไม่ได้ (เทส/ฟีเจอร์) หรือช่อง RBAC/ความปลอดภัยที่เปิดอยู่จริง (ข้อ 1–3 เกิดเฉพาะตอนติดตั้ง production)
 
 Checks (Opus รันเอง): lint ✓ · npm test ✓ (backend 472, frontend 583, simulator 15; ไม่มี test ถูกลบ) · build frontend ✓ · Playwright 38/38 ✓
+
+## Sonnet แก้แล้ว
+- ต้องแก้ 1 (export ทับ passwd) → `renderMosquittoFiles` รับ `existingPasswd`: เก็บบรรทัดที่ไม่ใช่ gateway (ผู้ใช้ backend ฯลฯ) ไว้ แทนที่เฉพาะบรรทัด gateway; ถ้ามี `MQTT_PASSWORD` ใน .env จะเขียนบรรทัด backend (แฮช `$7$`) ให้เอง; CLI อ่าน passwd เดิมก่อนเขียน + ข้อความ next-step ปรับตามจริง; test 4 ตัว (render ×2, CLI ×2); docs §4 อัปเดต
+- ต้องแก้ 2 (mosquitto.conf TLS) → ลบ `allow_anonymous`/`password_file`/`acl_file` ซ้ำออกจากบล็อก 8883 พร้อมคอมเมนต์อธิบาย
+- ต้องแก้ 3 (`reserved_name`) → `POST /gateways/:id/mqtt-password` ตอบ 400 `reserved_name` เมื่อ topic = `MQTT_USERNAME` + test (ไม่มีแถวใน gateway_credentials)
+- ต้องแก้ 4 (docs ค่าซ้ำ) → แก้แถว troubleshooting: dedupe 20 s ใช้เฉพาะค่าซ้ำจาก gateway สองตัว; ค่าค้างที่ Tasmota ส่งทุก 60 s ยังบันทึก และกฎ "เซนเซอร์ออฟไลน์" ไม่เตือน — ให้ตรวจเอง (ยังไม่มีกฎ "ค่าไม่เปลี่ยนนาน")
+- ต้องแก้ 5 (ป้าย) → เปลี่ยน "ใช้ค่าจากตัวนี้" เป็น "gateway หลัก" ในหน้ารายละเอียดเซนเซอร์ + แก้คอมเมนต์/unit test
+- ต้องแก้ 6 (aedes ตัดการเชื่อมต่อ) → ระบุใน docs §4 และ §11 ว่า broker ในตัวแบบเปิด auth ใช้กับ simulator เท่านั้น
+- UI (review ไม่มีหัวข้อนี้ แต่ตรวจภาพเอง 1280×800 / 390×844, admin + staff, ที่ `G:\ITSC\_runs\shots\t13-gateway-hardening`):
+  - การ์ด Gateway ในสถานะระบบคับ (ชื่อ "sim_gw" ตัดบรรทัด, ข้อความรหัสผ่าน 5 บรรทัด, ปุ่มล้นขอบบนมือถือ) → การ์ดกว้างเต็มแถว (ย้ายต่อจาก "การเขียนข้อมูล"), ตารางใช้ `table-stack` + data-label แบบเดียวกับหน้าอื่นบนมือถือ, เซลล์ไม่ตัดบรรทัดบนจอกว้าง, ปุ่ม "เลิกใช้ gateway" (แดง) แยกห่างจากปุ่มปกติ
+  - หน้า centre แสดง MAC ไม่มี colon (`a4c1384167e1`) ต่างจากหน้าเซนเซอร์/รายละเอียด → ใช้ `formatMac` ทุกจุดที่แสดง (รวม confirm/toast) และแก้ test centre ให้ตรง
+
+Checks (Sonnet รันเอง): lint ✓ · npm test ✓ (backend 477, frontend 583, simulator 15) · build frontend ✓ · Playwright 38/38 ✓
