@@ -23,6 +23,24 @@ export default function IncidentsPage() {
   const from = /^\d{1,15}$/.test(params.get('from') ?? '') ? params.get('from') : '';
   const [incidents, setIncidents] = useState(null);
   const [error, setError] = useState(null);
+  // name of the centre in the roomId filter (the archived-centre page links here), so the filter is never invisible
+  const [filterRoom, setFilterRoom] = useState(null);
+
+  useEffect(() => {
+    setFilterRoom(null);
+    if (!roomId) return undefined;
+    let alive = true;
+    apiFetch(`/api/rooms/${roomId}`)
+      .then((d) => alive && setFilterRoom(d.room ?? null))
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [roomId]);
+
+  const clearParam = (key) => () => {
+    const next = new URLSearchParams(params);
+    next.delete(key);
+    setParams(next, { replace: true });
+  };
 
   const setFilter = (key) => (e) => {
     const next = new URLSearchParams(params);
@@ -79,18 +97,18 @@ export default function IncidentsPage() {
           </select>
         </label>
       </div>
+      {roomId && (
+        <p className="text-sm text-slate-600">
+          {`แสดงเฉพาะเหตุการณ์ของศูนย์ ${filterRoom ? roomLabel({ roomName: filterRoom.name, roomArchived: filterRoom.archived_at != null }) : '…'}`}{' '}
+          <button type="button" className="text-sky-700 underline" onClick={clearParam('roomId')}>
+            ล้างตัวกรองศูนย์
+          </button>
+        </p>
+      )}
       {from && (
         <p className="text-sm text-slate-600">
           แสดงเฉพาะเหตุการณ์ตั้งแต่ {formatDateTime(Number(from))}{' '}
-          <button
-            type="button"
-            className="text-sky-700 underline"
-            onClick={() => {
-              const next = new URLSearchParams(params);
-              next.delete('from');
-              setParams(next, { replace: true });
-            }}
-          >
+          <button type="button" className="text-sky-700 underline" onClick={clearParam('from')}>
             ล้างตัวกรองช่วงเวลา
           </button>
         </p>
@@ -101,7 +119,7 @@ export default function IncidentsPage() {
           !error && <LoadingState />
         ) : incidents.length === 0 ? (
           <EmptyState title="ไม่มีเหตุการณ์ตามตัวกรองนี้">
-            {state || type ? 'ลองเปลี่ยนตัวกรองเป็น “ทั้งหมด”' : from ? 'ลองล้างตัวกรองช่วงเวลา' : 'เมื่อระบบตรวจพบความผิดปกติ เหตุการณ์จะแสดงที่นี่'}
+            {state || type ? 'ลองเปลี่ยนตัวกรองเป็น “ทั้งหมด”' : from ? 'ลองล้างตัวกรองช่วงเวลา' : roomId ? 'ลองล้างตัวกรองศูนย์' : 'เมื่อระบบตรวจพบความผิดปกติ เหตุการณ์จะแสดงที่นี่'}
           </EmptyState>
         ) : (
           <>

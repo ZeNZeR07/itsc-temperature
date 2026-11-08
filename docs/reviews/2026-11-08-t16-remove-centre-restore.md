@@ -28,3 +28,10 @@ Checks: lint ✓ · npm test ✓ (476 + 599 + 15) · build ✓ · E2E ✓ 46/46 
 - UI 1 (ลิงก์ "เหตุการณ์ของศูนย์นี้" ชิดกล่องเตือน) → `ArchivedCentre.jsx` ใส่ `block w-fit` ให้ margin ของ `space-y-3` ทำงาน; เพิ่ม assertion ใน `archive.test.jsx` (red → green); ถ่ายภาพซ้ำ `G:\ITSC\_runs\shots\t16-remove-centre-restore\fix-{admin,staff}-{1280,390}-{centre-archived,rooms-list}.png` ระยะห่างถูกต้องแล้ว
 
 Checks: lint ✓ · npm test ✓ (476 + 599 + 15) · build ✓ · E2E ✓ 46/46
+
+## ตรวจซ้ำ (Opus)
+- ต้องแก้ 1–3 และ UI 1 แก้จริงครบ (`errors.js` ไม่มี `not_archived`, comma/ช่องว่างถูก, ลิงก์ `block w-fit` มีระยะห่างจากกล่องเตือนในภาพใหม่) ไม่มี restore/`?archived=1` เหลือใน backend/frontend/e2e (เหลือแค่ label audit เก่า `devices.room.restore`)
+- ภาพใหม่ `G:\ITSC\_runs\shots\t16-remove-centre-restore\final-{admin,staff}-{1280,390}-*.png` (rooms-list, centre1, centre-live, delete-dialog, after-delete-notice, centre-archived, incidents, incidents-archived, incidents-room1, dashboard, reports, history, audit): ไม่มีกล่อง “ศูนย์ที่ลบแล้ว”/ปุ่มกู้คืน, dialog/notice ใช้ถ้อยคำใหม่
+- Opus แก้เพิ่ม: ลิงก์ “เหตุการณ์ของศูนย์นี้” (การกระทำเดียวที่เหลือในหน้าศูนย์ที่ลบ) เปิด `/incidents?roomId=N` แต่หน้าไม่บอกว่ากรองศูนย์อยู่และล้างไม่ได้ (ตัวกรองแสดง “ทั้งหมด” แต่ผลว่าง) → `IncidentsPage` แสดง “แสดงเฉพาะเหตุการณ์ของศูนย์ <ชื่อ> (ลบแล้ว)” + ปุ่ม “ล้างตัวกรองศูนย์” + empty state “ลองล้างตัวกรองศูนย์”; test ใหม่ 2 ตัว (red → green); user-guide อัปเดต
+- Checks: lint ✓ · npm test ✓ (476 + 601 + 15) · build ✓ · E2E ✓ 46/46 (+5 สคริปต์ถ่ายภาพชั่วคราว ลบแล้ว)
+FINAL: OK

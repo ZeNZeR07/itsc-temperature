@@ -62,6 +62,8 @@ beforeEach(() => {
     if (url.endsWith('/notes')) return res(201, { ok: true });
     if (url.startsWith('/api/readings/history')) return res(200, { bucket: 'raw', series: [] });
     if (url === '/api/settings/public') return res(200, { temp_min: 18, temp_max: 26 });
+    if (url === '/api/rooms/7') return res(200, { room: { id: 7, name: 'ศูนย์เก่า', archived_at: 1800000000000 } });
+    if (url === '/api/rooms/1') return res(200, { room: { id: 1, name: 'ห้อง 1', archived_at: null } });
     return res(200, {});
   }));
 });
@@ -199,6 +201,24 @@ test('list: clearing the from filter drops it from the URL and reloads without i
   expect(calls.every((c) => !c.url.includes('from='))).toBe(true);
   expect(calls.some((c) => c.url.includes('roomId=1'))).toBe(true);
   expect(screen.queryByText(/ตั้งแต่/)).not.toBeInTheDocument();
+});
+
+test('list: a centre filter from the URL (archived centre link) is named on the page and can be cleared', async () => {
+  const user = userEvent.setup();
+  listBody = { incidents: [] };
+  render(<MemoryRouter initialEntries={['/incidents?roomId=7']}><IncidentsPage /></MemoryRouter>);
+  expect(await screen.findByText(/แสดงเฉพาะเหตุการณ์ของศูนย์ ศูนย์เก่า \(ลบแล้ว\)/)).toBeInTheDocument();
+  expect(screen.getByText('ลองล้างตัวกรองศูนย์')).toBeInTheDocument();
+  calls.length = 0;
+  await user.click(screen.getByRole('button', { name: 'ล้างตัวกรองศูนย์' }));
+  await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/incidents?') && !c.url.includes('roomId='))).toBe(true));
+  expect(screen.queryByText(/แสดงเฉพาะเหตุการณ์ของศูนย์/)).not.toBeInTheDocument();
+});
+
+test('list: a live centre filter is named without the deleted mark', async () => {
+  render(<MemoryRouter initialEntries={['/incidents?roomId=1']}><IncidentsPage /></MemoryRouter>);
+  expect(await screen.findByText(/แสดงเฉพาะเหตุการณ์ของศูนย์ ห้อง 1/)).toBeInTheDocument();
+  expect(screen.queryByText(/ลบแล้ว/)).not.toBeInTheDocument();
 });
 
 test('list: empty with only the from filter suggests clearing the time filter', async () => {
