@@ -44,6 +44,10 @@ const sensorQuery = z.object({
   state: z.enum(['unassigned', 'active', 'disabled']).optional(),
 });
 
+// ?archived=1 lists the archived (soft-deleted) centres for the restore list — admin only.
+const roomListQuery = z.object({ archived: z.enum(['0', '1']).optional() });
+const emptyBody = z.preprocess((v) => v ?? {}, z.strictObject({}));
+
 const roomFields = {
   name: z.string().trim().min(1).max(100),
   site: z.string().trim().max(100).nullable(),
@@ -92,7 +96,9 @@ const acPatch = z.strictObject({
 
 const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height', 'invalid_facing']);
 
-export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }) {
+const CONFLICTS = new Set(['room_archived', 'already_archived', 'not_archived']);
+
+export function createDevicesRoutes({ devices, roomArchive, audit, requireAuth, requireRole }) {
   const router = Router();
   const admin = [requireAuth, requireRole('admin')];
   const log = (req, action, detail) => audit.write({ userId: req.user.id, ip: req.ip ?? null, action, detail });
@@ -104,12 +110,18 @@ export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }
     } catch (err) {
       if (REPO_ERRORS.has(err.message)) return res.status(400).json({ error: err.message });
       if (err.message === 'not_found') return res.status(404).json({ error: 'not_found' });
+      if (CONFLICTS.has(err.message)) return res.status(409).json({ error: err.message });
       next(err);
     }
   };
-  const roomOr404 = (req, res) => {
+  // `live`: editing endpoints refuse an archived centre (409 room_archived); reads still return it.
+  const roomOr404 = (req, res, { live = false } = {}) => {
     const room = devices.getRoom(req.valid.params.id);
     if (!room) res.status(404).json({ error: 'not_found' });
+    else if (live && room.archived_at != null) {
+      res.status(409).json({ error: 'room_archived' });
+      return null;
+    }
     return room;
   };
 
@@ -118,11 +130,19 @@ export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }
     res.json({ sensors: devices.listSensors({ roomId, state }) });
   });
   router.get('/gateways', requireAuth, (req, res) => res.json({ gateways: devices.listGateways() }));
-  router.get('/rooms', requireAuth, (req, res) => res.json({ rooms: devices.listRooms() }));
+  router.get('/rooms', requireAuth, validate({ query: roomListQuery }), (req, res) => {
+    if (req.valid.query.archived !== '1') return res.json({ rooms: devices.listRooms() });
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    res.json({ rooms: devices.listRooms({ archived: true }) });
+  });
   router.get('/rooms/:id', requireAuth, validate({ params: idParams }), (req, res) => {
     const room = roomOr404(req, res);
     if (room) res.json({ room });
   });
+  // Numbers shown in the "ลบศูนย์" confirm dialog.
+  router.get('/rooms/:id/archive-preview', ...admin, validate({ params: idParams }), guard((req, res) => {
+    res.json(roomArchive.preview(req.valid.params.id));
+  }));
   router.get('/rooms/:id/ac-units', requireAuth, validate({ params: idParams }), (req, res) => {
     if (roomOr404(req, res)) res.json({ acUnits: devices.listAcUnits(req.valid.params.id) });
   });
@@ -151,7 +171,7 @@ export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }
     res.status(201).json({ room });
   });
   router.patch('/rooms/:id', ...admin, validate({ params: idParams, body: roomPatch }), (req, res) => {
-    if (!roomOr404(req, res)) return;
+    if (!roomOr404(req, res, { live: true })) return;
     const acBefore = new Map(devices.listAcUnits(req.valid.params.id).map((a) => [a.id, a]));
     const room = devices.updateRoom(req.valid.params.id, req.valid.body);
     log(req, 'devices.room.update', { id: room.id, fields: Object.keys(req.valid.body) });
@@ -164,14 +184,26 @@ export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }
     res.json({ room });
   });
   router.put('/rooms/:id/hours', ...admin, validate({ params: idParams, body: hoursBody }), (req, res) => {
-    if (!roomOr404(req, res)) return;
+    if (!roomOr404(req, res, { live: true })) return;
     const room = devices.setRoomHours(req.valid.params.id, req.valid.body.hours);
     log(req, 'devices.room.hours', { id: room.id, weekdays: room.hours.map((h) => h.weekday) });
     res.json({ room });
   });
 
+  // Soft delete: the centre is hidden, its sensors unassigned, its open incidents closed. Nothing is deleted.
+  router.post('/rooms/:id/archive', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
+    const { room, closedIncidents, unassignedSensors } = roomArchive.archive(req.valid.params.id, req.user.id);
+    log(req, 'devices.room.archive', { id: room.id, name: room.name, closedIncidents, unassignedSensors });
+    res.json({ room });
+  }));
+  router.post('/rooms/:id/restore', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
+    const room = roomArchive.restore(req.valid.params.id);
+    log(req, 'devices.room.restore', { id: room.id, name: room.name });
+    res.json({ room });
+  }));
+
   router.post('/rooms/:id/ac-units', ...admin, validate({ params: idParams, body: acCreate }), guard((req, res) => {
-    if (!roomOr404(req, res)) return;
+    if (!roomOr404(req, res, { live: true })) return;
     const ac = devices.createAcUnit({ roomId: req.valid.params.id, ...req.valid.body });
     log(req, 'devices.ac.create', { id: ac.id, roomId: ac.room_id, code: ac.code, kind: ac.kind });
     res.status(201).json({ acUnit: ac });

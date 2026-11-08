@@ -4,6 +4,7 @@ import { apiFetch } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
+import { pickRoomId } from '../lib/rooms.js';
 import { formatDate, formatDateTime, formatDayTime, formatTemp } from '../lib/format.js';
 import PageHeader from '../components/PageHeader.jsx';
 import Field, { inputClass } from '../components/Field.jsx';
@@ -54,7 +55,7 @@ export default function HistoryPage() {
       .then((d) => {
         const list = d.rooms ?? [];
         setRooms(list);
-        setRoomId((cur) => cur || (list[0] ? String(list[0].id) : ''));
+        setRoomId((cur) => String(pickRoomId(cur, list) ?? ''));
       })
       .catch(fail);
     apiFetch('/api/sensors')

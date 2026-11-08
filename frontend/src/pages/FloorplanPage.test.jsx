@@ -65,6 +65,13 @@ test('viewer sees the plan but no editor toolbar', async () => {
   expect(screen.queryByRole('button', { name: 'วางแอร์' })).not.toBeInTheDocument();
 });
 
+test('a centre in the URL that was deleted (archived) falls back to the first live centre', async () => {
+  render(<MemoryRouter initialEntries={['/floorplan?roomId=9']}><FloorplanPage /></MemoryRouter>);
+  await screen.findByTestId('ac-pin');
+  expect(screen.getByRole('combobox', { name: 'เลือกห้อง' })).toHaveValue('1');
+  expect(calls.some((c) => c.url.includes('/api/rooms/1/'))).toBe(true);
+});
+
 test('admin places a sensor: after บันทึก, PATCH with x_m = 11.94 and the chosen sensor', async () => {
   const user = userEvent.setup();
   const { container } = render(<MemoryRouter><FloorplanPage /></MemoryRouter>);

@@ -86,6 +86,17 @@ test('list shows Thai state labels', async () => {
   }
 });
 
+test('incidents of a deleted centre keep its name marked "(ลบแล้ว)", in the list and on the detail page', async () => {
+  const gone = { ...base.target, roomName: 'ห้องเก่า', roomArchived: true };
+  listBody = { incidents: [{ ...base, id: 5, state: 'resolved', target: gone }] };
+  incident = { ...base, state: 'resolved', target: gone };
+  const { unmount } = render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  expect(await screen.findByText('ห้องเก่า (ลบแล้ว)')).toBeInTheDocument();
+  unmount();
+  renderDetail();
+  expect(await screen.findByText('ห้องเก่า (ลบแล้ว)')).toBeInTheDocument();
+});
+
 test('state filter is sent to the API', async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><IncidentsPage /></MemoryRouter>);

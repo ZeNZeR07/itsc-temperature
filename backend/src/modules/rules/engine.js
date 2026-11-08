@@ -120,7 +120,7 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
 
   function evaluateEstimates({ roomId, tsMin }) {
     const room = devices.getRoom(roomId);
-    if (!room) return;
+    if (!room || room.archived_at != null) return; // archived centre: no AC rules
     const acs = devices.listAcUnits(roomId);
     const estById = new Map(acs.length ? acq.estimates.all(tsMin, roomId).map((r) => [r.ac_id, r]) : []);
     if (!estById.size) return; // no estimates (no online sensors) -> never evaluate
@@ -167,7 +167,9 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       offline: loadRule('sensor_offline'),
       battery: loadRule('low_battery'),
     };
+    const liveRooms = new Set(devices.listRooms().map((r) => r.id));
     for (const sensor of devices.listSensors({ state: 'active' })) {
+      if (!liveRooms.has(sensor.room_id)) continue; // a sensor of an archived centre is not evaluated
       const detail = { roomId: sensor.room_id };
       if (rules.temp) {
         const row = q.minuteAvg.get(sensor.id, tsMin);

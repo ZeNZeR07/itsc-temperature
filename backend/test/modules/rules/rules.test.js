@@ -106,6 +106,16 @@ test('unassigned sensors are not evaluated', () => {
   expect(e.signals.filter((x) => x.targetKind === 'sensor')).toHaveLength(0);
 });
 
+test('sensors still pointing at an archived centre are not evaluated', () => {
+  const e = setup();
+  e.db.prepare('UPDATE rooms SET archived_at = 1 WHERE id = 1').run();
+  const eng = e.mk();
+  const base = e.clock.now();
+  e.addRaw(base);
+  for (let i = 0; i < 5; i++) { e.addMinute(base + i * 60000, 30); eng.evaluateMinute(base + i * 60000); }
+  expect(e.signals.filter((x) => x.targetKind === 'sensor')).toHaveLength(0);
+});
+
 test('counters survive an engine restart (Review Focus 2)', () => {
   const e = setup();
   const base = e.clock.now();

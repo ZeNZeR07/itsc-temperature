@@ -26,7 +26,14 @@ export function createDevicesRepo(db, { clock }) {
     sensorGw: db.prepare('UPDATE sensors SET gateway_id = ? WHERE id = ?'),
     sensorOffset: db.prepare('UPDATE sensors SET offset_c = ?, calibrated_at = ? WHERE id = ?'),
     roomById: db.prepare('SELECT * FROM rooms WHERE id = ?'),
-    roomList: db.prepare('SELECT * FROM rooms ORDER BY id'),
+    roomList: db.prepare('SELECT * FROM rooms WHERE archived_at IS NULL ORDER BY id'),
+    roomListArchived: db.prepare('SELECT * FROM rooms WHERE archived_at IS NOT NULL ORDER BY archived_at DESC, id DESC'),
+    roomArchive: db.prepare('UPDATE rooms SET archived_at = ? WHERE id = ?'),
+    roomRestore: db.prepare('UPDATE rooms SET archived_at = NULL WHERE id = ?'),
+    roomSensorsUnassign: db.prepare(`UPDATE sensors SET room_id = NULL, x_m = NULL, y_m = NULL,
+      state = CASE WHEN state = 'disabled' THEN 'disabled' ELSE 'unassigned' END WHERE room_id = ?`),
+    roomSensorCount: db.prepare('SELECT COUNT(*) AS n FROM sensors WHERE room_id = ?'),
+    roomAcCount: db.prepare('SELECT COUNT(*) AS n FROM ac_units WHERE room_id = ? AND active = 1'),
     roomInsert: db.prepare(`INSERT INTO rooms(name, site, width_m, depth_m, height_m)
       VALUES (@name, @site, @width_m, @depth_m, @height_m)`),
     hoursOf: db.prepare('SELECT weekday, open_time, close_time FROM room_hours WHERE room_id = ? ORDER BY weekday'),
@@ -53,6 +60,12 @@ export function createDevicesRepo(db, { clock }) {
     q.hoursClear.run(roomId);
     for (const h of hours) q.hoursInsert.run(roomId, h.weekday, h.open_time, h.close_time);
   });
+
+  // A sensor can only be put into a live centre; an unknown id is room_not_found (callers), an archived one room_archived.
+  function assertAssignable(roomId) {
+    const room = q.roomById.get(roomId);
+    if (room?.archived_at != null) throw new Error('room_archived');
+  }
 
   function checkInRoom(roomId, x, y) {
     if (x == null || y == null) return;
@@ -88,6 +101,7 @@ export function createDevicesRepo(db, { clock }) {
     // Admin pre-registration (name + MAC, optional centre). Data with this MAC later lands on this row via ensureSensor.
     createSensor({ mac, name, roomId = null }) {
       if (q.sensorByMac.get(mac)) throw new Error('mac_taken');
+      if (roomId != null) assertAssignable(roomId);
       const state = roomId == null ? 'unassigned' : 'active';
       return getSensor(Number(q.sensorCreate.run(mac, name, roomId, state).lastInsertRowid));
     },
@@ -105,7 +119,10 @@ export function createDevicesRepo(db, { clock }) {
       if (!cur) throw new Error('not_found');
       const next = { ...cur };
       if (patch.name !== undefined) next.name = patch.name;
-      if (patch.roomId !== undefined) next.room_id = patch.roomId;
+      if (patch.roomId !== undefined) {
+        if (patch.roomId != null && patch.roomId !== cur.room_id) assertAssignable(patch.roomId);
+        next.room_id = patch.roomId;
+      }
       if (patch.x_m !== undefined) next.x_m = patch.x_m;
       if (patch.y_m !== undefined) next.y_m = patch.y_m;
       if (patch.state !== undefined) next.state = patch.state;
@@ -120,8 +137,16 @@ export function createDevicesRepo(db, { clock }) {
       q.sensorOffset.run(offsetC, at, id);
     },
 
-    listRooms: () => q.roomList.all().map(withHours),
+    // Live centres only by default; { archived: true } returns only the archived ones (newest archived first).
+    listRooms: ({ archived = false } = {}) => (archived ? q.roomListArchived : q.roomList).all().map(withHours),
+    // Returns archived rooms too (archived_at set) so history pages keep working by URL.
     getRoom,
+    // Soft delete helpers — orchestrated (incidents, audit) by devices/archive.js.
+    markRoomArchived(id, at) { q.roomArchive.run(at, id); return getRoom(id); },
+    markRoomRestored(id) { q.roomRestore.run(id); return getRoom(id); },
+    // Sensors leave the centre but keep readings + calibration; their position belonged to the plan, so it is cleared.
+    unassignRoomSensors: (id) => q.roomSensorsUnassign.run(id).changes,
+    roomCounts: (id) => ({ sensors: q.roomSensorCount.get(id).n, acUnits: q.roomAcCount.get(id).n }),
     createRoom({ hours = [], ...r }) {
       return db.transaction(() => {
         const info = q.roomInsert.run({ site: null, ...r });

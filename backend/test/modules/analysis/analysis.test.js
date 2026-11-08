@@ -99,3 +99,13 @@ test('sensors without coordinates or not active are ignored; minute.closed trigg
   expect(rows.every((r) => r.est_temp === 22)).toBe(true);
   e.est.stop();
 });
+
+test('archived centre is skipped by the estimator (no rows, no event) even if a sensor still points at it', () => {
+  const e = setup();
+  const s = e.mk('a1', 6, 3);
+  e.addMin(s.id, 60000, 24);
+  e.db.prepare('UPDATE rooms SET archived_at = 1 WHERE id = 1').run();
+  e.est.onMinute({ tsMin: 60000 });
+  expect(e.db.prepare('SELECT COUNT(*) c FROM ac_estimates_1m').get().c).toBe(0);
+  expect(e.events).toHaveLength(0);
+});

@@ -22,6 +22,8 @@ const ACTION_LABEL = {
   'devices.room.create': 'เพิ่มศูนย์',
   'devices.room.update': 'แก้ไขข้อมูลศูนย์',
   'devices.room.hours': 'แก้ไขเวลาเปิด-ปิดศูนย์',
+  'devices.room.archive': 'ลบศูนย์',
+  'devices.room.restore': 'กู้คืนศูนย์',
   'devices.ac.create': 'เพิ่มแอร์',
   'devices.ac.update': 'แก้ไขแอร์',
   'devices.ac.delete': 'ปิดใช้แอร์',

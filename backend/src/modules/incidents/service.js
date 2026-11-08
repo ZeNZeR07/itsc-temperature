@@ -13,6 +13,9 @@ const ROOM_EXPR = `CASE i.target_kind
   WHEN 'ac' THEN (SELECT room_id FROM ac_units WHERE id = i.target_id)
   WHEN 'ac_zone' THEN (SELECT room_id FROM ac_units WHERE id = i.target_id)
   ELSE NULL END`;
+// A sensor that was unassigned (its centre was archived) falls back to the centre recorded when the incident opened.
+const ROOM_OF = `COALESCE(${ROOM_EXPR}, CASE WHEN i.target_kind IN ('sensor','ac','ac_zone') AND json_valid(i.detail)
+  THEN json_extract(i.detail, '$.roomId') END)`;
 
 function parseDetail(row) {
   if (!row) return row;
@@ -32,9 +35,11 @@ export function createIncidentsService({ db, bus, clock }) {
     openForReminder: db.prepare("SELECT * FROM incidents WHERE state = 'open'"),
     rule: db.prepare('SELECT repeat_max, repeat_interval_min FROM alert_rules WHERE rule_key = ?'),
     bump: db.prepare('UPDATE incidents SET notify_count = notify_count + 1, last_notified_at = ? WHERE id = ?'),
-    sensor: db.prepare('SELECT s.name, s.room_id, r.name AS room_name FROM sensors s LEFT JOIN rooms r ON r.id = s.room_id WHERE s.id = ?'),
+    sensor: db.prepare('SELECT s.name, s.room_id, r.name AS room_name, r.archived_at FROM sensors s LEFT JOIN rooms r ON r.id = s.room_id WHERE s.id = ?'),
+    roomById: db.prepare('SELECT id, name, archived_at FROM rooms WHERE id = ?'),
+    activeOfRoom: db.prepare(`SELECT i.id FROM incidents i WHERE i.state IN ${ACTIVE} AND ${ROOM_OF} = ? ORDER BY i.id`),
     gateway: db.prepare('SELECT name FROM gateways WHERE id = ?'),
-    ac: db.prepare('SELECT a.name, a.code, a.room_id, r.name AS room_name FROM ac_units a LEFT JOIN rooms r ON r.id = a.room_id WHERE a.id = ?'),
+    ac: db.prepare('SELECT a.name, a.code, a.room_id, r.name AS room_name, r.archived_at FROM ac_units a LEFT JOIN rooms r ON r.id = a.room_id WHERE a.id = ?'),
     acById: db.prepare('SELECT id, code, name, room_id, x_m, y_m FROM ac_units WHERE id = ?'),
     roomSensors: db.prepare(`SELECT id, name, x_m, y_m FROM sensors
       WHERE room_id = ? AND state = 'active' AND x_m IS NOT NULL AND y_m IS NOT NULL`),
@@ -102,16 +107,21 @@ export function createIncidentsService({ db, bus, clock }) {
 
   function targetInfo(inc) {
     const detail = inc.detail ? JSON.parse(inc.detail) : {};
-    let t = { name: null, roomId: null, roomName: null };
+    let t = { name: null, roomId: null, roomName: null, roomArchived: false };
     if (inc.target_kind === 'sensor') {
       const s = q.sensor.get(inc.target_id);
-      if (s) t = { name: s.name, roomId: s.room_id, roomName: s.room_name };
+      if (s) t = { name: s.name, roomId: s.room_id, roomName: s.room_name, roomArchived: s.archived_at != null };
+      // unassigned when its centre was archived: the centre it belonged to when the incident opened
+      if (s && s.room_id == null && detail.roomId != null) {
+        const r = q.roomById.get(detail.roomId);
+        if (r) t = { ...t, roomId: r.id, roomName: r.name, roomArchived: r.archived_at != null };
+      }
     } else if (inc.target_kind === 'gateway') {
       const g = q.gateway.get(inc.target_id);
       if (g) t.name = g.name;
     } else {
       const a = q.ac.get(inc.target_id);
-      if (a) t = { name: inc.target_kind === 'ac_zone' && detail.codes ? detail.codes : a.code, roomId: a.room_id, roomName: a.room_name };
+      if (a) t = { name: inc.target_kind === 'ac_zone' && detail.codes ? detail.codes : a.code, roomId: a.room_id, roomName: a.room_name, roomArchived: a.archived_at != null };
     }
     return t;
   }
@@ -181,6 +191,20 @@ export function createIncidentsService({ db, bus, clock }) {
     },
     onSignal,
     tickReminders,
+    // Archiving a centre: every still-active incident of it is closed as 'resolved' by the admin with `note`.
+    // Deliberately no incident.notify (no Telegram message). Returns the closed ids. Call before the sensors are unassigned.
+    closeForRoom(roomId, userId, note) {
+      const ids = q.activeOfRoom.all(roomId).map((r) => r.id);
+      db.transaction(() => {
+        for (const id of ids) {
+          q.setState.run('resolved', clock.now(), id);
+          log(id, userId, 'resolved', note);
+        }
+      })();
+      for (const id of ids) changed(id, 'resolved');
+      return ids;
+    },
+    countActiveForRoom: (roomId) => q.activeOfRoom.all(roomId).length,
     requestTechnician: (id, userId, note) => transition(id, userId, ['open'], 'technician_requested', 'technician_requested', note),
     resolve: (id, userId, note) => transition(id, userId, ['open', 'technician_requested'], 'resolved', 'resolved', note),
     addNote(id, userId, note) {
@@ -195,7 +219,7 @@ export function createIncidentsService({ db, bus, clock }) {
       if (state === 'active') where.push("i.state IN ('open','technician_requested')");
       else if (state) { where.push('i.state = @state'); args.state = state; }
       if (type) { where.push('i.type = @type'); args.type = type; }
-      if (roomId !== undefined) { where.push(`${ROOM_EXPR} = @roomId`); args.roomId = roomId; }
+      if (roomId !== undefined) { where.push(`${ROOM_OF} = @roomId`); args.roomId = roomId; }
       if (from !== undefined) { where.push('i.opened_at >= @from'); args.from = from; }
       if (to !== undefined) { where.push('i.opened_at < @to'); args.to = to; }
       if (before !== undefined) { where.push('i.opened_at < @before'); args.before = before; }

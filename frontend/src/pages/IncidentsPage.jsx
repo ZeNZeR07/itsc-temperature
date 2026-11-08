@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { ESTIMATE_NOTE, formatAgo, formatDateTime } from '../lib/format.js';
+import { roomLabel } from '../lib/rooms.js';
 import { STATE_LABEL, TYPE_TITLE, formatTriggerValue, isAcIncident, stateLabel, stateTone, targetName, typeTitle } from '../lib/incidents.js';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -115,7 +116,7 @@ export default function IncidentsPage() {
                       <Link className="font-medium text-sky-700 underline" to={`/incidents/${i.id}`}>{typeTitle(i.type)}</Link>
                     </td>
                     <td data-label="เป้าหมาย">{targetName(i)}</td>
-                    <td data-label="ห้อง">{i.target?.roomName ?? '-'}</td>
+                    <td data-label="ห้อง">{roomLabel(i.target)}</td>
                     <td data-label="ค่า" title={isAcIncident(i.type) ? ESTIMATE_NOTE : undefined}>{formatTriggerValue(i.type, i.trigger_value)}</td>
                     <td data-label="เปิดเมื่อ">
                       {formatDateTime(i.opened_at)}

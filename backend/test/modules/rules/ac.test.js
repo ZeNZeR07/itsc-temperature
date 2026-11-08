@@ -211,3 +211,11 @@ test('hours: a closed Sunday runs neither A nor C', () => {
   c.feed(Date.UTC(2026, 10, 8, 2, 0), [25, 25, 27.5, 25]); // Sun 09:00
   expect(c.only('ac_slow_cooldown')).toHaveLength(0);
 });
+
+test('archived centre: AC rules are not evaluated and emit nothing', () => {
+  const e = setup();
+  e.devices.markRoomArchived(1, 1);
+  for (let i = 0; i < 40; i++) e.feed(TUE_10_BKK + i * MIN, [24, 26, 24, 24]);
+  expect(e.signals).toEqual([]);
+  expect(e.db.prepare("SELECT COUNT(*) AS n FROM rule_state WHERE target_kind = 'ac'").get().n).toBe(0);
+});

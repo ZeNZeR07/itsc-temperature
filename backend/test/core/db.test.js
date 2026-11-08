@@ -140,12 +140,27 @@ test('006_ac_kind: existing ACs become cassette with no facing/height; kind is r
   for (const f of fs.readdirSync(migDir).filter((f) => f < '006')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
   const db = openDb(':memory:');
   runMigrations(db, tmp);
-  expect(runMigrations(db)).toEqual(['006_ac_kind.sql']);
+  expect(runMigrations(db).slice(0, 1)).toEqual(['006_ac_kind.sql']);
   const rows = db.prepare('SELECT kind, facing_deg, mount_height_m FROM ac_units').all();
   expect(rows).toHaveLength(4);
   for (const r of rows) expect(r).toEqual({ kind: 'cassette', facing_deg: null, mount_height_m: null });
   const ins = db.prepare('INSERT INTO ac_units(room_id, code, x_m, y_m, kind) VALUES (1, ?, 1, 1, ?)');
   expect(() => ins.run('W', 'wall')).not.toThrow();
   expect(() => ins.run('X', 'window')).toThrow();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('007_room_archive adds rooms.archived_at (NULL for existing centres)', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const migDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migrations');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-'));
+  for (const f of fs.readdirSync(migDir).filter((f) => f < '007')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
+  const db = openDb(':memory:');
+  runMigrations(db, tmp);
+  expect(runMigrations(db)).toEqual(['007_room_archive.sql']);
+  expect(db.prepare('SELECT id, archived_at FROM rooms').all()).toEqual([{ id: 1, archived_at: null }]);
   fs.rmSync(tmp, { recursive: true, force: true });
 });

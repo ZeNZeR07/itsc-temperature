@@ -50,8 +50,10 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
 
   router.get('/reports/summary.pdf', requireAuth, requireRole('viewer', 'staff', 'admin'), validate({ query: pdfQuery }), async (req, res) => {
     const { roomId, from, to } = req.valid.query;
-    const room = devices.getRoom(roomId);
-    if (!room) return res.status(404).json({ error: 'room_not_found' });
+    const found = devices.getRoom(roomId);
+    if (!found) return res.status(404).json({ error: 'room_not_found' });
+    // an archived (deleted) centre keeps its history reports, labelled as such
+    const room = found.archived_at != null ? { ...found, name: `${found.name} (ลบแล้ว)` } : found;
     const tempMin = settings.get('temp_min');
     const tempMax = settings.get('temp_max');
     const perSensor = [];

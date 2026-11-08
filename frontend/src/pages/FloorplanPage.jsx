@@ -20,6 +20,7 @@ import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { NARROW_QUERY, useMediaQuery } from '../hooks/useMediaQuery.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { roomNoDataReason } from '../lib/acReason.js';
+import { pickRoomId } from '../lib/rooms.js';
 
 // three.js is large: only load it when someone opens the 3D view.
 const Plan3D = lazy(() => import('../floorplan/Plan3D.jsx'));
@@ -68,7 +69,7 @@ export default function FloorplanPage() {
         .then((d) => {
           const list = d.rooms ?? [];
           setRooms(list);
-          setRoomId((cur) => cur ?? list[0]?.id ?? null);
+          setRoomId((cur) => pickRoomId(cur, list));
           return list;
         })
         .catch(() => []),

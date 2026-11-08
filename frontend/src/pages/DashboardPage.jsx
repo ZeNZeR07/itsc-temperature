@@ -4,6 +4,7 @@ import { apiFetch } from '../api.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { formatAgo, formatDateTime, formatPercent, formatRange, formatTemp, formatTime, NO_DATA } from '../lib/format.js';
+import { pickRoomId } from '../lib/rooms.js';
 import KpiCard from '../dashboard/KpiCard.jsx';
 import SensorCard, { STATUS_BADGE, sensorStatus } from '../dashboard/SensorCard.jsx';
 import TrendChart from '../dashboard/TrendChart.jsx';
@@ -71,7 +72,7 @@ export default function DashboardPage() {
       .then((d) => {
         const list = d.rooms ?? [];
         setRooms(list);
-        if (list.length) setRoomId((cur) => cur ?? list[0].id);
+        setRoomId((cur) => pickRoomId(cur, list));
       })
       .catch(() => setError(LOAD_ERROR));
   }, []);

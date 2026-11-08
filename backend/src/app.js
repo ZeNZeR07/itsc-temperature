@@ -25,6 +25,7 @@ import { createNotificationQueue } from './modules/notifier/queue.js';
 import { createNotifierRoutes } from './modules/notifier/routes.js';
 
 import { createDevicesRoutes } from './modules/devices/routes.js';
+import { createRoomArchive } from './modules/devices/archive.js';
 import { createCalibrationService } from './modules/calibration/service.js';
 import { createCalibrationRoutes } from './modules/calibration/routes.js';
 import { createReportsRoutes } from './modules/reports/routes.js';
@@ -51,6 +52,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   const devices = createDevicesRepo(db, { clock });
   // Not started here: the runtime owns the rule/reminder subscriptions, routes only use transitions.
   const incidents = createIncidentsService({ db, bus, clock });
+  const roomArchive = createRoomArchive({ db, devices, incidents, clock });
   // The queue is a stateless DB wrapper; the sender only exists once the runtime has started.
   const notifierQueue = createNotificationQueue({ db, clock });
   let notifierSender = null;
@@ -94,7 +96,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
     settings, queue: notifierQueue, config, audit, getSender: () => notifierSender, requireAuth, requireRole,
   }));
   api.use(createReadingsRoutes({ readings, requireAuth, requireRole }));
-  api.use(createDevicesRoutes({ devices, audit, requireAuth, requireRole }));
+  api.use(createDevicesRoutes({ devices, roomArchive, audit, requireAuth, requireRole }));
   api.use('/calibration', createCalibrationRoutes({ calibration, readings, audit, requireAuth, requireRole }));
   api.use(createReportsRoutes({ readings, devices, audit, requireAuth, requireRole, db, settings, clock, timezone: config.timezone }));
   api.use(createFloorplanRoutes({ devices, audit, config, requireAuth, requireRole }));
