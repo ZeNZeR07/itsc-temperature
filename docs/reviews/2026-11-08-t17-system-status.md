@@ -1,0 +1,31 @@
+VERDICT: NEEDS_FIXES
+
+# Review t17-system-status (Opus, 2026-11-08)
+Scope: there are **no commits after 554c792**. The implementer (Sonnet) hit the usage limit, so all t17 work is **uncommitted** in the working tree (16 modified files + 7 new ones). I reviewed that working tree.
+
+## Missing
+- **3c "ลบ gateway" is not implemented.** Missing: the endpoint, revoking MQTT credentials, closing open incidents, unlinking sensors, the "⋯" menu with a type-the-name confirm and "cannot be undone" text. The page still has "เลิกใช้ gateway", the "gateway ที่เลิกใช้แล้ว" list, the "กลับมาใช้" button, `POST /api/gateways/:id/restore`, auto-revive in `devices/repo.js:156-167` + `ingest/service.js:12,81`, and `useSystemStatus.js` still listens for `gateway:revived`.
+- Docs not updated: `docs/user-guide.md:201-203` still say actions are in the Gateway card and describe เลิกใช้/กลับมาใช้. The spec is not updated. Audit labels `AuditPage.jsx:27-29` still say "เลิกใช้/นำกลับมาใช้".
+- No E2E for deleting a gateway (a deleted gateway's MQTT login is refused, and its topic comes back as a new unknown gateway).
+
+## Must fix
+1. Line endings: 16 files were changed LF→CRLF (`git diff --stat` +2162/-1720, the real change is only +739/-297). Convert back to LF before committing.
+2. `e2e/tests/zz-shots.spec.js` is a screenshot script with an absolute path `G:/ITSC/_runs` that adds 6 gateways to the shared E2E DB. Move it out of the repo (into `_runs`). Do not commit `AGENTS.md` (not part of this task).
+3. `notifier/telegram.js:12-15`: `lastSentAt`/`lastError` live in memory only, the same class of bug as backup. After every restart the card says "ยังไม่เคยส่ง". Fall back to the newest `sent_at` in the queue table.
+4. `SystemPage.jsx` (parts → gateway level): a gateway that was added but never sent data (waiting for install) turns the card and banner red. Suggest: gateways with no `last_seen` count as warning ("รอติดตั้ง"), not error.
+5. `storage/backup.js` `runOnce`: the 02:30 schedule and the catch-up run do not check `running`, so they can run at the same time as "Backup ตอนนี้". Skip/wait when `running`.
+6. `SystemPage.jsx` GatewayCard: delete the `retired` line ("เลิกใช้แล้ว n ตัว") along with retire.
+7. The "snapshot writes BOM csv…" test in `storage.test.js` timed out at 5 s in the full `npm test` run (passes when run alone). Give it a timeout or make it faster.
+
+## UI (screenshots in G:\ITSC\_runs\shots\t17-system-status)
+Pages checked: /admin/system, /admin/gateways (+⋯ menu), /admin/sensors, /admin/sensors/:id, /admin/rooms/1, /admin/audit; admin and staff; 1280 and 390.
+1. `admin-desktop-system.png`: the Gateway card list is cut off mid-row ("ได้ยินเซนเซอร์ 0 ตัว" is half hidden) with no scroll cue. Add a fade/shadow at the bottom or align the max-h to whole rows.
+2. `admin-desktop-gateways(-menu).png` and mobile: still shows "เลิกใช้ gateway" + the "gateway ที่เลิกใช้แล้ว"/"กลับมาใช้" list. Change to "ลบ gateway" per 3c and remove that list.
+3. `admin-desktop-gateways.png`: the "รหัสผ่าน MQTT" column repeats the header in every row ("ตั้งรหัสผ่าน MQTT แล้ว"/"ยังไม่ตั้งรหัสผ่าน MQTT"). Use a short badge "ตั้งแล้ว"/"ยังไม่ตั้ง" so it matches the "ยังไม่ตั้งรหัส" badge in the card.
+4. `admin-desktop-sensor-detail.png`: "Gateway ที่ได้ยินเซนเซอร์นี้" shows the topic, not the display name (`gwLabel`), and does not link to /admin/gateways. That is inconsistent with the new page.
+5. OK: the 3×2 grid order is correct, equal height, the banner links highlight, the phone shows 5 + "ดูทั้งหมด (7)", staff have no buttons, viewer has no access.
+
+## Opus fixed
+Nothing (the 4 checks pass; no RBAC hole in the new code: POST /system/backup is admin-only + audited).
+
+Checks (uncommitted working tree): lint ✓ · npm test ✓ 621+491+15 (1 flaky timeout, passes on rerun) · build ✓ · E2E 54/54 ✓
