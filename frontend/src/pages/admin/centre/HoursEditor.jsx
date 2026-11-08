@@ -12,6 +12,29 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', re
   const update = (weekday, patch) => onChange(rows.map((r) => (r.weekday === weekday ? { ...r, ...patch } : r)));
   const openCount = rows.filter((r) => r.open).length;
 
+  if (readOnly) {
+    // viewers/staff: plain text, not greyed-out form controls that look editable
+    return (
+      <div className="space-y-2">
+        <table className="data-table table-stack" aria-label="เวลาเปิด-ปิดแต่ละวัน">
+          <thead><tr><th>วัน</th><th>เวลาทำการ</th></tr></thead>
+          <tbody>
+            {rows.map((r) => {
+              const day = WEEKDAYS.find((d) => d.weekday === r.weekday).name;
+              return (
+                <tr key={r.weekday} data-testid={`hours-row-${r.weekday}`} className={r.open ? undefined : 'text-slate-500'}>
+                  <td data-label="วัน" className="font-medium text-slate-800">{day}</td>
+                  <td data-label="เวลาทำการ">{r.open ? `${r.open_time}–${r.close_time}` : 'ปิด'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <HoursNote />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2">
       <table className="data-table table-stack" aria-label="เวลาเปิด-ปิดแต่ละวัน">
@@ -85,11 +108,17 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', re
       {openCount === 0 && (
         <p className="text-xs font-medium text-amber-800">ศูนย์ปิดทุกวัน — กฎแจ้งเตือนแอร์ที่ใช้เวลาเปิดทำการจะไม่ทำงาน</p>
       )}
-      <p className="text-xs text-slate-500">
-        เวลาตามเวลาไทย ช่วงเวลาต้องจบภายในวันเดียวกัน · กฎ “โซนแอร์ร้อนกว่าโซนอื่น” ตรวจเฉพาะช่วงเปิดทำการ และกฎ
-        “ห้องเย็นช้าหลังเปิดแอร์” นับเวลาจากเวลาเปิดของแต่ละวัน
-      </p>
+      <HoursNote />
     </div>
+  );
+}
+
+function HoursNote() {
+  return (
+    <p className="text-xs text-slate-500">
+      เวลาตามเวลาไทย ช่วงเวลาต้องจบภายในวันเดียวกัน · กฎ “โซนแอร์ร้อนกว่าโซนอื่น” ตรวจเฉพาะช่วงเปิดทำการ และกฎ
+      “ห้องเย็นช้าหลังเปิดแอร์” นับเวลาจากเวลาเปิดของแต่ละวัน
+    </p>
   );
 }
 

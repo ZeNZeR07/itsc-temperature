@@ -69,7 +69,7 @@ export function Wizard({ sensors, initialSensorId, onApplied, blockedReason }) {
     setError(null);
     try {
       await apiFetch(`/api/calibration/sessions/${session.id}/${action}`, { method: 'POST' });
-      setDone(action === 'apply' ? 'นำค่า offset ไปใช้แล้ว' : 'ยกเลิก Calibration แล้ว');
+      setDone(action === 'apply' ? 'นำค่า offset ไปใช้แล้ว' : 'ยกเลิกการสอบเทียบแล้ว');
       setSession(null);
       if (action === 'apply') onApplied?.();
     } catch (err) {
@@ -103,12 +103,12 @@ export function Wizard({ sensors, initialSensorId, onApplied, blockedReason }) {
             </label>
           )}
           <button type="button" onClick={start} disabled={!sensorId || !!session || !!blockedReason} className="rounded bg-sky-600 text-white px-3 py-1 disabled:opacity-50">
-            เริ่ม Calibration
+            เริ่มสอบเทียบ
           </button>
         </div>
         {chosen && <p className="text-sm mt-2">{`offset ปัจจุบัน: ${fmt2(chosen.offset_c ?? 0)} °C`}</p>}
         <p className="text-xs text-slate-500 mt-1">
-          ไม่จำเป็นต้อง Calibration — เซนเซอร์ใช้งานได้ทันทีด้วย offset = 0 · offset คือค่าที่ระบบบวกเพิ่มให้ค่าจากเซนเซอร์ก่อนแสดงผล
+          ไม่จำเป็นต้องสอบเทียบ — เซนเซอร์ใช้งานได้ทันทีด้วย offset = 0 · offset คือค่าที่ระบบบวกเพิ่มให้ค่าจากเซนเซอร์ก่อนแสดงผล
         </p>
       </section>
 
@@ -276,7 +276,7 @@ export default function CalibrationPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="สอบเทียบเซนเซอร์ (Calibration)"
+        title="สอบเทียบเซนเซอร์"
         description="เทียบค่าเซนเซอร์กับเทอร์โมมิเตอร์อ้างอิงเพื่อหาค่า offset หรือเปรียบเทียบเซนเซอร์ที่วางชิดกัน"
       />
       {error && <Notice tone="error" onRetry={load}>{error}</Notice>}

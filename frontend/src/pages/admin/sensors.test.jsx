@@ -170,7 +170,7 @@ test('detail raw tab loads /raw?hours= and shows raw and corrected values', asyn
 
 test('detail calibration tab pre-selects the sensor and shows history', async () => {
   renderAt('/admin/sensors/2?tab=calibration');
-  expect(await screen.findByRole('button', { name: 'เริ่ม Calibration' })).toBeEnabled();
+  expect(await screen.findByRole('button', { name: 'เริ่มสอบเทียบ' })).toBeEnabled();
   expect(await screen.findByText('นำไปใช้แล้ว')).toBeInTheDocument();
 });
 
@@ -201,7 +201,7 @@ test('renaming only keeps the floor-plan position', async () => {
 test('calibration tab warns and blocks start while the sensor has sent no data yet', async () => {
   renderAt('/admin/sensors/3?tab=calibration');
   expect(await screen.findByText(/ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้/)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'เริ่ม Calibration' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'เริ่มสอบเทียบ' })).toBeDisabled();
   expect(screen.queryByLabelText('เลือกเซนเซอร์')).not.toBeInTheDocument();
 });
 

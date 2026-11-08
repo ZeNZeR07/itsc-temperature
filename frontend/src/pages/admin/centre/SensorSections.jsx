@@ -76,7 +76,7 @@ function SensorRowActions({ room, sensor, canEdit, onMoveOut, onChanged }) {
       <RowMenu
         label={`เมนูเพิ่มเติม ${sensor.name}`}
         items={[
-          { label: canEdit ? 'Calibration' : 'ประวัติสอบเทียบ', to: `${base}?tab=calibration` },
+          { label: canEdit ? 'สอบเทียบ' : 'ประวัติสอบเทียบ', to: `${base}?tab=calibration` },
           { label: 'ข้อมูลดิบ', to: `${base}?tab=raw` },
           canEdit && { label: sw.label, onClick: sw.toggle, disabled: sw.busy },
           canEdit && { label: 'ย้ายออกจากศูนย์', onClick: onMoveOut, danger: true },
@@ -229,7 +229,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
             <p>ขั้นต่อไป: วางตำแหน่งเซนเซอร์บนผังห้อง เพื่อให้แผนที่ความร้อนและการวิเคราะห์แอร์ใช้ค่าจากเซนเซอร์นี้ได้</p>
             <div className="flex flex-wrap gap-2">
               <Link to={`/floorplan?roomId=${room.id}&placeSensor=${added.id}`} className="rounded-md bg-sky-600 text-white px-3 py-1 font-medium hover:bg-sky-700">วางบนผังตอนนี้</Link>
-              <Link to={`/admin/sensors/${added.id}?tab=calibration`} className="rounded-md border border-slate-300 bg-white px-3 py-1 hover:bg-slate-50">Calibration (ไม่บังคับ)</Link>
+              <Link to={`/admin/sensors/${added.id}?tab=calibration`} className="rounded-md border border-slate-300 bg-white px-3 py-1 hover:bg-slate-50">สอบเทียบ (ไม่บังคับ)</Link>
               <button type="button" onClick={() => setAdded(null)} className="rounded-md border border-slate-300 bg-white px-3 py-1 hover:bg-slate-50">ไว้ทีหลัง</button>
             </div>
           </div>

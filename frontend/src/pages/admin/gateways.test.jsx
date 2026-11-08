@@ -59,9 +59,9 @@ test('everyday buttons per row are just password + rename; deleting is inside a 
   renderPage();
   const row = (await screen.findByText('ชั้น 2')).closest('tr');
   const names = within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-  expect(names).toEqual(['สร้างรหัสผ่าน MQTT gw_floor2', 'ตั้งชื่อ gw_floor2', 'เมนูอื่น gw_floor2']);
+  expect(names).toEqual(['สร้างรหัสผ่าน MQTT gw_floor2', 'ตั้งชื่อ gw_floor2', 'เมนูเพิ่มเติม gw_floor2']);
   expect(within(row).queryByRole('button', { name: /ลบ gateway/ })).not.toBeInTheDocument();
-  await user.click(within(row).getByRole('button', { name: 'เมนูอื่น gw_floor2' }));
+  await user.click(within(row).getByRole('button', { name: 'เมนูเพิ่มเติม gw_floor2' }));
   expect(within(row).getByRole('menuitem', { name: 'ลบ gateway' })).toBeInTheDocument();
   expect(screen.queryByText(/เลิกใช้|กลับมาใช้/)).not.toBeInTheDocument();
 });

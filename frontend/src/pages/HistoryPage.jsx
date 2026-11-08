@@ -50,7 +50,7 @@ export default function HistoryPage() {
 
   const loadLists = useCallback(() => {
     setListError(null);
-    const fail = () => setListError('โหลดรายชื่อห้องและเซนเซอร์ไม่สำเร็จ');
+    const fail = () => setListError('โหลดรายชื่อศูนย์และเซนเซอร์ไม่สำเร็จ');
     apiFetch('/api/rooms')
       .then((d) => {
         const list = d.rooms ?? [];
@@ -151,7 +151,7 @@ export default function HistoryPage() {
   const exportBtn = 'rounded-md border border-slate-300 px-3 py-1.5';
   return (
     <div className="space-y-4">
-      <PageHeader title="ประวัติ" description="ดูค่าย้อนหลังตามช่วงวันที่ ห้อง และเซนเซอร์" />
+      <PageHeader title="ประวัติ" description="ดูค่าย้อนหลังตามช่วงวันที่ ศูนย์ และเซนเซอร์" />
       {listError && <Notice tone="error" onRetry={loadLists}>{listError}</Notice>}
 
       <section className="bg-white rounded-xl shadow p-4 space-y-3">
@@ -162,7 +162,7 @@ export default function HistoryPage() {
           <Field label="วันที่สิ้นสุด" error={dateError && dateError !== FROM_AFTER_TO ? dateError : null}>
             <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputClass} />
           </Field>
-          <label className="text-sm font-medium text-slate-700">ห้อง
+          <label className="text-sm font-medium text-slate-700">ศูนย์
             <select value={roomId} onChange={(e) => { setRoomId(e.target.value); setSelected([]); }} className={`mt-1 font-normal ${input}`}>
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>{r.name}</option>
@@ -215,7 +215,7 @@ export default function HistoryPage() {
           <p className="text-sm text-slate-600">{`ช่วงที่เลือก: ${formatDate(fromDate)} – ${formatDate(toDate)} (${days} วัน)`}</p>
         )}
         <fieldset className="flex flex-wrap gap-3 text-sm">
-          <legend className="text-slate-500 mb-1">เซนเซอร์ (ไม่เลือก = ทั้งหมดในห้อง)</legend>
+          <legend className="text-slate-500 mb-1">เซนเซอร์ (ไม่เลือก = ทั้งหมดในศูนย์)</legend>
           <label className="flex items-center gap-1 font-medium">
             <input type="checkbox" checked={selected.length === 0} onChange={() => setSelected([])} />
             ทั้งหมด
@@ -232,14 +232,12 @@ export default function HistoryPage() {
       {error && <Notice tone="error">{error}</Notice>}
       {truncated && <Notice tone="warning">ข้อมูลมากเกินไป แสดงเฉพาะช่วงล่าสุด ลองเลือกช่วงวันที่ให้สั้นลง</Notice>}
 
-      <section className="bg-white rounded-xl shadow p-4">
+      {(loading || chartRows.length > 0) && <section className="bg-white rounded-xl shadow p-4">
         {status !== 'all' && !loading && chartRows.length > 0 && (
           <p className="text-xs text-slate-500 mb-2">{`กราฟแสดงเฉพาะค่าที่${status === 'in' ? 'ในเกณฑ์' : 'นอกเกณฑ์'}ตามตัวกรองสถานะ`}</p>
         )}
         {loading ? (
           <LoadingState />
-        ) : chartRows.length === 0 ? (
-          <p className="text-slate-500">ไม่มีข้อมูลในช่วงที่เลือก</p>
         ) : (
           <div style={{ width: '100%', height: 280 }}>
             <ResponsiveContainer>
@@ -258,12 +256,12 @@ export default function HistoryPage() {
             </ResponsiveContainer>
           </div>
         )}
-      </section>
+      </section>}
 
       <section className="bg-white rounded-xl shadow p-4">
-        {!loading && rows.length === 0 && (
-          <EmptyState title="ไม่มีข้อมูลในช่วงที่เลือก" className="mb-3">ลองเปลี่ยนช่วงวันที่ เซนเซอร์ หรือสถานะ</EmptyState>
-        )}
+        {!loading && rows.length === 0 ? (
+          <EmptyState title="ไม่มีข้อมูลในช่วงที่เลือก">ลองเปลี่ยนช่วงวันที่ เซนเซอร์ หรือสถานะ</EmptyState>
+        ) : (<>
         <table className="data-table table-stack">
           <thead>
             <tr><th>เวลา</th><th>เซนเซอร์</th><th>เฉลี่ย</th><th>ต่ำสุด</th><th>สูงสุด</th><th>สถานะ</th></tr>
@@ -295,6 +293,7 @@ export default function HistoryPage() {
           <button type="button" aria-label="หน้าถัดไป" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)} className="rounded-md border px-3 py-1 disabled:opacity-40">›</button>
           <span className="text-slate-500">{`${rows.length} แถว`}</span>
         </div>
+        </>)}
       </section>
     </div>
   );

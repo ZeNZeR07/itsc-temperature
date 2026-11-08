@@ -247,3 +247,22 @@ test('the quick range matching the current dates is marked pressed', async () =>
     vi.useRealTimers();
   }
 });
+
+test('the filter calls the entity ศูนย์ like the rest of the app', async () => {
+  render(<HistoryPage />);
+  expect(await screen.findByLabelText('ศูนย์')).toBeInTheDocument();
+  expect(screen.queryByLabelText('ห้อง')).not.toBeInTheDocument();
+});
+
+test('an empty range shows the "no data" message once, without an empty table header', async () => {
+  fetch.mockImplementation(async (url) => {
+    if (url === '/api/rooms') return res({ rooms: [{ id: 1, name: 'ห้อง 1' }] });
+    if (url === '/api/sensors') return res({ sensors: [{ id: 1, name: 'โต๊ะกลาง', room_id: 1, state: 'active' }] });
+    if (url === '/api/settings/public') return res({ temp_min: 18, temp_max: 26 });
+    return res({ bucket: '1m', series: [] });
+  });
+  render(<HistoryPage />);
+  await screen.findAllByText('ไม่มีข้อมูลในช่วงที่เลือก');
+  expect(screen.getAllByText('ไม่มีข้อมูลในช่วงที่เลือก')).toHaveLength(1);
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+});

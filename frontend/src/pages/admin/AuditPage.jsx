@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatDateTime } from '../../lib/format.js';
+import { formatMac } from '../../lib/mac.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
@@ -66,7 +67,9 @@ const actionOptionLabel = (code) => {
 
 const detailValue = (v) => {
   if (Array.isArray(v)) return v.length ? v.join(', ') : '—'; // an empty list (e.g. no incidents closed) is not a blank
-  return v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
+  const text = v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
+  // a bare 12-hex string is a sensor MAC: show it with colons like every other page (lib/mac.js)
+  return typeof text === 'string' ? text.replace(/(?<![0-9a-zA-Z_])[0-9a-f]{12}(?![0-9a-zA-Z_])/g, formatMac) : text;
 };
 
 export function formatDetail(detail) {

@@ -18,7 +18,7 @@ test('admin archives a centre (typing its name), it leaves the picker and cannot
 
   // it is in the dashboard centre picker
   await page.goto('/');
-  await expect(page.getByRole('combobox', { name: 'เลือกห้อง' }).locator('option', { hasText: NAME })).toHaveCount(1);
+  await expect(page.getByRole('combobox', { name: 'เลือกศูนย์' }).locator('option', { hasText: NAME })).toHaveCount(1);
 
   // delete: confirm stays disabled until the exact name is typed
   await page.goto('/admin/rooms');
@@ -37,8 +37,8 @@ test('admin archives a centre (typing its name), it leaves the picker and cannot
 
   // gone from the picker
   await page.goto('/');
-  await expect(page.getByRole('combobox', { name: 'เลือกห้อง' })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'เลือกห้อง' }).locator('option', { hasText: NAME })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'เลือกศูนย์' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'เลือกศูนย์' }).locator('option', { hasText: NAME })).toHaveCount(0);
 
   // no restore: the centre list has no deleted-centres section, and the centre stays out of the picker
   await page.goto('/admin/rooms');
@@ -47,5 +47,5 @@ test('admin archives a centre (typing its name), it leaves the picker and cannot
   await expect(page.getByRole('button', { name: /กู้คืน/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: NAME, level: 2 })).toHaveCount(0);
   await page.goto('/');
-  await expect(page.getByRole('combobox', { name: 'เลือกห้อง' }).locator('option', { hasText: NAME })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'เลือกศูนย์' }).locator('option', { hasText: NAME })).toHaveCount(0);
 });

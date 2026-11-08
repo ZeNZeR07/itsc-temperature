@@ -224,7 +224,7 @@ test('gateways page: admin renames a gateway and deletes one only after typing i
   await user.type(input, 'ชั้น 1{Enter}');
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/gateways/1', method: 'PATCH', body: { name: 'ชั้น 1' } }));
   // delete: the dialog says it cannot be undone and asks for the name
-  await user.click(within(card).getByRole('button', { name: 'เมนูอื่น gw_floor2' }));
+  await user.click(within(card).getByRole('button', { name: 'เมนูเพิ่มเติม gw_floor2' }));
   await user.click(within(card).getByRole('menuitem', { name: 'ลบ gateway' }));
   const dlg = screen.getByRole('dialog');
   expect(dlg).toHaveTextContent('เรียกคืนไม่ได้');
@@ -235,7 +235,7 @@ test('gateways page: admin renames a gateway and deletes one only after typing i
   expect(confirmBtn).toBeDisabled();
   await user.click(within(dlg).getByRole('button', { name: 'ยกเลิก' }));
   expect(writes()).toHaveLength(1);
-  await user.click(within(card).getByRole('button', { name: 'เมนูอื่น gw_floor2' }));
+  await user.click(within(card).getByRole('button', { name: 'เมนูเพิ่มเติม gw_floor2' }));
   await user.click(within(card).getByRole('menuitem', { name: 'ลบ gateway' }));
   const dlg2 = screen.getByRole('dialog');
   await user.type(within(dlg2).getByLabelText('พิมพ์ชื่อ gateway เพื่อยืนยัน'), 'ชั้น 2');
@@ -251,7 +251,7 @@ test('gateways page: staff see the table but no buttons', async () => {
   renderAt('/admin/gateways');
   const card = await screen.findByTestId('gateways-page');
   expect(within(card).getByText('ออนไลน์ 1/2')).toBeInTheDocument();
-  expect(within(card).queryByRole('button', { name: /รหัสผ่าน|ตั้งชื่อ|เมนูอื่น|เพิ่ม gateway/ })).not.toBeInTheDocument();
+  expect(within(card).queryByRole('button', { name: /รหัสผ่าน|ตั้งชื่อ|เมนูเพิ่มเติม|เพิ่ม gateway/ })).not.toBeInTheDocument();
 });
 
 test('system page: reloads the status when a gateway goes online / offline (gateway:status)', async () => {

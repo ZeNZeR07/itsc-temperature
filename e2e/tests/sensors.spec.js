@@ -24,7 +24,7 @@ test('admin adds a sensor by name + MAC + centre, skips calibration, then finds 
   await page.getByRole('tab', { name: 'สอบเทียบ' }).click();
   // a just-added MAC has sent nothing yet, so calibration explains why it must wait
   await expect(page.getByText(/ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'เริ่ม Calibration' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'เริ่มสอบเทียบ' })).toBeDisabled();
 });
 
 test('old /calibration address opens the sensor page', async ({ page }) => {

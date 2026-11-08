@@ -36,7 +36,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['mo
       await expect(row.getByRole('link', { name: /^(วาง|ย้าย)บนผัง/ })).toBeVisible();
       await row.getByRole('button', { name: /^เมนูเพิ่มเติม/ }).click();
       const menu = page.getByRole('menu');
-      for (const item of ['Calibration', 'ข้อมูลดิบ', 'ปิดใช้ชั่วคราว', 'ย้ายออกจากศูนย์']) await expect(menu.getByRole('menuitem', { name: item })).toBeVisible();
+      for (const item of ['สอบเทียบ', 'ข้อมูลดิบ', 'ปิดใช้ชั่วคราว', 'ย้ายออกจากศูนย์']) await expect(menu.getByRole('menuitem', { name: item })).toBeVisible();
       await expect(menu.getByRole('menuitem', { name: /ลบ/ })).toHaveCount(0);
       expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
     });

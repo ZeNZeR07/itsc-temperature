@@ -285,7 +285,10 @@ test('แอร์: soft-disables a unit with DELETE only after confirmation', a
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
   const ac = await section('แอร์');
-  await user.click(await within(ac).findByRole('button', { name: 'ปิดใช้ AC-1' }));
+  // the destructive action is in the ⋯ menu, not a red button next to แก้ไข
+  expect(within(ac).queryByRole('button', { name: 'ปิดใช้ AC-1' })).not.toBeInTheDocument();
+  await user.click(await within(ac).findByRole('button', { name: 'เมนูเพิ่มเติม AC-1' }));
+  await user.click(screen.getByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' }));
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้แอร์' }));
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/ac-units/1')).toBe(true));
@@ -323,15 +326,15 @@ test('centre sensors: no explanation paragraphs and no delete button in rows; hi
   // per row: one primary button + the "⋯" menu
   expect(within(row).getByRole('link', { name: 'ย้ายบนผัง โต๊ะกลาง' })).toHaveAttribute('href', '/floorplan?roomId=1&placeSensor=2');
   expect(within(row).getByRole('button', { name: 'เมนูเพิ่มเติม โต๊ะกลาง' })).toBeInTheDocument();
-  expect(within(row).queryByRole('link', { name: /Calibration|ข้อมูลดิบ/ })).not.toBeInTheDocument();
+  expect(within(row).queryByRole('link', { name: /สอบเทียบ|ข้อมูลดิบ/ })).not.toBeInTheDocument();
 });
 
-test('centre sensors: the ⋯ menu links to Calibration and raw data; delete is not in it', async () => {
+test('centre sensors: the ⋯ menu links to สอบเทียบ and raw data; delete is not in it', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
   await user.click(await screen.findByRole('button', { name: 'เมนูเพิ่มเติม โต๊ะกลาง' }));
   const menu = screen.getByRole('menu');
-  expect(within(menu).getByRole('menuitem', { name: 'Calibration' })).toHaveAttribute('href', '/admin/sensors/2?tab=calibration');
+  expect(within(menu).getByRole('menuitem', { name: 'สอบเทียบ' })).toHaveAttribute('href', '/admin/sensors/2?tab=calibration');
   expect(within(menu).getByRole('menuitem', { name: 'ข้อมูลดิบ' })).toHaveAttribute('href', '/admin/sensors/2?tab=raw');
   expect(within(menu).getByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' })).toBeInTheDocument();
   expect(within(menu).getByRole('menuitem', { name: 'ย้ายออกจากศูนย์' })).toBeInTheDocument();
@@ -390,7 +393,7 @@ test('new sensors: เพิ่มเข้าศูนย์นี้ sets name
   }));
   const prompt = await within(sec).findByText('เพิ่ม “หน้าประตู” เข้าITSC Corner Co-Workingแล้ว');
   const box = prompt.closest('[role="status"]');
-  expect(within(box).getByRole('link', { name: 'Calibration (ไม่บังคับ)' })).toHaveAttribute('href', '/admin/sensors/1?tab=calibration');
+  expect(within(box).getByRole('link', { name: 'สอบเทียบ (ไม่บังคับ)' })).toHaveAttribute('href', '/admin/sensors/1?tab=calibration');
   await user.click(within(box).getByRole('link', { name: 'วางบนผังตอนนี้' }));
   expect(screen.getByTestId('where')).toHaveTextContent('/floorplan?roomId=1&placeSensor=1');
 });

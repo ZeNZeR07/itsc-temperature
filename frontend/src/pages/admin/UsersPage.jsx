@@ -3,6 +3,7 @@ import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { roleLabel } from '../../lib/format.js';
 import PageHeader from '../../components/PageHeader.jsx';
+import RowMenu from '../../components/RowMenu.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -156,7 +157,7 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="จัดการผู้ใช้" description="เพิ่มผู้ใช้ เปลี่ยนสิทธิ์ ปิดบัญชี หรือรีเซ็ตรหัสผ่าน" />
+      <PageHeader title="ผู้ใช้" description="เพิ่มผู้ใช้ เปลี่ยนสิทธิ์ ปิดบัญชี หรือรีเซ็ตรหัสผ่าน" />
       {error && <Notice tone="error">{error}</Notice>}
 
       <section className="bg-white rounded-xl shadow p-4">
@@ -188,11 +189,10 @@ export default function UsersPage() {
                     <StatusBadge tone={u.active ? 'ok' : 'neutral'}>{u.active ? 'ใช้งาน' : 'ปิดบัญชีแล้ว'}</StatusBadge>
                   </td>
                   <td>
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <button type="button" onClick={() => toggleActive(u)} className={`rounded-md border px-2 py-1 ${u.active ? 'border-red-300 text-red-700 hover:bg-red-50' : 'border-slate-300 hover:bg-slate-50'}`}>
-                        {u.active ? 'ปิดบัญชี' : 'เปิดบัญชี'}
-                      </button>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {!u.active && <button type="button" onClick={() => toggleActive(u)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">เปิดบัญชี</button>}
                       <button type="button" onClick={() => setResetting(u)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">รีเซ็ตรหัส</button>
+                      {u.active && <RowMenu label={`เมนูเพิ่มเติม ${u.username}`} items={[{ label: 'ปิดบัญชี', danger: true, onClick: () => toggleActive(u) }]} />}
                     </div>
                   </td>
                 </tr>

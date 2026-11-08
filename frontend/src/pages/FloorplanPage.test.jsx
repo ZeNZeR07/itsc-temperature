@@ -68,7 +68,7 @@ test('viewer sees the plan but no editor toolbar', async () => {
 test('a centre in the URL that was deleted (archived) falls back to the first live centre', async () => {
   render(<MemoryRouter initialEntries={['/floorplan?roomId=9']}><FloorplanPage /></MemoryRouter>);
   await screen.findByTestId('ac-pin');
-  expect(screen.getByRole('combobox', { name: 'เลือกห้อง' })).toHaveValue('1');
+  expect(screen.getByRole('combobox', { name: 'เลือกศูนย์' })).toHaveValue('1');
   expect(calls.some((c) => c.url.includes('/api/rooms/1/'))).toBe(true);
 });
 

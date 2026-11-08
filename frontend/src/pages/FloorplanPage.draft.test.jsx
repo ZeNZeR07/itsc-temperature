@@ -369,12 +369,12 @@ describe('leaving with unsaved changes', () => {
     await open2d();
     await moveSensorIn3d(user);
     window.confirm.mockReturnValueOnce(false);
-    await user.selectOptions(screen.getByLabelText('เลือกห้อง'), '2');
+    await user.selectOptions(screen.getByLabelText('เลือกศูนย์'), '2');
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('ยังไม่บันทึก'));
-    expect(screen.getByLabelText('เลือกห้อง')).toHaveValue('1');
+    expect(screen.getByLabelText('เลือกศูนย์')).toHaveValue('1');
     expect(saveBtn()).toBeEnabled();
-    await user.selectOptions(screen.getByLabelText('เลือกห้อง'), '2');
-    expect(screen.getByLabelText('เลือกห้อง')).toHaveValue('2');
+    await user.selectOptions(screen.getByLabelText('เลือกศูนย์'), '2');
+    expect(screen.getByLabelText('เลือกศูนย์')).toHaveValue('2');
     expect(saveBtn()).toBeDisabled();
   });
 

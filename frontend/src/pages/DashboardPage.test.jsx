@@ -152,7 +152,7 @@ test('a failed load shows an error with retry', async () => {
 test('no rooms yet explains what to do', async () => {
   rooms = [];
   render(<DashboardPage />);
-  expect(await screen.findByText('ยังไม่มีห้อง')).toBeInTheDocument();
+  expect(await screen.findByText('ยังไม่มีศูนย์')).toBeInTheDocument();
 });
 
 test('week card: 7-day in-range %, incident counts linking to the incidents page, top AC', async () => {

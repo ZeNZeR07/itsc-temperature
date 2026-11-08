@@ -148,8 +148,11 @@ test('staff: centre page shows info, hours, AC and sensors with no edit controls
   expect(screen.getByRole('link', { name: 'ดูผัง' })).toBeInTheDocument();
   // weekly hours stay visible but cannot be changed
   const hours = screen.getByRole('table', { name: 'เวลาเปิด-ปิดแต่ละวัน' });
-  expect(within(hours).getByLabelText('เวลาเปิดวันจันทร์')).toBeDisabled();
-  expect(within(hours).getByLabelText('เปิดทำการวันจันทร์')).toBeDisabled();
+  expect(within(hours).queryAllByRole('textbox')).toHaveLength(0);
+  expect(within(hours).queryAllByRole('checkbox')).toHaveLength(0);
+  const monday = within(hours).getByRole('row', { name: /จันทร์/ });
+  expect(monday).toHaveTextContent(/\d{2}:\d{2}\s*–\s*\d{2}:\d{2}/);
+  expect(within(hours).getByRole('row', { name: /อาทิตย์/ })).toHaveTextContent('ปิด');
   allDisabled(document.body);
 });
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../../api.js';
 import { errorMessage } from '../../../lib/errors.js';
+import RowMenu from '../../../components/RowMenu.jsx';
 import StatusBadge from '../../../components/StatusBadge.jsx';
 import LoadingState from '../../../components/LoadingState.jsx';
 import Field, { inputClass } from '../../../components/Field.jsx';
@@ -147,7 +148,7 @@ export default function AcSection({ room }) {
                   {canEdit && <td className="text-right whitespace-nowrap space-x-1">
                     <button type="button" aria-label={`แก้ไข ${ac.code}`} onClick={() => setEditing(ac.id)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">แก้ไข</button>
                     {ac.active ? (
-                      <button type="button" aria-label={`ปิดใช้ ${ac.code}`} onClick={() => disable(ac)} className="rounded-md border border-red-300 text-red-700 px-2 py-1 hover:bg-red-50">ปิดใช้</button>
+                      <RowMenu label={`เมนูเพิ่มเติม ${ac.code}`} items={[{ label: 'ปิดใช้ชั่วคราว', danger: true, onClick: () => disable(ac) }]} />
                     ) : (
                       <button type="button" aria-label={`เปิดใช้ ${ac.code}`} onClick={() => update(ac, { active: 1 }, `เปิดใช้แอร์ ${ac.code} แล้ว`)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">เปิดใช้</button>
                     )}

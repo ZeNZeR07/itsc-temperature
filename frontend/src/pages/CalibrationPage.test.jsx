@@ -48,7 +48,7 @@ async function startWizard(user) {
   render(<CalibrationPage />);
   await screen.findByRole('option', { name: 'โต๊ะกลาง' });
   await user.selectOptions(screen.getByLabelText('เลือกเซนเซอร์'), '2');
-  await user.click(screen.getByRole('button', { name: 'เริ่ม Calibration' }));
+  await user.click(screen.getByRole('button', { name: 'เริ่มสอบเทียบ' }));
   await screen.findByText('0/5');
 }
 
@@ -117,7 +117,7 @@ test('shows the current offset of the chosen sensor and a toast per recorded poi
   await screen.findByRole('option', { name: 'โต๊ะกลาง' });
   await user.selectOptions(screen.getByLabelText('เลือกเซนเซอร์'), '2');
   expect(screen.getByText('offset ปัจจุบัน: 0.00 °C')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'เริ่ม Calibration' }));
+  await user.click(screen.getByRole('button', { name: 'เริ่มสอบเทียบ' }));
   await screen.findByText('0/5');
   await addPoint(user);
   expect(await screen.findByRole('status')).toHaveTextContent('บันทึกจุดที่ 1 แล้ว');
@@ -143,7 +143,7 @@ test('?sensorId= pre-selects that sensor (link from ตั้งค่าศู�
   await screen.findByRole('option', { name: 'โต๊ะกลาง' });
   await waitFor(() => expect(screen.getByLabelText('เลือกเซนเซอร์')).toHaveValue('2'));
   expect(screen.getByText('offset ปัจจุบัน: 0.00 °C')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'เริ่ม Calibration' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'เริ่มสอบเทียบ' })).toBeEnabled();
 });
 
 test('an unknown ?sensorId= is ignored', async () => {

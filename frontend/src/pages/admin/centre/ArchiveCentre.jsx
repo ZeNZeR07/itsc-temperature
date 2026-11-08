@@ -63,7 +63,7 @@ export default function ArchiveCentre({ room }) {
           <div className="text-sm text-slate-700 space-y-2">
             {preview ? (
               <ul className="list-disc pl-5">
-                <li>{`เซนเซอร์ ${preview.sensors} ตัว จะกลับเป็น “ยังไม่ระบุศูนย์” (ข้อมูลและค่า Calibration ยังอยู่)`}</li>
+                <li>{`เซนเซอร์ ${preview.sensors} ตัว จะกลับเป็น “ยังไม่ระบุศูนย์” (ข้อมูลและค่าสอบเทียบยังอยู่)`}</li>
                 <li>{`แอร์ ${preview.acUnits} ตัว ผัง และเวลาเปิด-ปิด จะเก็บไว้กับศูนย์ที่ลบ`}</li>
                 <li>{`เหตุการณ์ที่ยังเปิดอยู่ ${preview.openIncidents} รายการ จะถูกปิด (ไม่ส่งแจ้งเตือน Telegram)`}</li>
               </ul>

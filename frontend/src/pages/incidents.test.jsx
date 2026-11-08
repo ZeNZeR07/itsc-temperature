@@ -88,6 +88,13 @@ test('list shows Thai state labels', async () => {
   }
 });
 
+test('the entity column is called ศูนย์ like everywhere else (not ห้อง)', async () => {
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const table = await screen.findByRole('table');
+  expect(within(table).getByRole('columnheader', { name: 'ศูนย์' })).toBeInTheDocument();
+  expect(within(table).queryByRole('columnheader', { name: 'ห้อง' })).not.toBeInTheDocument();
+});
+
 test('incidents of a deleted centre keep its name marked "(ลบแล้ว)", in the list and on the detail page', async () => {
   const gone = { ...base.target, roomName: 'ห้องเก่า', roomArchived: true };
   listBody = { incidents: [{ ...base, id: 5, state: 'resolved', target: gone }] };

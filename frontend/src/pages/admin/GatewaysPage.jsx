@@ -252,7 +252,7 @@ export default function GatewaysPage() {
                           {g.mqtt?.hasPassword ? 'สร้างรหัสผ่านใหม่' : 'สร้างรหัสผ่าน MQTT'}
                         </button>
                         <button type="button" className={smallBtn} aria-label={`ตั้งชื่อ ${g.topic}`} onClick={() => setEditing({ id: g.id, name: gwLabel(g) })}>ตั้งชื่อ</button>
-                        <RowMenu label={`เมนูอื่น ${g.topic}`} items={[{ label: 'ลบ gateway', danger: true, onClick: () => setDeleting(g) }]} />
+                        <RowMenu label={`เมนูเพิ่มเติม ${g.topic}`} items={[{ label: 'ลบ gateway', danger: true, onClick: () => setDeleting(g) }]} />
                       </div>
                     </td>
                   )}

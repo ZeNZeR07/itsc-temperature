@@ -125,7 +125,7 @@ export default function IncidentsPage() {
           <>
             <table className="data-table table-stack">
               <thead>
-                <tr><th>ประเภท</th><th>เป้าหมาย</th><th>ห้อง</th><th>ค่า</th><th>เปิดเมื่อ</th><th>สถานะ</th></tr>
+                <tr><th>ประเภท</th><th>เป้าหมาย</th><th>ศูนย์</th><th>ค่า</th><th>เปิดเมื่อ</th><th>สถานะ</th></tr>
               </thead>
               <tbody>
                 {incidents.map((i) => (
@@ -134,7 +134,7 @@ export default function IncidentsPage() {
                       <Link className="font-medium text-sky-700 underline" to={`/incidents/${i.id}`}>{typeTitle(i.type)}</Link>
                     </td>
                     <td data-label="เป้าหมาย">{targetName(i)}</td>
-                    <td data-label="ห้อง">{roomLabel(i.target)}</td>
+                    <td data-label="ศูนย์">{roomLabel(i.target)}</td>
                     <td data-label="ค่า" title={isAcIncident(i.type) ? ESTIMATE_NOTE : undefined}>{formatTriggerValue(i.type, i.trigger_value)}</td>
                     <td data-label="เปิดเมื่อ">
                       {formatDateTime(i.opened_at)}

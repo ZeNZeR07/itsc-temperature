@@ -82,7 +82,7 @@ export default function TelegramPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="ตั้งค่า Telegram" description="กลุ่ม Telegram ที่จะรับการแจ้งเตือนเหตุการณ์" />
+      <PageHeader title="Telegram" description="กลุ่ม Telegram ที่จะรับการแจ้งเตือนเหตุการณ์" />
       <section className="bg-white rounded-xl shadow p-4 space-y-4">
         {info === null ? (
           !error && <LoadingState />

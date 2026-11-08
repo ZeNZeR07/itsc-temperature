@@ -11,7 +11,7 @@ body {
   @apply w-full text-sm;
 }
 .data-table th {
-  @apply py-2 pr-3 text-left text-xs font-medium uppercase tracking-wide text-slate-500;
+  @apply py-2 pr-3 text-left text-xs font-medium text-slate-500;
 }
 .data-table td {
   @apply py-2 pr-3 align-middle;

@@ -54,13 +54,23 @@ test('UsersPage creates a user', async () => {
   });
 });
 
+async function openDeactivate(user, row, username) {
+  await user.click(within(row).getByRole('button', { name: `เมนูเพิ่มเติม ${username}` }));
+  await user.click(screen.getByRole('menuitem', { name: 'ปิดบัญชี' }));
+}
+
+test('UsersPage title matches the menu item', async () => {
+  render(<UsersPage />);
+  expect(await screen.findByRole('heading', { level: 1, name: 'ผู้ใช้' })).toBeInTheDocument();
+});
+
 test('UsersPage maps cannot_modify_self and username_taken to Thai', async () => {
   const user = userEvent.setup();
   overrides['PATCH /api/users/1'] = res(400, { error: 'cannot_modify_self' });
   overrides['POST /api/users'] = res(409, { error: 'username_taken' });
   render(<UsersPage />);
   const row = (await screen.findByLabelText('สิทธิ์ admin')).closest('tr');
-  await user.click(within(row).getByRole('button', { name: 'ปิดบัญชี' }));
+  await openDeactivate(user, row, 'admin');
   // deactivating now asks for confirmation first
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดบัญชี' }));
   expect(await screen.findByText('ไม่สามารถเปลี่ยนสิทธิ์หรือปิดบัญชีของตัวเองได้')).toBeInTheDocument();
@@ -76,11 +86,13 @@ test('UsersPage asks before deactivating; cancel sends nothing', async () => {
   const user = userEvent.setup();
   render(<UsersPage />);
   const row = (await screen.findByLabelText('สิทธิ์ staff1')).closest('tr');
-  await user.click(within(row).getByRole('button', { name: 'ปิดบัญชี' }));
+  // the destructive action lives in the ⋯ menu, not next to รีเซ็ตรหัส
+  expect(within(row).queryByRole('button', { name: 'ปิดบัญชี' })).not.toBeInTheDocument();
+  await openDeactivate(user, row, 'staff1');
   expect(screen.getByRole('dialog')).toHaveTextContent('staff1');
   await user.click(screen.getByRole('button', { name: 'ยกเลิก' }));
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
-  await user.click(within(row).getByRole('button', { name: 'ปิดบัญชี' }));
+  await openDeactivate(user, row, 'staff1');
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดบัญชี' }));
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/users/2', body: { active: false } }));
 });

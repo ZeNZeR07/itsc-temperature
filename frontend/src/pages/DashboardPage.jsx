@@ -172,11 +172,11 @@ export default function DashboardPage() {
   const header = (
     <PageHeader
       title="ภาพรวม"
-      description="ค่าอุณหภูมิสดของแต่ละห้อง เซนเซอร์ที่ผิดปกติจะแสดงไว้ด้านบนสุด"
+      description="ค่าอุณหภูมิสดของแต่ละศูนย์ เซนเซอร์ที่ผิดปกติจะแสดงไว้ด้านบนสุด"
       actions={
         rooms?.length > 0 && (
           <select
-            aria-label="เลือกห้อง"
+            aria-label="เลือกศูนย์"
             value={roomId ?? ''}
             onChange={(e) => {
               setRoomId(Number(e.target.value));
@@ -227,7 +227,7 @@ export default function DashboardPage() {
     return (
       <div className="space-y-4">
         {header}
-        <EmptyState title="ยังไม่มีห้อง">ผู้ดูแลระบบต้องเพิ่มศูนย์ก่อน (เมนู ตั้งค่าศูนย์)</EmptyState>
+        <EmptyState title="ยังไม่มีศูนย์">ผู้ดูแลระบบต้องเพิ่มศูนย์ก่อน (เมนู ตั้งค่าศูนย์)</EmptyState>
       </div>
     );
   }
@@ -268,7 +268,7 @@ export default function DashboardPage() {
       </div>
 
       {list.length === 0 ? (
-        <EmptyState title="ยังไม่มีเซนเซอร์ในห้องนี้">ผู้ดูแลระบบต้องเพิ่มเซนเซอร์เข้าศูนย์นี้ก่อน (เมนู ตั้งค่าศูนย์)</EmptyState>
+        <EmptyState title="ยังไม่มีเซนเซอร์ในศูนย์นี้">ผู้ดูแลระบบต้องเพิ่มเซนเซอร์เข้าศูนย์นี้ก่อน (เมนู ตั้งค่าศูนย์)</EmptyState>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {ordered.map((s) => (

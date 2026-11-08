@@ -126,6 +126,11 @@ test('RulesPage marks unsaved changes and toasts when a rule is switched', async
   expect(await screen.findByRole('status')).toHaveTextContent('ปิดกฎ “อุณหภูมินอกเกณฑ์” แล้ว');
 });
 
+test('TelegramPage title matches the menu item', async () => {
+  render(<TelegramPage />);
+  expect(await screen.findByRole('heading', { level: 1, name: 'Telegram' })).toBeInTheDocument();
+});
+
 test('TelegramPage shows token status, pending count and saves chat id', async () => {
   const user = userEvent.setup();
   render(<TelegramPage />);

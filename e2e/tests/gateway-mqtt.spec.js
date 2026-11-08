@@ -61,7 +61,7 @@ test('admin adds a gateway, gets its MQTT password once, and regenerating makes 
   expect(text).not.toContain(second);
 
   // "ลบ gateway" (also leaves the shared e2e database as other specs expect it): type the name, then the broker refuses its login
-  await row.getByRole('button', { name: `เมนูอื่น ${TOPIC}` }).click();
+  await row.getByRole('button', { name: `เมนูเพิ่มเติม ${TOPIC}` }).click();
   await row.getByRole('menuitem', { name: 'ลบ gateway' }).click();
   const dlg = page.getByRole('dialog');
   await expect(dlg).toContainText('เรียกคืนไม่ได้');

@@ -77,7 +77,7 @@ const posts = () => calls.filter((c) => c.method === 'POST');
 async function open(user, mode = '2d') {
   render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   await screen.findByRole('group', { name: 'โหมดมุมมอง' });
-  await screen.findByLabelText('เลือกห้อง');
+  await screen.findByLabelText('เลือกศูนย์');
   if (mode === '3d') {
     await user.click(screen.getByRole('button', { name: '3D' }));
     await screen.findByTestId('plan3d');

@@ -8,4 +8,8 @@ describe('audit detail text', () => {
   it('joins lists and stringifies objects as before', () => {
     expect(formatDetail({ closedIncidents: [3, 4], fields: { a: 1 } })).toBe('closedIncidents: 3, 4 · fields: {"a":1}');
   });
+  it('formats a MAC like every other page (a4:c1:…), also inside text', () => {
+    expect(formatDetail({ mac: 'a4c1384167e1', label: 'MI_A4C1384167E1' })).toBe('mac: a4:c1:38:41:67:e1 · label: MI_A4C1384167E1');
+    expect(formatDetail({ note: 'เพิ่ม a4c138ea7953 แล้ว' })).toBe('note: เพิ่ม a4:c1:38:ea:79:53 แล้ว');
+  });
 });
