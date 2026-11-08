@@ -5,6 +5,8 @@
 // present.entries: { [key]: entry } in the order items were first touched (keys are 'ac:<id>' / 'sensor:<id>').
 //   AC entry:     { kind: 'ac', id, isNew, orig: {code, name, x_m, y_m} | null, cur: {code, name, x_m, y_m, disabled} }
 //   sensor entry: { kind: 'sensor', id, name, orig: {x_m, y_m, room_id, state}, cur: {x_m, y_m, place, roomId} }
+//   model entry:  { kind: 'model', id: roomId, orig: {scale, rotation_y, offset_x, offset_z}, cur: {same} }
+//                 (alignment of the room's uploaded 3D model; saved with PATCH /api/rooms/:id)
 // New ACs get a temporary id 'new-<n>' until they are saved.
 
 const HISTORY_MAX = 100;
@@ -32,6 +34,18 @@ function sensorEntry(entries, id, current) {
   return { kind: 'sensor', id, name: current.name, orig, cur: { x_m: orig.x_m, y_m: orig.y_m, place: false, roomId: orig.room_id } };
 }
 
+const MODEL_FIELDS = ['scale', 'rotation_y', 'offset_x', 'offset_z'];
+const MODEL_DEFAULTS = { scale: 1, rotation_y: 0, offset_x: 0, offset_z: 0 };
+export const modelValuesOf = (room) => Object.fromEntries(MODEL_FIELDS.map((f) => [f, room?.[`model3d_${f}`] ?? MODEL_DEFAULTS[f]]));
+
+function modelEntry(entries, roomId, current) {
+  const existing = entries[keyOf('model', roomId)];
+  if (existing) return existing;
+  if (!current) return null;
+  const orig = modelValuesOf(current);
+  return { kind: 'model', id: roomId, orig, cur: { ...orig } };
+}
+
 function acDiff(e) {
   if (e.isNew) return e.cur.disabled ? null : 'create';
   if (e.cur.disabled) return 'disable';
@@ -48,7 +62,8 @@ function sensorDiff(e) {
   return samePos ? null : 'move';
 }
 
-const diffOf = (e) => (e.kind === 'ac' ? acDiff(e) : sensorDiff(e));
+const modelDiff = (e) => (MODEL_FIELDS.some((f) => e.cur[f] !== e.orig[f]) ? 'align' : null);
+const diffOf = (e) => (e.kind === 'ac' ? acDiff(e) : e.kind === 'model' ? modelDiff(e) : sensorDiff(e));
 
 // Drops entries that no longer differ from the server, so "moved back" means "no change".
 function prune(entries) {
@@ -83,6 +98,16 @@ function edit(present, action) {
       put({ ...e, cur: { ...e.cur, ...picked } });
       break;
     }
+    case 'setModel': {
+      const e = modelEntry(entries, action.roomId, action.current);
+      if (!e) return present;
+      const picked = Object.fromEntries(Object.entries(action.fields).filter(([k]) => MODEL_FIELDS.includes(k)));
+      put({ ...e, cur: { ...e.cur, ...picked } });
+      break;
+    }
+    case 'dropModel':
+      delete entries[keyOf('model', action.roomId)];
+      break;
     case 'disableAc': {
       const e = acEntry(entries, action.id, action.current);
       if (!e) return present;
@@ -128,8 +153,12 @@ export function draftReducer(state, action) {
 }
 
 /** The plan as it looks with the draft applied. Pins changed by the draft get `draft: true`. */
-export function applyDraft(present, { acUnits = [], sensors = [], sensorInfo = [] }) {
+export function applyDraft(present, { acUnits = [], sensors = [], sensorInfo = [], room }) {
   const { entries } = present;
+  const m = room ? entries[keyOf('model', room.id)] : null;
+  const outRoom = m
+    ? { ...room, ...Object.fromEntries(MODEL_FIELDS.map((f) => [`model3d_${f}`, m.cur[f]])) }
+    : room;
   const acs = [];
   for (const a of acUnits) {
     const e = entries[keyOf('ac', a.id)];
@@ -157,7 +186,7 @@ export function applyDraft(present, { acUnits = [], sensors = [], sensorInfo = [
     const info = sensorInfo.find((s) => s.id === e.id);
     out.push({ sensorId: e.id, name: info?.name ?? e.name, x_m: e.cur.x_m, y_m: e.cur.y_m, temp: null, online: true, inRange: null, draft: true });
   }
-  return { acs, sensors: out };
+  return { acs, sensors: out, room: outRoom };
 }
 
 const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, obj[k]]));
@@ -168,7 +197,10 @@ export function listChanges(present, roomId) {
   for (const [key, e] of Object.entries(present.entries)) {
     const op = diffOf(e);
     if (!op) continue;
-    if (e.kind === 'ac') {
+    if (e.kind === 'model') {
+      const body = Object.fromEntries(MODEL_FIELDS.filter((f) => e.cur[f] !== e.orig[f]).map((f) => [`model3d_${f}`, e.cur[f]]));
+      out.push({ key, kind: 'model', op, label: 'ปรับตำแหน่งโมเดล 3D', method: 'PATCH', url: `/api/rooms/${e.id}`, body });
+    } else if (e.kind === 'ac') {
       const code = e.cur.code;
       if (op === 'create') {
         out.push({ key, kind: 'ac', op, label: `เพิ่มแอร์ ${code}`, method: 'POST', url: `/api/rooms/${roomId}/ac-units`, body: pick(e.cur, AC_FIELDS) });
@@ -201,6 +233,7 @@ const SUMMARY = [
   ['sensor', 'place', 'วางเซนเซอร์'],
   ['sensor', 'move', 'ย้ายเซนเซอร์'],
   ['sensor', 'unplace', 'เอาเซนเซอร์ออกจากผัง'],
+  ['model', 'align', 'ปรับตำแหน่งโมเดล 3D'],
 ];
 
 /** "เพิ่มแอร์ 1, ย้ายเซนเซอร์ 2" */

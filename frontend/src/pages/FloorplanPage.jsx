@@ -12,13 +12,13 @@ import PinCardList from '../floorplan/PinCardList.jsx';
 import { buildPinCards } from '../floorplan/pinCards.js';
 import PinPanel from '../floorplan/PinPanel.jsx';
 import Plan2D from '../floorplan/Plan2D.jsx';
+import RoomAssets from '../floorplan/RoomAssets.jsx';
 import { failureMessage, saveChanges } from '../floorplan/saveDraft.js';
 import { LEAVE_CONFIRM, useUnsavedGuard } from '../floorplan/useUnsavedGuard.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { NARROW_QUERY, useMediaQuery } from '../hooks/useMediaQuery.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { roomNoDataReason } from '../lib/acReason.js';
-import { errorMessage } from '../lib/errors.js';
 
 // three.js is large: only load it when someone opens the 3D view.
 const Plan3D = lazy(() => import('../floorplan/Plan3D.jsx'));
@@ -47,6 +47,7 @@ export default function FloorplanPage() {
   const [notice, setNotice] = useState(null);
   const [toast, setToast] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(null); // file upload / conversion in progress: null = idle, '' = busy, text = progress
   const [pointer, setPointer] = useState(null);
   const [mode, setMode] = useState('2d');
   const [no3d, setNo3d] = useState(false);
@@ -67,8 +68,9 @@ export default function FloorplanPage() {
           const list = d.rooms ?? [];
           setRooms(list);
           setRoomId((cur) => cur ?? list[0]?.id ?? null);
+          return list;
         })
-        .catch(() => {}),
+        .catch(() => []),
     [],
   );
   useEffect(() => {
@@ -128,12 +130,12 @@ export default function FloorplanPage() {
   });
 
   // ---- draft -------------------------------------------------------------------------------------------
-  const view = useMemo(() => applyDraft(draft.present, { acUnits, sensors, sensorInfo: allSensors }), [draft.present, acUnits, sensors, allSensors]);
+  const room = rooms.find((r) => r.id === roomId);
+  const view = useMemo(() => applyDraft(draft.present, { acUnits, sensors, sensorInfo: allSensors, room }), [draft.present, acUnits, sensors, allSensors, room]);
   const changes = useMemo(() => listChanges(draft.present, roomId), [draft.present, roomId]);
   const dirty = changes.length > 0;
   useUnsavedGuard(isAdmin && dirty);
 
-  const room = rooms.find((r) => r.id === roomId);
   const acPins = useMemo(
     () => view.acs.map((a) => ({
       ...a,
@@ -326,7 +328,7 @@ export default function FloorplanPage() {
     setSaving(true);
     const result = await saveChanges(changes, apiFetch);
     // reload first, then drop the saved items from the draft, so pins do not flash back to old positions
-    await Promise.all([loadSensors(), loadAcs(), loadEstimates()]);
+    await Promise.all([loadSensors(), loadAcs(), loadEstimates(), loadRooms()]);
     dispatch({ type: 'committed', keys: result.saved.map((c) => c.key) });
     setSaving(false);
     if (result.ok) {
@@ -343,27 +345,17 @@ export default function FloorplanPage() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  async function uploadPlan(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const fd = new FormData();
-    fd.append('file', file);
+  // alignment of the uploaded 3D model: a draft edit like any other (saved with บันทึก)
+  function onModelChange(fields) {
     clearMessages();
-    setSaving(true);
-    try {
-      const res = await fetch(`/api/rooms/${roomId}/plan2d`, { method: 'POST', body: fd, credentials: 'include' });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw Object.assign(new Error('upload'), { body });
-      }
-      await loadRooms();
-      setNotice('อัปโหลดรูปผังแล้ว');
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
+    dispatch({ type: 'setModel', roomId, fields, current: room });
   }
+  // a new model replaces the old one: forget alignment edits of the old model, start from the computed placement
+  function onModelFresh(fresh, fields) {
+    dispatch({ type: 'dropModel', roomId });
+    if (fresh) dispatch({ type: 'setModel', roomId, fields, current: fresh });
+  }
+  const onModelGone = () => dispatch({ type: 'dropModel', roomId });
 
   const hint = toolHint(activeTool, mode, { hasPick: !!pickSensor });
   const placedIds = new Set(view.sensors.filter((s) => s.x_m != null).map((s) => s.sensorId));
@@ -429,12 +421,6 @@ export default function FloorplanPage() {
                 ยกเลิก
               </button>
             )}
-            {mode === '2d' && (
-              <label className="text-sm ml-auto">
-                <span className="mr-1">อัปโหลดรูปผัง (PNG/JPG ≤ 10 MB)</span>
-                <input type="file" accept="image/png,image/jpeg" onChange={uploadPlan} aria-label="อัปโหลดรูปผัง" />
-              </label>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2" role="group" aria-label="ฉบับร่างการแก้ไข">
@@ -459,6 +445,21 @@ export default function FloorplanPage() {
               {dirty ? `มีการเปลี่ยนแปลง ${changes.length} รายการที่ยังไม่บันทึก` : 'ไม่มีการเปลี่ยนแปลงที่ยังไม่บันทึก'}
             </span>
           </div>
+
+          <RoomAssets
+            room={room}
+            viewRoom={view.room}
+            mode={mode}
+            disabled={saving || busy !== null}
+            setBusy={setBusy}
+            clearMessages={clearMessages}
+            onError={setError}
+            onNotice={setNotice}
+            reloadRooms={loadRooms}
+            onModelChange={onModelChange}
+            onModelFresh={onModelFresh}
+            onModelGone={onModelGone}
+          />
 
           {pendingAc && (
             <AcPlaceForm
@@ -489,8 +490,8 @@ export default function FloorplanPage() {
         </div>
       )}
       {error && <p role="alert" className="text-red-600">{error}</p>}
-      {(saving || notice) && !error && !toast && (
-        <p role="status" className="text-green-700">{saving ? 'กำลังบันทึก...' : notice}</p>
+      {(saving || busy !== null || notice) && !error && !toast && (
+        <p role="status" className="text-green-700">{busy ? busy : busy === '' || saving ? 'กำลังบันทึก...' : notice}</p>
       )}
       {toast && (
         <div role="status" data-testid="toast" className="fixed bottom-4 right-4 z-50 rounded-lg bg-green-700 px-4 py-3 text-white shadow-lg">
@@ -512,7 +513,7 @@ export default function FloorplanPage() {
               {mode === '3d' ? (
                 <Suspense fallback={<p className="text-slate-500">กำลังโหลดมุมมอง 3D...</p>}>
                   <Plan3D
-                    room={room}
+                    room={view.room}
                     acUnits={acPins}
                     sensors={view.sensors}
                     heatmap={heatmap}

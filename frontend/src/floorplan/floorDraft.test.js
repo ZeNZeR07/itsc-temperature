@@ -185,3 +185,55 @@ describe('summary and defaults', () => {
     expect(nextAcDefaults([AC1, { ...AC2, code: 'AC-7' }, { id: 'new-1', code: 'X' }])).toEqual({ code: 'AC-8', name: 'แอร์ 8' });
   });
 });
+
+describe('3D model alignment (draft, saved only on บันทึก)', () => {
+  const ROOM = { id: 1, model3d_path: 'm.glb', model3d_scale: 1, model3d_rotation_y: 0, model3d_offset_x: 0, model3d_offset_z: 0 };
+  const align = (fields, room = ROOM) => ({ type: 'setModel', roomId: 1, fields, current: room });
+
+  test('editing alignment makes the draft dirty and shows live through applyDraft(room)', () => {
+    const d = run(align({ scale: 2, offset_x: 1.5 }));
+    expect(changesOf(d)).toHaveLength(1);
+    const view = applyDraft(d.present, { room: ROOM });
+    expect(view.room).toMatchObject({ model3d_scale: 2, model3d_rotation_y: 0, model3d_offset_x: 1.5, model3d_offset_z: 0 });
+    expect(ROOM.model3d_scale).toBe(1); // server copy untouched
+  });
+
+  test('without edits the room is returned as it is', () => {
+    expect(applyDraft(initialDraft().present, { room: ROOM }).room).toBe(ROOM);
+  });
+
+  test('the save request is one PATCH /api/rooms/:id with only the changed fields', () => {
+    const d = run(align({ scale: 2 }), align({ rotation_y: 90 }), align({ offset_z: -1 }));
+    const [c] = changesOf(d);
+    expect(changesOf(d)).toHaveLength(1);
+    expect(c).toMatchObject({ kind: 'model', method: 'PATCH', url: '/api/rooms/1', label: 'ปรับตำแหน่งโมเดล 3D' });
+    expect(c.body).toEqual({ model3d_scale: 2, model3d_rotation_y: 90, model3d_offset_z: -1 });
+    expect(summarize(changesOf(d))).toBe('ปรับตำแหน่งโมเดล 3D 1');
+  });
+
+  test('putting every value back means no change; null server values count as defaults', () => {
+    const bare = { id: 1, model3d_path: 'm.glb', model3d_scale: null, model3d_rotation_y: null, model3d_offset_x: null, model3d_offset_z: null };
+    const d = run(align({ scale: 2 }, bare), align({ scale: 1 }, bare));
+    expect(changesOf(d)).toHaveLength(0);
+  });
+
+  test('undo / redo / reset cover alignment like any other edit', () => {
+    let d = run(align({ scale: 2 }));
+    d = draftReducer(d, { type: 'undo' });
+    expect(changesOf(d)).toHaveLength(0);
+    d = draftReducer(d, { type: 'redo' });
+    expect(changesOf(d)).toHaveLength(1);
+    d = draftReducer(d, { type: 'reset' });
+    expect(changesOf(d)).toHaveLength(0);
+  });
+
+  test('dropModel (new upload / delete) forgets the alignment edit of that room', () => {
+    const d = draftReducer(run(align({ scale: 2 })), { type: 'dropModel', roomId: 1 });
+    expect(changesOf(d)).toHaveLength(0);
+  });
+
+  test('only the four alignment fields are accepted', () => {
+    const d = run(align({ scale: 2, plan2d_path: 'x', name: 'hack' }));
+    expect(changesOf(d)[0].body).toEqual({ model3d_scale: 2 });
+  });
+});

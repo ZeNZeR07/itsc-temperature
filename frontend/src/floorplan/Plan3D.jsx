@@ -80,7 +80,7 @@ function CoWorkingScene() {
 }
 
 function GlbScene({ room }) {
-  const { scene } = useGLTF(`/api/rooms/${room.id}/model3d`);
+  const { scene } = useGLTF(`/api/rooms/${room.id}/model3d?v=${encodeURIComponent(room.model3d_path)}`); // ?v= : a re-upload must not hit drei's cache
   const cloned = useMemo(() => scene.clone(true), [scene]);
   return (
     <primitive

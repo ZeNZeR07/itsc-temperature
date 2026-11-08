@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ITSC Corner โมเดล 3D 360°</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&display=swap">
+<style>
+:root{--bg:#070d24;--panel:rgba(12,20,52,.78);--ink:#e8efff;--mute:#9db0e6;--line:rgba(150,180,255,.38);--acc:#22d3ee;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',system-ui,sans-serif;overflow:hidden}
+#c{position:absolute;inset:0}
+#c canvas{display:block;touch-action:none}
+.hud{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(6px)}
+#t{left:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:10px 14px}
+#t b{font-size:17px;font-weight:600;display:block}
+#t span{font-size:13px;color:var(--mute)}
+#b{left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));padding:8px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:calc(100% - 24px)}
+button{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:7px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button[aria-pressed=true]{background:var(--acc);color:#04202a;border-color:var(--acc);font-weight:600}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#l{right:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:10px 12px;width:150px;font-size:12px;color:var(--mute)}
+#l i{display:block;height:8px;border-radius:4px;margin:6px 0 3px;background:linear-gradient(90deg,#2563eb,#22d3ee,#4ade80,#fde047,#fb923c)}
+#l div{display:flex;justify-content:space-between}
+@media(max-width:560px){#l{top:auto;bottom:calc(120px + env(safe-area-inset-bottom,0px));right:12px}}
+</style>
+</head>
+<body>
+<div id="c"></div>
+<div class="hud" id="t"><b>ITSC Corner</b><span>โมเดล 3D 360° ขนาด 23.88 × 6.31 ม. ตามแปลน A-02</span></div>
+<div class="hud" id="l">ตัวอย่างอุณหภูมิ (ข้อมูลจำลอง)<i></i><div><span>18°C</span><span>36°C</span></div></div>
+<div class="hud" id="b">
+<button id="bR" aria-pressed="true">หมุนอัตโนมัติ</button>
+<button data-v="iso">มุมเฉียง</button>
+<button data-v="top">มุมบน</button>
+<button data-v="front">ด้านหน้า</button>
+<button id="bH" aria-pressed="true">Heatmap</button>
+<button id="bL" aria-pressed="true">ป้ายชื่อ</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const W=23.88,D=6.31,H=3.2,OX=-W/2,OZ=-D/2;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x070d24);
+const cam=new THREE.PerspectiveCamera(40,1,.1,200);
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));
+const host=document.getElementById('c');host.appendChild(ren.domElement);
+const ctl=new THREE.OrbitControls(cam,ren.domElement);ctl.enableDamping=true;ctl.maxDistance=60;ctl.minDistance=3;
+ctl.autoRotate=!matchMedia('(prefers-reduced-motion: reduce)').matches;ctl.autoRotateSpeed=1.2;
+scene.add(new THREE.HemisphereLight(0xdfe8ff,0x1b2550,.95));
+const sun=new THREE.DirectionalLight(0xffffff,.7);sun.position.set(-8,14,10);scene.add(sun);
+const grid=new THREE.GridHelper(70,70,0x1e3a8a,0x112055);grid.position.y=-.16;scene.add(grid);
+const mats={};const mat=(c,o)=>{const k=c+JSON.stringify(o||{});return mats[k]||(mats[k]=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.7},o||{})))};
+function box(w,h,d,c,x,y,z,p,o){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c,o));m.position.set(x+(p?0:OX),y+h/2,z+(p?0:OZ));(p||scene).add(m);return m}
+function cyl(r,h,c,x,y,z,p){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,28),mat(c));m.position.set(x+(p?0:OX),y+h/2,z+(p?0:OZ));(p||scene).add(m);return m}
+const BLK=0x1b1e29,WOOD=0xd9b27c,OLV=0x7d8a3c,MINT=0x9fd3a8,WHT=0xf4f6fa;
+function chair(x,z,a,p,c){const g=new THREE.Group();g.position.set(x+(p?0:OX),0,z+(p?0:OZ));g.rotation.y=a;
+box(.42,.06,.42,c||BLK,0,.45,0,g,{});box(.42,.42,.05,c||BLK,0,.51,-.2,g);cyl(.04,.45,0x555b6b,0,0,0,g);(p||scene).add(g)}
+function stool(x,z){cyl(.2,.05,BLK,x,.68,z);cyl(.03,.68,0x555b6b,x,0,z)}
+function monitor(x,y,z,a){const g=new THREE.Group();g.position.set(x+OX,y,z+OZ);g.rotation.y=a;
+box(.5,.3,.03,0x0d1020,0,.1,0,g);box(.44,.24,.01,0x2a6df0,0,.13,.02,g,{emissive:0x1b4fc4,emissiveIntensity:.7});box(.08,.1,.08,0x0d1020,0,0,-.02,g);scene.add(g)}
+function booth(x0,w,d,dir){const z0=dir>0?0:D-d,bz=dir>0?.05:D-.05,sz=z0+d/2;
+box(w,1.9,.1,OLV,x0+w/2,0,bz);box(.1,1.9,d,OLV,x0+.05,0,sz);box(.1,1.9,d,OLV,x0+w-.05,0,sz);
+box(w-.2,1.9,.04,0xd8b87e,x0+w/2,0,bz+dir*.07);
+box(.5,.45,d*.62,MINT,x0+.4,0,sz);box(.5,.45,d*.62,MINT,x0+w-.4,0,sz);
+box(.6,.04,.6,WOOD,x0+w/2,.74,sz);cyl(.04,.74,0x555b6b,x0+w/2,0,sz)}
+// floor, frame, walls
+const slab=box(W+.3,.15,D+.3,0x16226a,W/2,-.15,D/2);
+const heatMat=new THREE.MeshBasicMaterial(),woodMat=new THREE.MeshStandardMaterial({color:0xc99a62,roughness:.55});
+function heat(){const w=256,h=68,c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),im=x.createImageData(w,h);
+const S=[[20,4.8,.75,3],[11.8,3.8,.45,2.6],[4.6,5.7,.5,2.2],[5.2,3.4,.4,2.4],[3.8,.7,.35,2.4],[19.5,.7,.3,2.5]];
+const R=[[0,[37,99,235]],[.25,[34,211,238]],[.5,[74,222,128]],[.75,[253,224,71]],[1,[251,146,60]]];
+for(let j=0;j<h;j++)for(let i=0;i<w;i++){const px=(i+.5)/w*W,pz=(j+.5)/h*D;let t=.2;
+for(const s of S)t+=s[2]*Math.exp(-((px-s[0])**2+(pz-s[1])**2)/(2*s[3]*s[3]));t=Math.min(t,1);
+let k=1;while(k<4&&t>R[k][0])k++;const a=R[k-1],b=R[k],f=(t-a[0])/(b[0]-a[0]),n=(j*w+i)*4;
+for(let q=0;q<3;q++)im.data[n+q]=a[1][q]+(b[1][q]-a[1][q])*f;im.data[n+3]=255}
+x.putImageData(im,0,0);const tx=new THREE.CanvasTexture(c);tx.anisotropy=4;return tx}
+heatMat.map=heat();
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(W,D),heatMat);floor.rotation.x=-Math.PI/2;floor.position.y=.002;scene.add(floor);
+const glass=new THREE.MeshStandardMaterial({color:0x9fb4ff,transparent:true,opacity:.13,side:THREE.DoubleSide,roughness:.1});
+function pane(x0,x1,z,m){const q=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,H,.05),m||glass);q.position.set((x0+x1)/2+OX,H/2,z+OZ);scene.add(q)}
+pane(0,9.618,0);pane(13.941,W,0);pane(0,W,D);
+const dm=new THREE.MeshStandardMaterial({color:0xbfe3ff,transparent:true,opacity:.3});pane(9.618,11.78,0,dm);pane(11.78,13.941,0,dm);
+box(4.32,.1,.08,0x9aa3b8,11.78,2.3,0);box(.06,2.3,.08,0x9aa3b8,11.78,0,0);
+const sw=new THREE.Mesh(new THREE.BoxGeometry(.05,H,D),glass);sw.position.set(W+OX,H/2,0);scene.add(sw);
+box(.1,H,D,0xc8cff0,0,0,D/2,null,{transparent:true,opacity:.35});
+const ed=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W,H,D)),new THREE.LineBasicMaterial({color:0xcfe0ff}));ed.position.y=H/2;scene.add(ed);
+box(1.8,.02,.9,0x323848,11.78,0,.7);
+// far wall: left counter with 9 chairs, right bar
+box(7.2,.75,.5,WOOD,3.85,0,.3);
+for(let i=0;i<9;i++){chair(.6+i*.84,1.0,Math.PI);box(.8,.03,.12,0x15171f,.6+i*.84,.75,.3)}
+box(7.5,1.05,.5,WOOD,19.7,0,.3);
+for(let i=0;i<7;i++)stool(16.5+i*1.0,1.0);
+booth(7.65,1.968,1.6,1);booth(13.941,1.968,1.6,1);
+// near wall: booths, UPS, 9 PCs
+booth(7.6,2.1,1.6,-1);booth(14.18,2.1,1.6,-1);
+box(1.6,2.6,2.9,0xb9c0d0,.8,0,D-1.45);box(.8,2.1,.04,0x7a8296,.8,0,D-2.9);box(.06,.2,.06,0xe8eefc,1.15,1.0,D-2.9);
+box(5.95,.75,.6,WOOD,4.6,0,D-.35);
+for(let i=0;i<9;i++){const x=1.95+i*.675;chair(x,D-1.1,0);monitor(x,.75,D-.5,Math.PI)}
+// V-shaped desks
+function arm(x1,z1,x2,z2){const dx=x2-x1,dz=z2-z1,L=Math.hypot(dx,dz),g=new THREE.Group();
+g.position.set((x1+x2)/2+OX,0,(z1+z2)/2+OZ);g.rotation.y=Math.atan2(dx,dz);
+box(1.2,.75,L,WOOD,0,0,0,g);box(.08,.03,L-.4,0x15171f,0,.75,0,g);
+for(const s of[-1,1])for(const o of[-.95,0,.95])chair(s*.95,o*L/3,-s*Math.PI/2,g);scene.add(g)}
+arm(2.7,2.55,5.2,4.3);arm(5.95,4.3,8.2,2.5);
+cyl(.35,.7,WOOD,5.55,0,4.7);cyl(.3,.45,0xcfd8c4,1.55,0,3.6);
+const sf=new THREE.Group();sf.position.set(1.9+OX,0,2.0+OZ);sf.rotation.y=.75;
+box(2.2,.45,.85,0x7fae82,0,0,0,sf);box(2.2,.5,.15,0x6a9a6e,0,.45,-.4,sf);scene.add(sf);
+// center counter: two round counters, white columns, bar, 4 stools
+for(const cx of[9.9,13.64]){cyl(.65,.95,WOOD,cx,0,3.5);cyl(.27,H,WHT,cx,0,3.5);
+for(let k=0;k<4;k++){const th=Math.PI/4+k*Math.PI/2,R=1.15;chair(cx+R*Math.sin(th),3.5+R*Math.cos(th),th+Math.PI,null,0xc9b39a)}}
+box(3.74,.95,.7,WOOD,11.77,0,3.7);
+for(let i=0;i<4;i++)stool(10.65+i*.75,4.4);
+// right tables with power strips
+for(const cx of[17.6,20.0,22.4]){box(1.05,.75,1.8,WHT,cx,0,4.8);box(.1,.03,1.6,0x15171f,cx,.75,4.8);
+for(const s of[-1,1])for(const o of[-.55,0,.55])chair(cx+s*.8,4.8+o,-s*Math.PI/2,null,0x4b5a7a)}
+// 4-way ceiling cassette air conditioners: 4 units on the room centerline, equal spacing
+for(let i=0;i<4;i++){const ax=W*(i+.5)/4,g=new THREE.Group();g.position.set(ax+OX,0,D/2+OZ);
+box(.84,.2,.84,0xf2f4f8,0,H-.2,0,g);box(.92,.04,.92,0xe3e7ee,0,H-.24,0,g);box(.46,.012,.46,0x2b3040,0,H-.252,0,g);
+for(const s of[-1,1]){box(.62,.012,.06,0x2b3040,0,H-.252,s*.34,g);box(.06,.012,.62,0x2b3040,s*.34,H-.252,0,g)}
+scene.add(g)}
+// labels
+const labs=new THREE.Group();scene.add(labs);
+function label(t,x,z){const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d');
+g.fillStyle='rgba(8,14,40,.82)';g.strokeStyle='rgba(150,190,255,.7)';g.lineWidth=3;g.beginPath();g.roundRect?g.roundRect(4,8,504,80,18):g.rect(4,8,504,80);g.fill();g.stroke();
+g.fillStyle='#e8efff';g.font='600 38px "IBM Plex Sans Thai",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(t,256,50);
+const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));s.scale.set(3.2,.6,1);s.position.set(x+OX,H+.5,z+OZ);s.renderOrder=9;labs.add(s)}
+document.fonts.ready.then(()=>{label('ทางเข้า',11.78,.3);label('เคาน์เตอร์ 9 ที่นั่ง',3.85,.3);label('บาร์ริมกระจก',19.7,.3);
+label('โต๊ะทำงานรูปตัว V',5.1,3.3);label('ห้อง UPS',.8,D-1.45);label('คอมพิวเตอร์ 9 เครื่อง',4.6,D-.35);
+label('เคาน์เตอร์กลาง',11.77,3.6);label('โต๊ะ 3 ตัว',20.0,4.8)});
+// controls
+const bR=document.getElementById('bR'),bH=document.getElementById('bH'),bL=document.getElementById('bL');
+const tog=(b,f)=>b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);f(on)};
+tog(bR,on=>ctl.autoRotate=on);tog(bH,on=>floor.material=on?heatMat:woodMat);tog(bL,on=>labs.visible=on);
+function view(n){const k=Math.max(1,1.8/cam.aspect),P={iso:[0,11*k,15*k],top:[0,28*k,.01],front:[0,3.2,19*k]}[n];
+cam.position.set(...P);ctl.target.set(0,0,0);ctl.update()}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>view(b.dataset.v));
+function size(){const w=host.clientWidth,h=host.clientHeight;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();view('iso');
+(function loop(){requestAnimationFrame(loop);ctl.update();ren.render(scene,cam)})();
+</script>
+</body>
+</html>
