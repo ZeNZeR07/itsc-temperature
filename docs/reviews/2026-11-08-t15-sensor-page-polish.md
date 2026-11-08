@@ -25,3 +25,26 @@ Pages checked: /admin/sensors, /admin/rooms/1 (+ ⋯ menu, disable dialog), sens
 None needed: nothing was broken and there is no RBAC hole (staff see no action buttons, and the API is admin-only).
 
 Checks: lint ✓ · npm test ✓ (477 + 591 + 15) · build -w frontend ✓ · Playwright 45/45 ✓
+
+## Sonnet แก้แล้ว
+Commit `c528a09`.
+
+ขาด
+1. user-guide.md:87 -> ตัวอย่าง MAC เป็น `A4:C1:38:XX:XX:XX` (และบอกว่าปุ่มเป็น **ย้ายบนผัง** เมื่อวางแล้ว)
+2. หน้ารายละเอียด -> เพิ่ม "แบตเตอรี่" (BatteryLabel, มี "แบตต่ำ") และ "สัญญาณ" (SignalLabel) ในกล่องข้อมูลทั้งแบบแก้ไขและแบบอ่านอย่างเดียว ดึงจาก `/api/readings/latest`
+
+ต้องแก้
+1. SensorLifecycle section -> sensor ที่ไม่มีศูนย์ใช้ IGNORE_HELP (ปิดใช้อยู่ + ไม่มีศูนย์ใช้ ENABLE_LOOSE_HELP ใหม่) ไม่พูดว่า "ยังอยู่บนผัง"
+2. ชื่อใน title/toast/aria-label -> `sensorTitle()` ใน lib/mac.js: ไม่มีศูนย์และมีแค่ชื่อจาก gateway (`MI_…`) = ใช้ `formatMac(mac)` (มีเทส)
+3. SensorsPage "พบเซนเซอร์ใหม่" -> ข้อความแนะนำแสดงเฉพาะ `canEdit` (เทส readOnly เพิ่ม)
+4. SensorSections ปิดใช้ -> `Connection` แสดงป้าย "ปิดใช้ชั่วคราว" ป้ายเดียว อุณหภูมิเป็น `-` (และไม่มีค่า = `-` แทน "ไม่มีข้อมูล" ซ้ำป้าย)
+5. สถานะในหน้ารายละเอียด -> ใช้ `SensorStatus` (ออนไลน์/ออฟไลน์) เหมือนรายการ
+6. Line endings -> คืนค่าเดิมของ errors.js, CentrePage.jsx, RoomsPage.jsx, user-guide.md (CRLF) และ index.css, SensorLifecycle.jsx, readOnly.test.jsx (LF) ใน commit นี้ (diff ของ commit นี้ใหญ่เพราะคืนค่า; เทียบกับ 7adc981 สะอาด) ไม่ได้เพิ่ม `.gitattributes` เพราะมีไฟล์ CRLF ค้างอยู่ 15 ไฟล์ — ควรแยกงาน normalize ทั้งหมด
+
+UI
+1. การ์ดมือถือ "ยังไม่วางบนผัง" -> ชื่อ + ป้ายอยู่ใน flex-col (บรรทัดของตัวเอง)
+2. ปุ่มผัง -> "ย้ายบนผัง" เมื่อมี x/y แล้ว, "วางบนผัง" เมื่อยังไม่วาง (เทส + E2E)
+3. ชื่อของ heard-only -> คอมโพเนนต์เดียว `SensorNameLink`: MAC เป็นลิงก์หลัก + ชื่อ gateway สีเทา ใช้เหมือนกันทั้ง /admin/sensors, หน้าศูนย์ (พบเซนเซอร์ใหม่/ปิดใช้), กล่อง "พบเซนเซอร์ใหม่"
+
+ตรวจแล้ว: lint ✓ · npm test ✓ (477 + 599 + 15) · build -w frontend ✓ · Playwright 45/45 ✓ · ภาพหน้าจอ `G:\ITSC\_runs\shots\t15-sensor-page-polish\fix-*.png` (admin/staff × 1280/390: รายการ, หน้าศูนย์ + เมนู ⋯, รายละเอียด, ผังห้อง, dashboard, audit) ดูแล้ว
+ยังไม่ได้ตรวจด้วยภาพ: เซนเซอร์แบบ heard-only/ปิดใช้ (seed ของ E2E ไม่มี) — ครอบคลุมด้วย unit test เท่านั้น
