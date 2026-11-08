@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from '@playwright/test';
 import { storageStateFor, seededIncidentId, BASE_URL } from '../support.js';
+import { shotsDir } from './out.js';
 
 // Screenshot audit: every page, every role, desktop + mobile → SHOTS_DIR/<role>-<page>-<width>.png
-const OUT = process.env.SHOTS_DIR ?? 'G:\ITSC\_runs\shots\t18-ui-audit';
+const OUT = shotsDir();
 const SIZES = [[1280, 800], [390, 844]];
 
 const hasAdminPages = (role) => role !== 'viewer';
