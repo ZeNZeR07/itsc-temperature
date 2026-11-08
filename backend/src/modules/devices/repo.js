@@ -60,9 +60,7 @@ export function createDevicesRepo(db, { clock }) {
     sensorOffset: db.prepare('UPDATE sensors SET offset_c = ?, calibrated_at = ? WHERE id = ?'),
     roomById: db.prepare('SELECT * FROM rooms WHERE id = ?'),
     roomList: db.prepare('SELECT * FROM rooms WHERE archived_at IS NULL ORDER BY id'),
-    roomListArchived: db.prepare('SELECT * FROM rooms WHERE archived_at IS NOT NULL ORDER BY archived_at DESC, id DESC'),
     roomArchive: db.prepare('UPDATE rooms SET archived_at = ? WHERE id = ?'),
-    roomRestore: db.prepare('UPDATE rooms SET archived_at = NULL WHERE id = ?'),
     roomSensorsUnassign: db.prepare(`UPDATE sensors SET room_id = NULL, x_m = NULL, y_m = NULL,
       state = CASE WHEN state = 'disabled' THEN 'disabled' ELSE 'unassigned' END WHERE room_id = ?`),
     roomSensorsOf: db.prepare('SELECT id FROM sensors WHERE room_id = ? ORDER BY id'),
@@ -269,15 +267,14 @@ export function createDevicesRepo(db, { clock }) {
       q.sensorOffset.run(offsetC, at, id);
     },
 
-    // Live centres only by default; { archived: true } returns only the archived ones (newest archived first).
-    listRooms: ({ archived = false } = {}) => (archived ? q.roomListArchived : q.roomList).all().map(withHours),
+    // Live centres only (deleted/archived ones are never listed).
+    listRooms: () => q.roomList.all().map(withHours),
     // Returns archived rooms too (archived_at set) so history pages keep working by URL.
     getRoom,
     // Soft delete helpers — orchestrated (incidents, audit) by devices/archive.js.
     markRoomArchived(id, at) { q.roomArchive.run(at, id); return getRoom(id); },
-    markRoomRestored(id) { q.roomRestore.run(id); return getRoom(id); },
     // Sensors leave the centre but keep readings + calibration; their position belonged to the plan, so it is cleared.
-    // `at` = the archive time. Members of every archive are kept (a re-archive after a restore must not wipe them).
+    // `at` = the archive time.
     unassignRoomSensors(id, at) {
       return db.transaction(() => {
         // remember the members first: after this the sensors have no centre, but the deleted centre's reports still need them

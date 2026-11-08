@@ -5,8 +5,8 @@ test.use({ storageState: storageStateFor('admin') });
 
 const NAME = 'E2E ศูนย์ลบทดสอบ';
 
-// t11-archive-centre: create a centre, delete (archive) it by typing its name, see it leave the centre picker, restore it.
-test('admin archives a centre (typing its name), it leaves the picker, then restores it', async ({ page }) => {
+// t11-archive-centre: create a centre, delete (archive) it by typing its name, see it leave the centre picker; there is no restore.
+test('admin archives a centre (typing its name), it leaves the picker and cannot be restored', async ({ page }) => {
   await page.goto('/admin/rooms');
   await page.getByRole('button', { name: 'เพิ่มศูนย์ใหม่' }).click();
   const form = page.getByRole('form', { name: 'เพิ่มศูนย์ใหม่' });
@@ -32,7 +32,7 @@ test('admin archives a centre (typing its name), it leaves the picker, then rest
   await dialog.getByLabel('พิมพ์ชื่อศูนย์เพื่อยืนยัน').fill(NAME);
   await confirm.click();
   await expect(page).toHaveURL(/\/admin\/rooms$/);
-  await expect(page.getByText('ลบศูนย์แล้ว (กู้คืนได้ที่ ศูนย์ที่ลบแล้ว)')).toBeVisible();
+  await expect(page.getByText('ลบศูนย์แล้ว', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: NAME, level: 2 })).toHaveCount(0);
 
   // gone from the picker
@@ -40,13 +40,12 @@ test('admin archives a centre (typing its name), it leaves the picker, then rest
   await expect(page.getByRole('combobox', { name: 'เลือกห้อง' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'เลือกห้อง' }).locator('option', { hasText: NAME })).toHaveCount(0);
 
-  // restore from the deleted list
+  // no restore: the centre list has no deleted-centres section, and the centre stays out of the picker
   await page.goto('/admin/rooms');
-  await page.getByRole('button', { name: /ศูนย์ที่ลบแล้ว/ }).click();
-  await page.getByRole('button', { name: `กู้คืน ${NAME}` }).click();
-  await expect(page.getByText('กู้คืนศูนย์แล้ว — ผูกเซนเซอร์ใหม่ที่หน้าเซนเซอร์')).toBeVisible();
-  await expect(page.getByRole('heading', { name: NAME, level: 2 })).toBeVisible();
-
+  await expect(page.getByRole('list', { name: 'รายการศูนย์' })).toBeVisible();
+  await expect(page.getByText(/ศูนย์ที่ลบแล้ว/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /กู้คืน/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: NAME, level: 2 })).toHaveCount(0);
   await page.goto('/');
-  await expect(page.getByRole('combobox', { name: 'เลือกห้อง' }).locator('option', { hasText: NAME })).toHaveCount(1);
+  await expect(page.getByRole('combobox', { name: 'เลือกห้อง' }).locator('option', { hasText: NAME })).toHaveCount(0);
 });

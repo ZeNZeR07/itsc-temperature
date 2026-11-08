@@ -1,7 +1,7 @@
 const INCIDENT_NOTE = 'ศูนย์ถูกลบ';
 
-// Soft delete ("ลบศูนย์") of a centre and its restore. Nothing is ever DELETEd: the room row, its ACs, plan files, hours,
-// readings and incidents all stay; sensors are only unassigned. Throws not_found / already_archived / not_archived.
+// Soft delete ("ลบศูนย์") of a centre; it cannot be undone from the UI/API. Nothing is ever DELETEd: the room row, its ACs,
+// plan files, hours, readings and incidents all stay; sensors are only unassigned. Throws not_found / already_archived.
 export function createRoomArchive({ db, devices, incidents, clock }) {
   function need(id) {
     const room = devices.getRoom(id);
@@ -26,11 +26,6 @@ export function createRoomArchive({ db, devices, incidents, clock }) {
         const room = devices.markRoomArchived(id, at);
         return { room, closedIncidents: closed.length, unassignedSensors: sensors };
       })();
-    },
-    // Sensors are not re-attached: the admin assigns them again.
-    restore(id) {
-      if (need(id).archived_at == null) throw new Error('not_archived');
-      return devices.markRoomRestored(id);
     },
   };
 }

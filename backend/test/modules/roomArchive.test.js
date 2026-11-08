@@ -30,12 +30,11 @@ describe('repo', () => {
     expect(devices.getRoom(1).archived_at).toBeNull();
   });
 
-  test('listRooms excludes archived by default; archived:true returns only archived', () => {
+  test('listRooms never returns archived centres (even with { archived: true })', () => {
     const r = newRoom();
     archive.archive(r.id, 7);
     expect(devices.listRooms().map((x) => x.id)).toEqual([1]);
-    expect(devices.listRooms({ archived: true }).map((x) => x.id)).toEqual([r.id]);
-    expect(devices.listRooms({ archived: true })[0].archived_at).toBe(5_000_000);
+    expect(devices.listRooms({ archived: true }).map((x) => x.id)).toEqual([1]);
   });
 
   test('getRoom still returns an archived room (history by URL)', () => {
@@ -111,18 +110,12 @@ describe('archive', () => {
   });
 });
 
-describe('restore', () => {
-  test('clears archived_at, does not re-attach sensors; live room -> not_archived; unknown -> not_found', () => {
-    const r = newRoom();
-    const s = devices.createSensor({ mac: 'aabbccddeeff', name: 's1', roomId: r.id });
-    archive.archive(r.id, 7);
-    const back = archive.restore(r.id);
-    expect(back.archived_at).toBeNull();
-    expect(devices.listRooms().map((x) => x.id)).toContain(r.id);
-    expect(devices.getSensor(s.id).room_id).toBeNull();
-    expect(() => archive.restore(r.id)).toThrow('not_archived');
-    expect(() => archive.restore(999)).toThrow('not_found');
-  });
+test('there is no restore: a deleted centre stays deleted (no restore function, never listed again)', () => {
+  const r = newRoom();
+  archive.archive(r.id, 7);
+  expect(archive.restore).toBeUndefined();
+  expect(devices.markRoomRestored).toBeUndefined();
+  expect(devices.listRooms().map((x) => x.id)).toEqual([1]);
 });
 
 describe('an archived centre cannot receive sensors', () => {

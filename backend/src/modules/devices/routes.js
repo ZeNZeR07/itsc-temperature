@@ -45,11 +45,9 @@ const sensorQuery = z.object({
   state: z.enum(['unassigned', 'active', 'disabled']).optional(),
 });
 
-// ?archived=1 lists the archived (soft-deleted) centres for the restore list — admin only.
 const gatewayPatch = z.strictObject({ name: z.string().trim().min(1).max(64) });
 // topic = the Tasmota `Topic` of the ESP32 = its MQTT username
 const gatewayCreate = z.strictObject({ topic: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), name: z.string().trim().min(1).max(64).optional() });
-const roomListQuery = z.object({ archived: z.enum(['0', '1']).optional() });
 const emptyBody = z.preprocess((v) => v ?? {}, z.strictObject({}));
 
 const roomFields = {
@@ -100,7 +98,7 @@ const acPatch = z.strictObject({
 
 const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height', 'invalid_facing', 'invalid_gateway', 'reserved_name']);
 
-const CONFLICTS = new Set(['room_archived', 'already_archived', 'not_archived', 'already_retired', 'not_retired', 'gateway_exists']);
+const CONFLICTS = new Set(['room_archived', 'already_archived','already_retired', 'not_retired', 'gateway_exists']);
 
 export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, requireAuth, requireRole, mqttUsername = null }) {
   const router = Router();
@@ -141,11 +139,8 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
     if (!devices.getSensor(req.valid.params.id)) return res.status(404).json({ error: 'not_found' });
     res.json({ gateways: devices.listSensorGateways(req.valid.params.id) });
   });
-  router.get('/rooms', requireAuth, validate({ query: roomListQuery }), (req, res) => {
-    if (req.valid.query.archived !== '1') return res.json({ rooms: devices.listRooms() });
-    if (req.user.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
-    res.json({ rooms: devices.listRooms({ archived: true }) });
-  });
+  // Live centres only: a deleted (archived) centre is never listed, only reachable by id for its history.
+  router.get('/rooms', requireAuth, (req, res) => res.json({ rooms: devices.listRooms() }));
   router.get('/rooms/:id', requireAuth, validate({ params: idParams }), (req, res) => {
     const room = roomOr404(req, res);
     if (room) res.json({ room });
@@ -251,11 +246,6 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
   router.post('/rooms/:id/archive', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
     const { room, closedIncidents, unassignedSensors } = roomArchive.archive(req.valid.params.id, req.user.id);
     log(req, 'devices.room.archive', { id: room.id, name: room.name, closedIncidents, unassignedSensors });
-    res.json({ room });
-  }));
-  router.post('/rooms/:id/restore', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
-    const room = roomArchive.restore(req.valid.params.id);
-    log(req, 'devices.room.restore', { id: room.id, name: room.name });
     res.json({ room });
   }));
 

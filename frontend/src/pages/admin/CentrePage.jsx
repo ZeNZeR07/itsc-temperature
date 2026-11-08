@@ -72,13 +72,13 @@ export default function CentrePage() {
 
   const unassigned = sensors.unassigned ?? [];
 
-  // A deleted (archived) centre stays reachable by URL for its history, but is read-only here (admin can restore it).
+  // A deleted (archived) centre stays reachable by URL for its history, but is read-only here (it cannot be restored).
   if (room.archived_at != null) {
     return (
       <div className="space-y-4">
         {back}
         <PageHeader title={`${room.name} (ลบแล้ว)`} description={`${room.width_m} × ${room.depth_m} × ${room.height_m} ม.`} />
-        <ArchivedCentre room={room} canRestore={canEdit} />
+        <ArchivedCentre room={room} />
       </div>
     );
   }

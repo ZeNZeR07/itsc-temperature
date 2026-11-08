@@ -5,10 +5,10 @@ import { errorMessage } from '../../../lib/errors.js';
 import { ConfirmDialog } from '../../../components/ConfirmDialog.jsx';
 import Notice from '../../../components/Notice.jsx';
 
-export const ARCHIVED_NOTICE = 'ลบศูนย์แล้ว (กู้คืนได้ที่ ศูนย์ที่ลบแล้ว)';
+export const ARCHIVED_NOTICE = 'ลบศูนย์แล้ว';
 
 // Danger zone of /admin/rooms/:id (admin only): "ลบศูนย์" = archive. The dialog shows what will happen and needs the exact
-// centre name before the confirm button works. Nothing is deleted on the server; the centre can be restored.
+// centre name before the confirm button works. The centre cannot be restored (nothing is physically deleted, history stays).
 export default function ArchiveCentre({ room }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -46,7 +46,7 @@ export default function ArchiveCentre({ room }) {
   return (
     <>
       <p className="text-sm text-slate-600">
-        ศูนย์จะถูกซ่อนจากทุกหน้า เซนเซอร์ในศูนย์จะกลับเป็น “ยังไม่ระบุศูนย์” และเหตุการณ์ที่ยังเปิดอยู่จะถูกปิด ข้อมูลเดิมทั้งหมดยังอยู่และกู้คืนศูนย์ได้ภายหลัง
+        ศูนย์จะถูกซ่อนจากทุกหน้า เซนเซอร์ในศูนย์จะกลับเป็น “ยังไม่ระบุศูนย์” และเหตุการณ์ที่ยังเปิดอยู่จะถูกปิด ลบแล้วกู้คืนไม่ได้ (ประวัติและรายงานเดิมยังดูได้)
       </p>
       <button type="button" onClick={() => setOpen(true)} className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50">
         ลบศูนย์
@@ -70,6 +70,7 @@ export default function ArchiveCentre({ room }) {
             ) : (
               !error && <p className="text-slate-500">กำลังโหลด…</p>
             )}
+            <p className="font-medium text-red-700">ลบแล้วกู้คืนไม่ได้ (ประวัติและรายงานเดิมยังดูได้)</p>
             <label className="block">
               <span className="block mb-1">พิมพ์ชื่อศูนย์เพื่อยืนยัน</span>
               <input

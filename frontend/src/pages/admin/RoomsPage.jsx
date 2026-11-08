@@ -2,8 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../api.js';
 import { summarizeHours } from '../../lib/hours.js';
-import { formatDateTime } from '../../lib/format.js';
-import { errorMessage } from '../../lib/errors.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
@@ -18,45 +16,22 @@ export default function RoomsPage() {
   const [sensors, setSensors] = useState([]);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState(null);
-  const [archived, setArchived] = useState([]);
-  const [showArchived, setShowArchived] = useState(false);
   const [notice, setNotice] = useState(useLocation().state?.notice ?? null);
-  const [restoring, setRestoring] = useState(null);
   const canEdit = useCanEdit();
 
   const load = useCallback(async () => {
     try {
-      // the deleted-centres list is admin only (the server answers 403 to everyone else)
-      const [r, s, a] = await Promise.all([
-        apiFetch('/api/rooms'),
-        apiFetch('/api/sensors'),
-        canEdit ? apiFetch('/api/rooms?archived=1') : null,
-      ]);
+      const [r, s] = await Promise.all([apiFetch('/api/rooms'), apiFetch('/api/sensors')]);
       setRooms(r.rooms ?? []);
       setSensors(s.sensors ?? []);
-      setArchived(a?.rooms ?? []);
       setError(null);
     } catch {
       setError('โหลดรายการศูนย์ไม่สำเร็จ');
     }
-  }, [canEdit]);
+  }, []);
   useEffect(() => {
     load();
   }, [load]);
-
-  const restore = async (room) => {
-    setRestoring(room.id);
-    setNotice(null);
-    try {
-      await apiFetch(`/api/rooms/${room.id}/restore`, { method: 'POST', body: {} });
-      setNotice('กู้คืนศูนย์แล้ว — ผูกเซนเซอร์ใหม่ที่หน้าเซนเซอร์');
-      await load();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setRestoring(null);
-    }
-  };
 
   const unassigned = sensors.filter((s) => s.state === 'unassigned' && s.room_id == null).length;
   const count = (roomId, state) => sensors.filter((s) => s.room_id === roomId && (!state || s.state === state)).length;
@@ -118,48 +93,6 @@ export default function RoomsPage() {
             </li>
           ))}
         </ul>
-      )}
-      {canEdit && (
-        <section className="bg-white rounded-xl shadow p-4 space-y-3">
-          <button
-            type="button"
-            aria-expanded={showArchived}
-            aria-controls="archived-centres"
-            onClick={() => setShowArchived((v) => !v)}
-            className="flex w-full items-center justify-between text-left font-medium text-slate-800"
-          >
-            <span>{`ศูนย์ที่ลบแล้ว (${archived.length})`}</span>
-            <span aria-hidden="true">{showArchived ? '▲' : '▼'}</span>
-          </button>
-          {showArchived && (
-            <div id="archived-centres">
-              {archived.length === 0 ? (
-                <p className="text-sm text-slate-500">ยังไม่มีศูนย์ที่ลบ</p>
-              ) : (
-                <ul className="divide-y divide-slate-100" aria-label="ศูนย์ที่ลบแล้ว">
-                  {archived.map((r) => (
-                    <li key={r.id} className="flex flex-wrap items-center gap-3 py-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium text-slate-900">{r.name}</p>
-                        <p className="text-sm text-slate-500">{`ลบเมื่อ ${formatDateTime(r.archived_at)} · ${r.width_m} × ${r.depth_m} × ${r.height_m} ม.`}</p>
-                      </div>
-                      <Link to={`/admin/rooms/${r.id}`} className="text-sm text-sky-700 hover:underline">ดูข้อมูล</Link>
-                      <button
-                        type="button"
-                        aria-label={`กู้คืน ${r.name}`}
-                        disabled={restoring === r.id}
-                        onClick={() => restore(r)}
-                        className="rounded-md border border-sky-600 px-3 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-50 disabled:opacity-50"
-                      >
-                        กู้คืน
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </section>
       )}
     </div>
   );
