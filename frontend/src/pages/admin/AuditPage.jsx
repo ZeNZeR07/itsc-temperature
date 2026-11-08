@@ -64,10 +64,15 @@ const actionOptionLabel = (code) => {
   return label ? `${label} (${code})` : code;
 };
 
-function formatDetail(detail) {
+const detailValue = (v) => {
+  if (Array.isArray(v)) return v.length ? v.join(', ') : '—'; // an empty list (e.g. no incidents closed) is not a blank
+  return v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
+};
+
+export function formatDetail(detail) {
   if (!detail || typeof detail !== 'object') return detail ? String(detail) : '';
   return Object.entries(detail)
-    .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v !== null && typeof v === 'object' ? JSON.stringify(v) : v}`)
+    .map(([k, v]) => `${k}: ${detailValue(v)}`)
     .join(' · ');
 }
 
