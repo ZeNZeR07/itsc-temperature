@@ -29,3 +29,27 @@ Pages checked: /admin/system, /admin/gateways (+⋯ menu), /admin/sensors, /admi
 Nothing (the 4 checks pass; no RBAC hole in the new code: POST /system/backup is admin-only + audited).
 
 Checks (uncommitted working tree): lint ✓ · npm test ✓ 621+491+15 (1 flaky timeout, passes on rerun) · build ✓ · E2E 54/54 ✓
+
+## Sonnet แก้แล้ว
+ขาด
+- **3c ลบ gateway** → migration `012_gateway_delete.sql` (`retired_at`→`deleted_at`, ล้าง credentials/ลิงก์เซนเซอร์/เปลี่ยน topic ของแถวที่เคยเลิกใช้); `DELETE /api/gateways/:id` (admin, audit `devices.gateway.delete`) ผ่าน `lifecycle.deleteGateway`: ลบ `gateway_credentials` (broker ปฏิเสธ login, ไม่อยู่ใน passwd export), ลบ `sensor_gateways`, `sensors.gateway_id=NULL`, ปิดเหตุการณ์ (note “ลบ gateway”), soft delete + เปลี่ยน topic เป็น `<topic>~deleted~<id>`. ถอด `/retire`, `/restore`, `retiredGateways`, auto-revive (`repo.touchGateway`, `ingest/service.js`), event `gateway.revived`; topic ที่ลบแล้วส่งข้อมูลมาอีก = gateway ใหม่ id ใหม่ (ทดสอบทั้ง SENSOR และ LWT). UI: “⋯” → “ลบ gateway” พิมพ์ชื่อยืนยัน + ข้อความ “เรียกคืนไม่ได้”; ลบรายการ “gateway ที่เลิกใช้แล้ว”/“กลับมาใช้”; `useSystemStatus` ฟัง `gateway:status` แทน `gateway:revived`
+- **เอกสาร** → `docs/user-guide.md` (การ์ด Gateway, Backup, Telegram, หน้า Gateway, ลบ gateway) และ spec (§ตาราง gateways, §7.2, §7.3 ใหม่); audit labels: `devices.gateway.delete`/`retire` = “ลบ gateway”, `restore`/`revive` = “… (เดิม)” สำหรับประวัติเก่า
+- **E2E ลบ gateway** → `gateway-mqtt.spec.js`: พิมพ์ชื่อยืนยัน → แถวหาย, broker ปฏิเสธรหัสผ่านเดิม, audit มีรายการ, sim_gw ไม่กระทบ (การ “topic กลับมาเป็น gateway ใหม่” ทดสอบที่ระดับ ingest เพราะ gateway ที่ถูกลบ login broker ไม่ได้อยู่แล้ว)
+
+ต้องแก้
+1. CRLF → แปลงไฟล์ที่ผมแตะกลับเป็น LF (ไฟล์ที่ repo เก็บเป็น CRLF คงไว้) diff เหลือเฉพาะส่วนที่เปลี่ยนจริง
+2. `zz-shots.spec.js` ย้ายไป `G:\ITSC\_runs\` ไม่ commit; `AGENTS.md` ไม่ได้ commit (ยังเป็น untracked)
+3. Telegram `lastSentAt` → `queue.lastSentAt()` (`MAX(sent_at)`) รวมกับค่าในหน่วยความจำ จำได้หลังรีสตาร์ท (เทส 2 ข้อ)
+4. Gateway ที่ยังไม่เคยส่งข้อมูล → “รอติดตั้ง” (เหลือง/จุดเทา ไม่นับเป็น error ในแถบ); การ์ดแดงเมื่อไม่มี gateway / ไม่มีตัวไหนออนไลน์ / มีตัวที่เคยส่งแล้วออฟไลน์ (เทส 3 ข้อ)
+5. `backup.runOnce` → ปฏิเสธเมื่อกำลังรัน (`backup_running`) ตาราง 02:30 และ catch-up ข้ามเงียบ ๆ ไม่นับเป็น error (เทส 2 ข้อ)
+6. บรรทัด “เลิกใช้แล้ว n ตัว” ในการ์ด → ลบแล้ว
+7. เทส “snapshot writes BOM csv…” → timeout 30 วินาที
+
+UI (ภาพใน `G:\ITSC\_runs\shots\t17-system-status`, admin/staff × 1280/390 ของ system, gateways(+เมนู+dialog ลบ), sensors, sensor detail, centre, audit)
+1. รายการในการ์ด Gateway ถูกตัดกลางแถว → เพิ่มแถบจาง (fade) ที่ขอบล่างเมื่อยังเลื่อนได้ (หายเมื่อเลื่อนสุด)
+2. หน้า Gateway ไม่มี “เลิกใช้/กลับมาใช้” แล้ว (ดูข้อ 3c)
+3. คอลัมน์รหัสผ่าน MQTT → ป้ายสั้น “ตั้งแล้ว” (เขียว) / “ยังไม่ตั้ง” (เหลือง); ปุ่มสร้างรหัสผ่านกว้างเท่ากันทุกแถว (desktop) ปุ่มไม่เหลื่อม
+4. Sensor detail “Gateway ที่ได้ยินเซนเซอร์นี้” → ใช้ `gwLabel` และเป็นลิงก์ไป `/admin/gateways`
+5. เพิ่มสถานะ “รอติดตั้ง” (badge ฟ้าในหน้า Gateway) ให้ตรงกับการ์ด
+
+ตรวจแล้ว: lint ✓ · npm test ✓ 496 + 624 + 15 · build ✓ · E2E 50/50 ✓
