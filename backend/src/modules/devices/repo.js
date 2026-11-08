@@ -33,9 +33,10 @@ export function createDevicesRepo(db, { clock }) {
     roomSensorsUnassign: db.prepare(`UPDATE sensors SET room_id = NULL, x_m = NULL, y_m = NULL,
       state = CASE WHEN state = 'disabled' THEN 'disabled' ELSE 'unassigned' END WHERE room_id = ?`),
     roomSensorsOf: db.prepare('SELECT id FROM sensors WHERE room_id = ? ORDER BY id'),
-    archivedSensorsClear: db.prepare('DELETE FROM room_archive_sensors WHERE room_id = ?'),
-    archivedSensorsAdd: db.prepare('INSERT OR IGNORE INTO room_archive_sensors(room_id, sensor_id) VALUES (?, ?)'),
-    archivedSensorsOf: db.prepare('SELECT sensor_id FROM room_archive_sensors WHERE room_id = ? ORDER BY sensor_id'),
+    archivedSensorsAdd: db.prepare(`INSERT INTO room_archive_sensors(room_id, sensor_id, until_ts) VALUES (?, ?, ?)
+      ON CONFLICT(room_id, sensor_id) DO UPDATE SET until_ts = excluded.until_ts`),
+    archivedSensorsOf: db.prepare(`SELECT ras.sensor_id, COALESCE(ras.until_ts, r.archived_at) AS until_ts
+      FROM room_archive_sensors ras JOIN rooms r ON r.id = ras.room_id WHERE ras.room_id = ? ORDER BY ras.sensor_id`),
     roomSensorCount: db.prepare('SELECT COUNT(*) AS n FROM sensors WHERE room_id = ?'),
     roomAcCount: db.prepare('SELECT COUNT(*) AS n FROM ac_units WHERE room_id = ? AND active = 1'),
     roomInsert: db.prepare(`INSERT INTO rooms(name, site, width_m, depth_m, height_m)
@@ -149,16 +150,16 @@ export function createDevicesRepo(db, { clock }) {
     markRoomArchived(id, at) { q.roomArchive.run(at, id); return getRoom(id); },
     markRoomRestored(id) { q.roomRestore.run(id); return getRoom(id); },
     // Sensors leave the centre but keep readings + calibration; their position belonged to the plan, so it is cleared.
-    unassignRoomSensors(id) {
+    // `at` = the archive time. Members of every archive are kept (a re-archive after a restore must not wipe them).
+    unassignRoomSensors(id, at) {
       return db.transaction(() => {
         // remember the members first: after this the sensors have no centre, but the deleted centre's reports still need them
-        q.archivedSensorsClear.run(id);
-        for (const s of q.roomSensorsOf.all(id)) q.archivedSensorsAdd.run(id, s.id);
+        for (const s of q.roomSensorsOf.all(id)) q.archivedSensorsAdd.run(id, s.id, at);
         return q.roomSensorsUnassign.run(id).changes;
       })();
     },
-    // Sensor ids that were in the centre when it was archived.
-    archivedSensorIds: (id) => q.archivedSensorsOf.all(id).map((r) => r.sensor_id),
+    // Sensors that were in the centre when it was archived: Map sensorId -> when it left (ms).
+    archivedSensors: (id) => new Map(q.archivedSensorsOf.all(id).map((r) => [r.sensor_id, r.until_ts])),
     roomCounts: (id) => ({ sensors: q.roomSensorCount.get(id).n, acUnits: q.roomAcCount.get(id).n }),
     createRoom({ hours = [], ...r }) {
       return db.transaction(() => {

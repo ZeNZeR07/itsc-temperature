@@ -21,8 +21,9 @@ export function createRoomArchive({ db, devices, incidents, clock }) {
         if (need(id).archived_at != null) throw new Error('already_archived');
         // incidents first: which room an incident belongs to is derived from its sensor, which is unassigned below
         const closed = incidents.closeForRoom(id, userId, INCIDENT_NOTE);
-        const sensors = devices.unassignRoomSensors(id);
-        const room = devices.markRoomArchived(id, clock.now());
+        const at = clock.now();
+        const sensors = devices.unassignRoomSensors(id, at);
+        const room = devices.markRoomArchived(id, at);
         return { room, closedIncidents: closed.length, unassignedSensors: sensors };
       })();
     },

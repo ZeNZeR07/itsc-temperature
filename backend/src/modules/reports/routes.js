@@ -60,17 +60,17 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     const tempMin = settings.get('temp_min');
     const tempMax = settings.get('temp_max');
     const archived = found.archived_at != null;
-    // a deleted centre reports the sensors it had when it was deleted, up to that moment (afterwards they may serve another centre)
+    // a deleted centre reports the sensors it had when it was deleted, each up to when it left (afterwards it may serve another centre)
     let sensors = devices.listSensors({ roomId });
-    let end = to;
+    let members = null;
     if (archived) {
-      const members = new Set(devices.archivedSensorIds(roomId));
+      members = devices.archivedSensors(roomId);
       sensors = devices.listSensors().filter((s) => members.has(s.id));
-      end = Math.min(to, found.archived_at);
     }
     const perSensor = [];
     const daily = [];
     for (const s of sensors) {
+      const end = members ? Math.min(to, members.get(s.id)) : to;
       const r = qPer.get({ id: s.id, from, to: end, lo: tempMin, hi: tempMax });
       perSensor.push({ sensorId: s.id, name: s.name, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: r.n ? round1((r.ok / r.n) * 100) : null });
       for (const d of qDaily.all({ id: s.id, from, to: end })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: s.name, avg: round1(d.avg), min: d.min, max: d.max });
@@ -88,7 +88,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     const { roomId, from, to, bucket } = req.valid.query;
     const known = new Map(devices.listSensors().map((s) => [s.id, s]));
     // a deleted centre exports the sensors it had when it was deleted (they are unassigned now)
-    const members = roomId !== undefined && devices.getRoom(roomId)?.archived_at != null ? new Set(devices.archivedSensorIds(roomId)) : null;
+    const members = roomId !== undefined && devices.getRoom(roomId)?.archived_at != null ? devices.archivedSensors(roomId) : null;
     const inRoom = (s) => (members ? members.has(s.id) : s.room_id === roomId);
     let sensorIds = req.valid.query.sensorIds ?? [...known.values()].filter((s) => roomId !== undefined && inRoom(s)).map((s) => s.id);
     sensorIds = sensorIds.filter((id) => known.has(id) && (roomId === undefined || inRoom(known.get(id))));
@@ -99,7 +99,8 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
       if (isRangeError(err)) return res.status(400).json({ error: err.message });
       throw err;
     }
-    const rows = data.series.flatMap((s) => s.points.map((p) => ({
+    // ...each only up to when it left the deleted centre
+    const rows = data.series.flatMap((s) => s.points.filter((p) => !members || p.ts <= members.get(s.sensorId)).map((p) => ({
       time: isoBangkok(p.ts), sensorId: s.sensorId, sensorName: known.get(s.sensorId).name,
       avg: p.avg, min: p.min, max: p.max,
     })));

@@ -176,10 +176,38 @@ test('summary.pdf of an archived centre still reports its former sensors and inc
   expect(pdf.status).toBe(200);
   const a = audits('reports.export');
   expect(JSON.parse(a.at(-1).detail)).toMatchObject({ kind: 'summary.pdf', roomId, sensors: 1, incidents: 1 });
-  // the sensors list survives a restore + a second archive replaced, not accumulated
+  // restore + archive again (sensors were not re-attached): the first archive's members are kept, not wiped
   await as(admin, 'post', `/api/rooms/${roomId}/restore`, {});
   await as(admin, 'post', `/api/rooms/${roomId}/archive`, {});
-  expect(db.prepare('SELECT sensor_id FROM room_archive_sensors WHERE room_id = ?').all(roomId)).toEqual([]);
+  expect(db.prepare('SELECT sensor_id FROM room_archive_sensors WHERE room_id = ?').all(roomId)).toEqual([{ sensor_id: sid }]);
+  await as(viewer, 'get', `/api/reports/summary.pdf?roomId=${roomId}&from=${now - 86400000}&to=${now + 60000}`);
+  expect(JSON.parse(audits('reports.export').at(-1).detail)).toMatchObject({ sensors: 1, incidents: 1 });
+});
+
+test('archive -> restore -> new sensor -> archive: the report keeps both sensors, each only up to the archive it left in', async () => {
+  const now = Date.now();
+  const a = addSensor(db, { mac: 'a1', name: 'ก่อน', roomId, x: 2, y: 2 });
+  await as(admin, 'post', `/api/rooms/${roomId}/archive`, {});
+  const t1 = db.prepare('SELECT archived_at FROM rooms WHERE id = ?').get(roomId).archived_at;
+  await as(admin, 'post', `/api/rooms/${roomId}/restore`, {});
+  const b = addSensor(db, { mac: 'b1', name: 'หลัง', roomId, x: 3, y: 3 });
+  db.prepare('UPDATE sensors SET room_id = 1 WHERE id = ?').run(a); // the first sensor now serves another centre
+  await as(admin, 'post', `/api/rooms/${roomId}/archive`, {});
+  // pretend the second archive happened later than the first
+  db.prepare('UPDATE rooms SET archived_at = ? WHERE id = ?').run(t1 + 7200000, roomId);
+  db.prepare('UPDATE room_archive_sensors SET until_ts = ? WHERE room_id = ? AND sensor_id = ?').run(t1 + 7200000, roomId, b);
+  const m = (ms) => Math.floor(ms / 60000) * 60000;
+  addMinute(db, a, m(t1 - 600000), 20); // while it was in this centre
+  addMinute(db, a, m(t1 + 3600000), 40); // after it moved to centre 1: must not count here
+  addMinute(db, b, m(t1 + 3600000), 30);
+  const r = await as(viewer, 'get', `/api/reports/readings.csv?roomId=${roomId}&from=${t1 - 3600000}&to=${t1 + 7200000}&bucket=1m`);
+  const lines = r.text.split(/\r?\n/);
+  expect(lines.filter((l) => l.includes('ก่อน'))).toHaveLength(1); // its reading after it moved is not exported
+  expect(lines.filter((l) => l.includes('หลัง'))).toHaveLength(1);
+  await as(viewer, 'get', `/api/reports/summary.pdf?roomId=${roomId}&from=${t1 - 3600000}&to=${t1 + 7200000}`);
+  expect(JSON.parse(audits('reports.export').at(-1).detail)).toMatchObject({ sensors: 2 });
+  expect(db.prepare('SELECT sensor_id, until_ts FROM room_archive_sensors WHERE room_id = ? ORDER BY sensor_id').all(roomId))
+    .toEqual([{ sensor_id: a, until_ts: t1 }, { sensor_id: b, until_ts: t1 + 7200000 }]);
 });
 
 test('readings.csv of an archived centre exports the sensors it had', async () => {
