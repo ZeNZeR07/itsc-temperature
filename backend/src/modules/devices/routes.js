@@ -152,8 +152,15 @@ export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }
   });
   router.patch('/rooms/:id', ...admin, validate({ params: idParams, body: roomPatch }), (req, res) => {
     if (!roomOr404(req, res)) return;
+    const acBefore = new Map(devices.listAcUnits(req.valid.params.id).map((a) => [a.id, a]));
     const room = devices.updateRoom(req.valid.params.id, req.valid.body);
     log(req, 'devices.room.update', { id: room.id, fields: Object.keys(req.valid.body) });
+    // a resize can move wall ACs back onto their wall (repo.updateRoom) — audit each AC that changed
+    for (const ac of devices.listAcUnits(room.id)) {
+      const old = acBefore.get(ac.id);
+      const fields = old ? ['x_m', 'y_m', 'facing_deg', 'mount_height_m'].filter((k) => old[k] !== ac[k]) : [];
+      if (fields.length) log(req, 'devices.ac.update', { id: ac.id, roomId: room.id, fields, reason: 'room_resize' });
+    }
     res.json({ room });
   });
   router.put('/rooms/:id/hours', ...admin, validate({ params: idParams, body: hoursBody }), (req, res) => {

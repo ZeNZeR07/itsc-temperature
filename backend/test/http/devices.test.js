@@ -238,3 +238,20 @@ test('AC kind via the API: default cassette, wall validation, snapping, enum, au
   expect(r.body.acUnit).toMatchObject({ kind: 'cassette', facing_deg: null, mount_height_m: null });
   expect((await as(staff, 'patch', `/api/ac-units/${cassetteId}`, { kind: 'wall' })).status).toBe(403);
 });
+
+test('resizing a room that refits a wall AC audits the AC change (devices.ac.update, reason room_resize)', async () => {
+  const room = (await as(admin, 'get', '/api/rooms/1')).body.room;
+  let r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'KW', x_m: room.width_m, y_m: 1, kind: 'wall' });
+  expect(r.status).toBe(201);
+  const id = r.body.acUnit.id;
+  const before = audits('devices.ac.update').length;
+  r = await as(admin, 'patch', '/api/rooms/1', { name: 'renamed only' });
+  expect(audits('devices.ac.update')).toHaveLength(before);
+  r = await as(admin, 'patch', '/api/rooms/1', { width_m: room.width_m - 1 });
+  expect(r.status).toBe(200);
+  const moved = (await as(admin, 'get', '/api/rooms/1/ac-units')).body.acUnits.find((a) => a.id === id);
+  expect(moved).toMatchObject({ kind: 'wall', x_m: room.width_m - 1, facing_deg: 180 });
+  const logs = audits('devices.ac.update');
+  expect(logs).toHaveLength(before + 1);
+  expect(JSON.parse(logs.at(-1).detail)).toMatchObject({ id, reason: 'room_resize', roomId: 1 });
+});
