@@ -20,3 +20,11 @@ VERDICT: NEEDS_FIXES
 - ไม่มี (ไม่มีส่วนที่ใช้งานไม่ได้)
 
 Checks: lint ✓ · npm test ✓ (476 + 599 + 15) · build ✓ · E2E ✓ 46/46 (+1 สคริปต์ถ่ายภาพชั่วคราว ลบแล้ว ไม่ commit)
+
+## Sonnet แก้แล้ว
+- ต้องแก้ 1 (`errors.js` `not_archived` โค้ดตาย) → ลบบรรทัดออก (ไม่มีที่ใช้อื่น ตรวจด้วย grep)
+- ต้องแก้ 2 (`devices/routes.js:101` ช่องว่างหลัง comma) → แก้เป็น `'already_archived', 'already_retired'`
+- ต้องแก้ 3 (spec:263 ขาดช่องว่างก่อน "—") → เติมช่องว่าง
+- UI 1 (ลิงก์ "เหตุการณ์ของศูนย์นี้" ชิดกล่องเตือน) → `ArchivedCentre.jsx` ใส่ `block w-fit` ให้ margin ของ `space-y-3` ทำงาน; เพิ่ม assertion ใน `archive.test.jsx` (red → green); ถ่ายภาพซ้ำ `G:\ITSC\_runs\shots\t16-remove-centre-restore\fix-{admin,staff}-{1280,390}-{centre-archived,rooms-list}.png` ระยะห่างถูกต้องแล้ว
+
+Checks: lint ✓ · npm test ✓ (476 + 599 + 15) · build ✓ · E2E ✓ 46/46
