@@ -18,7 +18,7 @@ describe('MAC helpers', () => {
   });
   test('macError explains the problem in Thai', () => {
     expect(macError('')).toBe('กรุณากรอก MAC');
-    expect(macError('123')).toBe('MAC ต้องเป็นเลขฐานสิบหก 12 หลัก เช่น a4:c1:38:41:67:e1');
+    expect(macError('123')).toBe('MAC ต้องเป็นเลขฐานสิบหก 12 หลัก เช่น A4:C1:38:XX:XX:XX');
     expect(macError('A4C1384167E1')).toBeNull();
   });
 });

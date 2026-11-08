@@ -15,7 +15,8 @@ import { toast } from '../../components/Toast.jsx';
 import { Wizard, Compare } from '../CalibrationPage.jsx';
 import { STATE_LABEL } from './SensorsPage.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
-import SensorLifecycle from './SensorLifecycle.jsx';
+import { SensorSwitchSection, SensorDangerZone } from './SensorLifecycle.jsx';
+import { SignalLabel } from '../../components/SensorHealth.jsx';
 
 const TABS = [
   { id: 'info', label: 'ข้อมูลเซนเซอร์' },
@@ -65,7 +66,7 @@ function GatewaysHearing({ sensorId }) {
             {rows.map((g) => (
               <tr key={g.gatewayId}>
                 <td className="break-all" data-label="Gateway">{g.name && g.name !== g.topic ? g.name : g.topic}</td>
-                <td className="sm:whitespace-nowrap" data-label="สัญญาณ">{g.rssi != null ? `${g.rssi} dBm` : 'ไม่ทราบ'}</td>
+                <td className="sm:whitespace-nowrap" data-label="สัญญาณ"><SignalLabel rssi={g.rssi} empty="ไม่ทราบ" /></td>
                 <td className="sm:whitespace-nowrap" data-label="ได้ยินล่าสุด">
                   <span title={formatDateTime(g.lastSeen)}>{`${formatDateTime(g.lastSeen)} (${formatAgo(g.lastSeen)})`}</span>
                 </td>
@@ -136,10 +137,9 @@ function InfoTab({ sensor, rooms, onSaved, onChanged, onDeleted }) {
       </div>
     </form>
     {/* outside the form so Enter in the delete confirmation never submits the rename form */}
-    <section aria-label="ปิดใช้งานหรือลบเซนเซอร์" className="bg-white rounded-xl shadow p-4">
-      <SensorLifecycle sensor={sensor} onChanged={onChanged} onDeleted={onDeleted} />
-    </section>
+    <SensorSwitchSection sensor={sensor} onChanged={onChanged} />
     <GatewaysHearing sensorId={sensor.id} />
+    <SensorDangerZone sensor={sensor} onChanged={onChanged} onDeleted={onDeleted} />
     </div>
   );
 }
@@ -221,7 +221,7 @@ function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
       .catch(() => setHasData(null));
   }, [sensor.id]);
 
-  if (sensor.state === 'disabled' && canEdit) return <Notice tone="warning">เซนเซอร์นี้ปิดใช้งานอยู่ — เปิดใช้งานก่อนจึงจะสอบเทียบได้</Notice>;
+  if (sensor.state === 'disabled' && canEdit) return <Notice tone="warning">เซนเซอร์นี้ปิดใช้ชั่วคราวอยู่ — เปิดใช้ก่อนจึงจะสอบเทียบได้</Notice>;
   return (
     <div className="space-y-4">
       {canEdit && <Wizard sensors={[sensor]} initialSensorId={sensor.id} onApplied={() => { loadSessions(); onApplied(); }}

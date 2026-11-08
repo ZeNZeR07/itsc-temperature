@@ -89,8 +89,8 @@ test('duplicate MAC of a disabled sensor explains how to turn it back on', async
   await user.type(within(form).getByLabelText('ชื่อเซนเซอร์'), 'x');
   await user.type(within(form).getByLabelText('MAC'), 'a4c138000008');
   await user.click(within(form).getByRole('button', { name: 'บันทึกเซนเซอร์' }));
-  expect(await within(form).findByText(/ถูกปิดใช้งานอยู่/)).toBeInTheDocument();
-  expect(within(form).getByRole('link', { name: 'ไปเปิดใช้งาน' })).toHaveAttribute('href', '/admin/sensors/8');
+  expect(await within(form).findByText(/ปิดใช้ชั่วคราวอยู่/)).toBeInTheDocument();
+  expect(within(form).getByRole('link', { name: 'ไปเปิดใช้' })).toHaveAttribute('href', '/admin/sensors/8');
 });
 
 test('add by name + MAC + centre, validates MAC, then offers calibrate now or skip', async () => {
@@ -208,4 +208,43 @@ test('calibration tab warns and blocks start while the sensor has sent no data y
 test('old /calibration?sensorId= redirects to the detail calibration tab', () => {
   renderAt('/calibration?sensorId=2');
   expect(screen.getByTestId('where')).toHaveTextContent('/admin/sensors/2?tab=calibration');
+});
+
+test('list: signal shows a coloured label + dBm, and a low battery gets a warning; thresholds -70 / -80', async () => {
+  overrides['GET /api/readings/latest'] = res(200, { sensors: [
+    { sensorId: 2, temp: 25.1, ts: Date.now(), online: true, battery: 12, rssi: -65 },
+    { sensorId: 3, temp: 24.0, ts: Date.now(), online: true, battery: 80, rssi: -75 },
+    { sensorId: 7, temp: 23.0, ts: Date.now(), online: true, battery: 20, rssi: -85 },
+  ] });
+  renderAt('/admin/sensors');
+  const r2 = (await screen.findByText('โต๊ะกลาง')).closest('tr');
+  expect(within(r2).getByText('ดี (-65 dBm)')).toHaveAttribute('data-level', 'good');
+  expect(within(r2).getByText('12%')).toBeInTheDocument();
+  expect(within(r2).getByText('แบตต่ำ')).toBeInTheDocument();
+  const r3 = screen.getByText('ห้องสมุด-1').closest('tr');
+  expect(within(r3).getByText('พอใช้ (-75 dBm)')).toHaveAttribute('data-level', 'fair');
+  expect(within(r3).queryByText('แบตต่ำ')).not.toBeInTheDocument();
+  const r7 = screen.getByText('ตรงเป๊ะ').closest('tr');
+  expect(within(r7).getByText('อ่อน (-85 dBm)')).toHaveAttribute('data-level', 'weak');
+  expect(within(r7).queryByText('แบตต่ำ')).not.toBeInTheDocument(); // exactly 20 % is not low
+  // sensors without a reading show a dash, not "undefined dBm"
+  expect(within(screen.getByText('ตัวสำรอง').closest('tr')).queryByText(/dBm/)).not.toBeInTheDocument();
+});
+
+test('add form: the MAC placeholder is a pattern, never a real sensor MAC', async () => {
+  renderAt('/admin/sensors');
+  const form = await screen.findByRole('form', { name: 'เพิ่มเซนเซอร์' });
+  const mac = within(form).getByLabelText('MAC');
+  expect(mac).toHaveAttribute('placeholder', 'เช่น A4:C1:38:XX:XX:XX');
+});
+
+test('list: header cells are real column headers (MAC, ศูนย์, แบตเตอรี่, สัญญาณ, สอบเทียบ) and rows have no inline help text', async () => {
+  renderAt('/admin/sensors');
+  await screen.findByText('โต๊ะกลาง');
+  const table = screen.getByRole('table');
+  for (const h of ['ชื่อ', 'MAC', 'ศูนย์', 'สถานะ', 'ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ', 'สอบเทียบ']) {
+    expect(within(table).getByRole('columnheader', { name: h })).toBeInTheDocument();
+  }
+  expect(table).toHaveClass('data-table', 'table-stack');
+  expect(within(table).queryByText(/พักเซนเซอร์|ใช้เมื่อทิ้งไปแล้ว/)).not.toBeInTheDocument();
 });

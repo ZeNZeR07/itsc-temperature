@@ -50,6 +50,20 @@ body {
   .table-stack td:empty {
     display: none;
   }
+  /* low-priority columns of a list (MAC, centre, calibration) are dropped from the phone card */
+  .table-stack .hide-mobile {
+    display: none;
+  }
+  /* sensor lists: a card's first cell is its title (no label, left-aligned) */
+  .table-stack.sensor-cards td:first-child {
+    @apply justify-start text-left text-base;
+  }
+  .table-stack.sensor-cards td:first-child::before {
+    content: none;
+  }
+  .table-stack.sensor-cards tbody tr {
+    @apply rounded-lg border border-slate-200 bg-white mb-2 px-3 py-2;
+  }
 }
 
 @keyframes blink {

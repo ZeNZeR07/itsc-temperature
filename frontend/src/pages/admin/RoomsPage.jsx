@@ -76,7 +76,7 @@ export default function RoomsPage() {
       {notice && <Notice tone="success">{notice}</Notice>}
       {canEdit && unassigned > 0 && (
         <Notice tone="warning">
-          {`มีเซนเซอร์ใหม่ ${unassigned} ตัวที่ยังไม่ผูกกับศูนย์ใด — เปิดศูนย์ที่ติดเซนเซอร์ แล้วกด “เพิ่มเข้าศูนย์นี้” ในหัวข้อ “เซนเซอร์ใหม่ที่ยังไม่ผูก”`}
+          {`มีเซนเซอร์ใหม่ ${unassigned} ตัวที่ยังไม่ผูกกับศูนย์ใด — เปิดศูนย์ที่ติดเซนเซอร์ แล้วกด “เพิ่มเข้าศูนย์นี้” ในหัวข้อ “พบเซนเซอร์ใหม่”`}
         </Notice>
       )}
       {canEdit && adding && (
@@ -113,7 +113,7 @@ export default function RoomsPage() {
               <p className="text-sm">
                 <span className="text-slate-500">เซนเซอร์: </span>
                 {`ใช้งาน ${count(r.id, 'active')} ตัว`}
-                {count(r.id, 'disabled') > 0 && ` · ปิดใช้งาน ${count(r.id, 'disabled')} ตัว`}
+                {count(r.id, 'disabled') > 0 && ` · ปิดใช้ชั่วคราว ${count(r.id, 'disabled')} ตัว`}
               </p>
             </li>
           ))}

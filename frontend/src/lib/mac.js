@@ -11,5 +11,5 @@ export function formatMac(mac) {
 
 export function macError(input) {
   if (!String(input ?? '').trim()) return 'กรุณากรอก MAC';
-  return normalizeMac(input) ? null : 'MAC ต้องเป็นเลขฐานสิบหก 12 หลัก เช่น a4:c1:38:41:67:e1';
+  return normalizeMac(input) ? null : 'MAC ต้องเป็นเลขฐานสิบหก 12 หลัก เช่น A4:C1:38:XX:XX:XX';
 }

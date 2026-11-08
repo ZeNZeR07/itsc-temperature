@@ -1,5 +1,6 @@
 import StatusBadge from '../components/StatusBadge.jsx';
 import { formatAgo, formatPercent, formatTemp, formatTime } from '../lib/format.js';
+import { BatteryLabel } from '../components/SensorHealth.jsx';
 
 export function sensorStatus(s) {
   if (!s.online) return 'offline';
@@ -30,7 +31,7 @@ export default function SensorCard({ sensor: s }) {
       {status === 'offline' && s.temp != null && <p className="text-xs font-medium text-slate-600 mt-1">ค่าล่าสุดก่อนออฟไลน์ (ไม่ใช่ค่าปัจจุบัน)</p>}
       <p className={`text-3xl font-semibold mt-1 ${status === 'out' ? 'text-red-700' : ''} ${status === 'offline' ? 'text-slate-400 line-through decoration-1' : ''}`}>{formatTemp(s.temp ?? null)}</p>
       <p className="text-sm">
-        ความชื้น {formatPercent(s.humidity ?? null)} · แบต {formatPercent(s.battery ?? null)}
+        ความชื้น {formatPercent(s.humidity ?? null)} · แบต <BatteryLabel value={s.battery} empty="ไม่มีข้อมูล" />
       </p>
       <p className="text-xs text-slate-500 mt-1">
         {s.ts ? `อ่านล่าสุด ${formatTime(s.ts)} (${formatAgo(s.ts)})` : 'ยังไม่เคยได้รับข้อมูล'}

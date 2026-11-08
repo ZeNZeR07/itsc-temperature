@@ -18,7 +18,7 @@ const ACTION_LABEL = {
   'users.create': 'เพิ่มผู้ใช้',
   'users.update': 'แก้ไขผู้ใช้',
   'devices.sensor.create': 'เพิ่มเซนเซอร์',
-  'devices.sensor.update': 'แก้ไขเซนเซอร์ (รวมปิด/เปิดใช้งานชั่วคราว)',
+  'devices.sensor.update': 'แก้ไขเซนเซอร์ (รวมปิดใช้ชั่วคราว/เปิดใช้)',
   'devices.sensor.delete': 'ลบเซนเซอร์',
   'devices.sensor.restore': 'เพิ่มเซนเซอร์เดิมกลับเข้ามา (กู้คืน)',
   'devices.gateway.create': 'เพิ่ม gateway',

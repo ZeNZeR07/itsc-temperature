@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import SensorsPage from './SensorsPage.jsx';
 import SensorDetailPage from './SensorDetailPage.jsx';
 import SystemPage from './SystemPage.jsx';
-import { DELETE_HELP, DISABLE_HELP, ENABLE_HELP } from './SensorLifecycle.jsx';
+import { DELETE_HELP, DISABLE_HELP, ENABLE_HELP, IGNORE_HELP } from './SensorLifecycle.jsx';
 
 const socketHandlers = vi.hoisted(() => ({}));
 vi.mock('../../hooks/useSocket.js', () => ({
@@ -74,47 +74,54 @@ const renderAt = (path) => render(
   </MemoryRouter>,
 );
 
-test('sensor list: each row has two different actions, each with a one-line explanation', async () => {
+test('sensor list: one small switch button per row, no explanation text, no delete button', async () => {
   renderAt('/admin/sensors');
   const row = (await screen.findByText('โต๊ะกลาง')).closest('tr');
-  expect(within(row).getByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' })).toBeInTheDocument();
-  expect(within(row).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' })).toBeInTheDocument();
-  expect(within(row).getByText(DISABLE_HELP)).toBeInTheDocument();
-  expect(within(row).getByText(DELETE_HELP)).toBeInTheDocument();
-  // a disabled sensor offers "เปิดใช้งาน" instead
+  expect(within(row).getByRole('button', { name: 'ปิดใช้ชั่วคราว โต๊ะกลาง' })).toBeInTheDocument();
+  expect(within(row).getAllByRole('button')).toHaveLength(1);
+  expect(within(row).queryByText(DISABLE_HELP)).not.toBeInTheDocument();
+  expect(screen.queryByText(DELETE_HELP)).not.toBeInTheDocument();
+  expect(screen.queryByText(ENABLE_HELP)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
+  // the name is the link to the detail page; there is no separate "รายละเอียด" link in the row
+  expect(within(row).getByRole('link', { name: 'โต๊ะกลาง' })).toHaveAttribute('href', '/admin/sensors/2');
+  expect(within(row).queryByRole('link', { name: /^รายละเอียด/ })).not.toBeInTheDocument();
+  // a disabled sensor offers "เปิดใช้" instead
   const off = screen.getByText('มุมห้อง').closest('tr');
-  expect(within(off).getByRole('button', { name: 'เปิดใช้งาน มุมห้อง' })).toBeInTheDocument();
-  expect(within(off).getByText(ENABLE_HELP)).toBeInTheDocument();
-  expect(within(off).queryByRole('button', { name: /ปิดใช้งานชั่วคราว/ })).not.toBeInTheDocument();
+  expect(within(off).getByRole('button', { name: 'เปิดใช้ มุมห้อง' })).toBeInTheDocument();
+  expect(within(off).queryByRole('button', { name: /ปิดใช้ชั่วคราว/ })).not.toBeInTheDocument();
 });
 
-test('disable temporarily: the dialog says the sensor stays on the plan (grey), then PATCHes state disabled', async () => {
+test('disable temporarily: the dialog carries the explanation (stays on the plan, grey), then PATCHes state disabled', async () => {
   const user = userEvent.setup();
   renderAt('/admin/sensors');
-  await user.click(await screen.findByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' }));
+  await user.click(await screen.findByRole('button', { name: 'ปิดใช้ชั่วคราว โต๊ะกลาง' }));
   const dlg = screen.getByRole('dialog');
+  expect(dlg).toHaveTextContent(DISABLE_HELP);
   expect(dlg).toHaveTextContent('สีเทา');
   expect(dlg).toHaveTextContent('ตำแหน่งเดิม');
   await user.click(within(dlg).getByRole('button', { name: 'ยกเลิก' }));
   expect(writes()).toEqual([]);
-  await user.click(screen.getByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้งานชั่วคราว' }));
+  await user.click(screen.getByRole('button', { name: 'ปิดใช้ชั่วคราว โต๊ะกลาง' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้ชั่วคราว' }));
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/2', method: 'PATCH', body: { state: 'disabled' } }));
 });
 
 test('enable: restores active when the sensor has a centre, unassigned when it has none (no confirm)', async () => {
   const user = userEvent.setup();
   renderAt('/admin/sensors');
-  await user.click(await screen.findByRole('button', { name: 'เปิดใช้งาน มุมห้อง' }));
+  await user.click(await screen.findByRole('button', { name: 'เปิดใช้ มุมห้อง' }));
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/3', body: { state: 'active' } }));
-  await user.click(screen.getByRole('button', { name: 'เปิดใช้งาน ตัวสำรอง' }));
+  await user.click(screen.getByRole('button', { name: 'เปิดใช้ ตัวสำรอง' }));
   await waitFor(() => expect(writes()[1]).toMatchObject({ url: '/api/sensors/4', body: { state: 'unassigned' } }));
 });
 
-test('delete: the confirm button stays disabled until the exact sensor name is typed, then DELETEs', async () => {
+test('delete: only on the detail page, in the danger zone; the confirm button stays disabled until the exact name is typed', async () => {
   const user = userEvent.setup();
-  renderAt('/admin/sensors');
-  await user.click(await screen.findByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
+  renderAt('/admin/sensors/2');
+  const zone = await screen.findByRole('region', { name: 'โซนอันตราย' });
+  expect(within(zone).getByText(DELETE_HELP)).toBeInTheDocument();
+  await user.click(within(zone).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
   const dlg = screen.getByRole('dialog');
   const ok = within(dlg).getByRole('button', { name: 'ยืนยันลบเซนเซอร์' });
   expect(ok).toBeDisabled();
@@ -124,27 +131,31 @@ test('delete: the confirm button stays disabled until the exact sensor name is t
   expect(ok).toBeEnabled();
   await user.click(ok);
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/2', method: 'DELETE' }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/sensors'));
 });
 
-test('a discovered MAC (heard by the gateway) can be deleted too, but has no temporary-disable button', async () => {
+test('a discovered MAC (heard by the gateway): MAC links to the detail page, can be added or switched off (neighbour wording), but has no delete button', async () => {
   const user = userEvent.setup();
   renderAt('/admin/sensors');
   const box = await screen.findByRole('region', { name: 'พบเซนเซอร์ใหม่' });
-  expect(within(box).queryByRole('button', { name: /ปิดใช้งานชั่วคราว/ })).not.toBeInTheDocument();
-  await user.click(within(box).getByRole('button', { name: 'ลบเซนเซอร์ MI_A4C138AAAAAA' }));
-  await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'MI_A4C138AAAAAA');
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ยืนยันลบเซนเซอร์' }));
-  await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/5', method: 'DELETE' }));
+  expect(within(box).getByRole('link', { name: 'รายละเอียด a4:c1:38:aa:aa:aa' })).toHaveAttribute('href', '/admin/sensors/5');
+  expect(within(box).queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
+  expect(within(box).getByRole('button', { name: 'เพิ่มเข้าระบบ a4:c1:38:aa:aa:aa' })).toBeInTheDocument();
+  await user.click(within(box).getByRole('button', { name: 'ปิดใช้ชั่วคราว MI_A4C138AAAAAA' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent(IGNORE_HELP);
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้ชั่วคราว' }));
+  await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/5', method: 'PATCH', body: { state: 'disabled' } }));
 });
 
-test('sensor detail page: both actions + explanations; deleting returns to the list', async () => {
+test('sensor detail page: switch section + a separate danger zone; deleting returns to the list', async () => {
   const user = userEvent.setup();
   renderAt('/admin/sensors/2');
-  const sec = await screen.findByRole('region', { name: 'ปิดใช้งานหรือลบเซนเซอร์' });
-  expect(within(sec).getByText(DISABLE_HELP)).toBeInTheDocument();
-  expect(within(sec).getByText(DELETE_HELP)).toBeInTheDocument();
-  await user.click(within(sec).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
+  const sw = await screen.findByRole('region', { name: 'เปิด/ปิดใช้เซนเซอร์' });
+  expect(within(sw).getByText(DISABLE_HELP)).toBeInTheDocument();
+  expect(within(sw).queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
+  const zone = screen.getByRole('region', { name: 'โซนอันตราย' });
+  expect(within(zone).getByRole('heading', { name: 'โซนอันตราย' })).toBeInTheDocument();
+  await user.click(within(zone).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
   await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'โต๊ะกลาง{Enter}');
   // Enter in the confirmation must not submit the rename form
   expect(writes()).toEqual([]);
@@ -153,16 +164,24 @@ test('sensor detail page: both actions + explanations; deleting returns to the l
   await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/sensors'));
 });
 
+test('sensor detail page of a disabled sensor explains and offers เปิดใช้', async () => {
+  renderAt('/admin/sensors/3');
+  const sw = await screen.findByRole('region', { name: 'เปิด/ปิดใช้เซนเซอร์' });
+  expect(within(sw).getByText(ENABLE_HELP)).toBeInTheDocument();
+  expect(within(sw).getByRole('button', { name: 'เปิดใช้ มุมห้อง' })).toBeInTheDocument();
+});
+
 test('staff / viewer see no disable, enable or delete buttons on the list or the detail page', async () => {
   for (const r of ['staff', 'viewer']) {
     role = r;
     const first = renderAt('/admin/sensors');
     await screen.findByText('โต๊ะกลาง');
-    expect(screen.queryByRole('button', { name: /ปิดใช้งาน|เปิดใช้งาน|ลบเซนเซอร์/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ปิดใช้ชั่วคราว|เปิดใช้|ลบเซนเซอร์/ })).not.toBeInTheDocument();
     first.unmount();
     const second = renderAt('/admin/sensors/2');
     await screen.findByRole('heading', { name: 'โต๊ะกลาง' });
-    expect(screen.queryByRole('button', { name: /ปิดใช้งาน|เปิดใช้งาน|ลบเซนเซอร์/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ปิดใช้ชั่วคราว|เปิดใช้|ลบเซนเซอร์/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'โซนอันตราย' })).not.toBeInTheDocument();
     second.unmount();
   }
   expect(writes()).toEqual([]);

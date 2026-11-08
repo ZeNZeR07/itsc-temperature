@@ -41,8 +41,8 @@ beforeEach(() => {
     if (key === 'GET /api/sensors?state=disabled') return res(200, { sensors: [IGNORED, MINE[1]] });
     if (key === 'GET /api/readings/latest') {
       return res(200, { sensors: [
-        { sensorId: 1, temp: 24.7, ts: Date.now(), online: true, battery: 90 },
-        { sensorId: 2, temp: 25.1, ts: Date.now(), online: true, battery: 15 },
+        { sensorId: 1, temp: 24.7, ts: Date.now(), online: true, battery: 90, rssi: -85 },
+        { sensorId: 2, temp: 25.1, ts: Date.now(), online: true, battery: 15, rssi: -75 },
         { sensorId: 4, temp: null, ts: null, online: false, battery: null },
       ] });
     }
@@ -82,7 +82,7 @@ test('centre list shows each centre with size, weekly hours and sensor counts, l
   const card = (await screen.findByRole('heading', { name: 'ITSC Corner Co-Working' })).closest('li');
   expect(card).toHaveTextContent('TLIC ชั้น 1 · 23.88 × 6.31 × 3.2 ม.');
   expect(card).toHaveTextContent('จ.–ศ. 08:00–20:00 · ส.–อา. ปิด');
-  expect(card).toHaveTextContent('ใช้งาน 2 ตัว · ปิดใช้งาน 1 ตัว');
+  expect(card).toHaveTextContent('ใช้งาน 2 ตัว · ปิดใช้ชั่วคราว 1 ตัว');
   expect(within(card).getByRole('link', { name: 'ตั้งค่า ITSC Corner Co-Working' })).toHaveAttribute('href', '/admin/rooms/1');
   expect(screen.getByText(/มีเซนเซอร์ใหม่ 1 ตัวที่ยังไม่ผูกกับศูนย์ใด/)).toBeInTheDocument();
 });
@@ -126,7 +126,7 @@ test('new centre form validates name, size and hours in Thai before sending', as
 test('centre page has the four sections and a link back to the list', async () => {
   renderAt('/admin/rooms/1');
   expect(await screen.findByRole('heading', { name: 'ITSC Corner Co-Working', level: 1 })).toBeInTheDocument();
-  for (const name of ['ข้อมูลศูนย์', 'แอร์', 'เซนเซอร์ของศูนย์', 'เซนเซอร์ใหม่ที่ยังไม่ผูก']) {
+  for (const name of ['ข้อมูลศูนย์', 'แอร์', 'เซนเซอร์ของศูนย์', 'พบเซนเซอร์ใหม่']) {
     expect(await section(name)).toBeInTheDocument();
   }
   expect(screen.getByRole('link', { name: '← ศูนย์ทั้งหมด' })).toHaveAttribute('href', '/admin/rooms');
@@ -293,59 +293,78 @@ test('แอร์: soft-disables a unit with DELETE only after confirmation', a
 
 // ---- เซนเซอร์ของศูนย์ -------------------------------------------------------------------------
 
-test('centre sensors show name, MAC, latest value, connection, battery and state', async () => {
+test('centre sensors show name link, formatted MAC, latest value, status, battery and signal label', async () => {
   renderAt('/admin/rooms/1');
   const sec = await section('เซนเซอร์ของศูนย์');
   const row = (await within(sec).findByText('a4:c1:38:ea:79:53')).closest('tr');
-  expect(within(row).getByLabelText('ชื่อ a4c138ea7953')).toHaveValue('โต๊ะกลาง');
+  // the name is a link to the detail page (no inline rename input)
+  expect(within(row).getByRole('link', { name: 'โต๊ะกลาง' })).toHaveAttribute('href', '/admin/sensors/2');
+  expect(within(row).queryByRole('textbox')).not.toBeInTheDocument();
   expect(within(row).getByText('25.1 °C')).toBeInTheDocument();
   expect(within(row).getByText('ออนไลน์')).toBeInTheDocument();
   expect(within(row).getByText(/เมื่อสักครู่|นาทีที่แล้ว/)).toBeInTheDocument();
-  expect(within(row).getByText('15% ใกล้หมด')).toBeInTheDocument();
-  expect(within(row).getByText('ใช้งาน')).toHaveAttribute('data-tone', 'ok');
-  expect(within(screen.getByTestId('sensor-row-3')).getByText('ปิดใช้งาน')).toBeInTheDocument();
-  expect(within(screen.getByTestId('sensor-row-4')).getByText('ใช้งาน · ยังไม่วางบนผัง')).toBeInTheDocument();
-  expect(within(screen.getByTestId('sensor-row-4')).getByText('ไม่มีข้อมูล', { selector: '[data-tone]' })).toBeInTheDocument();
+  expect(within(row).getByText('15%')).toBeInTheDocument();
+  expect(within(row).getByText('แบตต่ำ')).toBeInTheDocument();
+  expect(within(row).getByText('พอใช้ (-75 dBm)')).toBeInTheDocument();
+  expect(within(screen.getByTestId('sensor-row-3')).getByText('ปิดใช้ชั่วคราว')).toBeInTheDocument();
+  expect(within(screen.getByTestId('sensor-row-4')).getByText('ยังไม่วางบนผัง')).toBeInTheDocument();
+  // the raw MAC without colons never appears
+  expect(sec).not.toHaveTextContent('a4c138ea7953');
 });
 
-test('centre sensors link to Calibration (?sensorId=) and the floor plan (?roomId=)', async () => {
+test('centre sensors: no explanation paragraphs and no delete button in rows; hint about inline rename is gone', async () => {
   renderAt('/admin/rooms/1');
   const sec = await section('เซนเซอร์ของศูนย์');
-  expect(await within(sec).findByRole('link', { name: 'Calibration โต๊ะกลาง' })).toHaveAttribute('href', '/admin/sensors/2?tab=calibration');
-  expect(within(sec).getByRole('link', { name: 'วางบนผัง โต๊ะกลาง' })).toHaveAttribute('href', '/floorplan?roomId=1&placeSensor=2');
+  const row = await within(sec).findByTestId('sensor-row-2');
+  expect(within(row).queryByText(/พักเซนเซอร์ที่แบตหมด/)).not.toBeInTheDocument();
+  expect(within(row).queryByText(/ใช้เมื่อทิ้งไปแล้ว/)).not.toBeInTheDocument();
+  expect(within(sec).queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
+  expect(within(sec).queryByText(/แก้ชื่อในช่อง/)).not.toBeInTheDocument();
+  // per row: one primary button + the "⋯" menu
+  expect(within(row).getByRole('link', { name: 'วางบนผัง โต๊ะกลาง' })).toHaveAttribute('href', '/floorplan?roomId=1&placeSensor=2');
+  expect(within(row).getByRole('button', { name: 'เมนูเพิ่มเติม โต๊ะกลาง' })).toBeInTheDocument();
+  expect(within(row).queryByRole('link', { name: /Calibration|ข้อมูลดิบ/ })).not.toBeInTheDocument();
 });
 
-test('centre sensors rename on Enter and confirm with a toast', async () => {
+test('centre sensors: the ⋯ menu links to Calibration and raw data; delete is not in it', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
-  const input = await screen.findByLabelText('ชื่อ a4c138ea7953');
-  await user.clear(input);
-  await user.type(input, 'ประตูหลัง{Enter}');
-  await waitFor(() => expect(patches()[0]).toMatchObject({ url: '/api/sensors/2', body: { name: 'ประตูหลัง' } }));
-  expect(await screen.findByText('บันทึกชื่อ “ประตูหลัง” แล้ว')).toBeInTheDocument();
+  await user.click(await screen.findByRole('button', { name: 'เมนูเพิ่มเติม โต๊ะกลาง' }));
+  const menu = screen.getByRole('menu');
+  expect(within(menu).getByRole('menuitem', { name: 'Calibration' })).toHaveAttribute('href', '/admin/sensors/2?tab=calibration');
+  expect(within(menu).getByRole('menuitem', { name: 'ข้อมูลดิบ' })).toHaveAttribute('href', '/admin/sensors/2?tab=raw');
+  expect(within(menu).getByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' })).toBeInTheDocument();
+  expect(within(menu).getByRole('menuitem', { name: 'ย้ายออกจากศูนย์' })).toBeInTheDocument();
+  expect(within(menu).queryByRole('menuitem', { name: /ลบ/ })).not.toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 });
 
-test('centre sensors: disabling asks first; enabling a disabled sensor does not', async () => {
+test('centre sensors: disabling asks first (explanation is in the dialog); enabling a disabled sensor does not', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
-  await user.click(await screen.findByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' }));
+  await user.click(await screen.findByRole('button', { name: 'เมนูเพิ่มเติม โต๊ะกลาง' }));
+  await user.click(screen.getByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' }));
   expect(screen.getByRole('dialog')).toHaveTextContent('โต๊ะกลาง');
   expect(screen.getByRole('dialog')).toHaveTextContent('สีเทา');
   await user.click(screen.getByRole('button', { name: 'ยกเลิก' }));
   expect(patches()).toHaveLength(0);
-  await user.click(screen.getByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้งานชั่วคราว' }));
+  await user.click(screen.getByRole('button', { name: 'เมนูเพิ่มเติม โต๊ะกลาง' }));
+  await user.click(screen.getByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้ชั่วคราว' }));
   await waitFor(() => expect(patches()[0]).toMatchObject({ url: '/api/sensors/2', body: { state: 'disabled' } }));
-  await user.click(screen.getByRole('button', { name: 'เปิดใช้งาน มุมห้อง' }));
+  await user.click(screen.getByRole('button', { name: 'เมนูเพิ่มเติม มุมห้อง' }));
+  await user.click(screen.getByRole('menuitem', { name: 'เปิดใช้' }));
   await waitFor(() => expect(patches()[1]).toMatchObject({ url: '/api/sensors/3', body: { state: 'active' } }));
 });
 
 test('ย้ายออกจากศูนย์ confirms, then PATCHes roomId null + state unassigned', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
-  await user.click(await screen.findByRole('button', { name: 'ย้ายออกจากศูนย์ โต๊ะกลาง' }));
+  await user.click(await screen.findByRole('button', { name: 'เมนูเพิ่มเติม โต๊ะกลาง' }));
+  await user.click(screen.getByRole('menuitem', { name: 'ย้ายออกจากศูนย์' }));
   const dialog = screen.getByRole('dialog');
-  expect(dialog).toHaveTextContent('เซนเซอร์ใหม่ที่ยังไม่ผูก');
+  expect(dialog).toHaveTextContent('พบเซนเซอร์ใหม่');
   expect(patches()).toHaveLength(0);
   await user.click(within(dialog).getByRole('button', { name: 'ย้ายออกจากศูนย์' }));
   await waitFor(() => expect(patches()[0]).toEqual({
@@ -354,15 +373,15 @@ test('ย้ายออกจากศูนย์ confirms, then PATCHes roomI
   expect(await screen.findByText('ย้าย “โต๊ะกลาง” ออกจากศูนย์แล้ว')).toBeInTheDocument();
 });
 
-// ---- เซนเซอร์ใหม่ที่ยังไม่ผูก ----------------------------------------------------------------------
+// ---- พบเซนเซอร์ใหม่ ----------------------------------------------------------------------
 
 test('new sensors: เพิ่มเข้าศูนย์นี้ sets name, roomId and active, then prompts to place it on the plan', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
-  const sec = await section('เซนเซอร์ใหม่ที่ยังไม่ผูก');
+  const sec = await section('พบเซนเซอร์ใหม่');
   expect(await within(sec).findByText('a4:c1:38:41:67:e1')).toBeInTheDocument();
   expect(within(sec).getByText('24.7 °C')).toBeInTheDocument();
-  await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4c1384167e1' }));
+  await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4:c1:38:41:67:e1' }));
   await user.clear(within(sec).getByLabelText('ชื่อเซนเซอร์'));
   await user.type(within(sec).getByLabelText('ชื่อเซนเซอร์'), 'หน้าประตู');
   await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าITSC Corner Co-Working' }));
@@ -379,8 +398,8 @@ test('new sensors: เพิ่มเข้าศูนย์นี้ sets name
 test('new sensors: an empty name is rejected in Thai under the field', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
-  const sec = await section('เซนเซอร์ใหม่ที่ยังไม่ผูก');
-  await user.click(await within(sec).findByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4c1384167e1' }));
+  const sec = await section('พบเซนเซอร์ใหม่');
+  await user.click(await within(sec).findByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4:c1:38:41:67:e1' }));
   await user.clear(within(sec).getByLabelText('ชื่อเซนเซอร์'));
   await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าITSC Corner Co-Working' }));
   expect(within(sec).getByLabelText('ชื่อเซนเซอร์')).toHaveAccessibleDescription(/กรุณาตั้งชื่อเซนเซอร์/);
@@ -393,28 +412,29 @@ test('new sensors: the page warns at the top when unbound sensors are waiting', 
   expect(screen.getByRole('link', { name: 'ดูและเพิ่มเข้าศูนย์นี้' })).toHaveAttribute('href', '#new-sensors');
 });
 
-test('new sensors: ไม่ใช้เซนเซอร์นี้ asks first, then PATCHes state disabled so it stops showing as new', async () => {
+test('new sensors: ปิดใช้ชั่วคราว asks first, then PATCHes state disabled so it stops showing as new', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
-  const sec = await section('เซนเซอร์ใหม่ที่ยังไม่ผูก');
-  await user.click(await within(sec).findByRole('button', { name: 'ไม่ใช้เซนเซอร์นี้ a4c1384167e1' }));
+  const sec = await section('พบเซนเซอร์ใหม่');
+  await user.click(await within(sec).findByRole('button', { name: 'ปิดใช้ชั่วคราว MI_A4C1384167E1' }));
   const dialog = screen.getByRole('dialog');
-  expect(dialog).toHaveTextContent('a4:c1:38:41:67:e1');
+  expect(dialog).toHaveTextContent('MI_A4C1384167E1');
+  expect(dialog).toHaveTextContent('ห้องข้าง ๆ');
   await user.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }));
   expect(patches()).toHaveLength(0);
-  await user.click(within(sec).getByRole('button', { name: 'ไม่ใช้เซนเซอร์นี้ a4c1384167e1' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ไม่ใช้เซนเซอร์นี้' }));
+  await user.click(within(sec).getByRole('button', { name: 'ปิดใช้ชั่วคราว MI_A4C1384167E1' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้ชั่วคราว' }));
   await waitFor(() => expect(patches()[0]).toEqual({ url: '/api/sensors/1', method: 'PATCH', body: { state: 'disabled' } }));
-  expect(await screen.findByText('ย้าย a4:c1:38:41:67:e1 ไปที่ “เซนเซอร์ที่ไม่ใช้” แล้ว')).toBeInTheDocument();
+  expect(await screen.findByText(/ปิดใช้ “MI_A4C1384167E1” ชั่วคราวแล้ว/)).toBeInTheDocument();
 });
 
 test('sensors not used and not in any centre are listed (not ones of a centre) and can be added to this centre', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
-  const sec = await section('เซนเซอร์ที่ไม่ใช้');
+  const sec = await section('เซนเซอร์ที่ปิดใช้');
   expect(await within(sec).findByText('a4:c1:38:00:00:07')).toBeInTheDocument();
   expect(within(sec).queryByText('a4:c1:38:00:00:03')).not.toBeInTheDocument();
-  await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4c138000007' }));
+  await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4:c1:38:00:00:07' }));
   await user.clear(within(sec).getByLabelText('ชื่อเซนเซอร์'));
   await user.type(within(sec).getByLabelText('ชื่อเซนเซอร์'), 'ริมหน้าต่าง');
   await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าITSC Corner Co-Working' }));
@@ -423,29 +443,15 @@ test('sensors not used and not in any centre are listed (not ones of a centre) a
   }));
 });
 
-test('centre sensors: both temporary-disable and delete are offered with a one-line explanation under each', async () => {
+test('new / unused sensors list the MAC (formatted) as a link, with the same vocabulary and no delete or explanation per row', async () => {
   renderAt('/admin/rooms/1');
-  const row = await screen.findByTestId('sensor-row-2');
-  expect(within(row).getByRole('button', { name: 'ปิดใช้งานชั่วคราว โต๊ะกลาง' })).toBeInTheDocument();
-  expect(within(row).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' })).toBeInTheDocument();
-  expect(within(row).getByText(/พักเซนเซอร์ที่แบตหมด/)).toBeInTheDocument();
-  expect(within(row).getByText(/ใช้เมื่อทิ้งไปแล้ว/)).toBeInTheDocument();
-});
-
-test('centre sensors: delete needs the typed name, then DELETEs /api/sensors/:id', async () => {
-  const user = userEvent.setup();
-  renderAt('/admin/rooms/1');
-  await user.click(await screen.findByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
-  const dlg = screen.getByRole('dialog');
-  expect(within(dlg).getByRole('button', { name: 'ยืนยันลบเซนเซอร์' })).toBeDisabled();
-  await user.type(within(dlg).getByRole('textbox'), 'โต๊ะกลาง');
-  await user.click(within(dlg).getByRole('button', { name: 'ยืนยันลบเซนเซอร์' }));
-  await waitFor(() => expect(calls.find((c) => c.method === 'DELETE')).toMatchObject({ url: '/api/sensors/2' }));
-});
-
-test('new sensors (heard by the gateway) get a delete button but no temporary-disable', async () => {
-  renderAt('/admin/rooms/1');
-  const sec = await section('เซนเซอร์ใหม่ที่ยังไม่ผูก');
-  expect(await within(sec).findByRole('button', { name: 'ลบเซนเซอร์ MI_A4C1384167E1' })).toBeInTheDocument();
-  expect(within(sec).queryByRole('button', { name: /ปิดใช้งานชั่วคราว/ })).not.toBeInTheDocument();
+  const fresh = await section('พบเซนเซอร์ใหม่');
+  expect(await within(fresh).findByRole('link', { name: 'รายละเอียด a4:c1:38:41:67:e1' })).toHaveAttribute('href', '/admin/sensors/1');
+  expect(within(fresh).queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
+  expect(within(fresh).queryByText(/ห้องข้าง ๆ ที่ gateway/)).not.toBeInTheDocument();
+  expect(within(fresh).queryByRole('button', { name: /ไม่ใช้เซนเซอร์นี้/ })).not.toBeInTheDocument();
+  const off = await section('เซนเซอร์ที่ปิดใช้');
+  expect(await within(off).findByRole('button', { name: /^เปิดใช้ / })).toBeInTheDocument();
+  expect(within(off).getByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4:c1:38:00:00:07' })).toBeInTheDocument();
+  expect(within(off).queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
 });

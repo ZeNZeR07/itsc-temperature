@@ -15,6 +15,7 @@ import LoadingState from '../components/LoadingState.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import Notice from '../components/Notice.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
+import { BatteryLabel } from '../components/SensorHealth.jsx';
 
 const SIX_HOURS = 6 * 3600 * 1000;
 const WEEK_REFRESH_MS = 5 * 60_000;
@@ -312,7 +313,7 @@ export default function DashboardPage() {
                     <td data-label="สถานะ"><StatusBadge tone={badge.tone}>{badge.label}</StatusBadge></td>
                     <td data-label="อุณหภูมิ">{formatTemp(s.temp ?? null)}</td>
                     <td data-label="ความชื้น">{formatPercent(s.humidity ?? null)}</td>
-                    <td data-label="แบตเตอรี่">{formatPercent(s.battery ?? null)}</td>
+                    <td data-label="แบตเตอรี่"><BatteryLabel value={s.battery} empty="ไม่มีข้อมูล" /></td>
                     <td data-label="เวลา">{s.ts ? formatDateTime(s.ts) : NO_DATA}</td>
                   </tr>
                 );

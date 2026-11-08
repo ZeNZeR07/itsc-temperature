@@ -6,12 +6,13 @@ import Notice from '../../components/Notice.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 
-// One-line explanations shown under the buttons so the two actions are never confused.
+// What each action does. Shown once (in the confirm dialog / on the detail page), never repeated on every list row.
 export const DISABLE_HELP = 'พักเซนเซอร์ที่แบตหมด ส่งซ่อม หรือค่าเพี้ยน — ยังอยู่ที่เดิมบนผัง (สีเทา) ไม่นำค่าไปใช้ ไม่แจ้งเตือน';
 export const ENABLE_HELP = 'เปิดกลับมาใช้ที่ตำแหน่งเดิมทันที';
+export const IGNORE_HELP = 'ใช้กับเซนเซอร์ที่ไม่ได้ติดในศูนย์ของเรา (เช่น ของห้องข้าง ๆ ที่ gateway รับสัญญาณได้) จะไม่แสดงเป็นเซนเซอร์ใหม่อีก และระบบจะไม่ตรวจกฎแจ้งเตือนของเซนเซอร์นี้ เปิดใช้หรือเพิ่มเข้าศูนย์ภายหลังได้จากหัวข้อ “เซนเซอร์ที่ปิดใช้”';
 export const DELETE_HELP = 'ใช้เมื่อทิ้งไปแล้ว เปลี่ยนตัวใหม่ หรือใส่ MAC ผิด — เอาออกจากศูนย์ ผัง และทุกรายการ';
 
-const actionBtn = 'rounded-md border px-2 py-1 text-sm whitespace-nowrap hover:bg-slate-50';
+const rowBtn = 'rounded-md border px-2 py-1 text-sm whitespace-nowrap hover:bg-slate-50 disabled:opacity-50';
 
 function DeleteDialog({ sensor, onClose, onDone }) {
   const [typed, setTyped] = useState('');
@@ -64,19 +65,13 @@ function DeleteDialog({ sensor, onClose, onDone }) {
   );
 }
 
-// The two ways to take a sensor out of service, side by side with a one-line explanation under each (admin only):
-//   ปิดใช้งานชั่วคราว / เปิดใช้งาน — keeps centre + position (grey on the plan), values ignored
-//   ลบเซนเซอร์ — removes it from the centre, plan and every list (type the name to confirm)
-// only="delete": just the delete button (a MAC the gateway merely heard has nothing to switch off).
-// onChanged() runs after a successful disable / enable; onDeleted() (defaults to onChanged) after a delete.
-export default function SensorLifecycle({ sensor, onChanged, onDeleted, only = null }) {
-  const canEdit = useCanEdit();
-  const [confirm, confirmDialog] = useConfirm();
-  const [deleting, setDeleting] = useState(false);
+// ปิดใช้ชั่วคราว / เปิดใช้ — keeps the centre + position (grey on the plan), values ignored. Admin only.
+// toggle() asks first when switching off (the explanation lives in that dialog); switching back on needs no confirmation.
+// onChanged() runs after a successful change. `dialog` must be rendered by the caller.
+export function useSensorSwitch(sensor, onChanged) {
+  const [confirm, dialog] = useConfirm();
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  if (!canEdit) return null;
-
   const disabled = sensor.state === 'disabled';
 
   async function patch(state, done) {
@@ -93,37 +88,69 @@ export default function SensorLifecycle({ sensor, onChanged, onDeleted, only = n
     }
   }
 
-  async function disable() {
+  async function toggle() {
+    if (disabled) return patch(sensor.room_id != null ? 'active' : 'unassigned', `เปิดใช้ “${sensor.name}” แล้ว`);
+    // a MAC the gateway merely heard (no centre yet) is usually a neighbour's sensor
+    const heard = sensor.room_id == null && sensor.state === 'unassigned';
     const ok = await confirm({
-      title: `ปิดใช้งานชั่วคราว “${sensor.name}”?`,
-      message: 'เซนเซอร์จะอยู่ที่เดิมบนผังและแสดงเป็นสีเทา “ปิดใช้” ระบบจะไม่นำค่าไปใช้และไม่แจ้งเตือน เหตุการณ์ที่ยังเปิดอยู่ของเซนเซอร์นี้จะถูกปิดอัตโนมัติ เปิดใช้งานกลับมาได้ทันทีที่ตำแหน่งเดิม',
-      confirmLabel: 'ปิดใช้งานชั่วคราว',
+      title: `ปิดใช้ชั่วคราว “${sensor.name}”?`,
+      message: heard
+        ? IGNORE_HELP
+        : `${DISABLE_HELP} เหตุการณ์ที่ยังเปิดอยู่ของเซนเซอร์นี้จะถูกปิดอัตโนมัติ เปิดใช้กลับมาได้ทันทีที่ตำแหน่งเดิม`,
+      confirmLabel: 'ปิดใช้ชั่วคราว',
       tone: 'primary',
     });
-    if (ok) patch('disabled', `ปิดใช้งาน “${sensor.name}” ชั่วคราวแล้ว`);
+    if (ok) return patch('disabled', heard ? `ปิดใช้ “${sensor.name}” ชั่วคราวแล้ว — อยู่ที่หัวข้อ “เซนเซอร์ที่ปิดใช้”` : `ปิดใช้ “${sensor.name}” ชั่วคราวแล้ว`);
   }
 
+  return { disabled, busy, error, toggle, dialog, label: disabled ? 'เปิดใช้' : 'ปิดใช้ชั่วคราว' };
+}
+
+// The one small button per list row. No explanation text here (see useSensorSwitch).
+export function SensorSwitchButton({ sensor, onChanged }) {
+  const canEdit = useCanEdit();
+  const sw = useSensorSwitch(sensor, onChanged);
+  if (!canEdit) return null;
   return (
-    <div className="flex flex-wrap items-start gap-x-4 gap-y-2 text-left">
-      {error && <div className="basis-full"><Notice tone="error">{error}</Notice></div>}
-      {only !== 'delete' && (
-        <div className="max-w-[15rem] space-y-0.5">
-          {disabled ? (
-            <button type="button" aria-label={`เปิดใช้งาน ${sensor.name}`} disabled={busy} onClick={() => patch(sensor.room_id != null ? 'active' : 'unassigned', `เปิดใช้งาน “${sensor.name}” แล้ว`)}
-              className={`${actionBtn} border-sky-600 text-sky-700`}>เปิดใช้งาน</button>
-          ) : (
-            <button type="button" aria-label={`ปิดใช้งานชั่วคราว ${sensor.name}`} disabled={busy} onClick={disable}
-              className={`${actionBtn} border-slate-300 text-slate-800`}>ปิดใช้งานชั่วคราว</button>
-          )}
-          <p className="text-xs text-slate-500">{disabled ? ENABLE_HELP : DISABLE_HELP}</p>
-        </div>
-      )}
-      <div className="max-w-[15rem] space-y-0.5">
-        <button type="button" aria-label={`ลบเซนเซอร์ ${sensor.name}`} onClick={() => setDeleting(true)}
-          className={`${actionBtn} border-red-300 text-red-700 hover:bg-red-50`}>ลบเซนเซอร์</button>
-        <p className="text-xs text-slate-500">{DELETE_HELP}</p>
-      </div>
-      {confirmDialog}
+    <>
+      <button type="button" aria-label={`${sw.label} ${sensor.name}`} disabled={sw.busy} onClick={sw.toggle}
+        className={`${rowBtn} ${sw.disabled ? 'border-sky-600 text-sky-700' : 'border-slate-300 text-slate-800'}`}>{sw.label}</button>
+      {sw.error && <span role="alert" className="block text-xs text-red-600">{sw.error}</span>}
+      {sw.dialog}
+    </>
+  );
+}
+
+// Sensor detail page only: switch + a clearly separated danger zone for deleting.
+//   ปิดใช้ชั่วคราว / เปิดใช้ — explained here once
+//   ลบเซนเซอร์ — removes it from the centre, plan and every list (type the name to confirm)
+// onChanged() runs after a successful switch; onDeleted() (defaults to onChanged) after a delete.
+export function SensorSwitchSection({ sensor, onChanged }) {
+  const canEdit = useCanEdit();
+  const sw = useSensorSwitch(sensor, onChanged);
+  if (!canEdit) return null;
+  return (
+    <section aria-label="เปิด/ปิดใช้เซนเซอร์" className="bg-white rounded-xl shadow p-4 space-y-2">
+      <h2 className="font-medium">{sw.disabled ? 'เซนเซอร์นี้ปิดใช้ชั่วคราวอยู่' : 'ปิดใช้ชั่วคราว'}</h2>
+      <p className="text-sm text-slate-600">{sw.disabled ? ENABLE_HELP : DISABLE_HELP}</p>
+      {sw.error && <Notice tone="error">{sw.error}</Notice>}
+      <button type="button" aria-label={`${sw.label} ${sensor.name}`} disabled={sw.busy} onClick={sw.toggle}
+        className={`${rowBtn} ${sw.disabled ? 'border-sky-600 text-sky-700' : 'border-slate-300 text-slate-800'}`}>{sw.label}</button>
+      {sw.dialog}
+    </section>
+  );
+}
+
+export function SensorDangerZone({ sensor, onChanged, onDeleted }) {
+  const canEdit = useCanEdit();
+  const [deleting, setDeleting] = useState(false);
+  if (!canEdit) return null;
+  return (
+    <section aria-labelledby="sensor-danger-title" className="rounded-xl border border-red-200 bg-red-50/40 p-4 space-y-2">
+      <h2 id="sensor-danger-title" className="font-medium text-red-800">โซนอันตราย</h2>
+      <p className="text-sm text-slate-700">{DELETE_HELP}</p>
+      <button type="button" aria-label={`ลบเซนเซอร์ ${sensor.name}`} onClick={() => setDeleting(true)}
+        className={`${rowBtn} border-red-300 text-red-700 hover:bg-red-50`}>ลบเซนเซอร์</button>
       {deleting && (
         <DeleteDialog
           sensor={sensor}
@@ -134,6 +161,6 @@ export default function SensorLifecycle({ sensor, onChanged, onDeleted, only = n
           }}
         />
       )}
-    </div>
+    </section>
   );
 }

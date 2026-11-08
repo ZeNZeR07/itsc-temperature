@@ -83,7 +83,7 @@ test('staff: sensors list has no add form and no "เพิ่มเข้าร
   expect(screen.queryByRole('form', { name: 'เพิ่มเซนเซอร์' })).not.toBeInTheDocument();
   noButton(/เพิ่มเข้าระบบ/);
   noButton(/บันทึกเซนเซอร์/);
-  expect(screen.getByRole('link', { name: 'รายละเอียด โต๊ะกลาง' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'โต๊ะกลาง' })).toBeInTheDocument();
 });
 
 test('admin still gets the add form on the sensors list', async () => {
@@ -96,7 +96,7 @@ test('staff: sensor info tab is text only (no save, no disable, no inputs)', asy
   renderAt('/admin/sensors/2');
   expect(await screen.findByRole('heading', { name: 'โต๊ะกลาง' })).toBeInTheDocument();
   noButton(/^บันทึก$/);
-  noButton(/ปิดใช้งาน|เปิดใช้งาน|ลบเซนเซอร์/);
+  noButton(/ปิดใช้ชั่วคราว|เปิดใช้|ลบเซนเซอร์/);
   expect(screen.queryByRole('link', { name: 'วางบนผัง' })).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
@@ -139,7 +139,7 @@ test('staff: centre page shows info, hours, AC and sensors with no edit controls
   expect(screen.queryByRole('form', { name: 'ข้อมูลทั่วไปของศูนย์' })).not.toBeInTheDocument();
   expect(screen.queryByRole('form', { name: 'เพิ่มแอร์' })).not.toBeInTheDocument();
   noButton(/บันทึก/);
-  noButton(/^แก้ไข|ปิดใช้|เปิดใช้|ย้ายออก|เพิ่มเข้า|ไม่ใช้เซนเซอร์|คัดลอก|เพิ่มแอร์/);
+  noButton(/^แก้ไข|ปิดใช้|เปิดใช้|ย้ายออก|เพิ่มเข้า|ลบเซนเซอร์|คัดลอก|เพิ่มแอร์/);
   expect(screen.queryByRole('link', { name: 'แก้ไขผัง' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'ดูผัง' })).toBeInTheDocument();
   // weekly hours stay visible but cannot be changed
@@ -189,7 +189,7 @@ test('staff: empty centre sensor list does not tell staff to add sensors', async
   expect(await screen.findByText('ยังไม่มีเซนเซอร์ในศูนย์นี้')).toBeInTheDocument();
   expect(screen.getByText('ผู้ดูแลระบบเป็นผู้เพิ่มเซนเซอร์')).toBeInTheDocument();
   expect(screen.queryByText(/เพิ่มจากรายการ/)).not.toBeInTheDocument();
-  expect(screen.queryByText(/เพิ่มเข้าศูนย์นี้ได้/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/เพิ่มเข้าศูนย์นี้ หรือเปิดใช้/)).not.toBeInTheDocument();
 });
 
 test('admin: empty centre sensor list still points to the unbound list', async () => {
@@ -197,5 +197,5 @@ test('admin: empty centre sensor list still points to the unbound list', async (
   sensorsMine = [];
   renderAt('/admin/rooms/1');
   expect(await screen.findByText(/เพิ่มจากรายการ/)).toBeInTheDocument();
-  expect(screen.getByText(/เพิ่มเข้าศูนย์นี้ได้/)).toBeInTheDocument();
+  expect(screen.getByText(/เพิ่มเข้าศูนย์นี้ หรือเปิดใช้/)).toBeInTheDocument();
 });

@@ -111,14 +111,14 @@ export default function CentrePage() {
         <AcSection key={room.id} room={room} />
       </Section>
 
-      <Section id="centre-sensors" title="เซนเซอร์ของศูนย์" description={canEdit ? 'ตั้งชื่อ เปิด/ปิดใช้งาน วางบนผัง และ Calibration' : 'ดูสถานะเซนเซอร์ของศูนย์นี้'}>
+      <Section id="centre-sensors" title="เซนเซอร์ของศูนย์" description={canEdit ? 'คลิกชื่อเพื่อเปิดรายละเอียด (แก้ชื่อ ลบเซนเซอร์) · ปิดใช้ชั่วคราว = พักเซนเซอร์แต่ยังอยู่บนผัง · ย้ายออกจากศูนย์ = กลับไปเป็นเซนเซอร์ใหม่' : 'ดูสถานะเซนเซอร์ของศูนย์นี้'}>
         <CentreSensors room={room} sensors={sensors.mine} latest={sensors.latest} onChanged={sensors.reload} />
       </Section>
 
       <Section
         id="new-sensors"
-        title="เซนเซอร์ใหม่ที่ยังไม่ผูก"
-        description="เซนเซอร์ที่ gateway พบแต่ยังไม่ได้อยู่ในศูนย์ใด"
+        title="พบเซนเซอร์ใหม่"
+        description={`เซนเซอร์ที่ gateway พบแต่ยังไม่อยู่ในศูนย์ใด${canEdit ? ' — เพิ่มเข้าศูนย์นี้ ถ้าเป็นของห้องอื่นให้ปิดใช้ชั่วคราว' : ''}`}
         tone={unassigned.length ? 'attention' : undefined}
       >
         <NewSensors room={room} sensors={sensors.unassigned} latest={sensors.latest} onChanged={sensors.reload} />
@@ -126,8 +126,8 @@ export default function CentrePage() {
 
       <Section
         id="ignored-sensors"
-        title="เซนเซอร์ที่ไม่ใช้"
-        description={`เซนเซอร์ที่ปิดใช้งานไว้และไม่อยู่ในศูนย์ใด (เช่น ของห้องอื่นที่ gateway รับสัญญาณได้)${canEdit ? ' เพิ่มเข้าศูนย์นี้ได้' : ''}`}
+        title="เซนเซอร์ที่ปิดใช้"
+        description={`เซนเซอร์ที่ปิดใช้ชั่วคราวและไม่อยู่ในศูนย์ใด (เช่น ของห้องอื่นที่ gateway รับสัญญาณได้)${canEdit ? ' — เพิ่มเข้าศูนย์นี้ หรือเปิดใช้เพื่อกลับไปเป็นเซนเซอร์ใหม่' : ''}`}
       >
         <IgnoredSensors room={room} sensors={sensors.ignored} latest={sensors.latest} onChanged={sensors.reload} />
       </Section>

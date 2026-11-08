@@ -12,12 +12,13 @@ import StatusBadge from '../../components/StatusBadge.jsx';
 import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
-import SensorLifecycle from './SensorLifecycle.jsx';
+import { SensorSwitchButton } from './SensorLifecycle.jsx';
+import { SignalLabel, BatteryLabel } from '../../components/SensorHealth.jsx';
 
 const btn = 'rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50';
 const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
 
-export const STATE_LABEL = { active: 'ใช้งาน', unassigned: 'ยังไม่ได้เพิ่ม', disabled: 'ปิดใช้งาน' };
+export const STATE_LABEL = { active: 'ใช้งาน', unassigned: 'ยังไม่ได้เพิ่ม', disabled: 'ปิดใช้ชั่วคราว' };
 
 // Add a sensor by name + MAC + centre, then offer calibration now or later.
 // prefill: { mac, n } — n changes on every "เพิ่มเข้าระบบ" click so the same MAC can be re-filled
@@ -65,7 +66,7 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
       onAdded?.(d.sensor);
     } catch (err) {
       if (err.status === 409 && err.body?.state === 'disabled') {
-        setError({ text: 'MAC นี้มีอยู่ในระบบแล้ว แต่เซนเซอร์ตัวนั้นถูกปิดใช้งานอยู่ — เปิดใช้งานได้ที่หน้ารายละเอียด', sensorId: err.body.sensorId, link: 'ไปเปิดใช้งาน' });
+        setError({ text: 'MAC นี้มีอยู่ในระบบแล้ว แต่เซนเซอร์ตัวนั้นปิดใช้ชั่วคราวอยู่ — เปิดใช้ได้ที่หน้ารายละเอียด', sensorId: err.body.sensorId, link: 'ไปเปิดใช้' });
       } else if (err.status === 409) {
         setError({ text: 'MAC นี้มีอยู่ในระบบแล้ว', sensorId: err.body?.sensorId, link: 'ดูเซนเซอร์ตัวนั้น' });
       }
@@ -115,7 +116,7 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
           <input ref={nameRef} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} />
         </Field>
         <Field label="MAC" hint="ดูได้ที่หลังเซนเซอร์หรือจากรายการด้านล่าง" error={macErr}>
-          <input className={`${inputClass} font-mono`} value={mac} onChange={(e) => setMac(e.target.value)} placeholder="a4:c1:38:41:67:e1" />
+          <input className={`${inputClass} font-mono`} value={mac} onChange={(e) => setMac(e.target.value)} placeholder="เช่น A4:C1:38:XX:XX:XX" />
         </Field>
         <Field label="ศูนย์" hint="เว้นว่างได้ ถ้ายังไม่ได้ติดตั้ง">
           <select className={inputClass} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
@@ -127,6 +128,17 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
       <button type="submit" className={btn} disabled={busy}>{busy ? 'กำลังบันทึก...' : 'บันทึกเซนเซอร์'}</button>
     </form>
   );
+}
+
+// สถานะ of one sensor, the same badge on the list and the centre page.
+export function SensorStatus({ sensor, latest }) {
+  if (sensor.state === 'disabled') return <StatusBadge tone="neutral">{STATE_LABEL.disabled}</StatusBadge>;
+  if (sensor.state === 'unassigned') return <StatusBadge tone="info">ยังไม่ติดตั้ง</StatusBadge>;
+  return latest?.online ? <StatusBadge tone="ok">ออนไลน์</StatusBadge> : <StatusBadge tone="offline">ออฟไลน์</StatusBadge>;
+}
+
+export function calibrationText(s) {
+  return s.calibrated_at != null ? `offset ${Number(s.offset_c ?? 0).toFixed(2)} °C` : <span className="text-slate-500">ยังไม่สอบเทียบ</span>;
 }
 
 export default function SensorsPage() {
@@ -177,15 +189,19 @@ export default function SensorsPage() {
 
           {discovered.length > 0 && (
             <section aria-label="พบเซนเซอร์ใหม่" className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2">
-              <h2 className="font-medium">พบเซนเซอร์ใหม่จาก gateway (ยังไม่ได้เพิ่ม)</h2>
+              <h2 className="font-medium">พบเซนเซอร์ใหม่</h2>
+              <p className="text-sm text-slate-600">เซนเซอร์ที่ gateway พบแต่ยังไม่ได้เพิ่ม — กด “เพิ่มเข้าระบบ” ถ้าเป็นของเรา ถ้าเป็นของห้องอื่นให้ “ปิดใช้ชั่วคราว” (ลบเซนเซอร์ทำที่หน้ารายละเอียด)</p>
               <ul className="divide-y divide-amber-200">
                 {discovered.map((s) => (
-                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-sm">
-                    <span className="font-mono">{formatMac(s.mac)}</span>
+                  <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-1.5 text-sm">
+                    <Link to={`/admin/sensors/${s.id}`} aria-label={`รายละเอียด ${formatMac(s.mac)}`} className="font-mono text-sky-700 underline">{formatMac(s.mac)}</Link>
                     <span className="text-slate-600">{latest[s.id]?.temp != null ? formatTemp(latest[s.id].temp) : 'ยังไม่มีค่า'}</span>
-                    {canEdit && <button type="button" className={btnGhost} aria-label={`เพิ่มเข้าระบบ ${formatMac(s.mac)}`} onClick={() => addDiscovered(s)}>เพิ่มเข้าระบบ</button>}
-                    {/* a neighbour's sensor the gateway hears: delete it so it stops showing (it is never rediscovered) */}
-                    <SensorLifecycle sensor={s} only="delete" onChanged={load} />
+                    {canEdit && (
+                      <span className="ml-auto flex flex-wrap gap-1.5">
+                        <button type="button" className={btnGhost} aria-label={`เพิ่มเข้าระบบ ${formatMac(s.mac)}`} onClick={() => addDiscovered(s)}>เพิ่มเข้าระบบ</button>
+                        <SensorSwitchButton sensor={s} onChanged={load} />
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -204,40 +220,32 @@ export default function SensorsPage() {
               </label>
             </div>
             {listed.length === 0 ? <EmptyState title="ยังไม่มีเซนเซอร์">{canEdit ? 'เพิ่มด้วยฟอร์มด้านบน' : 'ผู้ดูแลระบบเป็นผู้เพิ่มเซนเซอร์'}</EmptyState> : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-slate-500">
-                      <th className="py-1">ชื่อ</th><th>MAC</th><th>ศูนย์</th><th>สถานะ</th><th>ค่าล่าสุด</th><th>แบตเตอรี่</th><th>สัญญาณ</th><th>สอบเทียบ</th><th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {listed.map((s) => {
-                      const l = latest[s.id];
-                      return (
-                        <tr key={s.id} className="border-t">
-                          <td className="py-1.5 font-medium">{s.name}</td>
-                          <td className="font-mono">{formatMac(s.mac)}</td>
-                          <td>{s.room_id != null ? (roomName[s.room_id] ?? `ศูนย์ ${s.room_id}`) : 'ยังไม่ระบุ'}</td>
-                          <td>
-                            {s.state === 'disabled' ? <StatusBadge tone="neutral">{STATE_LABEL.disabled}</StatusBadge>
-                              : s.state === 'unassigned' ? <StatusBadge tone="info">ยังไม่ติดตั้ง</StatusBadge>
-                              : l?.online ? <StatusBadge tone="ok">ออนไลน์</StatusBadge> : <StatusBadge tone="offline">ออฟไลน์</StatusBadge>}
-                          </td>
-                          <td>{l?.temp != null ? <>{formatTemp(l.temp)} <span className="text-xs text-slate-500">{formatAgo(l.ts)}</span></> : '-'}</td>
-                          <td>{l?.battery != null ? `${l.battery}%` : '-'}</td>
-                          <td>{l?.rssi != null ? `${l.rssi} dBm` : '-'}</td>
-                          <td>{s.calibrated_at != null ? `offset ${Number(s.offset_c ?? 0).toFixed(2)} °C` : <span className="text-slate-500">ยังไม่สอบเทียบ</span>}</td>
-                          <td className="space-y-2 py-1.5">
-                            <Link to={`/admin/sensors/${s.id}`} aria-label={`รายละเอียด ${s.name}`} className="block text-sky-700 underline">รายละเอียด</Link>
-                            <SensorLifecycle sensor={s} onChanged={load} />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <div className="overflow-x-auto"><table className="data-table table-stack sensor-cards">
+                <thead>
+                  <tr>
+                    <th>ชื่อ</th><th className="hide-mobile">MAC</th><th className="hide-mobile">ศูนย์</th><th>สถานะ</th><th>ค่าล่าสุด</th><th>แบตเตอรี่</th><th>สัญญาณ</th><th className="hide-mobile">สอบเทียบ</th><th><span className="sr-only">การจัดการ</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {listed.map((s) => {
+                    const l = latest[s.id];
+                    const centre = s.room_id != null ? (roomName[s.room_id] ?? `ศูนย์ ${s.room_id}`) : 'ยังไม่ระบุ';
+                    return (
+                      <tr key={s.id} data-testid={`sensor-row-${s.id}`}>
+                        <td data-label="ชื่อ"><Link to={`/admin/sensors/${s.id}`} title={s.name} className="block max-w-[13rem] truncate font-medium text-sky-700 hover:underline max-sm:max-w-none">{s.name}</Link></td>
+                        <td data-label="MAC" className="font-mono whitespace-nowrap hide-mobile">{formatMac(s.mac)}</td>
+                        <td data-label="ศูนย์" className="hide-mobile"><span className="block max-w-[11rem] truncate" title={centre}>{centre}</span></td>
+                        <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
+                        <td data-label="ค่าล่าสุด" className="whitespace-nowrap">{l?.temp != null ? <span>{formatTemp(l.temp)} <span className="text-xs text-slate-500">{formatAgo(l.ts)}</span></span> : '-'}</td>
+                        <td data-label="แบตเตอรี่" className="whitespace-nowrap"><BatteryLabel value={l?.battery} /></td>
+                        <td data-label="สัญญาณ" className="whitespace-nowrap"><SignalLabel rssi={l?.rssi} /></td>
+                        <td data-label="สอบเทียบ" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>
+                        <td data-label="" className="sm:text-right"><SensorSwitchButton sensor={s} onChanged={load} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table></div>
             )}
           </section>
         </>

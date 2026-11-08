@@ -1,0 +1,64 @@
+import { test, expect } from '@playwright/test';
+import { storageStateFor } from '../support.js';
+
+// t15-sensor-page-polish: the sensor list and the centre page's sensor section are compact, consistent and
+// free of per-row explanation text; deleting lives only on the detail page.
+const HELP = [/พักเซนเซอร์ที่แบตหมด/, /ใช้เมื่อทิ้งไปแล้ว/, /แก้ชื่อในช่อง/];
+const noPageScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['mobile 390x844', { width: 390, height: 844 }]]) {
+  test.describe(label, () => {
+    test.use({ storageState: storageStateFor('admin'), viewport });
+
+    test('sensor list: signal label, no help text in rows, no delete button, MAC placeholder is a pattern', async ({ page }) => {
+      await page.goto('/admin/sensors');
+      const row = page.getByRole('row').filter({ hasText: 'เซนเซอร์ 1' });
+      await expect(row).toBeVisible();
+      // the simulator sends RSSI: "ดี|พอใช้|อ่อน (-NN dBm)"
+      await expect(row.locator('[data-level]')).toContainText(/(ดี|พอใช้|อ่อน) \(-\d+ dBm\)/);
+      for (const h of HELP) await expect(page.getByRole('table')).not.toContainText(h);
+      await expect(page.getByRole('button', { name: /ลบเซนเซอร์/ })).toHaveCount(0);
+      await expect(row.getByRole('button')).toHaveCount(1);
+      await expect(page.getByRole('form', { name: 'เพิ่มเซนเซอร์' }).getByLabel('MAC')).toHaveAttribute('placeholder', 'เช่น A4:C1:38:XX:XX:XX');
+      expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
+    });
+
+    test('centre page sensors: name links to the detail page, MAC formatted, one primary button + menu, no delete', async ({ page }) => {
+      await page.goto('/admin/rooms/1');
+      const sec = page.locator('section', { has: page.getByRole('heading', { name: 'เซนเซอร์ของศูนย์', level: 2 }) });
+      const row = sec.getByRole('row').filter({ hasText: 'เซนเซอร์ 1' });
+      await expect(row.getByRole('link', { name: 'เซนเซอร์ 1', exact: true })).toHaveAttribute('href', /\/admin\/sensors\/\d+$/);
+      await expect(sec.getByRole('textbox')).toHaveCount(0);
+      if (viewport.width > 640) await expect(row).toContainText('a4:c1:38:41:67:e1');
+      await expect(sec).not.toContainText('a4c1384167e1');
+      for (const h of HELP) await expect(sec).not.toContainText(h);
+      await expect(sec.getByRole('button', { name: /ลบเซนเซอร์/ })).toHaveCount(0);
+      await expect(row.getByRole('link', { name: /^วางบนผัง/ })).toBeVisible();
+      await row.getByRole('button', { name: /^เมนูเพิ่มเติม/ }).click();
+      const menu = page.getByRole('menu');
+      for (const item of ['Calibration', 'ข้อมูลดิบ', 'ปิดใช้ชั่วคราว', 'ย้ายออกจากศูนย์']) await expect(menu.getByRole('menuitem', { name: item })).toBeVisible();
+      await expect(menu.getByRole('menuitem', { name: /ลบ/ })).toHaveCount(0);
+      expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
+    });
+
+    test('sensor detail page: delete lives in a separate danger zone', async ({ page }) => {
+      await page.goto('/admin/sensors');
+      await page.getByRole('row').filter({ hasText: 'เซนเซอร์ 1' }).getByRole('link', { name: 'เซนเซอร์ 1', exact: true }).click();
+      const zone = page.getByRole('region', { name: 'โซนอันตราย' });
+      await expect(zone).toBeVisible();
+      await expect(zone.getByRole('button', { name: /^ลบเซนเซอร์/ })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'เปิด/ปิดใช้เซนเซอร์' }).getByRole('button', { name: /ปิดใช้ชั่วคราว/ })).toBeVisible();
+    });
+  });
+}
+
+test.describe('staff', () => {
+  test.use({ storageState: storageStateFor('staff') });
+  test('staff sees the same lists without any action button', async ({ page }) => {
+    await page.goto('/admin/sensors');
+    const row = page.getByRole('row').filter({ hasText: 'เซนเซอร์ 1' });
+    await expect(row).toBeVisible();
+    await expect(row.getByRole('button')).toHaveCount(0);
+    await expect(row.getByRole('link', { name: 'เซนเซอร์ 1', exact: true })).toBeVisible();
+  });
+});

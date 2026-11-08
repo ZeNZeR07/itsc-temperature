@@ -18,7 +18,7 @@ test('admin adds a sensor by name + MAC + centre, skips calibration, then finds 
   await expect(row).toContainText('a4:c1:38:e2:e2:01');
   await expect(row).toContainText('ยังไม่สอบเทียบ');
 
-  await row.getByRole('link', { name: 'รายละเอียด E2E หน้าต่าง' }).click();
+  await row.getByRole('link', { name: 'E2E หน้าต่าง' }).click();
   await page.getByRole('tab', { name: 'ข้อมูลดิบ' }).click();
   await expect(page.getByText('ยังไม่มีข้อมูลในช่วงนี้')).toBeVisible();
   await page.getByRole('tab', { name: 'สอบเทียบ' }).click();

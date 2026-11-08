@@ -1,6 +1,6 @@
 const MESSAGES = {
   out_of_room: 'พิกัดอยู่นอกขอบเขตห้อง',
-  sensor_needs_room: 'ต้องเลือกห้องก่อนเปิดใช้งานเซนเซอร์',
+  sensor_needs_room: 'ต้องเลือกห้องก่อนเปิดใช้เซนเซอร์',
   room_not_found: 'ไม่พบห้องที่เลือก',
   not_found: 'ไม่พบข้อมูล',
   room_archived: 'ศูนย์นี้ถูกลบแล้ว',
