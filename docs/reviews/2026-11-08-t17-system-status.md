@@ -53,3 +53,11 @@ UI (ภาพใน `G:\ITSC\_runs\shots\t17-system-status`, admin/staff × 1280
 5. เพิ่มสถานะ “รอติดตั้ง” (badge ฟ้าในหน้า Gateway) ให้ตรงกับการ์ด
 
 ตรวจแล้ว: lint ✓ · npm test ✓ 496 + 624 + 15 · build ✓ · E2E 50/50 ✓
+
+## ตรวจซ้ำ (Opus)
+- ข้อ “ขาด”/“ต้องแก้” 1–7 แก้ครบตามโค้ด (`a21cfde`): ลบ gateway (ถอนรหัส MQTT, ปิดเหตุการณ์, ตัดลิงก์เซนเซอร์, topic กลับมาเป็น gateway ใหม่), ไม่มี restore/auto-revive, Telegram จำเวลาส่งหลังรีสตาร์ท, “รอติดตั้ง” ไม่นับเป็น error, backup ไม่รันซ้อน, เอกสาร+audit labels อัปเดต
+- UI (ภาพ `re-*` ใน `_runs\shots\t17-system-status`, admin/staff × 1280/390: system, gateways+เมนู+dialog ลบ, sensors, sensor detail, centre, rules, audit): grid 3×2 สูงเท่ากัน, การ์ด Gateway มี fade + “จัดการ gateway →”, แถบบนลิงก์ไปการ์ด, หน้า Gateway ป้าย “ตั้งแล้ว/ยังไม่ตั้ง”, ปุ่มเท่ากัน, “ลบ gateway” อยู่ใน ⋯ + พิมพ์ชื่อยืนยัน, staff ไม่มีปุ่ม, sensor detail ใช้ชื่อ gateway + ลิงก์ — ผ่าน
+- Opus แก้: audit แสดง list ว่างเป็นช่องว่าง (“closedIncidents: ·”) → แสดง “—” (+test) commit “fix(t17-system-status): final”
+- ข้อสังเกต (ไม่บล็อก): บน desktop เมื่อมี gateway รอติดตั้งหลายตัว ตัวที่ออนไลน์จะอยู่ท้ายรายการ (ต้องเลื่อนในการ์ด) ตามกติกา “ออฟไลน์ขึ้นก่อน”
+- ตรวจ: lint ✓ · npm test ✓ 496+626+15 · build ✓ · E2E 50/50 ✓
+FINAL: OK
