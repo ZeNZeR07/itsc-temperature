@@ -5,7 +5,6 @@ const MESSAGES = {
   not_found: 'ไม่พบข้อมูล',
   room_archived: 'ศูนย์นี้ถูกลบแล้ว',
   already_archived: 'ศูนย์นี้ถูกลบไปแล้ว',
-  not_archived: 'ศูนย์นี้ยังไม่ได้ถูกลบ',
   cannot_modify_self: 'ไม่สามารถเปลี่ยนสิทธิ์หรือปิดบัญชีของตัวเองได้',
   username_taken: 'ชื่อผู้ใช้นี้ถูกใช้แล้ว',
   validation_error: 'ข้อมูลที่กรอกไม่ถูกต้อง',

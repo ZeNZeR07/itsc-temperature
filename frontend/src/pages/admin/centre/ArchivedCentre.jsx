@@ -9,7 +9,7 @@ export default function ArchivedCentre({ room }) {
       <Notice tone="warning">
         {`ศูนย์นี้ถูกลบแล้ว (ลบเมื่อ ${formatDateTime(room.archived_at)}) ข้อมูลย้อนหลังยังดูได้`}
       </Notice>
-      <Link to={`/incidents?roomId=${room.id}`} className="text-sm text-sky-700 hover:underline">เหตุการณ์ของศูนย์นี้</Link>
+      <Link to={`/incidents?roomId=${room.id}`} className="block w-fit text-sm text-sky-700 hover:underline">เหตุการณ์ของศูนย์นี้</Link>
     </div>
   );
 }

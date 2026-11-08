@@ -98,7 +98,7 @@ const acPatch = z.strictObject({
 
 const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height', 'invalid_facing', 'invalid_gateway', 'reserved_name']);
 
-const CONFLICTS = new Set(['room_archived', 'already_archived','already_retired', 'not_retired', 'gateway_exists']);
+const CONFLICTS = new Set(['room_archived', 'already_archived', 'already_retired', 'not_retired', 'gateway_exists']);
 
 export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, requireAuth, requireRole, mqttUsername = null }) {
   const router = Router();
