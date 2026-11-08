@@ -30,11 +30,16 @@ export function createDevicesRepo(db, { clock }) {
     credGet: db.prepare('SELECT password_hash, set_at, pending_at FROM gateway_credentials WHERE gateway_id = ?'),
     credHashByTopic: db.prepare('SELECT c.password_hash AS hash, c.pending_hash AS pending FROM gateway_credentials c JOIN gateways g ON g.id = c.gateway_id WHERE g.topic = ?'),
     credSet: db.prepare(`INSERT INTO gateway_credentials(gateway_id, password_hash, set_at) VALUES (?, ?, ?)
-      ON CONFLICT(gateway_id) DO UPDATE SET password_hash = excluded.password_hash, set_at = excluded.set_at, pending_hash = NULL, pending_at = NULL`),
-    credSetPending: db.prepare('UPDATE gateway_credentials SET pending_hash = ?, pending_at = ? WHERE gateway_id = ?'),
-    credClearPending: db.prepare('UPDATE gateway_credentials SET pending_hash = NULL, pending_at = NULL WHERE gateway_id = ? AND pending_hash IS NOT NULL'),
-    credPromote: db.prepare(`UPDATE gateway_credentials SET password_hash = pending_hash, set_at = ?, pending_hash = NULL, pending_at = NULL
+      ON CONFLICT(gateway_id) DO UPDATE SET password_hash = excluded.password_hash, set_at = excluded.set_at, pending_hash = NULL, pending_at = NULL, pending_exported_at = NULL, promoted_at = NULL`),
+    credSetPending: db.prepare('UPDATE gateway_credentials SET pending_hash = ?, pending_at = ?, pending_exported_at = NULL WHERE gateway_id = ?'),
+    credClearPending: db.prepare('UPDATE gateway_credentials SET pending_hash = NULL, pending_at = NULL, pending_exported_at = NULL WHERE gateway_id = ? AND pending_hash IS NOT NULL'),
+    credPromote: db.prepare(`UPDATE gateway_credentials SET password_hash = pending_hash, set_at = ?, promoted_at = ?, pending_hash = NULL, pending_at = NULL, pending_exported_at = NULL
       WHERE gateway_id = ? AND pending_hash IS NOT NULL`),
+    credPromoteExported: db.prepare(`UPDATE gateway_credentials SET password_hash = pending_hash, set_at = ?, promoted_at = ?, pending_hash = NULL, pending_at = NULL, pending_exported_at = NULL
+      WHERE gateway_id = ? AND pending_hash IS NOT NULL AND pending_exported_at IS NOT NULL`),
+    credMarkExported: db.prepare('UPDATE gateway_credentials SET pending_exported_at = ? WHERE pending_hash IS NOT NULL AND pending_exported_at IS NULL'),
+    credPromotedGet: db.prepare('SELECT promoted_at FROM gateway_credentials WHERE gateway_id = ?'),
+    credPromotedClear: db.prepare('UPDATE gateway_credentials SET promoted_at = NULL WHERE gateway_id = ? AND promoted_at IS NOT NULL'),
     credList: db.prepare(`SELECT g.id, g.topic, COALESCE(c.pending_hash, c.password_hash) AS hash, c.set_at FROM gateways g
       LEFT JOIN gateway_credentials c ON c.gateway_id = g.id WHERE g.deleted_at IS NULL ORDER BY g.id`),
     heardUpsert: db.prepare(`INSERT INTO sensor_gateways(sensor_id, gateway_id, rssi, last_seen) VALUES (?, ?, ?, ?)
@@ -153,7 +158,12 @@ export function createDevicesRepo(db, { clock }) {
     },
     clearGatewayMqttPending: (id) => q.credClearPending.run(id).changes > 0,
     // The gateway is back on the new password: it becomes the only one. False when nothing was pending.
-    promoteGatewayMqttPending: (id) => q.credPromote.run(clock.now(), id).changes > 0,
+    promoteGatewayMqttPending: (id) => { const now = clock.now(); return q.credPromote.run(now, now, id).changes > 0; },
+    // export-mqtt (Mosquitto) wrote the pending password as the ONLY one for that user: from then on a gateway that is Online has the new password.
+    markMqttPendingExported: () => q.credMarkExported.run(clock.now()).changes,
+    promoteExportedMqttPending: (id) => { const now = clock.now(); return q.credPromoteExported.run(now, now, id).changes > 0; },
+    // true once after a promotion (so the backend can audit a promotion that the broker did at login time)
+    takeMqttPromoted: (id) => (q.credPromotedGet.get(id)?.promoted_at != null ? q.credPromotedClear.run(id).changes > 0 : false),
     // Every live gateway with its hash or null, for the Mosquitto passwd export (a deleted gateway has no line = cannot log in).
     listGatewayMqtt: () => q.credList.all().map((r) => ({ id: r.id, topic: r.topic, hash: r.hash ?? null, setAt: r.set_at ?? null })),
 

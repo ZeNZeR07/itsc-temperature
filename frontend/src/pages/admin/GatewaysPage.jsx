@@ -7,7 +7,7 @@ import { useSystemStatus } from '../../hooks/useSystemStatus.js';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatAgo, formatDateTime } from '../../lib/format.js';
-import { TOPIC_RE, gwLabel, isPending, sortGateways } from '../../lib/gateways.js';
+import { TOPIC_RE, fwLabel, gwLabel, isPending, sortGateways } from '../../lib/gateways.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -95,7 +95,6 @@ export default function GatewaysPage() {
   const { s, error: loadError, load, busy } = useSystemStatus();
   const canEdit = useCanEdit();
   const [confirm, confirmDialog] = useConfirm();
-  const [editing, setEditing] = useState(null); // { id, name }
   const [error, setError] = useState(null);
   const [adding, setAdding] = useState(null); // { topic, name } while the add form is open
   const [secret, setSecret] = useState(null); // { username, password } right after generating
@@ -139,24 +138,17 @@ export default function GatewaysPage() {
     const topic = adding.topic.trim();
     if (!TOPIC_RE.test(topic)) return setError('Topic ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข _ และ - (ไม่เกิน 64 ตัว ไม่มีช่องว่าง) และต้องตรงกับ Topic ที่ตั้งใน Tasmota');
     const name = adding.name.trim();
-    if (await call('/api/gateways', { method: 'POST', body: name ? { topic, name } : { topic } }, `เพิ่ม gateway “${name || topic}” แล้ว — กด “สร้างรหัสผ่าน MQTT” ต่อได้เลย`)) setAdding(null);
-  }
-
-  async function saveName(e) {
-    e.preventDefault();
-    const name = editing.name.trim();
-    if (!name) return setError('กรุณากรอกชื่อ gateway');
-    if (await call(`/api/gateways/${editing.id}`, { method: 'PATCH', body: { name } }, `ตั้งชื่อ gateway เป็น “${name}” แล้ว`)) setEditing(null);
+    if (await call('/api/gateways', { method: 'POST', body: name ? { topic, name } : { topic } }, `เพิ่ม gateway “${name || topic}” แล้ว — สร้างรหัสผ่าน MQTT ต่อได้จากเมนู “⋯” ของแถวนั้น`)) setAdding(null);
   }
 
   const header = (
     <PageHeader
       title="Gateway"
-      description={canEdit ? 'ตัวรับสัญญาณเซนเซอร์ที่ส่งข้อมูลเข้าระบบ — คลิกชื่อเพื่อดูสถานะและตั้งค่าจากระยะไกล · ติดตั้ง gateway ใหม่ผ่าน USB ได้จากหน้านี้' : 'ตัวรับสัญญาณเซนเซอร์ที่ส่งข้อมูลเข้าระบบ (ดูอย่างเดียว)'}
+      description={canEdit ? 'ตัวรับสัญญาณเซนเซอร์ที่ส่งข้อมูลเข้าระบบ — กด “ตั้งค่า” เพื่อดูสถานะ ตั้งชื่อ และสั่งจากระยะไกล' : 'ตัวรับสัญญาณเซนเซอร์ที่ส่งข้อมูลเข้าระบบ (ดูอย่างเดียว)'}
       actions={(
         <>
           {canEdit && <Link to="/admin/gateways/install" className={btnPrimary}>ติดตั้ง gateway</Link>}
-          {canEdit && !adding && <button type="button" className={btnSecondary} onClick={() => setAdding({ topic: '', name: '' })}>เพิ่ม gateway</button>}
+          {canEdit && !adding && <button type="button" className={btnSecondary} title="เตรียมชื่อ gateway และรหัสผ่านไว้ก่อน แล้วตั้งค่า Tasmota เอง (ถ้าใช้หน้า “ติดตั้ง gateway” ไม่ต้องเพิ่มตรงนี้)" onClick={() => setAdding({ topic: '', name: '' })}>เพิ่มแบบตั้งค่าเอง</button>}
           <button type="button" onClick={load} disabled={busy} className={btnSecondary}>รีเฟรช</button>
         </>
       )}
@@ -200,7 +192,7 @@ export default function GatewaysPage() {
       )}
       <section className="rounded-xl bg-white p-4 shadow">
         <p className="text-sm text-slate-700">ออนไลน์ {online}/{gateways.length}{pending > 0 ? ` · รอติดตั้ง ${pending} ตัว` : ''}</p>
-        {gateways.length === 0 && <p className="mt-2 text-sm text-slate-600">ยังไม่มี gateway ส่งข้อมูลเข้ามา{canEdit ? ' — กด “เพิ่ม gateway” เพื่อเตรียมรหัสผ่านก่อนติดตั้ง' : ''}</p>}
+        {gateways.length === 0 && <p className="mt-2 text-sm text-slate-600">ยังไม่มี gateway ส่งข้อมูลเข้ามา{canEdit ? ' — กด “ติดตั้ง gateway” เพื่อแฟลชและตั้งค่าบอร์ดใหม่' : ''}</p>}
         {gateways.length > 0 && (
           <table className="data-table table-stack mt-2">
             <thead>
@@ -215,18 +207,9 @@ export default function GatewaysPage() {
               {gateways.map((g) => (
                 <tr key={g.id}>
                   <td className="break-all" data-label="ชื่อ">
-                    {editing?.id === g.id ? (
-                      <form onSubmit={saveName} className="flex flex-wrap items-center gap-1">
-                        <input aria-label={`ชื่อ gateway ${g.topic}`} autoFocus value={editing.name} maxLength={64}
-                          onChange={(e) => setEditing({ id: g.id, name: e.target.value })} className="rounded border border-slate-300 px-2 py-1 text-sm" />
-                        <button type="submit" className={smallBtn}>บันทึก</button>
-                        <button type="button" className={smallBtn} onClick={() => setEditing(null)}>ยกเลิก</button>
-                      </form>
-                    ) : (
-                      canEdit
-                        ? <Link to={`/admin/gateways/${g.id}`} data-gw-name className="font-medium text-sky-700 hover:underline">{gwLabel(g)}</Link>
-                        : <span data-gw-name className="font-medium text-slate-900">{gwLabel(g)}</span>
-                    )}
+                    {canEdit
+                      ? <Link to={`/admin/gateways/${g.id}`} data-gw-name className="font-medium text-sky-700 hover:underline">{gwLabel(g)}</Link>
+                      : <span data-gw-name className="font-medium text-slate-900">{gwLabel(g)}</span>}
                   </td>
                   <td className={`break-all text-slate-600 ${gwLabel(g) === g.topic ? 'hide-mobile' : ''}`} data-label="Topic">{g.topic}</td>
                   <td data-label="สถานะ">
@@ -247,16 +230,16 @@ export default function GatewaysPage() {
                       ? <StatusBadge tone="ok" title={g.mqtt.setAt ? `ตั้งเมื่อ ${formatDateTime(g.mqtt.setAt)}` : undefined}>ตั้งแล้ว</StatusBadge>
                       : <StatusBadge tone="warning">ยังไม่ตั้ง</StatusBadge>}
                   </td>
-                  {showFirmware && <td data-label="เฟิร์มแวร์">{g.firmware ?? '—'}</td>}
+                  {showFirmware && <td data-label="เฟิร์มแวร์">{fwLabel(g.firmware) ?? '—'}</td>}
                   {showIp && <td data-label="IP">{g.ip ?? '—'}</td>}
                   {canEdit && (
                     <td>
                       <div className="flex flex-wrap items-center justify-end gap-1">
-                        <button type="button" className={`${smallBtn} sm:w-36`} aria-label={`${g.mqtt?.hasPassword ? 'สร้างรหัสผ่านใหม่' : 'สร้างรหัสผ่าน MQTT'} ${g.topic}`} onClick={() => makePassword(g)}>
-                          {g.mqtt?.hasPassword ? 'สร้างรหัสผ่านใหม่' : 'สร้างรหัสผ่าน MQTT'}
-                        </button>
-                        <button type="button" className={smallBtn} aria-label={`ตั้งชื่อ ${g.topic}`} onClick={() => setEditing({ id: g.id, name: gwLabel(g) })}>ตั้งชื่อ</button>
-                        <RowMenu label={`เมนูเพิ่มเติม ${g.topic}`} items={[{ label: 'ลบ gateway', danger: true, onClick: () => setDeleting(g) }]} />
+                        <Link to={`/admin/gateways/${g.id}`} className={smallBtn} aria-label={`ตั้งค่า ${gwLabel(g)}`}>ตั้งค่า</Link>
+                        <RowMenu label={`เมนูเพิ่มเติม ${g.topic}`} items={[
+                          { label: 'สร้างรหัสผ่าน MQTT', onClick: () => makePassword(g) },
+                          { label: 'ลบ gateway', danger: true, onClick: () => setDeleting(g) },
+                        ]} />
                       </div>
                     </td>
                   )}

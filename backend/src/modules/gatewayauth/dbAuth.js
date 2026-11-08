@@ -24,9 +24,19 @@ export function createDbMqttAuth({ dbPath, backendUser, backendPassword }) {
       return null;
     }
   };
+  // The one write this module does: the first login with a pending password makes it the current one (a short-lived writable handle).
+  const promote = (topic) => {
+    let w = null;
+    try {
+      w = new Database(dbPath, { fileMustExist: true, timeout: 3000 });
+      const now = Date.now();
+      w.prepare(`UPDATE gateway_credentials SET password_hash = pending_hash, set_at = ?, promoted_at = ?, pending_hash = NULL, pending_at = NULL, pending_exported_at = NULL
+        WHERE pending_hash IS NOT NULL AND gateway_id = (SELECT id FROM gateways WHERE topic = ? AND deleted_at IS NULL)`).run(now, now, topic);
+    } catch { /* locked or not migrated yet: the backend promotes it when the gateway shows up Online after the export */ } finally { w?.close(); }
+  };
   const backend = backendUser && backendPassword ? { username: backendUser, password: backendPassword } : null;
   return {
-    ...createMqttAuthenticator({ lookupHash, backend }),
+    ...createMqttAuthenticator({ lookupHash, backend, onPendingMatch: promote }),
     canPublish,
     canSubscribe,
     close() { db?.close(); db = null; stmt = null; },

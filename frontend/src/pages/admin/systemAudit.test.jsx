@@ -345,3 +345,15 @@ test('page-level รีเฟรช uses the shared secondary button style (same
   await screen.findByText('MQTT', { selector: 'h2' });
   expect(screen.getByRole('button', { name: 'รีเฟรช' })).toHaveClass(...btnSecondary.split(' '));
 });
+
+test('the gateway card links a gateway name to its own page for an admin; staff see plain text', async () => {
+  const first = renderPage();
+  await screen.findByText('MQTT', { selector: 'h2' });
+  expect(screen.getByRole('link', { name: 'sim_gw' })).toHaveAttribute('href', '/admin/gateways/1');
+  first.unmount();
+  role = 'staff';
+  renderPage();
+  await screen.findByText('MQTT', { selector: 'h2' });
+  expect(screen.getByText('sim_gw')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'sim_gw' })).toBeNull();
+});

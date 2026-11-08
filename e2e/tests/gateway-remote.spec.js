@@ -7,7 +7,7 @@ test.describe('admin', () => {
 
   test('open the gateway settings from the list, refresh the status, change the report interval, restart, and see it all in the audit log', async ({ page }) => {
     await page.goto('/admin/gateways');
-    await page.getByTestId('gateways-page').getByRole('link', { name: 'sim_gw' }).click();
+    await page.getByTestId('gateways-page').getByRole('link', { name: 'sim_gw', exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/gateways\/\d+$/);
     const detail = page.getByTestId('gateway-detail');
     await expect(detail.getByRole('heading', { name: 'sim_gw' })).toBeVisible();
@@ -17,7 +17,7 @@ test.describe('admin', () => {
     await expect(status).toContainText('กด “รีเฟรชสถานะ”');
     await status.getByRole('button', { name: 'รีเฟรชสถานะ' }).click();
     await expect(status).toContainText('192.168.50.23');
-    await expect(status).toContainText('16.0.0(tasmota32-bluetooth)');
+    await expect(status).toContainText('Tasmota 16.0.0');
     await expect(status).toContainText('SIM-WIFI');
 
     // รอบส่งค่า: out of range is refused in the page, a valid value reaches the gateway and shows after a refresh

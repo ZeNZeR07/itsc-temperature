@@ -146,6 +146,31 @@ describe('pending MQTT password (t14: remote "เปลี่ยนรหัส 
     expect(verifyMqttPassword('new-password', repo.getMqttHashByTopic('gw1'))).toBe(true);
     expect(repo.getGatewayMqttPendingAt(g.id)).toBeNull();
   });
+  test('the Mosquitto export marks a pending password; an Online after that promotes it (only the new hash was in the file), an Online before does not', () => {
+    const g = repo.createGateway({ topic: 'gw1' });
+    repo.setGatewayMqttPassword(g.id, 'old-password');
+    repo.setGatewayMqttPending(g.id, 'new-password');
+    expect(repo.promoteExportedMqttPending(g.id)).toBe(false); // not exported yet: the old password may still be the one in use
+    expect(repo.markMqttPendingExported()).toBe(1);
+    expect(repo.markMqttPendingExported()).toBe(0); // already marked
+    expect(repo.getMqttHashesByTopic('gw1')).toHaveLength(2);
+    expect(repo.promoteExportedMqttPending(g.id)).toBe(true);
+    expect(verifyMqttPassword('new-password', repo.getMqttHashByTopic('gw1'))).toBe(true);
+    expect(repo.getGatewayMqttPendingAt(g.id)).toBeNull();
+  });
+  test('a new pending password or a cancel resets the exported mark; takeMqttPromoted reports a promotion once', () => {
+    const g = repo.createGateway({ topic: 'gw1' });
+    repo.setGatewayMqttPassword(g.id, 'old-password');
+    repo.setGatewayMqttPending(g.id, 'new-password');
+    repo.markMqttPendingExported();
+    repo.clearGatewayMqttPending(g.id);
+    repo.setGatewayMqttPending(g.id, 'newer-password');
+    expect(repo.promoteExportedMqttPending(g.id)).toBe(false);
+    expect(repo.takeMqttPromoted(g.id)).toBe(false);
+    expect(repo.promoteGatewayMqttPending(g.id)).toBe(true);
+    expect(repo.takeMqttPromoted(g.id)).toBe(true);
+    expect(repo.takeMqttPromoted(g.id)).toBe(false);
+  });
   test('needs an existing password; a plain "สร้างรหัสผ่านใหม่" discards a pending one', () => {
     const g = repo.createGateway({ topic: 'gw1' });
     expect(() => repo.setGatewayMqttPending(g.id, 'x-password')).toThrow('no_password');

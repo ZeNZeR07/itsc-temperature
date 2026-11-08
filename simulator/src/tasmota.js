@@ -52,15 +52,13 @@ export function createTasmotaEmulator({ topic, now = Date.now, startedAt = Date.
       case 'mqttpassword':
         return result({ MqttPassword: '****' });
       case 'backlog': {
-        // like Tasmota: every command runs, the first one's result is what the caller sees first
-        let first = null;
+        // like Tasmota: every command runs and answers with its own RESULT, in order
+        const all = [];
         for (const part of value.split(';')) {
           const m = /^\s*(\S+)\s*(.*)$/.exec(part);
-          if (!m) continue;
-          const r = handle(m[1], m[2]);
-          first ??= r;
+          if (m) all.push(...handle(m[1], m[2]));
         }
-        return first ?? result({ Command: 'Unknown' });
+        return all.length ? all : result({ Command: 'Unknown' });
       }
       default:
         return result({ Command: name });

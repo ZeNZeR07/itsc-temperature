@@ -2,8 +2,6 @@ import { buildWifiChange, buildMqttCredentialChange, parseStatus, validateTelePe
 import { generateMqttPassword } from '../gatewayauth/password.js';
 
 const OTA_URL_MAX = 100; // Tasmota: "OtaUrl: set address for OTA (100 char limit)"
-// The MQTT password change is only confirmed by a reconnect that happens after the gateway acknowledged the command.
-const PENDING_CONFIRM_MS = 15 * 60_000;
 
 // Remote gateway settings: publishes Tasmota commands to cmnd/<topic>/<Command> and reads the answer on stat/<topic>/<RESULT|STATUS0>
 // (the ingest service turns every stat/+/+ message into a `gateway.stat` bus event). Errors are Error(code) with these codes:
@@ -12,11 +10,10 @@ const PENDING_CONFIRM_MS = 15 * 60_000;
 export function createGatewayCommands({
   bus, publish, devices, clock, timeoutMs = 6000, rate = { max: 12, windowMs: 60_000 }, onMqttPasswordApplied = () => {},
 }) {
-  const waiters = new Map(); // topic -> { expect, resolve }
+  const waiters = new Map(); // topic -> { expect (stat suffix), key (lower-case command name, RESULT only), resolve }
   const queues = new Map(); // topic -> tail of the promise chain
   const sent = new Map(); // topic -> timestamps of recent commands (rate limit)
   const statuses = new Map(); // topic -> last parsed Status 0 (+ at)
-  const awaitingReconnect = new Map(); // topic -> { gatewayId, ackAt }
   let unsubscribe = [];
 
   function onStat({ topic, suffix, text }) {
@@ -24,16 +21,24 @@ export function createGatewayCommands({
     if (!w || w.expect !== suffix) return;
     let parsed;
     try { parsed = JSON.parse(text); } catch { parsed = null; }
+    // A RESULT is matched by its JSON key (= the command name): a Backlog makes Tasmota answer once per command, and a late answer of the
+    // previous command must never complete the next one. "Command" is Tasmota's "Unknown" answer to a command it does not know.
+    if (w.key) {
+      const keys = parsed && typeof parsed === 'object' ? Object.keys(parsed).map((k) => k.toLowerCase()) : [];
+      if (!keys.includes(w.key) && !keys.includes('command')) return;
+    }
     waiters.delete(topic);
     w.resolve(parsed);
   }
 
+  // The state of an MQTT password change is in the database. It is confirmed in two ways: the broker saw the gateway log in with the new
+  // password (dbAuth promotes it; we only audit it here), or - Mosquitto, whose file holds only the new password after export-mqtt - the
+  // gateway is Online after the export.
   function onGatewayStatus({ gatewayId, topic, online }) {
     if (!online) return;
-    const w = awaitingReconnect.get(topic);
-    if (!w || clock.now() - w.ackAt > PENDING_CONFIRM_MS) return;
-    awaitingReconnect.delete(topic);
-    if (devices.promoteGatewayMqttPending(gatewayId)) onMqttPasswordApplied({ id: gatewayId, topic });
+    const exported = devices.promoteExportedMqttPending(gatewayId);
+    const byBroker = devices.takeMqttPromoted(gatewayId); // also clears the mark set by the line above
+    if (exported || byBroker) onMqttPasswordApplied({ id: gatewayId, topic });
   }
 
   function checkRate(topic) {
@@ -47,6 +52,13 @@ export function createGatewayCommands({
     sent.set(topic, recent);
   }
 
+  // RESULT answers carry the command name as key; for a Backlog the last command answers last.
+  function resultKey(command, payload) {
+    let name = command;
+    if (/^backlog$/i.test(command)) name = String(payload).split(';').map((p) => p.trim().split(/\s+/)[0]).filter(Boolean).at(-1) ?? command;
+    return name.toLowerCase();
+  }
+
   function exchange(topic, command, payload, expect) {
     if (!publish) throw new Error('unavailable');
     checkRate(topic);
@@ -56,7 +68,7 @@ export function createGatewayCommands({
         reject(new Error('no_reply'));
       }, timeoutMs);
       const done = (parsed) => { clearTimeout(timer); resolve(parsed); };
-      waiters.set(topic, { expect, resolve: done });
+      waiters.set(topic, { expect, key: expect === 'RESULT' ? resultKey(command, payload) : null, resolve: done });
       Promise.resolve(publish(`cmnd/${topic}/${command}`, payload)).catch(() => {
         clearTimeout(timer);
         waiters.delete(topic);
@@ -99,7 +111,7 @@ export function createGatewayCommands({
     },
     available: () => Boolean(publish),
     lastStatus: (topic) => statuses.get(topic) ?? null,
-    forget(topic) { statuses.delete(topic); awaitingReconnect.delete(topic); },
+    forget(topic) { statuses.delete(topic); },
     send,
     refreshStatus,
 
@@ -145,8 +157,9 @@ export function createGatewayCommands({
       return { previousSsid, keptOld: Boolean(old) };
     },
 
-    // Both the current and the new password are accepted by the broker until the gateway reconnects after acknowledging the new one;
-    // only then does the new one replace the old (devices.promoteGatewayMqttPending). If it never reconnects the old one still works.
+    // The new password is stored next to the current one. The dev broker accepts both until the gateway logs in with the new one (then it
+    // becomes the only one, at login time); Mosquitto's file holds only the new one after export-mqtt. A no_reply does not undo anything:
+    // the gateway may have applied it, so the pending password stays until it logs in or the admin cancels.
     async changeMqttPassword(gatewayId) {
       const gateway = devices.getGateway(gatewayId);
       if (!gateway) throw new Error('not_found');
@@ -159,13 +172,11 @@ export function createGatewayCommands({
         if (err.message !== 'no_reply') devices.clearGatewayMqttPending(gatewayId);
         throw err;
       }
-      awaitingReconnect.set(gateway.topic, { gatewayId, ackAt: clock.now() });
       return { state: 'pending', pendingAt };
     },
 
+    // false when nothing is pending any more - e.g. the gateway already logged in with the new password, which is then the only one.
     cancelMqttPasswordChange(gatewayId) {
-      const gateway = devices.getGateway(gatewayId);
-      if (gateway) awaitingReconnect.delete(gateway.topic);
       return devices.clearGatewayMqttPending(gatewayId);
     },
   };

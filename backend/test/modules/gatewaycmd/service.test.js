@@ -87,7 +87,7 @@ test('upgrade sets OtaUrl then Upgrade 1 (OTA to the pinned build on our server)
 });
 
 test('changeWifi: reads the current SSID, keeps it as SSID2 with the old password, the new one becomes SSID1', async () => {
-  replyWith = (t) => (t.endsWith('/Status') ? ['STATUS0', STATUS0] : ['RESULT', '{"SSId2":"ITSC-IoT"}']);
+  replyWith = (t) => (t.endsWith('/Status') ? ['STATUS0', STATUS0] : ['RESULT', '{"Password1":"****"}']);
   const r = await svc.changeWifi('gw1', { ssid: 'NewNet', password: 'new-pass-1234', keepOld: { password: 'old-pass-1234' } });
   expect(r).toEqual({ previousSsid: 'ITSC-IoT', keptOld: true });
   const bl = published.find((p) => p.topic === 'cmnd/gw1/Backlog');
@@ -95,7 +95,7 @@ test('changeWifi: reads the current SSID, keeps it as SSID2 with the old passwor
 });
 
 test('changeWifi without a way back needs an explicit keepOld:null; a bad value is refused before anything is sent', async () => {
-  replyWith = () => ['RESULT', '{"SSId1":"NewNet"}'];
+  replyWith = () => ['RESULT', '{"Password1":"****"}'];
   await svc.changeWifi('gw1', { ssid: 'NewNet', password: 'new-pass-1234', keepOld: null });
   expect(published.at(-1).payload).toBe('SSId1 NewNet; Password1 new-pass-1234');
   published.length = 0;
@@ -126,7 +126,31 @@ test('unavailable when there is no MQTT publisher', async () => {
   await expect(off.restart('gw1')).rejects.toThrow('unavailable');
 });
 
-test('changeMqttPassword: stores the new password as pending, sends it, and promotes it only when the gateway comes back Online', async () => {
+test('a Backlog answers once per command: the late answers of one command never complete the next command (matched by JSON key)', async () => {
+  const tick = () => new Promise((r) => setImmediate(r));
+  const p = svc.changeWifi('gw1', { ssid: 'NewNet', password: 'new-pass-1234', keepOld: null }); // Backlog SSId1 ..; Password1 ..
+  await tick();
+  bus.emit('gateway.stat', { topic: 'gw1', suffix: 'RESULT', text: '{"SSId1":"NewNet"}' }); // first of two: not done yet
+  await tick();
+  let done = false;
+  p.then(() => { done = true; });
+  await tick();
+  expect(done).toBe(false);
+  bus.emit('gateway.stat', { topic: 'gw1', suffix: 'RESULT', text: '{"Password1":"****"}' });
+  await p;
+  const t = svc.setTelePeriod('gw1', 30);
+  await tick();
+  bus.emit('gateway.stat', { topic: 'gw1', suffix: 'RESULT', text: '{"Password1":"****"}' }); // a late answer of the Backlog
+  bus.emit('gateway.stat', { topic: 'gw1', suffix: 'RESULT', text: '{"TelePeriod":30}' });
+  await expect(t).resolves.toEqual({ telePeriod: 30 });
+});
+
+test('an "Unknown command" answer ({"Command":"Unknown"}) completes the waiting command so it is reported as rejected, not as a timeout', async () => {
+  replyWith = () => ['RESULT', '{"Command":"Unknown"}'];
+  await expect(svc.setTelePeriod('gw1', 30)).rejects.toThrow('rejected');
+});
+
+test('changeMqttPassword: stores the new password as pending and sends it; an Online alone does not promote it (the old password may still be in use)', async () => {
   const g = devices.createGateway({ topic: 'gw1' });
   devices.setGatewayMqttPassword(g.id, 'old-password-1234');
   replyWith = () => ['RESULT', '{"MqttPassword":"****"}'];
@@ -137,19 +161,44 @@ test('changeMqttPassword: stores the new password as pending, sends it, and prom
   expect(pw).toMatch(/^[A-Za-z0-9_-]{24,}$/);
   const hashes = devices.getMqttHashesByTopic('gw1');
   expect(hashes.some((h) => verifyMqttPassword(pw, h))).toBe(true);
-  expect(hashes.some((h) => verifyMqttPassword('old-password-1234', h))).toBe(true); // still valid until it reconnects
+  expect(hashes.some((h) => verifyMqttPassword('old-password-1234', h))).toBe(true);
+  bus.emit('gateway.status', { gatewayId: g.id, topic: 'gw1', online: true });
+  expect(devices.getMqttHashesByTopic('gw1')).toHaveLength(2);
+  expect(promoted).toEqual([]);
+});
+
+test('Mosquitto: after export-mqtt only the new password is valid, so an Online then promotes it - also after a backend restart (state is in the database)', async () => {
+  const g = devices.createGateway({ topic: 'gw1' });
+  devices.setGatewayMqttPassword(g.id, 'old-password-1234');
+  replyWith = () => ['RESULT', '{"MqttPassword":"****"}'];
+  await svc.changeMqttPassword(g.id);
+  svc.stop();
+  devices.markMqttPendingExported(); // `npm run export-mqtt` ran
+  const restarted = createGatewayCommands({ bus, publish: null, devices, clock, onMqttPasswordApplied: (x) => promoted.push(x.topic) }); // a fresh process
+  restarted.start();
   bus.emit('gateway.status', { gatewayId: g.id, topic: 'gw1', online: false });
   expect(devices.getMqttHashesByTopic('gw1')).toHaveLength(2);
   bus.emit('gateway.status', { gatewayId: g.id, topic: 'gw1', online: true });
   expect(devices.getMqttHashesByTopic('gw1')).toHaveLength(1);
-  expect(verifyMqttPassword(pw, devices.getMqttHashByTopic('gw1'))).toBe(true);
   expect(promoted).toEqual(['gw1']);
-  // an Online without a pending change does nothing
   bus.emit('gateway.status', { gatewayId: g.id, topic: 'gw1', online: true });
   expect(promoted).toEqual(['gw1']);
+  restarted.stop();
 });
 
-test('changeMqttPassword: no password yet -> no_password; no reply -> both passwords stay valid and an Online does NOT promote (not confirmed)', async () => {
+test('the broker promoted the password at login (dev broker): the next Online audits it once, and cancel is then refused (false) instead of locking the gateway out', async () => {
+  const g = devices.createGateway({ topic: 'gw1' });
+  devices.setGatewayMqttPassword(g.id, 'old-password-1234');
+  replyWith = () => ['RESULT', '{"MqttPassword":"****"}'];
+  await svc.changeMqttPassword(g.id);
+  devices.promoteGatewayMqttPending(g.id); // what dbAuth does when the gateway logs in with the new password
+  bus.emit('gateway.status', { gatewayId: g.id, topic: 'gw1', online: true });
+  expect(promoted).toEqual(['gw1']);
+  expect(svc.cancelMqttPasswordChange(g.id)).toBe(false);
+  expect(devices.getMqttHashesByTopic('gw1')).toHaveLength(1);
+});
+
+test('changeMqttPassword: no password yet -> no_password; no reply -> the pending password is KEPT (the gateway may have applied it), Online does not promote', async () => {
   const g = devices.createGateway({ topic: 'gw1' });
   await expect(svc.changeMqttPassword(g.id)).rejects.toThrow('no_password');
   devices.setGatewayMqttPassword(g.id, 'old-password-1234');
@@ -158,6 +207,7 @@ test('changeMqttPassword: no password yet -> no_password; no reply -> both passw
   expect(devices.getMqttHashesByTopic('gw1')).toHaveLength(2);
   bus.emit('gateway.status', { gatewayId: g.id, topic: 'gw1', online: true });
   expect(devices.getMqttHashesByTopic('gw1')).toHaveLength(2);
+  expect(promoted).toEqual([]);
 });
 
 test('cancelMqttPasswordChange drops the pending password', async () => {

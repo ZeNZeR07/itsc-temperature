@@ -7,7 +7,7 @@ import { useSystemStatus } from '../../hooks/useSystemStatus.js';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatAgo, formatDateTime, formatTime } from '../../lib/format.js';
-import { gwLabel, isPending, shortAgo, sortGateways } from '../../lib/gateways.js';
+import { gatewayPath, gwLabel, isPending, shortAgo, sortGateways } from '../../lib/gateways.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -65,7 +65,7 @@ function telegramReason(reason) {
 }
 
 // The list scrolls inside the card on desktop; a fade at the bottom shows there is more below.
-function GatewayList({ shown }) {
+function GatewayList({ shown, canEdit }) {
   const ref = useRef(null);
   const [more, setMore] = useState(false);
   useLayoutEffect(() => {
@@ -86,7 +86,9 @@ function GatewayList({ shown }) {
             <span className="sr-only">{g.online ? 'ออนไลน์' : isPending(g) ? 'รอติดตั้ง' : 'ออฟไลน์'}</span>
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="break-all font-medium text-slate-900">{gwLabel(g)}</span>
+                {canEdit
+                  ? <Link to={gatewayPath(g.id, true)} className="break-all font-medium text-sky-700 hover:underline">{gwLabel(g)}</Link>
+                  : <span className="break-all font-medium text-slate-900">{gwLabel(g)}</span>}
                 {!g.mqtt?.hasPassword && <StatusBadge tone="warning">ยังไม่ตั้งรหัส</StatusBadge>}
               </span>
               {gwLabel(g) !== g.topic && <span className="block break-all text-xs text-slate-500">{g.topic}</span>}
@@ -103,7 +105,7 @@ function GatewayList({ shown }) {
   );
 }
 
-function GatewayCard({ s, level, highlight, narrow }) {
+function GatewayCard({ s, level, highlight, narrow, canEdit }) {
   const all = sortGateways(s.gateways ?? []);
   const online = all.filter((g) => g.online).length;
   const pending = all.filter(isPending).length;
@@ -113,7 +115,7 @@ function GatewayCard({ s, level, highlight, narrow }) {
       headerLink={<Link to="/admin/gateways" className="text-sky-700 hover:underline">จัดการ gateway →</Link>}>
       <p>ออนไลน์ {online}/{all.length}{pending > 0 ? ` · รอติดตั้ง ${pending} ตัว` : ''}</p>
       {all.length === 0 && <p>ยังไม่มี gateway ส่งข้อมูลเข้ามา</p>}
-      {all.length > 0 && <GatewayList shown={shown} />}
+      {all.length > 0 && <GatewayList shown={shown} canEdit={canEdit} />}
       {narrow && all.length > PHONE_GATEWAYS && (
         <p><Link to="/admin/gateways" className="text-sky-700 hover:underline">ดูทั้งหมด ({all.length})</Link></p>
       )}
@@ -248,7 +250,7 @@ export default function SystemPage() {
           <p>รับแล้ว {nf.format(s.mqtt.received)} · ถูกปฏิเสธ {nf.format(s.mqtt.rejected)} · รูปแบบผิด {nf.format(s.mqtt.invalid)}</p>
           <p>ข้อความล่าสุด: {s.mqtt.lastMessageAt ? `${formatDateTime(s.mqtt.lastMessageAt)} (${formatAgo(s.mqtt.lastMessageAt)})` : 'ไม่มีข้อมูล'}</p>
         </Card>
-        <GatewayCard s={s} level={level.gateway} highlight={highlight === 'gateway'} narrow={narrow} />
+        <GatewayCard s={s} level={level.gateway} highlight={highlight === 'gateway'} narrow={narrow} canEdit={canEdit} />
         <Card id="db" title="ฐานข้อมูล" level={level.db} highlight={highlight === 'db'}>
           <p>ขนาดไฟล์ {mb(s.db.sizeBytes)}</p>
           <p>แถวข้อมูลดิบ 24 ชั่วโมงล่าสุด: {nf.format(s.db.rawRows)}</p>

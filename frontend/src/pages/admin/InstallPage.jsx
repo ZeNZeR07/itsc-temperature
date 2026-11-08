@@ -7,7 +7,8 @@ import { formatMac } from '../../lib/mac.js';
 import { TOPIC_RE, gwLabel } from '../../lib/gateways.js';
 import { detectInstallSupport } from '../../lib/gatewayInstall/capabilities.js';
 import { runUsbSetup, InstallError } from '../../lib/gatewayInstall/installMachine.js';
-import { installErrorMessage, STEP_LABELS } from '../../lib/gatewayInstall/messages.js';
+import { runFlash, FlashFailure } from '../../lib/gatewayInstall/flashSession.js';
+import { installErrorMessage, STEP_LABELS, FLASH_STEP_LABELS } from '../../lib/gatewayInstall/messages.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -16,6 +17,8 @@ import StatusBadge from '../../components/StatusBadge.jsx';
 import { btnPrimary, btnSecondary } from '../../components/buttons.js';
 
 const PVVX_FLASHER = 'https://pvvx.github.io/ATC_MiThermometer/TelinkMiFlasher.html';
+const TASMOTA_WEB_INSTALLER = 'https://tasmota.github.io/install/';
+const MANIFEST_URL = '/api/gateways/install/manifest';
 const WAIT_BACKEND_MS = 180_000;
 const SENSOR_GRACE_MS = 60_000;
 
@@ -23,7 +26,7 @@ const STEP_ORDER = ['gateway', 'open', 'alive', 'settings', 'restart', 'wifi', '
 const STEP_TONE = { running: 'info', done: 'ok', error: 'danger', pending: 'neutral' };
 const STEP_TEXT = { running: 'กำลังทำ…', done: 'เสร็จ', error: 'ไม่สำเร็จ', pending: 'รอ' };
 
-// A port the user picked earlier in the esp-web-tools window is remembered by the browser: reuse it when it is the only one.
+// A port the user picked when flashing is remembered by the browser: reuse it when it is the only one.
 async function pickPort({ reuse }) {
   const serial = navigator.serial;
   try {
@@ -73,8 +76,64 @@ function Steps({ steps }) {
   );
 }
 
-// pollMs / waitMs / sensorGraceMs / usbTimeouts: only the tests change these
-export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, sensorGraceMs = SENSOR_GRACE_MS, usbTimeouts }) {
+// Shown instead of the install form when this browser cannot use Web Serial: the same job by hand, short version.
+function ManualSteps() {
+  return (
+    <section className="rounded-xl bg-white p-4 shadow space-y-1 text-sm text-slate-700" data-testid="install-manual">
+      <h2 className="text-base font-semibold text-slate-900">ติดตั้งด้วยมือแทน (ใช้คอมพิวเตอร์เครื่องอื่นที่เปิด Chrome / Edge ได้)</h2>
+      <ol className="list-decimal space-y-1 pl-5">
+        <li>
+          เสียบ ESP32 แล้วเปิด <a href={TASMOTA_WEB_INSTALLER} target="_blank" rel="noreferrer" className="text-sky-700 underline">tasmota.github.io/install</a>{' '}
+          เลือกไฟล์ Tasmota32 แบบ Bluetooth (<code>tasmota32-bluetooth</code>) แล้วกด Install
+        </li>
+        <li>ต่อ Wi-Fi ของ IoT ให้บอร์ด แล้วเปิดหน้าเว็บของบอร์ด (IP จาก router) → Consoles → Console</li>
+        <li>สร้าง gateway และรหัสผ่าน MQTT ที่หน้า <Link to="/admin/gateways" className="text-sky-700 underline">Gateway</Link> (เพิ่ม gateway แล้ว “สร้างรหัสผ่าน MQTT”)</li>
+        <li>พิมพ์ใน Console: <code>Backlog Topic &lt;topic&gt;; MqttHost &lt;ที่อยู่ server&gt;; MqttPort 1883; MqttUser &lt;topic&gt;; MqttPassword &lt;รหัสผ่านที่สร้าง&gt;</code> แล้ว <code>TelePeriod 60</code> และ <code>SetOption115 1</code> ตามด้วย <code>Restart 1</code></li>
+      </ol>
+      <p className="text-xs text-slate-500">ขั้นตอนละเอียดอยู่ในคู่มือ docs/gateway-install.md หัวข้อ 2–3 (ไฟล์ในโฟลเดอร์ของระบบบนเครื่อง server)</p>
+    </section>
+  );
+}
+
+// No sensor flashing in this system: the official pvvx page, with the steps that matter.
+function PvvxSection() {
+  return (
+    <section className="rounded-xl bg-white p-4 shadow space-y-1 text-sm text-slate-700" data-testid="install-pvvx">
+      <h2 className="text-base font-semibold text-slate-900">เซนเซอร์ (LYWSD03MMC)</h2>
+      <p>
+        เซนเซอร์ต้องลง firmware ของ pvvx ก่อน (ทำทีละตัวจากเบราว์เซอร์ ไม่ผ่านหน้านี้):{' '}
+        <a href={PVVX_FLASHER} target="_blank" rel="noreferrer" className="text-sky-700 underline">หน้าแฟลชเซนเซอร์ของ pvvx</a>
+      </p>
+      <ol className="list-decimal space-y-0.5 pl-5">
+        <li>ใส่แบตเตอรี่ใหม่ วางเซนเซอร์ใกล้คอมพิวเตอร์ (เปิดหน้านั้นด้วย Chrome / Edge)</li>
+        <li>กด Connect เลือก LYWSD03MMC → กด Do Activation → กด Custom Firmware แล้ว Start Flashing รอจนเสร็จ</li>
+        <li>ตั้ง format เป็น <code>custom</code> แล้วกด Send Config</li>
+        <li>จด MAC (รูปแบบ A4:C1:38:xx:xx:xx) ไว้ใช้ตอนเพิ่มเซนเซอร์เข้าระบบ</li>
+      </ol>
+    </section>
+  );
+}
+
+// The stages of flashing with a progress bar (the library's own dialog hides its failures, in English).
+function FlashProgress({ progress }) {
+  const order = ['initializing', 'preparing', 'erasing', 'writing'];
+  const at = order.indexOf(progress.step);
+  const width = progress.step === 'writing' ? (progress.percent ?? 0) : ((Math.max(at, 0) + 1) / (order.length + 1)) * 30;
+  return (
+    <div className="space-y-1 text-sm" data-testid="flash-progress" role="status">
+      <p className="text-slate-800">
+        {FLASH_STEP_LABELS[progress.step] ?? 'กำลังแฟลช'}{progress.percent != null ? ` ${progress.percent}%` : '…'}
+        <span className="text-slate-500"> — อย่าถอดสาย USB</span>
+      </p>
+      <div className="h-2 w-full max-w-md overflow-hidden rounded bg-slate-200" aria-hidden="true">
+        <div className="h-full bg-sky-600 transition-all" style={{ width: `${width}%` }} />
+      </div>
+    </div>
+  );
+}
+
+// pollMs / waitMs / sensorGraceMs / usbTimeouts / flashOptions: only the tests change these
+export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, sensorGraceMs = SENSOR_GRACE_MS, usbTimeouts, flashOptions }) {
   const support = detectInstallSupport();
   const [mode, setMode] = useState('install'); // 'install' | 'usb'
   const [info, setInfo] = useState(null);
@@ -85,6 +144,9 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
   });
   const [errors, setErrors] = useState({});
   const [flashed, setFlashed] = useState(false);
+  const [eraseFirst, setEraseFirst] = useState(true);
+  const [flashState, setFlashState] = useState({ phase: 'idle' }); // idle | running | done | failed
+  const [flashProgress, setFlashProgress] = useState({ step: 'initializing', percent: null });
   const [phase, setPhase] = useState('form'); // form | running | done | failed
   const [steps, setSteps] = useState({});
   const [failure, setFailure] = useState(null); // { message, detail }
@@ -109,11 +171,27 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
     return () => { aborted.current = true; };
   }, []);
 
-  // esp-web-tools (a custom element that does the flashing) is loaded only when it is needed: it is a big bundle.
-  const canFlash = support.ok && mode === 'install' && info?.firmware?.factoryReady;
-  useEffect(() => {
-    if (canFlash) import('esp-web-tools/dist/web/install-button.js').catch(() => {});
-  }, [canFlash]);
+  async function flashNow() {
+    aborted.current = false;
+    setFlashState({ phase: 'running' });
+    setFlashProgress({ step: 'initializing', percent: null });
+    try {
+      let port;
+      try {
+        port = await navigator.serial.requestPort();
+      } catch (err) {
+        throw new FlashFailure('no_device', { detail: err?.message ?? null }); // NotFoundError = the picker was closed without choosing
+      }
+      const r = await runFlash({ port, manifestUrl: MANIFEST_URL, eraseFirst, onProgress: (p) => !aborted.current && setFlashProgress(p), ...flashOptions });
+      if (aborted.current) return;
+      setFlashed(true);
+      setFlashState({ phase: 'done', chip: r.chip });
+    } catch (err) {
+      if (aborted.current) return;
+      const code = err instanceof FlashFailure ? err.code : 'flash_failed';
+      setFlashState({ phase: 'failed', message: installErrorMessage(code), step: err.step ?? null, detail: err.detail ?? (err instanceof FlashFailure ? null : err?.message) ?? null });
+    }
+  }
 
   const existing = gateways.find((g) => String(g.id) === f.existing) ?? null;
   const setStep = (id, status, detail) => setSteps((s) => ({ ...s, [id]: { status, detail } }));
@@ -215,7 +293,8 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
       <div className="space-y-4" data-testid="install-page">
         {header}
         <Notice tone="warning"><span data-testid="install-unsupported">{support.message}</span></Notice>
-        <p className="text-sm text-slate-600">ติดตั้งด้วยมือแทนได้: ดูขั้นตอนใน <code>docs/gateway-install.md</code> (หัวข้อ 2–3)</p>
+        <ManualSteps />
+        <PvvxSection />
       </div>
     );
   }
@@ -261,10 +340,10 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
 
       {showForm && (
         <form onSubmit={start} className="space-y-4" aria-busy={busy}>
-          <div role="radiogroup" aria-label="โหมด" className="inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-sm">
+          <div role="radiogroup" aria-label="โหมด" className="flex w-full rounded-md border border-slate-300 bg-white p-0.5 text-sm sm:inline-flex sm:w-auto">
             {[['install', 'ติดตั้งใหม่ (แฟลช + ตั้งค่า)'], ['usb', 'ตั้งค่าใหม่ผ่าน USB (ไม่แฟลช)']].map(([id, label]) => (
               <button key={id} type="button" role="radio" aria-checked={mode === id} disabled={busy} onClick={() => setMode(id)}
-                className={`rounded px-3 py-1.5 ${mode === id ? 'bg-sky-600 text-white font-medium' : 'text-slate-700 hover:bg-slate-100'} disabled:opacity-60`}>{label}</button>
+                className={`flex-1 rounded px-3 py-1.5 text-center leading-tight sm:flex-none ${mode === id ? 'bg-sky-600 text-white font-medium' : 'text-slate-700 hover:bg-slate-100'} disabled:opacity-60`}>{label}</button>
             ))}
           </div>
 
@@ -328,25 +407,30 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
                     Tasmota32-Bluetooth รุ่น {info.firmware.version}
                   </p>
                   <div className="flex flex-wrap items-center gap-3">
-                    <esp-web-install-button manifest="/api/gateways/install/manifest">
-                      <button slot="activate" type="button" className={btnPrimary} disabled={busy}>แฟลช Tasmota32-Bluetooth</button>
-                      <span slot="unsupported">เบราว์เซอร์นี้ใช้ไม่ได้</span>
-                      <span slot="not-allowed">ต้องเปิดผ่าน HTTPS หรือ localhost</span>
-                    </esp-web-install-button>
+                    <button type="button" className={btnPrimary} disabled={busy || flashState.phase === 'running'} onClick={flashNow}>
+                      {flashState.phase === 'failed' ? 'แฟลชอีกครั้ง' : 'แฟลช Tasmota32-Bluetooth'}
+                    </button>
                     <label className="flex items-center gap-2 text-sm text-slate-700">
-                      <input type="checkbox" checked={flashed} onChange={(e) => setFlashed(e.target.checked)} disabled={busy} />
-                      แฟลชเสร็จแล้ว (หน้าต่างแฟลชแสดง “Installation complete”)
+                      <input type="checkbox" checked={eraseFirst} onChange={(e) => setEraseFirst(e.target.checked)} disabled={busy || flashState.phase === 'running'} />
+                      ล้างหน่วยความจำก่อนแฟลช (แนะนำ)
                     </label>
                   </div>
-                  <details className="text-sm text-slate-700">
-                    <summary className="cursor-pointer text-slate-600">แฟลชไม่สำเร็จ?</summary>
-                    <ul className="mt-1 list-disc pl-5 space-y-0.5">
-                      <li>ไม่เห็นพอร์ตในรายการ: เปลี่ยนสาย USB เป็นสายที่ส่งข้อมูลได้ หรือติดตั้งไดรเวอร์ CP210x / CH340 ของบอร์ด</li>
-                      <li>ขึ้น “Failed to initialize / connecting…”: กดปุ่ม BOOT บนบอร์ดค้างไว้ตอนเริ่มแฟลช แล้วปล่อยเมื่อเริ่มเขียน</li>
-                      <li>พอร์ตถูกใช้อยู่: ปิดโปรแกรมอื่นที่เปิดพอร์ต (Arduino IDE, PuTTY, แท็บอื่น)</li>
-                      <li>ใช้ไฟจากคอมพิวเตอร์ไม่พอ: เสียบช่อง USB หลังเครื่องหรือใช้ฮับที่มีไฟเลี้ยง</li>
-                    </ul>
-                  </details>
+                  {flashState.phase === 'running' && <FlashProgress progress={flashProgress} />}
+                  {flashState.phase === 'done' && (
+                    <Notice tone="success"><span data-testid="flash-done">แฟลชเสร็จแล้ว{flashState.chip ? ` (${flashState.chip})` : ''} — ทำขั้นตอนถัดไป “ตั้งค่าบอร์ดผ่าน USB” ได้เลย (บอร์ดบูตใหม่ราว 10–20 วินาที)</span></Notice>
+                  )}
+                  {flashState.phase === 'failed' && (
+                    <Notice tone="error">
+                      <p data-testid="flash-error">{flashState.message}</p>
+                      {flashState.step && <p className="mt-1 text-xs">หยุดที่ขั้น: {FLASH_STEP_LABELS[flashState.step] ?? flashState.step}</p>}
+                      {flashState.detail && (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-xs">รายละเอียดทางเทคนิค</summary>
+                          <pre className="mt-1 whitespace-pre-wrap break-all text-xs">{flashState.detail}</pre>
+                        </details>
+                      )}
+                    </Notice>
+                  )}
                 </>
               ) : (
                 <Notice tone="warning">
@@ -390,14 +474,7 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
         </form>
       )}
 
-      <section className="rounded-xl bg-white p-4 shadow space-y-1 text-sm text-slate-700">
-        <h2 className="text-base font-semibold text-slate-900">เซนเซอร์ (LYWSD03MMC)</h2>
-        <p>
-          เซนเซอร์ต้องลง firmware ของ pvvx ก่อน (ทำทีละตัวจากเบราว์เซอร์ ไม่ผ่านหน้านี้):{' '}
-          <a href={PVVX_FLASHER} target="_blank" rel="noreferrer" className="text-sky-700 underline">หน้าแฟลชเซนเซอร์ของ pvvx</a>
-          {' '}· ขั้นตอนละเอียดดู <code>docs/gateway-install.md</code> หัวข้อ 1
-        </p>
-      </section>
+      <PvvxSection />
     </div>
   );
 }

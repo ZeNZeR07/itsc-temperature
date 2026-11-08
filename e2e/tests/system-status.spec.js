@@ -38,7 +38,7 @@ test.describe('staff', () => {
     await page.goto('/admin/gateways');
     const row = page.getByTestId('gateways-page').getByRole('row').filter({ hasText: 'sim_gw' });
     await expect(row).toBeVisible();
-    await expect(page.getByTestId('gateways-page').getByRole('button', { name: /เพิ่ม gateway|รหัสผ่าน|ตั้งชื่อ|เมนูเพิ่มเติม/ })).toHaveCount(0);
+    await expect(page.getByTestId('gateways-page').getByRole('button', { name: /เพิ่มแบบตั้งค่าเอง|รหัสผ่าน|ตั้งชื่อ|เมนูเพิ่มเติม/ })).toHaveCount(0);
   });
 });
 

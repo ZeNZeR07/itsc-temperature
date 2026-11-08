@@ -5,7 +5,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import InstallPage from './InstallPage.jsx';
 import { createFakeTasmotaPort, createFakeSerial } from '../../lib/gatewayInstall/fakePort.js';
 
-vi.mock('esp-web-tools/dist/web/install-button.js', () => ({}));
 vi.mock('../../hooks/useSocket.js', () => ({ useSocket: () => {}, useSocketStatus: () => ({ connected: true }), useFallbackPolling: () => {} }));
 
 const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
@@ -36,10 +35,10 @@ function setSerial(port) {
   Object.defineProperty(navigator, 'serial', { value: createFakeSerial(port), configurable: true });
 }
 
-const renderPage = () => render(
+const renderPage = (flashOptions) => render(
   <MemoryRouter initialEntries={['/admin/gateways/install']}>
     <Routes>
-      <Route path="/admin/gateways/install" element={<InstallPage pollMs={15} waitMs={600} sensorGraceMs={200} usbTimeouts={FAST} />} />
+      <Route path="/admin/gateways/install" element={<InstallPage pollMs={15} waitMs={600} sensorGraceMs={200} usbTimeouts={FAST} flashOptions={flashOptions} />} />
       <Route path="/admin/sensors" element={<p>หน้าเซนเซอร์</p>} />
     </Routes>
   </MemoryRouter>,
@@ -187,8 +186,7 @@ test('install mode: the flash button is there when the firmware is on the server
   setSerial(createFakeTasmotaPort());
   const { unmount } = renderPage();
   const flash = await screen.findByTestId('install-flash');
-  expect(within(flash).getByText('แฟลช Tasmota32-Bluetooth')).toBeInTheDocument();
-  expect(flash.querySelector('esp-web-install-button')).toHaveAttribute('manifest', '/api/gateways/install/manifest');
+  expect(within(flash).getByRole('button', { name: 'แฟลช Tasmota32-Bluetooth' })).toBeInTheDocument();
   unmount();
   info.firmware.factoryReady = false;
   renderPage();
@@ -203,4 +201,62 @@ test('an existing "รอติดตั้ง" gateway can be picked instead of
   await user.selectOptions(await screen.findByLabelText('Gateway'), '7');
   expect(screen.queryByLabelText('Topic ของ gateway')).toBeNull();
   expect(screen.getByRole('link', { name: /หน้าแฟลชเซนเซอร์ของ pvvx/ })).toHaveAttribute('href', 'https://pvvx.github.io/ATC_MiThermometer/TelinkMiFlasher.html');
+});
+
+const MANIFEST = { name: 'Tasmota', builds: [{ chipFamily: 'ESP32', parts: [{ path: '/api/firmware/x.bin', offset: 0 }] }] };
+
+test('flash button: progress is shown, the erase choice reaches the flasher, and "แฟลชเสร็จแล้ว" appears when it is done', async () => {
+  setSerial(createFakeTasmotaPort());
+  const user = userEvent.setup();
+  const flashFn = vi.fn(async (onEvent) => {
+    onEvent({ state: 'initializing', message: 'Initialized. Found ESP32', chipFamily: 'ESP32' });
+    onEvent({ state: 'writing', message: 'p', details: { percentage: 55 } });
+    await new Promise((r) => setTimeout(r, 30));
+    onEvent({ state: 'finished', message: 'All done!' });
+  });
+  renderPage({ flashFn, loadManifest: async () => MANIFEST });
+  await user.click(await screen.findByLabelText('ล้างหน่วยความจำก่อนแฟลช (แนะนำ)')); // default is on -> off
+  await user.click(screen.getByRole('button', { name: 'แฟลช Tasmota32-Bluetooth' }));
+  expect(await screen.findByText(/เขียน firmware ลงบอร์ด 55%/)).toBeInTheDocument();
+  expect(await screen.findByTestId('flash-done')).toHaveTextContent('แฟลชเสร็จแล้ว (ESP32)');
+  expect(flashFn).toHaveBeenCalledWith(expect.any(Function), expect.anything(), '/api/gateways/install/manifest', MANIFEST, false);
+});
+
+test('flash failure: a Thai message, the step where it stopped and the technical detail (not the English text of the library); the button offers a retry', async () => {
+  setSerial(createFakeTasmotaPort());
+  const user = userEvent.setup();
+  const flashFn = vi.fn(async (onEvent) => {
+    onEvent({ state: 'initializing', message: 'Initializing...' });
+    onEvent({ state: 'error', message: 'Failed to initialize. Try resetting your device', details: { error: 'failed_initialize', details: new Error('Failed to connect: timeout') } });
+  });
+  renderPage({ flashFn, loadManifest: async () => MANIFEST });
+  await user.click(await screen.findByRole('button', { name: 'แฟลช Tasmota32-Bluetooth' }));
+  const err = await screen.findByTestId('flash-error');
+  expect(err).toHaveTextContent('แฟลชไม่สำเร็จ: ติดต่อชิปบนบอร์ดไม่ได้');
+  expect(err).toHaveTextContent('BOOT');
+  expect(err.parentElement).toHaveTextContent('หยุดที่ขั้น: เชื่อมต่อชิป ESP32');
+  expect(err.parentElement).toHaveTextContent('Failed to connect: timeout');
+  expect(screen.queryByText(/Try resetting your device/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'แฟลชอีกครั้ง' })).toBeEnabled();
+});
+
+test('flash: closing the port picker without choosing -> "ยังไม่ได้เลือกอุปกรณ์", nothing is flashed', async () => {
+  const port = createFakeTasmotaPort();
+  setSerial(port);
+  navigator.serial.requestPort = async () => { throw Object.assign(new Error('No port selected by the user.'), { name: 'NotFoundError' }); };
+  const user = userEvent.setup();
+  const flashFn = vi.fn();
+  renderPage({ flashFn, loadManifest: async () => MANIFEST });
+  await user.click(await screen.findByRole('button', { name: 'แฟลช Tasmota32-Bluetooth' }));
+  expect(await screen.findByTestId('flash-error')).toHaveTextContent('ยังไม่ได้เลือกอุปกรณ์');
+  expect(flashFn).not.toHaveBeenCalled();
+});
+
+test('the page itself says how to install by hand and how to flash a sensor (no pointer to a file in the repository as the only help)', async () => {
+  setSerial(createFakeTasmotaPort());
+  renderPage();
+  const pvvx = await screen.findByTestId('install-pvvx');
+  expect(pvvx).toHaveTextContent('Do Activation');
+  expect(pvvx).toHaveTextContent('custom');
+  expect(screen.queryByText(/docs\/gateway-install\.md/)).toBeNull();
 });

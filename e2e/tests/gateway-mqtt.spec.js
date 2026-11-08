@@ -23,14 +23,15 @@ test('admin adds a gateway, gets its MQTT password once, and regenerating makes 
   await page.goto('/admin/gateways');
   const card = page.getByTestId('gateways-page');
 
-  await card.getByRole('button', { name: 'เพิ่ม gateway' }).click();
+  await card.getByRole('button', { name: 'เพิ่มแบบตั้งค่าเอง' }).click();
   await card.getByLabel('Topic ของ gateway').fill(TOPIC);
   await card.getByRole('button', { name: 'เพิ่ม', exact: true }).click();
   const row = card.getByRole('row').filter({ hasText: TOPIC });
   await expect(row).toContainText('ยังไม่ตั้ง');
   expect(await canConnect(TOPIC, 'whatever')).toBe(false);
 
-  await row.getByRole('button', { name: `สร้างรหัสผ่าน MQTT ${TOPIC}` }).click();
+  await row.getByRole('button', { name: `เมนูเพิ่มเติม ${TOPIC}` }).click();
+  await row.getByRole('menuitem', { name: 'สร้างรหัสผ่าน MQTT' }).click();
   const panel = page.getByTestId('mqtt-secret');
   await expect(panel).toContainText('แสดงครั้งเดียว');
   const first = (await panel.locator('code').nth(1).innerText()).trim();
@@ -46,7 +47,8 @@ test('admin adds a gateway, gets its MQTT password once, and regenerating makes 
   await expect(row).toContainText('ตั้งแล้ว');
 
   // regenerate (with confirm): the old password is refused by the broker from now on
-  await row.getByRole('button', { name: `สร้างรหัสผ่านใหม่ ${TOPIC}` }).click();
+  await row.getByRole('button', { name: `เมนูเพิ่มเติม ${TOPIC}` }).click();
+  await row.getByRole('menuitem', { name: 'สร้างรหัสผ่าน MQTT' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'สร้างรหัสผ่านใหม่' }).click();
   const second = (await page.getByTestId('mqtt-secret').locator('code').nth(1).innerText()).trim();
   expect(second).not.toBe(first);

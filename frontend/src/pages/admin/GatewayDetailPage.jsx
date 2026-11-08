@@ -4,7 +4,7 @@ import { TELE_PERIOD, validateWifiValue } from '../../../../shared/tasmota.js';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatAgo, formatDateTime } from '../../lib/format.js';
-import { gwLabel, isPending } from '../../lib/gateways.js';
+import { fwLabel, gwLabel, isPending } from '../../lib/gateways.js';
 import { installErrorMessage } from '../../lib/gatewayInstall/messages.js';
 import { useSystemStatus } from '../../hooks/useSystemStatus.js';
 import PageHeader from '../../components/PageHeader.jsx';
@@ -237,7 +237,7 @@ export default function GatewayDetailPage() {
           <div><dt className="text-slate-500">IP</dt><dd>{st?.ip ?? '—'}</dd></div>
           <div>
             <dt className="text-slate-500">เฟิร์มแวร์</dt>
-            <dd>{st?.version ?? '—'} {fwOk === true && <StatusBadge tone="ok">ตรงกับรุ่นของระบบ</StatusBadge>}{fwOk === false && <StatusBadge tone="warning">ควรอัปเดต</StatusBadge>}</dd>
+            <dd>{fwLabel(st?.version) ?? '—'} {fwOk === true && <StatusBadge tone="ok">ตรงกับรุ่นของระบบ</StatusBadge>}{fwOk === false && <StatusBadge tone="warning">ควรอัปเดต</StatusBadge>}</dd>
           </div>
           <div><dt className="text-slate-500">Wi-Fi</dt><dd>{st?.ssid ? `${st.ssid} · ${signalText(st)}` : '—'}</dd></div>
           <div><dt className="text-slate-500">เปิดมาแล้ว</dt><dd>{fmtUptime(st?.uptimeS)}</dd></div>
@@ -248,9 +248,13 @@ export default function GatewayDetailPage() {
 
       {remote.mqttPendingAt != null && (
         <Notice tone="warning">
-          <span data-testid="mqtt-pending">กำลังรอ gateway ต่อกลับด้วยรหัสผ่าน MQTT ใหม่ (ส่งคำสั่งเมื่อ {formatDateTime(remote.mqttPendingAt)}) — จนกว่าจะต่อได้ ทั้งรหัสเดิมและรหัสใหม่ใช้งานได้ ระบบจะเปลี่ยนเป็นรหัสใหม่เมื่อ gateway ต่อกลับมา</span>
+          <span data-testid="mqtt-pending">
+            กำลังรอ gateway ต่อกลับด้วยรหัสผ่าน MQTT ใหม่ (ส่งคำสั่งเมื่อ {formatDateTime(remote.mqttPendingAt)}) —
+            broker ในตัว (โหมดทดลอง) รับทั้งรหัสเดิมและรหัสใหม่ จนกว่า gateway จะต่อด้วยรหัสใหม่ได้ ส่วน Mosquitto
+            หลังรัน <code>export-mqtt</code> ไฟล์ passwd จะมีเฉพาะรหัสใหม่ รหัสเดิมใช้ไม่ได้ทันที
+          </span>
           {' '}
-          <button type="button" className={btnRow} onClick={() => run('mqtt-cancel', () => apiFetch(`/api/gateways/${id}/remote/mqtt-password`, { method: 'DELETE' }), 'ยกเลิกการเปลี่ยนรหัสแล้ว — ใช้รหัสเดิมต่อ')}>ยกเลิกการเปลี่ยนรหัส</button>
+          <button type="button" className={btnRow} onClick={() => run('mqtt-cancel', () => apiFetch(`/api/gateways/${id}/remote/mqtt-password`, { method: 'DELETE' }), (r) => (r.cancelled ? 'ยกเลิกการเปลี่ยนรหัสแล้ว — gateway ที่ยังใช้รหัสเดิมต่อได้ (ถ้าใช้ Mosquitto รัน export-mqtt อีกครั้ง)' : 'ยกเลิกไม่ได้แล้ว — gateway ต่อด้วยรหัสใหม่สำเร็จไปก่อนหน้านี้'))}>ยกเลิกการเปลี่ยนรหัส</button>
         </Notice>
       )}
 
@@ -270,12 +274,11 @@ export default function GatewayDetailPage() {
           <Row label="Wi-Fi" value={st?.ssid ?? '—'}
             action={<button type="button" className={btnRow} disabled={!canSend} onClick={() => setDialog('wifi')}>เปลี่ยน</button>} />
           <Row label="รหัสผ่าน MQTT" value={gateway.mqtt?.hasPassword ? `ตั้งเมื่อ ${formatDateTime(gateway.mqtt.setAt)}` : 'ยังไม่ตั้ง'}
-            hint="เปลี่ยน = ระบบส่งรหัสใหม่ให้ gateway เอง ไม่ต้องพิมพ์ (ต่างจาก “สร้างรหัสผ่านใหม่” ที่หน้า Gateway ซึ่งต้องนำรหัสไปใส่ที่ตัวเครื่อง)"
-            action={<button type="button" className={btnRow} disabled={!canSend || !gateway.mqtt?.hasPassword || remote.mqttPendingAt != null} onClick={() => setDialog('mqtt')}>เปลี่ยน</button>} />
+            action={<button type="button" className={btnRow} disabled={!canSend || !gateway.mqtt?.hasPassword || remote.mqttPendingAt != null} onClick={() => setDialog('mqtt')}>ส่งรหัสใหม่ให้ gateway</button>} />
           <Row label="รีสตาร์ท" value="สั่งให้ gateway บูตใหม่ (ออฟไลน์ประมาณครึ่งนาที)"
             action={<button type="button" className={btnRow} disabled={!canSend || busyAction != null} onClick={() => setDialog('restart')}>รีสตาร์ท</button>} />
         </ul>
-        <p className="mt-2 text-xs text-slate-500">ลบ gateway หรือสร้างรหัสผ่านใหม่ทำที่หน้า <Link to="/admin/gateways" className="text-sky-700 underline">Gateway</Link> · gateway ที่ต่อ Wi-Fi ไม่ได้ตั้งค่าใหม่ผ่าน USB ที่หน้า <Link to="/admin/gateways/install" className="text-sky-700 underline">ติดตั้ง gateway</Link></p>
+        <p className="mt-2 text-xs text-slate-500">ลบ gateway หรือสร้างรหัสผ่าน MQTT เองทำที่หน้า <Link to="/admin/gateways" className="text-sky-700 underline">Gateway</Link> (เมนู “⋯”) · gateway ที่ต่อ Wi-Fi ไม่ได้ตั้งค่าใหม่ผ่าน USB ที่หน้า <Link to="/admin/gateways/install" className="text-sky-700 underline">ติดตั้ง gateway</Link></p>
       </section>
 
       {dialog === 'restart' && (
@@ -291,13 +294,13 @@ export default function GatewayDetailPage() {
           onConfirm={async () => { await run('upgrade', () => post('upgrade'), `ส่งคำสั่งอัปเดตเป็น Tasmota ${pinned} แล้ว — รอสักครู่แล้วกดรีเฟรชสถานะ`); setDialog(null); }} />
       )}
       {dialog === 'mqtt' && (
-        <ConfirmDialog title={`เปลี่ยนรหัสผ่าน MQTT ของ “${gwLabel(gateway)}”?`} tone="primary" confirmLabel="เปลี่ยนรหัสผ่าน" busy={busyAction === 'mqtt'}
+        <ConfirmDialog title={`ส่งรหัสผ่าน MQTT ใหม่ให้ “${gwLabel(gateway)}”?`} tone="primary" confirmLabel="ส่งรหัสใหม่" busy={busyAction === 'mqtt'}
           onCancel={() => setDialog(null)}
           onConfirm={async () => { await run('mqtt', () => post('mqtt-password'), 'ส่งรหัสผ่านใหม่ให้ gateway แล้ว — รอ gateway ต่อกลับ'); setDialog(null); }}>
           <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
-            <li>ระบบสร้างรหัสใหม่และส่งให้ gateway โดยตรง (ไม่แสดงให้ใคร) gateway จะต่อ MQTT ใหม่</li>
-            <li>ระบบจะเปลี่ยนรหัสบน broker หลังจาก gateway ต่อกลับมาได้เท่านั้น ระหว่างนั้นรหัสเดิมยังใช้ได้ — ถ้า gateway ไม่กลับมา ยกเลิกได้ รหัสเดิมไม่หาย</li>
-            <li>ถ้าใช้ broker Mosquitto ต้องรัน <code>npm run export-mqtt -w backend</code> แล้วรีสตาร์ท broker (คู่มือ §4) ไม่เช่นนั้น gateway จะต่อด้วยรหัสใหม่ไม่ได้</li>
+            <li>ระบบสร้างรหัสใหม่และส่งให้ gateway โดยตรง (ไม่แสดงให้ใคร ไม่ต้องพิมพ์เอง) gateway จะต่อ MQTT ใหม่</li>
+            <li><strong>broker ในตัว (โหมดทดลอง):</strong> รับทั้งรหัสเดิมและรหัสใหม่ จนกว่า gateway จะต่อด้วยรหัสใหม่ได้ แล้วรหัสใหม่จึงเป็นรหัสเดียว — ถ้า gateway ไม่กลับมา กด “ยกเลิกการเปลี่ยนรหัส” ได้ รหัสเดิมไม่หาย</li>
+            <li><strong>Mosquitto:</strong> ต้องรัน <code>npm run export-mqtt -w backend</code> แล้วรีสตาร์ท broker ไฟล์ passwd จะมี<strong>เฉพาะรหัสใหม่</strong> (รหัสเดิมใช้ไม่ได้ตั้งแต่นั้น) ถ้า gateway ต่อไม่ได้ ให้กด “ยกเลิกการเปลี่ยนรหัส” แล้วรัน export-mqtt อีกครั้งเพื่อคืนรหัสเดิม หรือใช้ “ตั้งค่าใหม่ผ่าน USB”</li>
           </ul>
         </ConfirmDialog>
       )}

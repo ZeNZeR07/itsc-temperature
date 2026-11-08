@@ -29,7 +29,8 @@ export async function exportMqttCli(argv, env = process.env, io = {}) {
   const db = openDb(config.dbPath);
   try {
     runMigrations(db);
-    const gateways = createDevicesRepo(db, { clock: systemClock }).listGatewayMqtt();
+    const devices = createDevicesRepo(db, { clock: systemClock });
+    const gateways = devices.listGatewayMqtt();
     const passwdFile = path.join(values.out, 'passwd');
     const existingPasswd = fs.existsSync(passwdFile) ? fs.readFileSync(passwdFile, 'utf8') : '';
     const backendUser = config.mqttUsername || 'backend';
@@ -39,6 +40,7 @@ export async function exportMqttCli(argv, env = process.env, io = {}) {
     fs.mkdirSync(values.out, { recursive: true });
     fs.writeFileSync(passwdFile, passwd, { mode: 0o600 });
     fs.writeFileSync(path.join(values.out, 'acl'), acl);
+    devices.markMqttPendingExported(); // a pending MQTT password change is now the only password in the file (see the gateway page)
     const lines = passwd.split('\n').filter(Boolean);
     stdout.write(`wrote ${lines.length} user(s) to ${passwdFile} and the ACL to ${path.join(values.out, 'acl')}\n`);
     if (lines.some((l) => l.startsWith(`${backendUser}:`))) {

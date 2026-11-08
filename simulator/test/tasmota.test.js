@@ -31,9 +31,10 @@ test('Restart replies Restarting and asks the simulator to bounce the LWT; Upgra
   expect(t.handle('OtaUrl', 'http://x/y.bin')[0].payload).toBe('{"OtaUrl":"http://x/y.bin"}');
   expect(t.handle('Upgrade', '1')[0].payload).toContain('Upgrade');
   const bl = t.handle('Backlog', 'SSId2 Old; Password2 secret-pw; SSId1 New; Password1 other-pw');
-  expect(bl).toHaveLength(1);
-  expect(bl[0].suffix).toBe('RESULT');
-  expect(bl[0].payload).not.toContain('secret-pw');
+  // like the real firmware: one RESULT per command, in order
+  expect(bl.map((r) => r.suffix)).toEqual(['RESULT', 'RESULT', 'RESULT', 'RESULT']);
+  expect(bl.map((r) => Object.keys(JSON.parse(r.payload))[0])).toEqual(['SSId2', 'Password2', 'SSId1', 'Password1']);
+  expect(bl.map((r) => r.payload).join('')).not.toContain('secret-pw');
   expect(t.handle('Status', '0')[0].payload).toContain('"SSId":"New"'); // the new network is now SSID1
   expect(t.handle('MqttPassword', 'abcdef')[0].payload).toBe('{"MqttPassword":"****"}');
   expect(t.handle('Unknown', 'x')[0].payload).toBe('{"Command":"Unknown"}');

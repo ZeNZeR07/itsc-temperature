@@ -129,7 +129,7 @@ export default function AppLayout() {
         {forbidden ? (
           <div className="space-y-3 py-8 text-center">
             <p role="alert" className="text-xl font-semibold text-red-700">ไม่มีสิทธิ์เข้าถึงหน้านี้</p>
-            <p className="text-slate-600">หน้านี้สำหรับเจ้าหน้าที่และผู้ดูแลระบบ</p>
+            <p className="text-slate-600">{canManage ? 'หน้านี้สำหรับผู้ดูแลระบบเท่านั้น' : 'หน้านี้สำหรับเจ้าหน้าที่และผู้ดูแลระบบ'}</p>
             <Link to="/" className={`inline-block ${btnPrimary}`}>กลับหน้าภาพรวม</Link>
           </div>
         ) : (

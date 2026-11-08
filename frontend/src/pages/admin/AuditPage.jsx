@@ -81,10 +81,14 @@ const detailValue = (v) => {
   return typeof text === 'string' ? text.replace(/(?<![0-9a-zA-Z_])[0-9a-f]{12}(?![0-9a-zA-Z_])/g, formatMac) : text;
 };
 
+// keys of the gateway install defaults (settings.gateway_install): never a raw camelCase name on screen
+const DETAIL_KEY = { wifiSsid: 'Wi-Fi', wifiSsid2: 'Wi-Fi สำรอง', mqttHost: 'MQTT broker', mqttPort: 'พอร์ต MQTT' };
+
 export function formatDetail(detail) {
   if (!detail || typeof detail !== 'object') return detail ? String(detail) : '';
   return Object.entries(detail)
-    .map(([k, v]) => `${k}: ${detailValue(v)}`)
+    .filter(([, v]) => v !== '' && v !== null && v !== undefined) // an empty value says nothing (e.g. no fallback Wi-Fi)
+    .map(([k, v]) => `${DETAIL_KEY[k] ?? k}: ${detailValue(v)}`)
     .join(' · ');
 }
 

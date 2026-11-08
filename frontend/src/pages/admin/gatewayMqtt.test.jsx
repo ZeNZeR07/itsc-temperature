@@ -68,13 +68,17 @@ const gatewaysPage = async () => (await screen.findByTestId('gateways-page'));
 test('gateway card shows whether each gateway has an MQTT password', async () => {
   renderSystem();
   const card = await gatewaysPage();
-  const r1 = within(card).getByRole('button', { name: 'สร้างรหัสผ่าน MQTT esp32_lab1' }).closest('tr');
-  const r2 = within(card).getByRole('button', { name: 'สร้างรหัสผ่านใหม่ esp32_lab2' }).closest('tr');
+  const r1 = within(card).getByRole('button', { name: 'เมนูเพิ่มเติม esp32_lab1' }).closest('tr');
+  const r2 = within(card).getByRole('button', { name: 'เมนูเพิ่มเติม esp32_lab2' }).closest('tr');
   expect(r1).toHaveTextContent('ยังไม่ตั้ง');
   expect(r2).toHaveTextContent('ตั้งแล้ว');
-  expect(within(r1).getByRole('button', { name: 'สร้างรหัสผ่าน MQTT esp32_lab1' })).toBeInTheDocument();
-  expect(within(r2).getByRole('button', { name: 'สร้างรหัสผ่านใหม่ esp32_lab2' })).toBeInTheDocument();
 });
+
+// one name for the action on every row, whether or not the gateway already has a password (the dialog says what happens to the old one)
+async function openPasswordAction(user, card, topic) {
+  await user.click(within(card).getByRole('button', { name: `เมนูเพิ่มเติม ${topic}` }));
+  await user.click(within(card).getByRole('menuitem', { name: 'สร้างรหัสผ่าน MQTT' }));
+}
 
 test('admin creates an MQTT password: shown once with a copy button, gone after closing; nothing else is stored in the page', async () => {
   const user = userEvent.setup();
@@ -82,7 +86,7 @@ test('admin creates an MQTT password: shown once with a copy button, gone after 
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   renderSystem();
   const card = await gatewaysPage();
-  await user.click(within(card).getByRole('button', { name: 'สร้างรหัสผ่าน MQTT esp32_lab1' }));
+  await openPasswordAction(user, card, 'esp32_lab1');
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/gateways/1/mqtt-password', method: 'POST' }));
   const panel = await screen.findByTestId('mqtt-secret');
   expect(panel).toHaveTextContent('esp32_lab1');
@@ -99,12 +103,12 @@ test('regenerating asks first (the old password stops working); cancel does noth
   const user = userEvent.setup();
   renderSystem();
   const card = await gatewaysPage();
-  await user.click(within(card).getByRole('button', { name: 'สร้างรหัสผ่านใหม่ esp32_lab2' }));
+  await openPasswordAction(user, card, 'esp32_lab2');
   const dlg = screen.getByRole('dialog');
   expect(dlg).toHaveTextContent('รหัสผ่านเดิมจะใช้ไม่ได้');
   await user.click(within(dlg).getByRole('button', { name: 'ยกเลิก' }));
   expect(writes()).toHaveLength(0);
-  await user.click(within(card).getByRole('button', { name: 'สร้างรหัสผ่านใหม่ esp32_lab2' }));
+  await openPasswordAction(user, card, 'esp32_lab2');
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'สร้างรหัสผ่านใหม่' }));
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/gateways/2/mqtt-password', method: 'POST' }));
   expect(await screen.findByTestId('mqtt-secret')).toHaveTextContent(SECRET);
@@ -114,7 +118,7 @@ test('admin adds a gateway before it is installed', async () => {
   const user = userEvent.setup();
   renderSystem();
   const card = await gatewaysPage();
-  await user.click(within(card).getByRole('button', { name: 'เพิ่ม gateway' }));
+  await user.click(within(card).getByRole('button', { name: 'เพิ่มแบบตั้งค่าเอง' }));
   await user.type(within(card).getByLabelText('Topic ของ gateway'), 'esp32_new');
   await user.click(within(card).getByRole('button', { name: 'เพิ่ม' }));
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/gateways', method: 'POST', body: { topic: 'esp32_new' } }));
@@ -124,7 +128,7 @@ test('add gateway rejects a topic with spaces or Thai characters before calling 
   const user = userEvent.setup();
   renderSystem();
   const card = await gatewaysPage();
-  await user.click(within(card).getByRole('button', { name: 'เพิ่ม gateway' }));
+  await user.click(within(card).getByRole('button', { name: 'เพิ่มแบบตั้งค่าเอง' }));
   await user.type(within(card).getByLabelText('Topic ของ gateway'), 'ห้อง 1');
   await user.click(within(card).getByRole('button', { name: 'เพิ่ม' }));
   expect(await within(card).findByText(/ตัวอักษรอังกฤษ/)).toBeInTheDocument();
@@ -137,7 +141,7 @@ test('staff see the password status but no buttons to add or generate', async ()
   const card = await gatewaysPage();
   expect(within(card).getByText('ตั้งแล้ว')).toBeInTheDocument();
   expect(within(card).getByText('ยังไม่ตั้ง')).toBeInTheDocument();
-  expect(within(card).queryByRole('button', { name: /รหัสผ่าน|เพิ่ม gateway/ })).not.toBeInTheDocument();
+  expect(within(card).queryByRole('button', { name: /รหัสผ่าน|เพิ่มแบบตั้งค่าเอง|เมนูเพิ่มเติม/ })).not.toBeInTheDocument();
 });
 
 test('sensor detail lists the gateways that hear the sensor with RSSI and marks the one in use', async () => {
@@ -149,6 +153,19 @@ test('sensor detail lists the gateways that hear the sensor with RSSI and marks 
   expect(within(box).getByText('esp32_lab2').closest('tr')).toHaveTextContent('gateway หลัก');
   expect(within(box).getByText('ห้องแล็บ 1').closest('tr')).toHaveTextContent('-82 dBm');
   expect(within(box).getByText('ห้องแล็บ 1').closest('tr')).not.toHaveTextContent('gateway หลัก');
+});
+
+test('sensor detail: gateway names lead an admin to the gateway page and staff to the list', async () => {
+  const page = () => render(<MemoryRouter initialEntries={['/admin/sensors/2']}><Routes><Route path="/admin/sensors/:id" element={<SensorDetailPage />} /></Routes></MemoryRouter>);
+  const first = page();
+  let box = await screen.findByRole('region', { name: 'Gateway ที่ได้ยินเซนเซอร์นี้' });
+  expect(await within(box).findByRole('link', { name: 'ห้องแล็บ 1' })).toHaveAttribute('href', '/admin/gateways/1');
+  expect(within(box).getByRole('link', { name: 'esp32_lab2' })).toHaveAttribute('href', '/admin/gateways/2');
+  first.unmount();
+  role = 'staff';
+  page();
+  box = await screen.findByRole('region', { name: 'Gateway ที่ได้ยินเซนเซอร์นี้' });
+  expect(await within(box).findByRole('link', { name: 'ห้องแล็บ 1' })).toHaveAttribute('href', '/admin/gateways');
 });
 
 test('sensor detail gateway table matches the system page: stacked on phones, last heard with relative time', async () => {

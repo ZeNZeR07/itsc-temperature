@@ -64,3 +64,17 @@ test('export-mqtt writes the backend line itself when MQTT_PASSWORD is set', asy
   expect(passwd).toMatch(/^backend:\$7\$101\$/m);
   expect(passwd).not.toContain('be-secret');
 });
+
+test('export-mqtt marks a pending MQTT password as exported (from then on only the new password is in the passwd file)', async () => {
+  const { dir, env, io } = setup();
+  const db = openDb(env.DB_PATH);
+  const devices = createDevicesRepo(db, { clock: systemClock });
+  const id = devices.listGateways ? devices.listGateways().find((g) => g.topic === 'esp32_a').id : 1;
+  devices.setGatewayMqttPending(id, 'new-password');
+  db.close();
+  expect(await exportMqttCli(['--out', path.join(dir, 'out')], env, io)).toBe(0);
+  const db2 = openDb(env.DB_PATH);
+  const d2 = createDevicesRepo(db2, { clock: systemClock });
+  expect(d2.promoteExportedMqttPending(id)).toBe(true);
+  db2.close();
+});

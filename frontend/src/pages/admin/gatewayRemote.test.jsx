@@ -57,7 +57,8 @@ test('shows what the system knows, and asks the gateway for the rest when "ร�
   expect(card).toHaveTextContent('กด “รีเฟรชสถานะ”');
   await user.click(within(card).getByRole('button', { name: 'รีเฟรชสถานะ' }));
   await waitFor(() => expect(card).toHaveTextContent('10.9.8.7'));
-  expect(card).toHaveTextContent('16.0.0(tasmota32-bluetooth)');
+  expect(card).toHaveTextContent('Tasmota 16.0.0');
+  expect(card).not.toHaveTextContent('tasmota32-bluetooth');
   expect(card).toHaveTextContent('ตรงกับรุ่นของระบบ');
   expect(card).toHaveTextContent('ITSC-IoT · -60 dBm · 80%');
   expect(card).toHaveTextContent('1 วัน 1 ชม.');
@@ -170,10 +171,16 @@ test('เปลี่ยนรหัส MQTT explains the staged switch; while i
   const user = userEvent.setup();
   renderPage();
   const row = (await screen.findByText('รหัสผ่าน MQTT', { selector: 'p' })).closest('li');
-  await user.click(within(row).getByRole('button', { name: 'เปลี่ยน' }));
+  expect(row).not.toHaveTextContent('ต่างจาก'); // no long explanation next to the button: the dialog says it
+  await user.click(within(row).getByRole('button', { name: 'ส่งรหัสใหม่ให้ gateway' }));
   const dlg = screen.getByRole('dialog');
-  expect(dlg).toHaveTextContent('หลังจาก gateway ต่อกลับมาได้เท่านั้น');
-  await user.click(within(dlg).getByRole('button', { name: 'เปลี่ยนรหัสผ่าน' }));
+  // honest about the two kinds of broker (review: Mosquitto keeps only the new password after export-mqtt)
+  expect(dlg).toHaveTextContent('จนกว่า gateway จะต่อด้วยรหัสใหม่ได้');
+  expect(dlg).toHaveTextContent('broker ในตัว');
+  expect(dlg).toHaveTextContent('Mosquitto');
+  expect(dlg).toHaveTextContent('เฉพาะรหัสใหม่');
+  expect(dlg).toHaveTextContent('รัน export-mqtt อีกครั้ง');
+  await user.click(within(dlg).getByRole('button', { name: 'ส่งรหัสใหม่' }));
   await waitFor(() => expect(posts()).toEqual([{ url: '/api/gateways/1/remote/mqtt-password', method: 'POST', body: {} }]));
 });
 
@@ -183,7 +190,9 @@ test('pending MQTT password change is shown with a cancel button (DELETE)', asyn
   renderPage();
   expect(await screen.findByTestId('mqtt-pending')).toHaveTextContent('กำลังรอ gateway ต่อกลับ');
   const row = screen.getByText('รหัสผ่าน MQTT', { selector: 'p' }).closest('li');
-  expect(within(row).getByRole('button', { name: 'เปลี่ยน' })).toBeDisabled();
+  expect(screen.getByTestId('mqtt-pending')).toHaveTextContent('Mosquitto');
+  expect(screen.getByTestId('mqtt-pending')).not.toHaveTextContent('ทั้งรหัสเดิมและรหัสใหม่ใช้งานได้'); // not true for Mosquitto
+  expect(within(row).getByRole('button', { name: 'ส่งรหัสใหม่ให้ gateway' })).toBeDisabled();
   await user.click(screen.getByRole('button', { name: 'ยกเลิกการเปลี่ยนรหัส' }));
   await waitFor(() => expect(posts()).toEqual([{ url: '/api/gateways/1/remote/mqtt-password', method: 'DELETE', body: undefined }]));
 });

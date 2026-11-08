@@ -117,7 +117,8 @@ test('install mode without the firmware on the server explains how to get it (fl
     await expect(flash).toContainText('npm run fetch-firmware');
     expect((await page.request.get('/api/gateways/install/manifest')).status()).toBe(503);
   } else {
-    await expect(flash.locator('esp-web-install-button')).toHaveAttribute('manifest', '/api/gateways/install/manifest');
+    await expect(flash.getByRole('button', { name: 'แฟลช Tasmota32-Bluetooth' })).toBeEnabled();
+    expect((await page.request.get('/api/gateways/install/manifest')).status()).toBe(200);
   }
   expect((await page.request.get('/api/firmware/tasmota32-bluetooth.bin')).status()).toBe(info.firmware.otaReady ? 200 : 404);
 });

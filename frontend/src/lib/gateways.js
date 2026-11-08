@@ -14,6 +14,16 @@ export function sortGateways(list) {
   return [...list].sort((a, b) => rank(a) - rank(b) || gwLabel(a).localeCompare(gwLabel(b), 'th'));
 }
 
+// "16.0.0(tasmota32-bluetooth)" (what Tasmota reports) -> "Tasmota 16.0.0": the same text on every page. Unknown shapes stay as they are.
+export function fwLabel(version) {
+  if (!version) return null;
+  const m = /(\d+(?:\.\d+)+)/.exec(String(version));
+  return m ? `Tasmota ${m[1]}` : String(version);
+}
+
+// Where a gateway name leads: admins get the gateway's own page (status, settings); staff only have the read-only list.
+export const gatewayPath = (id, isAdmin) => (isAdmin && id != null ? `/admin/gateways/${id}` : '/admin/gateways');
+
 // 'เมื่อสักครู่' / '12 นาทีก่อน' / '3 ชม.ก่อน' / '2 วันก่อน' — short form for compact lists.
 export function shortAgo(ms, now = Date.now()) {
   const s = Math.max(0, Math.round((now - ms) / 1000));

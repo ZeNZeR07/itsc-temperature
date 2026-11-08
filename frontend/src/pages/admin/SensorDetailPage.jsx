@@ -10,7 +10,7 @@ import Notice from '../../components/Notice.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
-import { gwLabel } from '../../lib/gateways.js';
+import { gatewayPath, gwLabel } from '../../lib/gateways.js';
 import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { Wizard, Compare } from '../CalibrationPage.jsx';
@@ -60,6 +60,7 @@ function InfoReadOnly({ sensor, rooms, latest }) {
 // Which gateway(s) hear this sensor (RSSI = signal strength; closer to 0 is stronger). A sensor heard by two gateways is stored once,
 // from whichever arrives first; the one marked "gateway หลัก" is the one with the best signal (a label, not a filter).
 function GatewaysHearing({ sensorId }) {
+  const canEdit = useCanEdit();
   const [rows, setRows] = useState(null);
   useEffect(() => {
     let live = true;
@@ -78,7 +79,7 @@ function GatewaysHearing({ sensorId }) {
             {rows.map((g) => (
               <tr key={g.gatewayId}>
                 <td className="break-all" data-label="Gateway">
-                  <Link to="/admin/gateways" className="text-sky-700 hover:underline">{gwLabel(g)}</Link>
+                  <Link to={gatewayPath(g.gatewayId, canEdit)} className="text-sky-700 hover:underline">{gwLabel(g)}</Link>
                 </td>
                 <td className="sm:whitespace-nowrap" data-label="สัญญาณ"><SignalLabel rssi={g.rssi} empty="ไม่ทราบ" /></td>
                 <td className="sm:whitespace-nowrap" data-label="ได้ยินล่าสุด">

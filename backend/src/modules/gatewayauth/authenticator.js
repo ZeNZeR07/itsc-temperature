@@ -6,7 +6,9 @@ const digest = (v) => crypto.createHash('sha256').update(v).digest();
 
 // lookupHash(username) -> stored gateway hash (or an array of them: current + pending password) | null (read on every connect, so a regenerated password applies to the next
 // connection). backend = { username, password } of the ingest client from .env, or null. Returns { kind, name } or null.
-export function createMqttAuthenticator({ lookupHash, backend = null }) {
+// onPendingMatch(username) is called when the PENDING password (the second hash) was the one that logged in: the gateway has taken the new
+// password, so the caller makes it the current one.
+export function createMqttAuthenticator({ lookupHash, backend = null, onPendingMatch = null }) {
   return {
     authenticate(username, password) {
       if (typeof username !== 'string' || !NAME.test(username) || password === undefined || password === null) return null;
@@ -18,7 +20,12 @@ export function createMqttAuthenticator({ lookupHash, backend = null }) {
       }
       const stored = lookupHash(username);
       const hashes = Array.isArray(stored) ? stored : [stored];
-      return hashes.some((h) => h && verifyMqttPassword(pw, h)) ? { kind: 'gateway', name: username } : null;
+      const index = hashes.findIndex((h) => h && verifyMqttPassword(pw, h));
+      if (index < 0) return null;
+      if (index > 0 && onPendingMatch) {
+        try { onPendingMatch(username); } catch { /* the login itself is fine; the backend promotes later */ }
+      }
+      return { kind: 'gateway', name: username };
     },
   };
 }

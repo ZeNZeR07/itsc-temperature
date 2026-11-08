@@ -147,6 +147,9 @@ test('t14: the gateway list is readable by staff, but install and per-gateway se
   for (const path of ['/admin/gateways/install', '/admin/gateways/3']) {
     const staff = renderAs('staff', path);
     expect(screen.getByText('ไม่มีสิทธิ์เข้าถึงหน้านี้')).toBeInTheDocument();
+    // an admin-only page must not claim it is open to staff
+    expect(screen.getByText('หน้านี้สำหรับผู้ดูแลระบบเท่านั้น')).toBeInTheDocument();
+    expect(screen.queryByText(/เจ้าหน้าที่และผู้ดูแลระบบ/)).not.toBeInTheDocument();
     staff.unmount();
     const viewer = renderAs('viewer', path);
     expect(screen.getByText('ไม่มีสิทธิ์เข้าถึงหน้านี้')).toBeInTheDocument();

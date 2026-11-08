@@ -136,3 +136,14 @@ test('lookupHash may return several hashes (current + pending): either password 
   expect(a.authenticate('gw', 'new-pw')).toEqual({ kind: 'gateway', name: 'gw' });
   expect(a.authenticate('gw', 'third')).toBeNull();
 });
+
+test('onPendingMatch is called only when the PENDING password (second hash) logged in, never for the current one', () => {
+  const seen = [];
+  const a = createMqttAuthenticator({ lookupHash: () => [hashMqttPassword('old-pw'), hashMqttPassword('new-pw')], onPendingMatch: (u) => seen.push(u) });
+  expect(a.authenticate('gw', 'old-pw')).toEqual({ kind: 'gateway', name: 'gw' });
+  expect(seen).toEqual([]);
+  expect(a.authenticate('gw', 'third')).toBeNull();
+  expect(seen).toEqual([]);
+  expect(a.authenticate('gw', 'new-pw')).toEqual({ kind: 'gateway', name: 'gw' });
+  expect(seen).toEqual(['gw']);
+});

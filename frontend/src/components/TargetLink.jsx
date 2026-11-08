@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { targetName } from '../lib/incidents.js';
+import { gatewayPath } from '../lib/gateways.js';
 
 // The target of an incident as a link, like the sensor name on every other page:
 // sensor → its detail page (staff/admin only: /admin is closed to viewers), AC → the floor plan of its centre,
-// gateway → the gateway list (staff/admin). Deleted or unknown targets stay plain text.
+// gateway → its own page for an admin, the gateway list for staff. Deleted or unknown targets stay plain text.
 export default function TargetLink({ incident }) {
   const { user } = useAuth();
   const name = targetName(incident);
@@ -19,7 +20,7 @@ export default function TargetLink({ incident }) {
     return <Link className={cls} to={`/floorplan?roomId=${t.roomId}`}>{name}</Link>;
   }
   if (incident.target_kind === 'gateway' && staff) {
-    return <Link className={cls} to="/admin/gateways">{name}</Link>;
+    return <Link className={cls} to={gatewayPath(incident.target_id, user?.role === 'admin')}>{name}</Link>;
   }
   return <span>{name}</span>;
 }

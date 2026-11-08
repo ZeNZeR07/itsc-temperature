@@ -30,9 +30,23 @@ for (const [w, h] of SIZES) {
     const pending = (await (await api('/api/gateways', { method: 'POST', data: { topic: 'shot_pending_gw', name: 'ห้องแล็บ 2' } })).json()).gateway;
 
     await page.goto('/admin/gateways'); await settle(page); await shot(page, 'admin', 'gateways-list', w);
+    await page.getByRole('button', { name: /^เมนูเพิ่มเติม/ }).first().click(); await shot(page, 'admin', 'gateways-list-menu', w);
+    await page.keyboard.press('Escape');
 
     // install page: install mode (firmware missing on the e2e server), usb mode, filled, failure
     await page.goto('/admin/gateways/install'); await settle(page); await shot(page, 'admin', 'install-install-mode', w);
+    // the firmware is not on the e2e server: pretend it is, to see the flash button, and the Thai error when no port is chosen
+    await page.route('**/api/gateways/install/info', async (route) => {
+      const r = await route.fetch();
+      const body = await r.json();
+      body.firmware.factoryReady = true;
+      await route.fulfill({ response: r, json: body });
+    });
+    await page.addInitScript(() => { navigator.serial.requestPort = async () => { throw Object.assign(new Error('No port selected by the user.'), { name: 'NotFoundError' }); }; });
+    await page.goto('/admin/gateways/install'); await settle(page); await shot(page, 'admin', 'install-flash-ready', w);
+    await page.getByRole('button', { name: 'แฟลช Tasmota32-Bluetooth' }).click();
+    await page.getByTestId('flash-error').waitFor(); await shot(page, 'admin', 'install-flash-error', w);
+    await page.unroute('**/api/gateways/install/info');
     await page.getByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }).click();
     await shot(page, 'admin', 'install-usb-mode', w);
     await page.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }).click();
@@ -54,7 +68,7 @@ for (const [w, h] of SIZES) {
     await page.getByTestId('gateway-settings').locator('li').filter({ hasText: 'Wi-Fi' }).getByRole('button', { name: 'เปลี่ยน' }).click();
     await page.waitForTimeout(300); await shot(page, 'admin', 'gateway-detail-wifi-dialog', w);
     await page.getByRole('dialog').getByRole('button', { name: 'ยกเลิก' }).click();
-    await page.getByTestId('gateway-settings').locator('li').filter({ hasText: 'รหัสผ่าน MQTT' }).getByRole('button', { name: 'เปลี่ยน' }).click();
+    await page.getByTestId('gateway-settings').locator('li').filter({ hasText: 'รหัสผ่าน MQTT' }).getByRole('button', { name: 'ส่งรหัสใหม่ให้ gateway' }).click();
     await page.waitForTimeout(300); await shot(page, 'admin', 'gateway-detail-mqtt-dialog', w);
     await page.getByRole('dialog').getByRole('button', { name: 'ยกเลิก' }).click();
     await page.getByTestId('gateway-settings').locator('li').filter({ hasText: 'รอบส่งค่า' }).getByRole('button', { name: 'เปลี่ยน' }).click();

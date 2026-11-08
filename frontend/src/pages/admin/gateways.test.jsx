@@ -54,15 +54,17 @@ test('firmware and IP columns appear only when the server sends them (ready for 
   expect(screen.getByText('192.168.1.50')).toBeInTheDocument();
 });
 
-test('everyday buttons per row are just password + rename; deleting is inside a "⋯" menu', async () => {
+test('a row has one link to its settings page (rename lives there) and one "⋯" menu with the password + delete actions', async () => {
   const user = userEvent.setup();
   renderPage();
   const row = (await screen.findByText('ชั้น 2')).closest('tr');
   const names = within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-  expect(names).toEqual(['สร้างรหัสผ่าน MQTT gw_floor2', 'ตั้งชื่อ gw_floor2', 'เมนูเพิ่มเติม gw_floor2']);
+  expect(names).toEqual(['เมนูเพิ่มเติม gw_floor2']);
+  expect(within(row).getByRole('link', { name: 'ตั้งค่า ชั้น 2' })).toHaveAttribute('href', '/admin/gateways/2');
+  expect(within(row).queryByRole('button', { name: /ตั้งชื่อ/ })).not.toBeInTheDocument(); // rename is on the settings page only
   expect(within(row).queryByRole('button', { name: /ลบ gateway/ })).not.toBeInTheDocument();
   await user.click(within(row).getByRole('button', { name: 'เมนูเพิ่มเติม gw_floor2' }));
-  expect(within(row).getByRole('menuitem', { name: 'ลบ gateway' })).toBeInTheDocument();
+  expect(within(row).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['สร้างรหัสผ่าน MQTT', 'ลบ gateway']);
   expect(screen.queryByText(/เลิกใช้|กลับมาใช้/)).not.toBeInTheDocument();
 });
 
@@ -79,7 +81,7 @@ test('staff see the table read-only: no action buttons, no add button, no "⋯" 
   renderPage();
   const table = await screen.findByRole('table');
   expect(within(table).queryByRole('button')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'เพิ่ม gateway' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'เพิ่มแบบตั้งค่าเอง' })).not.toBeInTheDocument();
 });
 
 test('empty state when no gateway has sent data yet', async () => {
@@ -100,4 +102,11 @@ test('admin: "ติดตั้ง gateway" button and gateway names link to th
   expect(screen.queryByRole('link', { name: 'ติดตั้ง gateway' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'ชั้น 2' })).not.toBeInTheDocument();
   expect(screen.getByText('ชั้น 2')).toBeInTheDocument();
+});
+
+test('firmware is shown as "Tasmota 16.0.0", not the raw build string', async () => {
+  status.gateways = [gw({ firmware: '16.0.0(tasmota32-bluetooth)' })];
+  renderPage();
+  expect(await screen.findByText('Tasmota 16.0.0')).toBeInTheDocument();
+  expect(screen.queryByText(/tasmota32-bluetooth/)).toBeNull();
 });

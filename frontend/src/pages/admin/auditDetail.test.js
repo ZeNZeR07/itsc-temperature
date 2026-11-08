@@ -12,4 +12,8 @@ describe('audit detail text', () => {
     expect(formatDetail({ mac: 'a4c1384167e1', label: 'MI_A4C1384167E1' })).toBe('mac: a4:c1:38:41:67:e1 · label: MI_A4C1384167E1');
     expect(formatDetail({ note: 'เพิ่ม a4c138ea7953 แล้ว' })).toBe('note: เพิ่ม a4:c1:38:ea:79:53 แล้ว');
   });
+  it('leaves out empty values and shows Thai names for the install defaults (no "wifiSsid2: ·")', () => {
+    expect(formatDetail({ wifiSsid: 'ITSC-IoT', wifiSsid2: '', mqttHost: '10.1.2.3', mqttPort: 1883 })).toBe('Wi-Fi: ITSC-IoT · MQTT broker: 10.1.2.3 · พอร์ต MQTT: 1883');
+    expect(formatDetail({ id: 5, note: null, cancelled: false, n: 0 })).toBe('id: 5 · cancelled: false · n: 0');
+  });
 });
