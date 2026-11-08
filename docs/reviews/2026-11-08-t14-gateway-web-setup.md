@@ -25,3 +25,28 @@ Pages checked (1280 + 390, admin + staff): gateways list (before/after), install
 - Nothing: all checks pass and no broken feature or RBAC hole was found.
 
 Checks: lint ✓ · npm test ✓ (545 + 688 + 19) · build ✓ · e2e 67/67 ✓ · shots spec 4/4 ✓
+
+## Sonnet แก้แล้ว
+Commit `1dc1753`. ตรวจ: lint ✓ · npm test ✓ (554 + 705 + 19) · build ✓ · e2e 67/67 ✓ · shots spec 4/4 ✓ (ภาพใหม่ที่ `G:\ITSC\_runs\shots	14-gateway-web-setup\`, ของเก่าอยู่ใน `_before-fix\`). **การแฟลช / Web Serial / OTA จริงยังไม่ได้ทดสอบกับ ESP32 จริง — ผู้ใช้ต้องตรวจเอง** (flash() ของ esp-web-tools ทดสอบด้วย mock เท่านั้น)
+
+**ขาด**
+- flash failed ไม่มีข้อความไทย -> ไม่ใช้ `<esp-web-install-button>` แล้ว (มันไม่ส่ง event ออกมา: `state-changed` เป็นของ client ภายใน dialog) เปลี่ยนไปเรียก `flash()` ของ esp-web-tools (`dist/flash.js`) ผ่าน `lib/gatewayInstall/flashSession.js` (ทดสอบแล้ว: mock flash, ทุก error code, port busy, manifest โหลดไม่ได้) หน้าแสดงแถบความคืบหน้า, ข้อความไทยตามสาเหตุ (`flash_init_failed` / `flash_unsupported` / `flash_download_failed` / `flash_write_failed` / `flash_manifest_failed` / `port_busy` / `no_device`), “หยุดที่ขั้น: …”, รายละเอียดทางเทคนิค และปุ่ม “แฟลชอีกครั้ง” มีติ๊ก “ล้างหน่วยความจำก่อนแฟลช” (เริ่มต้นเปิด) เอาตัวติ๊ก “แฟลชเสร็จแล้ว” และรายการ “แฟลชไม่สำเร็จ?” ออก (ข้อความผิดพลาดบอกเองแล้ว)
+
+**ต้องแก้**
+1. สลับรหัส MQTT ใช้แค่หน่วยความจำ -> ย้ายเข้า DB (migration 014 `pending_exported_at`, `promoted_at`; ลบ `awaitingReconnect` ทิ้ง) broker ในตัว: `createMqttAuthenticator({ onPendingMatch })` + `dbAuth` เขียน DB ตอนล็อกอินด้วยรหัสใหม่ครั้งแรก (รหัสใหม่กลายเป็นรหัสเดียวทันที) backend แค่ audit `…mqtt_password_applied` ตอน LWT Online (`takeMqttPromoted`) Mosquitto: `export-mqtt` ทำเครื่องหมาย `pending_exported_at` แล้ว gateway Online หลังจากนั้น -> promote ยกเลิกหลังรหัสใหม่ถูกใช้แล้วคืน `cancelled:false` (ไม่ล็อก gateway ออก) `no_reply` ไม่ล้าง pending แล้ว (gateway อาจรับไปแล้ว) เทสต์ใหม่: restart (instance ใหม่บน DB เดิม), no_reply, broker promote แล้วยกเลิก, authenticator, dbAuth, export CLI, repo
+2. ข้อความ Mosquitto ไม่ตรงความจริง -> กล่องยืนยัน, แถบ “กำลังรอ…”, `docs/gateway-install.md` A.6, user-guide, spec บอกตรง ๆ: broker ในตัวรับสองรหัส / Mosquitto หลัง export มีเฉพาะรหัสใหม่ (รหัสเดิมใช้ไม่ได้ทันที) วิธีย้อน = ยกเลิก + export-mqtt อีกครั้ง (หรือ ตั้งค่าใหม่ผ่าน USB) toast หลังยกเลิกบอกด้วยว่าถ้ายกเลิกไม่ได้แล้วเพราะรหัสใหม่ถูกใช้ไปแล้ว
+3. Backlog ตอบหลาย RESULT แล้วไปจบคำสั่งถัดไป -> `gatewaycmd/service.js` จับคู่ RESULT ด้วย key ของ JSON (= ชื่อคำสั่ง, ไม่สนตัวพิมพ์; Backlog รอ key ของคำสั่งสุดท้าย; `{"Command":"Unknown"}` จบคำสั่งเป็น `rejected`) simulator ตอบทุกคำสั่งใน Backlog เหมือน Tasmota จริง เทสต์: Backlog 2 คำสั่งแล้ว TelePeriod ตามมา + คำตอบเก่ามาช้า
+4. `db.test.js` เปลี่ยน line ending ทั้งไฟล์ -> คืน line ending เดิมจาก `HEAD~2` แล้วแก้เฉพาะบรรทัดที่ต้องมี 014 (diff เทียบก่อน t14 เหลือ 4 บรรทัด)
+
+**UI (ภาพหน้าจอ)**
+1. staff เจอข้อความขัดแย้ง -> `AppLayout.jsx`: หน้า admin-only (staff) = “หน้านี้สำหรับผู้ดูแลระบบเท่านั้น”, viewer = ข้อความเดิม (มีเทสต์)
+2. ปุ่มรหัส MQTT ซ้ำซ้อน/ชื่อไม่ตรงกัน -> หน้า list: ปุ่ม “ตั้งค่า” (ไปหน้า gateway) + เมนู “⋯” มี “สร้างรหัสผ่าน MQTT” (ชื่อเดียวทุกแถว) กับ “ลบ gateway”; หน้า detail: ปุ่ม “ส่งรหัสใหม่ให้ gateway” ไม่มี hint ยาวแล้ว; “ตั้งชื่อ” อยู่ที่หน้า detail ที่เดียว (เอาออกจาก list)
+3. “ติดตั้ง gateway” กับ “เพิ่ม gateway” แยกไม่ออก -> เปลี่ยนเป็น “เพิ่มแบบตั้งค่าเอง” (+ tooltip) แก้ข้อความ empty state / toast / docs
+4. เฟิร์มแวร์แสดงสองแบบ -> `fwLabel()` ใน `lib/gateways.js` แสดง “Tasmota 16.0.0” ทุกที่ (list, detail)
+5. ชื่อ gateway ลิงก์ไป list -> `gatewayPath()`: admin ไป `/admin/gateways/:id` (sensor detail, การ์ด Gateway ในหน้าสถานะระบบ, `TargetLink` ของเหตุการณ์) staff ยังไป list (เทสต์ครบ)
+6. ชี้ไป `docs/gateway-install.md` ที่ผู้ใช้เปิดไม่ได้ -> เขียนขั้นตอนสั้น ๆ ลงหน้า: “ติดตั้งด้วยมือแทน” (เมื่อเบราว์เซอร์ไม่รองรับ) และส่วนเซนเซอร์ pvvx (Connect → Do Activation → Custom Firmware → format custom → Send Config → จด MAC) พร้อมลิงก์หน้าทางการ
+7. audit แสดง `wifiSsid2: ·` -> `formatDetail` ซ่อนค่าว่าง (`''`/null) และใช้ชื่อไทย (Wi-Fi, Wi-Fi สำรอง, MQTT broker, พอร์ต MQTT)
+- เพิ่มเอง: ข้อความ `no_device` เดิมพูดถึงปุ่ม “เลือกพอร์ต USB” (ผิดปุ่มในขั้นแฟลช) ปรับให้ใช้ได้ทั้งสองขั้น, ปุ่มสลับโหมดบนมือถือเต็มความกว้าง
+
+**หมายเหตุ:** ระหว่างทำงานมีคนอื่นแก้ `frontend/src/pages/admin/SensorLifecycle.jsx` (ข้อความ `DELETE_HELP`) ในโฟลเดอร์นี้ ไม่ใช่งานของ task นี้ จึงไม่ได้ commit ไว้ให้เจ้าของงานนั้น
+
