@@ -22,3 +22,12 @@ auto-close ทุก trigger ผ่าน `closeForTarget` (timeline + ไม่
 - ไม่มี — ไม่พบส่วนที่ใช้งานไม่ได้หรือช่อง RBAC/ความปลอดภัย
 
 Checks (Opus รันเอง): lint ✓ · npm test ✓ (backend 574, frontend 422, e2e-utils 9) · build frontend ✓ · Playwright 36/36 ✓
+
+## Sonnet แก้แล้ว
+- ขาด + ต้องแก้ #1 (audit ไม่มี id) → `devices/routes.js`: audit ของ sensor update/delete, AC update/delete, gateway retire เก็บ `closedIncidents` เป็น array id (API response ของ DELETE sensor ยังคืนจำนวนเหมือนเดิม); test เดิมปรับเป็นเช็ค `[id]` + เพิ่ม test ย้ายเซนเซอร์ออกศูนย์
+- #2 (hard delete แล้วถูกค้นพบใหม่) → `devices/repo.js removeSensor`: hard delete เฉพาะ `registered=1 && gateway_id IS NULL && ไม่มีข้อมูล`; ที่ gateway เคยได้ยิน = soft delete เสมอ + test (`sensorLifecycle.test.js`) + spec §7.2 อัปเดตเงื่อนไข
+- #3 (calibration เริ่มกับเซนเซอร์ที่ลบแล้ว) → `calibration/service.js startSession` ตอบ `not_found` เมื่อ `deleted_at != null` + test
+- #4 (`gateway.revived` ไม่ส่ง realtime) → `realtime/socket.js` relay เป็น `gateway:revived` (+ test ใน `realtime.test.js`); `SystemPage.jsx` ฟังด้วย `useSocket` แล้วโหลดสถานะใหม่ (+ frontend test, ปรับ mock ใน `AppLayout.test.jsx`); spec ระบุแล้ว
+- หมายเหตุ spec §7.2 (คง `room_id` ตอน soft delete) มีระบุอยู่แล้ว
+
+Checks: lint ✓ · npm test ✓ (backend 575, frontend 425, simulator 9) · build frontend ✓ · Playwright 36/36 ✓
