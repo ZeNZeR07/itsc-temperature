@@ -19,3 +19,13 @@ VERDICT: NEEDS_FIXES
 - ไม่มี — ไม่พบส่วนที่พัง/รู RBAC (staff/viewer 403 ทุก endpoint รวม `?archived=1`, ไม่ login 401)
 
 Checks (Opus รันเอง): lint ✓ · npm test ✓ (backend 379, frontend 557, simulator 9) · build ✓ · playwright 34/34 ✓ (รวม archive-centre.spec)
+
+## Sonnet แก้แล้ว
+- **ต้องแก้ 1 + ขาด 1/2 (PDF ของศูนย์ที่ลบว่าง)** → migration `008_room_archive_sensors.sql` (ตาราง `room_archive_sensors`); `repo.unassignRoomSensors` บันทึกรายชื่อเซนเซอร์ก่อนปลด (แทนที่ค่าเก่าทุกครั้ง) + `archivedSensorIds`; `reports/routes.js` summary.pdf และ readings.csv ของศูนย์ที่ลบใช้รายชื่อนั้น (ข้อมูลถึง `archived_at`) และเหตุการณ์จับด้วย `json_extract(detail,'$.roomId')`; audit ของ export มี `sensors` count เทสเช็คว่า sensors=1/incidents=1 (ไม่นับของห้องอื่น) + CSV มีชื่อเซนเซอร์เก่า + db.test ของ 008
+- **ต้องแก้ 2 (แอร์)** → `devices/routes.js` PATCH/DELETE `/ac-units/:id` เช็คศูนย์ของแอร์: ศูนย์ที่ลบ → 409 `room_archived`, ไม่พบ → 404; เทส (รวมแก้ได้อีกหลังกู้คืน)
+- **ต้องแก้ 3 (ไฟล์ผัง)** → `floorplan/routes.js` upload/delete → 409 `room_archived` (GET ยังอ่านได้); เทสไฟล์ยังอยู่
+- **ต้องแก้ 4 (UI)** → `centre/ArchivedCentre.jsx`: ลิงก์ “เหตุการณ์ของศูนย์นี้” (`/incidents?roomId=`) + ปุ่ม “กู้คืนศูนย์นี้” (admin เท่านั้น) → ไป `/admin/rooms` พร้อม notice กู้คืน; เทส admin/staff/viewer
+- **ต้องแก้ 5 (line ending)** → รอบนี้แก้ไฟล์โดยคง CRLF/LF เดิมของแต่ละไฟล์ ไม่ normalise
+- docs/user-guide.md + spec (ตาราง `room_archive_sensors`, 409 เพิ่ม, รายงาน) อัปเดต
+
+Checks: lint ✓ · npm test ✓ (backend 384, frontend 560, simulator 9) · build ✓ · playwright 34/34 ✓
