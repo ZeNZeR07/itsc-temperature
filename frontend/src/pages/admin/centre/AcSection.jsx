@@ -7,6 +7,7 @@ import Field, { inputClass } from '../../../components/Field.jsx';
 import { useConfirm } from '../../../components/ConfirmDialog.jsx';
 import { toast } from '../../../components/Toast.jsx';
 import { useCanEdit } from '../../../auth/useCanEdit.js';
+import { acKindLabel, isWallAc } from '../../../floorplan/acKind.js';
 
 const EMPTY = { code: '', name: '', x_m: '', y_m: '' };
 const cellInput = 'w-full min-w-[5rem] rounded-md border border-slate-300 px-2 py-1 aria-[invalid=true]:border-red-500';
@@ -38,6 +39,7 @@ function EditRow({ ac, onSave, onCancel }) {
       <td data-label="ชื่อ"><input aria-label={`ชื่อแอร์ ${ac.code}`} value={f.name} onChange={set('name')} maxLength={64} className={cellInput} /></td>
       <td data-label="x (ม.)"><input aria-label={`x ของ ${ac.code}`} type="number" step="0.01" value={f.x_m} onChange={set('x_m')} aria-invalid={errors.x_m ? 'true' : undefined} className={cellInput} /></td>
       <td data-label="y (ม.)"><input aria-label={`y ของ ${ac.code}`} type="number" step="0.01" value={f.y_m} onChange={set('y_m')} aria-invalid={errors.y_m ? 'true' : undefined} className={cellInput} /></td>
+      <td data-label="ชนิด">{acKindLabel(ac.kind)}</td>
       <td data-label="สถานะ">{msg && <span className="text-xs font-medium text-red-600">{msg}</span>}</td>
       <td className="text-right whitespace-nowrap space-x-1">
         <button type="button" onClick={save} className="rounded-md bg-sky-600 text-white px-2 py-1 hover:bg-sky-700">บันทึก</button>
@@ -128,7 +130,7 @@ export default function AcSection({ room }) {
       ) : (
         <table className="data-table table-stack">
           <thead>
-            <tr><th>รหัส</th><th>ชื่อ</th><th>x (ม.)</th><th>y (ม.)</th><th>สถานะ</th>{canEdit && <th><span className="sr-only">การจัดการ</span></th>}</tr>
+            <tr><th>รหัส</th><th>ชื่อ</th><th>x (ม.)</th><th>y (ม.)</th><th>ชนิด</th><th>สถานะ</th>{canEdit && <th><span className="sr-only">การจัดการ</span></th>}</tr>
           </thead>
           <tbody>
             {acs.map((ac) =>
@@ -140,6 +142,7 @@ export default function AcSection({ room }) {
                   <td data-label="ชื่อ">{ac.name}</td>
                   <td data-label="x (ม.)">{ac.x_m}</td>
                   <td data-label="y (ม.)">{ac.y_m}</td>
+                  <td data-label="ชนิด">{acKindLabel(ac.kind)}{isWallAc(ac) && ac.mount_height_m != null ? ` · สูง ${Number(ac.mount_height_m).toFixed(2)} ม.` : ''}</td>
                   <td data-label="สถานะ"><StatusBadge tone={ac.active ? 'ok' : 'neutral'}>{ac.active ? 'ใช้งาน' : 'ปิดใช้'}</StatusBadge></td>
                   {canEdit && <td className="text-right whitespace-nowrap space-x-1">
                     <button type="button" aria-label={`แก้ไข ${ac.code}`} onClick={() => setEditing(ac.id)} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">แก้ไข</button>

@@ -254,6 +254,20 @@ test('แอร์: shows พิกัดอยู่นอกขอบเขต
   expect(calls.find((c) => c.method === 'POST')).toMatchObject({ url: '/api/rooms/1/ac-units', body: { code: 'AC-9', x_m: 99, y_m: 1 } });
 });
 
+test('แอร์: the table shows the kind (ติดผนัง with its height) of each unit', async () => {
+  overrides['GET /api/rooms/1/ac-units'] = res(200, { acUnits: [
+    { id: 1, room_id: 1, code: 'AC-1', name: 'แอร์ 1', x_m: 3, y_m: 3, active: 1, kind: 'cassette', facing_deg: null, mount_height_m: null },
+    { id: 2, room_id: 1, code: 'AC-2', name: 'แอร์ 2', x_m: 0, y_m: 3, active: 1, kind: 'wall', facing_deg: 0, mount_height_m: 2.2 },
+  ] });
+  renderAt('/admin/rooms/1');
+  const ac = await section('แอร์');
+  await within(ac).findByText('AC-2');
+  const rows = within(ac).getAllByRole('row');
+  const kindCell = (code) => rows.find((r) => within(r).queryByText(code)).querySelector('td[data-label="ชนิด"]');
+  expect(kindCell('AC-1')).toHaveTextContent(/^ฝังเพดาน$/);
+  expect(kindCell('AC-2')).toHaveTextContent('ติดผนัง · สูง 2.20 ม.');
+});
+
 test('แอร์: edit a unit inline with PATCH', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');

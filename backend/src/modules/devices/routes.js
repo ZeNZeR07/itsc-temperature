@@ -90,7 +90,7 @@ const acPatch = z.strictObject({
   mount_height_m: acKindFields.mount_height_m.optional(),
 }).refine((b) => Object.keys(b).length > 0, 'at least one field is required');
 
-const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height']);
+const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height', 'invalid_facing']);
 
 export function createDevicesRoutes({ devices, audit, requireAuth, requireRole }) {
   const router = Router();

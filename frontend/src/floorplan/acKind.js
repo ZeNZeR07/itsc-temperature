@@ -5,6 +5,7 @@ import { round2 } from './coords.js';
 
 export const DEFAULT_WALL_HEIGHT_M = 2.2;
 export const MIN_MOUNT_HEIGHT_M = 0.3;
+export const MAX_MOUNT_HEIGHT_M = 6; // same cap as the server
 export const WALL_AC_SIZE_3D = [0.9, 0.3, 0.2]; // width along the wall, height, depth into the room
 export const WALL_BAR_LEN = 0.9;
 export const WALL_BAR_THICK = 0.22;
@@ -45,7 +46,7 @@ export function kindChangeFields(room, ac, kind) {
 
 /** null when `text` is a valid mounting height (0.3 m .. room height), otherwise a Thai message. */
 export function validateMountHeight(text, room) {
-  const max = room.height_m ?? 3;
+  const max = Math.min(room.height_m ?? 3, MAX_MOUNT_HEIGHT_M);
   const v = Number(text);
   if (String(text).trim() === '' || !Number.isFinite(v) || v < MIN_MOUNT_HEIGHT_M || v > max) {
     return `ความสูงจากพื้นต้องเป็นตัวเลขระหว่าง ${MIN_MOUNT_HEIGHT_M} ถึง ${max} ม.`;

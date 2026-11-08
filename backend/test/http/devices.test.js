@@ -222,6 +222,10 @@ test('AC kind via the API: default cassette, wall validation, snapping, enum, au
   r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'K2', x_m: 0, y_m: 3, kind: 'wall', mount_height_m: 3.5 });
   expect(r.body.error).toBe('invalid_mount_height');
 
+  r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'K2', x_m: 0, y_m: 3, kind: 'wall', facing_deg: 180 });
+  expect(r.status).toBe(400);
+  expect(r.body.error).toBe('invalid_facing');
+
   r = await as(admin, 'post', '/api/rooms/1/ac-units', { code: 'K3', x_m: 0.02, y_m: 3, kind: 'wall' });
   expect(r.status).toBe(201);
   expect(r.body.acUnit).toMatchObject({ kind: 'wall', x_m: 0, y_m: 3, facing_deg: 0, mount_height_m: 2.2 });

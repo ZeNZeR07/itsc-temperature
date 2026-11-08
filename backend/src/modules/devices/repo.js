@@ -1,4 +1,4 @@
-import { resolveAcKind } from './acKind.js';
+import { resolveAcKind, refitWallAc } from './acKind.js';
 import { validateHours } from './hours.js';
 
 const GATEWAY_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -138,8 +138,19 @@ export function createDevicesRepo(db, { clock }) {
     updateRoom(id, patch) {
       const { cols, sql } = patchSql('rooms', [...ROOM_COLS, 'builtin_scene', 'model3d_scale', 'model3d_rotation_y',
         'model3d_offset_x', 'model3d_offset_z'], patch);
-      if (cols.length) db.prepare(sql).run({ ...patch, id });
-      return getRoom(id);
+      return db.transaction(() => {
+        const old = getRoom(id);
+        if (cols.length) db.prepare(sql).run({ ...patch, id });
+        const next = getRoom(id);
+        // a smaller room must not strand wall ACs off their wall / above the ceiling (they could never be edited again)
+        if (old && next && ['width_m', 'depth_m', 'height_m'].some((k) => old[k] !== next[k])) {
+          for (const ac of q.acList.all(id)) {
+            const fit = refitWallAc(old, next, ac);
+            if (fit) db.prepare('UPDATE ac_units SET x_m=?, y_m=?, facing_deg=?, mount_height_m=? WHERE id=?').run(fit.x_m, fit.y_m, fit.facing_deg, fit.mount_height_m, ac.id);
+          }
+        }
+        return next;
+      })();
     },
 
     listAcUnits: (roomId) => q.acList.all(roomId),

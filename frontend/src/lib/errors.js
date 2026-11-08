@@ -10,6 +10,9 @@ const MESSAGES = {
   invalid_transition: 'ไม่สามารถทำรายการนี้ในสถานะปัจจุบัน',
   not_enough_points: 'ต้องมีค่า reference อย่างน้อย 5 จุด',
   no_sensor_data: 'ไม่พบข้อมูลจากเซนเซอร์ในช่วงเวลานี้',
+  ac_wall_required: 'แอร์ติดผนังต้องอยู่ชิดผนังห้อง',
+  invalid_mount_height: 'ความสูงจากพื้นต้องอยู่ระหว่าง 0.3 ม. ถึงความสูงห้อง',
+  invalid_facing: 'ทิศทางลมของแอร์ติดผนังต้องหันเข้าห้อง',
   session_not_open: 'session นี้ปิดไปแล้ว',
 };
 

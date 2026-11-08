@@ -191,4 +191,26 @@ describe('AC kind (cassette | wall)', () => {
     expect(repo.updateAcUnit(ac.id, { kind: 'cassette' })).toMatchObject({ kind: 'cassette', facing_deg: null, mount_height_m: null });
     expect(repo.updateAcUnit(ac.id, { x_m: 6, y_m: 3 })).toMatchObject({ kind: 'cassette', x_m: 6 });
   });
+  test('wall AC facing must match its wall (invalid_facing)', () => {
+    expect(() => repo.createAcUnit({ roomId: 1, code: 'W', x_m: 0, y_m: 3, kind: 'wall', facing_deg: 180 })).toThrow('invalid_facing');
+    const ac = repo.createAcUnit({ roomId: 1, code: 'W', x_m: 0, y_m: 3, kind: 'wall', facing_deg: 0 });
+    expect(() => repo.updateAcUnit(ac.id, { facing_deg: 90 })).toThrow('invalid_facing');
+    expect(repo.getAcUnit(ac.id).facing_deg).toBe(0);
+  });
+  test('shrinking the room refits wall ACs (right/bottom wall follow, height clamps) so the AC stays editable', () => {
+    const room = repo.createRoom({ name: 'Shrink', width_m: 10, depth_m: 8, height_m: 3 });
+    const right = repo.createAcUnit({ roomId: room.id, code: 'R', x_m: 10, y_m: 4, kind: 'wall', mount_height_m: 2.8 });
+    const bottom = repo.createAcUnit({ roomId: room.id, code: 'B', x_m: 3, y_m: 8, kind: 'wall' });
+    const cass = repo.createAcUnit({ roomId: room.id, code: 'C', x_m: 5, y_m: 4 });
+    repo.updateRoom(room.id, { width_m: 6, depth_m: 5, height_m: 2.5 });
+    expect(repo.getAcUnit(right.id)).toMatchObject({ kind: 'wall', x_m: 6, y_m: 4, facing_deg: 180, mount_height_m: 2.5 });
+    expect(repo.getAcUnit(bottom.id)).toMatchObject({ x_m: 3, y_m: 5, facing_deg: 270, mount_height_m: 2.2 });
+    expect(repo.getAcUnit(cass.id)).toMatchObject({ x_m: 5, y_m: 4 });
+    expect(repo.updateAcUnit(right.id, { name: 'ใหม่' }).name).toBe('ใหม่'); // no longer throws
+  });
+  test('a room patch without size changes leaves wall ACs untouched', () => {
+    const ac = repo.createAcUnit({ roomId: 1, code: 'W', x_m: 0, y_m: 3, kind: 'wall', mount_height_m: 2.4 });
+    repo.updateRoom(1, { name: 'renamed' });
+    expect(repo.getAcUnit(ac.id)).toMatchObject({ x_m: 0, y_m: 3, mount_height_m: 2.4 });
+  });
 });

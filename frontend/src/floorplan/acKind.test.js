@@ -44,6 +44,11 @@ describe('validateMountHeight', () => {
     expect(validateMountHeight('', room)).not.toBeNull();
     expect(validateMountHeight('abc', room)).not.toBeNull();
   });
+  test('capped at 6 m like the server, even in a taller room', () => {
+    const tall = { ...room, height_m: 10 };
+    expect(validateMountHeight('6', tall)).toBeNull();
+    expect(validateMountHeight('6.5', tall)).toMatch(/ระหว่าง 0.3 ถึง 6/);
+  });
 });
 
 describe('labels', () => {
