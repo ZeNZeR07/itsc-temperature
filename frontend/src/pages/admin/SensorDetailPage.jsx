@@ -4,7 +4,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatAgo, formatDateTime, formatTemp, formatTime } from '../../lib/format.js';
-import { formatMac } from '../../lib/mac.js';
+import { formatMac, sensorTitle, gatewayLabel } from '../../lib/mac.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import Notice from '../../components/Notice.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
@@ -27,6 +27,14 @@ const SESSION_LABEL = { open: 'กำลังทำ', applied: 'นำไปใ
 const btn = 'rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50';
 const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
 const n2 = (v) => (v == null ? '-' : Number(v).toFixed(2));
+
+// Same naming as the lists: a heard-only sensor is titled by its MAC, so the line under it carries the gateway's label instead.
+function headerDescription(sensor, rooms) {
+  const centre = rooms.find((r) => r.id === sensor.room_id)?.name ?? 'ยังไม่ระบุศูนย์';
+  if (sensorTitle(sensor) === sensor.name) return `MAC ${formatMac(sensor.mac)} · ${centre}`;
+  const label = gatewayLabel(sensor);
+  return label ? `ป้ายจาก gateway ${label} · ${centre}` : centre;
+}
 
 // Staff view: the same facts as plain text, nothing to edit.
 function InfoReadOnly({ sensor, rooms, latest }) {
@@ -290,7 +298,7 @@ export default function SensorDetailPage() {
         <EmptyState title="ไม่พบเซนเซอร์นี้">อาจถูกลบหรือ id ไม่ถูกต้อง</EmptyState>
       ) : (
         <>
-          <PageHeader title={sensor.name} description={`MAC ${formatMac(sensor.mac)} · ${rooms.find((r) => r.id === sensor.room_id)?.name ?? 'ยังไม่ระบุศูนย์'}`} />
+          <PageHeader title={sensorTitle(sensor)} description={headerDescription(sensor, rooms)} />
           <div role="tablist" className="flex gap-2">
             {TABS.map((t) => (
               <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} className={tabClass(t.id)}

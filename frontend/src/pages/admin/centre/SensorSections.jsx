@@ -134,7 +134,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
               return (
                 <tr key={s.id} data-testid={`sensor-row-${s.id}`}>
                   <td data-label="ชื่อ">
-                    <div className="flex flex-col">
+                    <div className="flex min-w-0 flex-col">
                       <SensorNameLink sensor={s} truncate />
                       {notPlaced && <span className="text-xs text-amber-700">ยังไม่วางบนผัง</span>}
                     </div>

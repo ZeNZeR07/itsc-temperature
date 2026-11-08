@@ -175,6 +175,13 @@ test('detail page of a sensor in no centre does not promise "stays on the plan"'
   expect(screen.getByRole('dialog')).toHaveTextContent('ปิดใช้ชั่วคราว “a4:c1:38:aa:aa:aa”?');
 });
 
+test('detail page of a heard sensor is titled by its MAC with the gateway label in grey, as the lists show it', async () => {
+  sensors = [...sensors, { id: 6, mac: 'a4c138000007', name: 'MI_C', room_id: null, state: 'unassigned', offset_c: 0, registered: 0 }];
+  renderAt('/admin/sensors/6');
+  expect(await screen.findByRole('heading', { level: 1, name: 'a4:c1:38:00:00:07' })).toBeInTheDocument();
+  expect(screen.getByText(/ป้ายจาก gateway MI_C · ยังไม่ระบุศูนย์/)).toBeInTheDocument();
+});
+
 test('detail page of a disabled sensor in no centre explains where it goes when switched on', async () => {
   renderAt('/admin/sensors/4');
   const sw = await screen.findByRole('region', { name: 'เปิด/ปิดใช้เซนเซอร์' });

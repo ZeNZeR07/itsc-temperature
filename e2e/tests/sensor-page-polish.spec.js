@@ -54,6 +54,25 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['mo
   });
 }
 
+test.describe('mobile long name', () => {
+  test.use({ storageState: storageStateFor('admin'), viewport: { width: 390, height: 844 } });
+  test('centre page card: a very long sensor name is truncated, the page does not scroll sideways', async ({ page }) => {
+    await page.goto('/admin/rooms/1');
+    const h = { Origin: 'http://localhost:3999' };
+    const name = 'เซนเซอร์หลังตู้แร็คแถวที่สาม ฝั่งทิศเหนือใต้ช่องลม (ยาวมาก)';
+    const res = await page.request.post('/api/sensors', { data: { name, mac: 'a4c1380000f1', roomId: 1 }, headers: h });
+    expect(res.ok()).toBe(true);
+    const { sensor } = await res.json();
+    try {
+      await page.reload();
+      await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+      expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
+    } finally {
+      await page.request.delete(`/api/sensors/${sensor.id}`, { headers: h });
+    }
+  });
+});
+
 test.describe('staff', () => {
   test.use({ storageState: storageStateFor('staff') });
   test('staff sees the same lists without any action button', async ({ page }) => {

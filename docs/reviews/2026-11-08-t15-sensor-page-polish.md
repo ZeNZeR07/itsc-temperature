@@ -48,3 +48,12 @@ UI
 
 ตรวจแล้ว: lint ✓ · npm test ✓ (477 + 599 + 15) · build -w frontend ✓ · Playwright 45/45 ✓ · ภาพหน้าจอ `G:\ITSC\_runs\shots\t15-sensor-page-polish\fix-*.png` (admin/staff × 1280/390: รายการ, หน้าศูนย์ + เมนู ⋯, รายละเอียด, ผังห้อง, dashboard, audit) ดูแล้ว
 ยังไม่ได้ตรวจด้วยภาพ: เซนเซอร์แบบ heard-only/ปิดใช้ (seed ของ E2E ไม่มี) — ครอบคลุมด้วย unit test เท่านั้น
+
+## ตรวจซ้ำ (Opus)
+- ตรวจครบทุกข้อในรายงาน: ขาด 1–2, ต้องแก้ 1–6, UI 1–3 แก้จริงใน c528a09 (diff ที่ ignore EOL สะอาด เหลือเฉพาะการแก้จริง)
+- ภาพใหม่ `re-*` / `final-*` (admin/staff × 1280/390): รายการ, หน้าศูนย์ + เมนู ⋯, รายละเอียด (วางแล้ว / heard-only MI_C / ปิดใช้ไม่มีศูนย์ / แบตต่ำชื่อยาว), ผังห้อง, dashboard, audit — ครั้งนี้มี heard-only/ปิดใช้จริง (ส่ง MQTT เข้า E2E broker)
+- Opus แก้ (fix: final): การ์ดมือถือหน้าศูนย์ ชื่อยาวล้นการ์ด หน้าเลื่อนข้าง 54 px (ภาพ 401 px) → `min-w-0` ที่ wrapper ชื่อ + E2E 390px ชื่อยาวไม่มี scroll ข้าง
+- Opus แก้: หัวหน้ารายละเอียดของ heard-only ยังเป็น "MI_C" ขณะรายการแสดง MAC → หัวเป็น `sensorTitle()` + บรรทัดรอง "ป้ายจาก gateway MI_C" (unit test)
+- เหลือเล็กน้อย (ไม่บล็อก): รายการ /admin/sensors ใช้ "เพิ่มเข้าระบบ" (ไม่มีศูนย์ให้เลือก) ต่างจาก "เพิ่มเข้าศูนย์นี้"; เมนู ⋯ admin "Calibration" vs staff "ประวัติสอบเทียบ"
+- Checks: lint ✓ · npm test ✓ (477 + 600 + 15) · build ✓ · Playwright 46/46 ✓ · ภาพ 390 px ทุกภาพกว้าง 390 (ไม่มี scroll ข้าง)
+FINAL: OK
