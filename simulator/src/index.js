@@ -4,10 +4,13 @@ import { pathToFileURL } from 'node:url';
 import { buildSensorPayload } from './payload.js';
 import { SCENARIOS, DEFAULT_SENSORS } from './scenarios.js';
 
-export async function startSimulator({ url, gateway, scenario = 'normal', interval = 60, username, password }) {
+// duplicateGateway (optional): a second simulated gateway that hears the same sensors, to exercise the server's de-duplication.
+// It publishes the same values with a stronger RSSI. When the broker has auth on, pass duplicateUsername / duplicatePassword.
+export async function startSimulator({ url, gateway, scenario = 'normal', interval = 60, username, password, duplicateGateway, duplicateUsername, duplicatePassword }) {
   const scenarioFn = SCENARIOS[scenario];
   if (!scenarioFn) throw new Error(`Unknown scenario "${scenario}". Choose one of: ${Object.keys(SCENARIOS).join(', ')}`);
   if (!(interval > 0)) throw new Error('interval must be > 0 seconds');
+  if (duplicateGateway && duplicateGateway === gateway) throw new Error('duplicate gateway must differ from the gateway');
 
   const lwtTopic = `tele/${gateway}/LWT`;
   const sensorTopic = `tele/${gateway}/SENSOR`;
@@ -18,12 +21,33 @@ export async function startSimulator({ url, gateway, scenario = 'normal', interv
   });
   await client.publishAsync(lwtTopic, 'Online', { retain: true, qos: 1 });
 
+  // The second gateway: own connection (own LWT), same measurements, RSSI +8 dB (closer to the sensors).
+  let dup = null;
+  if (duplicateGateway) {
+    const dupLwt = `tele/${duplicateGateway}/LWT`;
+    dup = {
+      lwtTopic: dupLwt,
+      sensorTopic: `tele/${duplicateGateway}/SENSOR`,
+      client: await mqtt.connectAsync(url, {
+        username: duplicateUsername,
+        password: duplicatePassword,
+        will: { topic: dupLwt, payload: Buffer.from('Offline'), retain: true, qos: 1 },
+      }),
+    };
+    await dup.client.publishAsync(dupLwt, 'Online', { retain: true, qos: 1 });
+  }
+
   // Simulated time advances by `interval` seconds per tick so scenarios behave as if per real minute.
   let tick = 0;
   const publishOnce = async () => {
     const tMin = (tick++ * interval) / 60;
     const states = scenarioFn(tMin, DEFAULT_SENSORS);
-    await client.publishAsync(sensorTopic, buildSensorPayload(states, new Date()), { qos: 1 });
+    const now = new Date();
+    await client.publishAsync(sensorTopic, buildSensorPayload(states, now), { qos: 1 });
+    if (dup) {
+      const closer = states.map((s) => ({ ...s, rssi: s.rssi + 8 }));
+      await dup.client.publishAsync(dup.sensorTopic, buildSensorPayload(closer, now), { qos: 1 });
+    }
   };
   await publishOnce();
   const timer = setInterval(() => {
@@ -37,6 +61,10 @@ export async function startSimulator({ url, gateway, scenario = 'normal', interv
         await client.publishAsync(lwtTopic, 'Offline', { retain: true, qos: 1 });
       } catch { /* connection may already be gone */ }
       await client.endAsync();
+      if (dup) {
+        try { await dup.client.publishAsync(dup.lwtTopic, 'Offline', { retain: true, qos: 1 }); } catch { /* already gone */ }
+        await dup.client.endAsync();
+      }
     },
   };
 }
@@ -50,10 +78,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       interval: { type: 'string', default: '60' },
       username: { type: 'string' },
       password: { type: 'string' },
+      'duplicate-gateway': { type: 'string' },
+      'duplicate-username': { type: 'string' },
+      'duplicate-password': { type: 'string' },
     },
   });
-  const sim = await startSimulator({ ...values, interval: Number(values.interval) });
-  console.log(`simulator running: gateway=${values.gateway} scenario=${values.scenario} interval=${values.interval}s`);
+  const { 'duplicate-gateway': duplicateGateway, 'duplicate-username': duplicateUsername, 'duplicate-password': duplicatePassword, ...rest } = values;
+  const sim = await startSimulator({ ...rest, interval: Number(values.interval), duplicateGateway, duplicateUsername, duplicatePassword });
+  console.log(`simulator running: gateway=${values.gateway}${duplicateGateway ? ` + duplicate gateway ${duplicateGateway}` : ''} scenario=${values.scenario} interval=${values.interval}s`);
   const stop = () => sim.stop().then(() => process.exit(0));
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

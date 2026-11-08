@@ -70,7 +70,8 @@ test('a retired gateway that sends data is revived automatically, with an audit 
   expect(a[0]).toMatchObject({ user_id: null, detail: { id: gw.id, topic: 'gw_1', reason: 'data_received' } });
   // second message: no second audit entry
   await pub.publishAsync('tele/gw_1/SENSOR', fixture);
-  await vi.waitFor(() => expect(events.reading.length).toBeGreaterThan(2));
+  // (an identical repeat inside the dedupe window is not a new reading, but it is still received)
+  await vi.waitFor(() => expect(ingest.status().received).toBeGreaterThan(2));
   expect(audit.list({ limit: 10, action: 'devices.gateway.revive' })).toHaveLength(1);
 });
 

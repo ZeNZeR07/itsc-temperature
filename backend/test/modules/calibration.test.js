@@ -119,7 +119,10 @@ test('integration: reading after apply is corrected by the new offset', async ()
     isvc.apply(session.id, null);
 
     got.length = 0;
-    await pub.publishAsync('tele/gw_1/SENSOR', fixture);
+    // a new measurement (an identical repeat inside the dedupe window would be dropped)
+    const again = JSON.parse(fixture);
+    for (const v of Object.values(again)) if (v && typeof v === 'object') v.Temperature += 0.1;
+    await pub.publishAsync('tele/gw_1/SENSOR', JSON.stringify(again));
     await vi.waitFor(() => expect(got).toHaveLength(2));
     const next = got.find((e) => e.mac === 'a4c1384167e1');
     expect(next.temp).toBe(Math.round((next.temp_raw - 0.4) * 100) / 100);

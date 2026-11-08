@@ -160,7 +160,7 @@ test('007_room_archive adds rooms.archived_at (NULL for existing centres)', asyn
   for (const f of fs.readdirSync(migDir).filter((f) => f < '007')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
   const db = openDb(':memory:');
   runMigrations(db, tmp);
-  expect(runMigrations(db)).toEqual(['007_room_archive.sql', '008_room_archive_sensors.sql', '009_room_archive_sensors_until.sql', '010_sensor_gateway_lifecycle.sql']);
+  expect(runMigrations(db)).toEqual(['007_room_archive.sql', '008_room_archive_sensors.sql', '009_room_archive_sensors_until.sql', '010_sensor_gateway_lifecycle.sql', '011_gateway_mqtt_and_sensor_gateways.sql']);
   expect(db.prepare('SELECT id, archived_at FROM rooms').all()).toEqual([{ id: 1, archived_at: null }]);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
@@ -184,8 +184,19 @@ test('010_sensor_gateway_lifecycle adds sensors.deleted_at and gateways.retired_
   runMigrations(db, tmp);
   db.prepare("INSERT INTO gateways(topic, name) VALUES ('gw', 'gw')").run();
   db.prepare("INSERT INTO sensors(mac, name) VALUES ('aa', 'aa')").run();
-  expect(runMigrations(db)).toEqual(['010_sensor_gateway_lifecycle.sql']);
+  expect(runMigrations(db)).toEqual(['010_sensor_gateway_lifecycle.sql', '011_gateway_mqtt_and_sensor_gateways.sql']);
   expect(db.prepare('SELECT deleted_at FROM sensors').all()).toEqual([{ deleted_at: null }]);
   expect(db.prepare('SELECT retired_at FROM gateways').all()).toEqual([{ retired_at: null }]);
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('011_gateway_mqtt_and_sensor_gateways creates the credential and per-gateway tables (empty), and cascades on delete', () => {
+  const db = openDb(':memory:');
+  runMigrations(db);
+  expect(db.prepare("SELECT name FROM pragma_table_info('gateway_credentials') ORDER BY cid").all().map((c) => c.name)).toEqual(['gateway_id', 'password_hash', 'set_at']);
+  expect(db.prepare("SELECT name FROM pragma_table_info('sensor_gateways') ORDER BY cid").all().map((c) => c.name)).toEqual(['sensor_id', 'gateway_id', 'rssi', 'last_seen']);
+  db.prepare("INSERT INTO gateways(topic, name) VALUES ('gw', 'gw')").run();
+  db.prepare("INSERT INTO gateway_credentials(gateway_id, password_hash, set_at) VALUES (1, 'h', 1)").run();
+  db.prepare('DELETE FROM gateways').run();
+  expect(db.prepare('SELECT COUNT(*) AS n FROM gateway_credentials').get().n).toBe(0);
 });

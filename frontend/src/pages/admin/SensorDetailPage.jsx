@@ -44,6 +44,41 @@ function InfoReadOnly({ sensor, rooms }) {
   );
 }
 
+// Which gateway(s) hear this sensor (RSSI = signal strength; closer to 0 is stronger). A sensor heard by two gateways is stored once,
+// from the one marked "ใช้ค่าจากตัวนี้".
+function GatewaysHearing({ sensorId }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    let live = true;
+    apiFetch(`/api/sensors/${sensorId}/gateways`).then((d) => live && setRows(d.gateways ?? [])).catch(() => live && setRows([]));
+    return () => { live = false; };
+  }, [sensorId]);
+  return (
+    <section aria-label="Gateway ที่ได้ยินเซนเซอร์นี้" className="bg-white rounded-xl shadow p-4 space-y-2">
+      <h2 className="font-medium">Gateway ที่ได้ยินเซนเซอร์นี้</h2>
+      {rows === null ? <LoadingState /> : rows.length === 0 ? (
+        <p className="text-sm text-slate-500">ยังไม่มี gateway ได้ยินเซนเซอร์นี้ — ใส่แบตเตอรี่และวางใกล้ gateway</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-slate-500"><th>Gateway</th><th>สัญญาณ</th><th>ได้ยินล่าสุด</th><th><span className="sr-only">การใช้งาน</span></th></tr></thead>
+            <tbody>
+              {rows.map((g) => (
+                <tr key={g.gatewayId} className="border-t">
+                  <td>{g.name && g.name !== g.topic ? g.name : g.topic}</td>
+                  <td>{g.rssi != null ? `${g.rssi} dBm` : 'ไม่ทราบ'}</td>
+                  <td>{formatDateTime(g.lastSeen)}</td>
+                  <td>{g.used && <StatusBadge tone="ok">ใช้ค่าจากตัวนี้</StatusBadge>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function InfoTab({ sensor, rooms, onSaved, onChanged, onDeleted }) {
   const [name, setName] = useState(sensor.name);
   const [roomId, setRoomId] = useState(sensor.room_id != null ? String(sensor.room_id) : '');
@@ -104,6 +139,7 @@ function InfoTab({ sensor, rooms, onSaved, onChanged, onDeleted }) {
     <section aria-label="ปิดใช้งานหรือลบเซนเซอร์" className="bg-white rounded-xl shadow p-4">
       <SensorLifecycle sensor={sensor} onChanged={onChanged} onDeleted={onDeleted} />
     </section>
+    <GatewaysHearing sensorId={sensor.id} />
     </div>
   );
 }
@@ -252,7 +288,12 @@ export default function SensorDetailPage() {
                 onClick={() => setParams(t.id === 'info' ? {} : { tab: t.id }, { replace: true })}>{t.label}</button>
             ))}
           </div>
-          {tab === 'info' && !canEdit && <InfoReadOnly sensor={sensor} rooms={rooms} />}
+          {tab === 'info' && !canEdit && (
+            <div className="space-y-4">
+              <InfoReadOnly sensor={sensor} rooms={rooms} />
+              <GatewaysHearing sensorId={sensor.id} />
+            </div>
+          )}
           {tab === 'info' && canEdit && <InfoTab key={`${sensor.id}-${sensor.name}-${sensor.room_id}-${sensor.state}`} sensor={sensor} rooms={rooms}
             onSaved={(s) => setSensors((all) => all.map((x) => (x.id === s.id ? s : x)))}
             onChanged={load} onDeleted={() => navigate('/admin/sensors')} />}

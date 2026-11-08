@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../core/http.js';
 import { AC_KINDS } from './acKind.js';
 import { normalizeMac } from './mac.js';
+import { generateMqttPassword } from '../gatewayauth/password.js';
 
 const id = z.coerce.number().int().positive();
 const idParams = z.object({ id });
@@ -46,6 +47,8 @@ const sensorQuery = z.object({
 
 // ?archived=1 lists the archived (soft-deleted) centres for the restore list — admin only.
 const gatewayPatch = z.strictObject({ name: z.string().trim().min(1).max(64) });
+// topic = the Tasmota `Topic` of the ESP32 = its MQTT username
+const gatewayCreate = z.strictObject({ topic: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), name: z.string().trim().min(1).max(64).optional() });
 const roomListQuery = z.object({ archived: z.enum(['0', '1']).optional() });
 const emptyBody = z.preprocess((v) => v ?? {}, z.strictObject({}));
 
@@ -95,11 +98,11 @@ const acPatch = z.strictObject({
   mount_height_m: acKindFields.mount_height_m.optional(),
 }).refine((b) => Object.keys(b).length > 0, 'at least one field is required');
 
-const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height', 'invalid_facing']);
+const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height', 'invalid_facing', 'invalid_gateway', 'reserved_name']);
 
-const CONFLICTS = new Set(['room_archived', 'already_archived', 'not_archived', 'already_retired', 'not_retired']);
+const CONFLICTS = new Set(['room_archived', 'already_archived', 'not_archived', 'already_retired', 'not_retired', 'gateway_exists']);
 
-export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, requireAuth, requireRole }) {
+export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, requireAuth, requireRole, mqttUsername = null }) {
   const router = Router();
   const admin = [requireAuth, requireRole('admin')];
   const log = (req, action, detail) => audit.write({ userId: req.user.id, ip: req.ip ?? null, action, detail });
@@ -130,7 +133,14 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
     const { roomId, state } = req.valid.query;
     res.json({ sensors: devices.listSensors({ roomId, state }) });
   });
-  router.get('/gateways', requireAuth, (req, res) => res.json({ gateways: devices.listGateways() }));
+  router.get('/gateways', requireAuth, (req, res) => res.json({
+    gateways: devices.listGateways().map((g) => ({ ...g, mqtt: devices.getGatewayMqttInfo(g.id) })),
+  }));
+  // Which gateways hear this sensor (last RSSI, the one whose readings are used).
+  router.get('/sensors/:id/gateways', requireAuth, validate({ params: idParams }), (req, res) => {
+    if (!devices.getSensor(req.valid.params.id)) return res.status(404).json({ error: 'not_found' });
+    res.json({ gateways: devices.listSensorGateways(req.valid.params.id) });
+  });
   router.get('/rooms', requireAuth, validate({ query: roomListQuery }), (req, res) => {
     if (req.valid.query.archived !== '1') return res.json({ rooms: devices.listRooms() });
     if (req.user.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
@@ -175,6 +185,26 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
   }));
 
   // Gateways: name, retire ("เลิกใช้ gateway") and bring back. A retired gateway also revives itself when it sends data again.
+  // Add a gateway before it is installed, so its MQTT password exists before it first connects.
+  router.post('/gateways', ...admin, validate({ body: gatewayCreate }), guard((req, res) => {
+    const { topic, name } = req.valid.body;
+    if (mqttUsername && topic === mqttUsername) throw new Error('reserved_name'); // the backend's own MQTT user
+    const gateway = devices.createGateway({ topic, name });
+    log(req, 'devices.gateway.create', { id: gateway.id, topic: gateway.topic, name: gateway.name });
+    res.status(201).json({ gateway });
+  }));
+  // Makes (or replaces) the gateway's MQTT password. It is shown once in this response; only a salted hash is kept and the audit
+  // entry never contains it.
+  router.post('/gateways/:id/mqtt-password', ...admin, validate({ params: idParams, body: emptyBody }), guard((req, res) => {
+    const id = req.valid.params.id;
+    const gateway = devices.getGateway(id);
+    if (!gateway) throw new Error('not_found');
+    const regenerated = devices.getGatewayMqttInfo(id).hasPassword;
+    const password = generateMqttPassword();
+    const { setAt } = devices.setGatewayMqttPassword(id, password);
+    log(req, 'devices.gateway.mqtt_password', { id, topic: gateway.topic, regenerated });
+    res.set('Cache-Control', 'no-store').json({ username: gateway.topic, password, setAt });
+  }));
   router.patch('/gateways/:id', ...admin, validate({ params: idParams, body: gatewayPatch }), guard((req, res) => {
     const gateway = lifecycle.renameGateway(req.valid.params.id, req.valid.body.name);
     log(req, 'devices.gateway.rename', { id: gateway.id, topic: gateway.topic, name: gateway.name });

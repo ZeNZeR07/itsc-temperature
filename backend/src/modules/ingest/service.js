@@ -1,11 +1,13 @@
 import mqtt from 'mqtt';
 import { parseSensorMessage, parseLwt } from './parseTasmota.js';
+import { createDeduper } from './dedupe.js';
 
 const round2 = (v) => Math.round(v * 100) / 100;
 
-export function createIngestService({ config, devices, bus, clock, logger, audit = null, mqttConnect = mqtt.connect }) {
+export function createIngestService({ config, devices, bus, clock, logger, audit = null, mqttConnect = mqtt.connect, dedupeWindowMs }) {
   let client = null;
-  const stats = { connected: false, lastMessageAt: null, received: 0, rejected: 0, invalid: 0 };
+  const stats = { connected: false, lastMessageAt: null, received: 0, rejected: 0, invalid: 0, duplicates: 0 };
+  const deduper = createDeduper(dedupeWindowMs === undefined ? {} : { windowMs: dedupeWindowMs });
 
   // A retired gateway that talks again is back in use (touchGateway already cleared retired_at); say so once.
   function noteRevived(gw) {
@@ -36,7 +38,17 @@ export function createIngestService({ config, devices, bus, clock, logger, audit
       const sensor = devices.ensureSensor({ mac: r.mac, gatewayId: gateway.id, label: r.label });
       stats.received++;
       // switched off or deleted by an admin: the value is ignored (a deleted MAC is never turned into a new discovery)
-      if (sensor.state === 'disabled' || sensor.deleted_at != null) continue;
+      if (sensor.state === 'disabled' || sensor.deleted_at != null) {
+        deduper.forget(sensor.id);
+        continue;
+      }
+      // every gateway that hears the sensor is remembered (RSSI, which one is closest) even when its value is a duplicate
+      devices.noteHeard({ sensorId: sensor.id, gatewayId: gateway.id, rssi: r.rssi, ts: r.ts });
+      // the same measurement heard by two gateways (or repeated by Tasmota) is stored once
+      if (!deduper.check({ sensorId: sensor.id, ts: r.ts, temp_raw: r.temp_raw, humidity: r.humidity }).accept) {
+        stats.duplicates++;
+        continue;
+      }
       bus.emit('reading.corrected', {
         sensorId: sensor.id,
         mac: r.mac,

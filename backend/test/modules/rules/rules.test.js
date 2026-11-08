@@ -175,3 +175,12 @@ test('deleted sensors are not evaluated', () => {
   eng.evaluateMinute(e.clock.now());
   expect(e.signals.filter((x) => x.targetKind === 'sensor')).toHaveLength(0);
 });
+
+test('a gateway the admin added but that never connected is not evaluated for gateway_offline', () => {
+  const e = setup();
+  const eng = e.mk();
+  e.devices.createGateway({ topic: 'gw_new' });
+  eng.evaluateMinute(e.clock.now());
+  const ids = e.signals.filter((x) => x.targetKind === 'gateway').map((x) => x.detail?.topic);
+  expect(ids).not.toContain('gw_new');
+});

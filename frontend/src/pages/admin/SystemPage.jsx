@@ -36,6 +36,34 @@ function Card({ title, ok, children }) {
 
 const smallBtn = 'rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 whitespace-nowrap';
 const gwLabel = (g) => (g.name && g.name !== g.topic ? g.name : g.topic);
+// same rule as the server (Tasmota Topic = MQTT username)
+const TOPIC_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+// The generated MQTT password: shown right after creating it and never again (the server keeps only a hash).
+function SecretPanel({ secret, onClose }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(secret.password);
+      toast('คัดลอกรหัสผ่านแล้ว');
+    } catch {
+      toast('คัดลอกอัตโนมัติไม่ได้ — เลือกข้อความรหัสผ่านแล้วกด Ctrl+C', 'error');
+    }
+  }
+  return (
+    <div data-testid="mqtt-secret" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
+      <p className="font-medium text-amber-900">รหัสผ่าน MQTT ของ gateway “{secret.username}”</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dt className="text-slate-600">Username</dt><dd><code className="break-all">{secret.username}</code></dd>
+        <dt className="text-slate-600">Password</dt><dd><code className="break-all select-all font-semibold">{secret.password}</code></dd>
+      </dl>
+      <p className="text-xs text-amber-900">แสดงครั้งเดียว — ระบบเก็บแค่ค่าแฮช ปิดหน้าต่างนี้แล้วจะดูรหัสผ่านไม่ได้อีก (ถ้าลืมให้สร้างรหัสผ่านใหม่) ใส่ค่าสองตัวนี้ใน Tasmota ตามคู่มือ docs/gateway-install.md</p>
+      <div className="flex gap-2">
+        <button type="button" className={smallBtn} onClick={copy}>คัดลอกรหัสผ่าน</button>
+        <button type="button" className={smallBtn} onClick={onClose}>ปิด</button>
+      </div>
+    </div>
+  );
+}
 
 // Gateway table of the status card: name (admin can rename) and "เลิกใช้ gateway" for one that was replaced / switched off for good.
 // Retired gateways are not counted in the status and listed below with "กลับมาใช้".
@@ -43,6 +71,9 @@ function GatewayCard({ gateways, retired, ok, gwOnline, canEdit, reload }) {
   const [confirm, confirmDialog] = useConfirm();
   const [editing, setEditing] = useState(null); // { id, name }
   const [error, setError] = useState(null);
+  const [adding, setAdding] = useState(null); // { topic, name } while the add form is open
+  const [secret, setSecret] = useState(null); // { username, password } right after generating
+  useEffect(() => () => setSecret(null), []);
 
   async function call(url, options, done) {
     setError(null);
@@ -66,6 +97,33 @@ function GatewayCard({ gateways, retired, ok, gwOnline, canEdit, reload }) {
     if (yes) call(`/api/gateways/${g.id}/retire`, { method: 'POST', body: {} }, `เลิกใช้ gateway “${gwLabel(g)}” แล้ว`);
   }
 
+  async function makePassword(g) {
+    if (g.mqtt?.hasPassword) {
+      const yes = await confirm({
+        title: `สร้างรหัสผ่าน MQTT ใหม่ให้ “${gwLabel(g)}”?`,
+        message: 'รหัสผ่านเดิมจะใช้ไม่ได้ทันทีที่ gateway เชื่อมต่อครั้งถัดไป ต้องนำรหัสผ่านใหม่ไปใส่ใน Tasmota ของ gateway ตัวนี้ก่อน ไม่เช่นนั้นข้อมูลจะหยุดเข้า',
+        confirmLabel: 'สร้างรหัสผ่านใหม่',
+      });
+      if (!yes) return;
+    }
+    setError(null);
+    try {
+      const d = await apiFetch(`/api/gateways/${g.id}/mqtt-password`, { method: 'POST', body: {} });
+      setSecret({ username: d.username, password: d.password });
+      await reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function addGateway(e) {
+    e.preventDefault();
+    const topic = adding.topic.trim();
+    if (!TOPIC_RE.test(topic)) return setError('Topic ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข _ และ - (ไม่เกิน 64 ตัว ไม่มีช่องว่าง) และต้องตรงกับ Topic ที่ตั้งใน Tasmota');
+    const name = adding.name.trim();
+    if (await call('/api/gateways', { method: 'POST', body: name ? { topic, name } : { topic } }, `เพิ่ม gateway “${name || topic}” แล้ว — กด “สร้างรหัสผ่าน MQTT” ต่อได้เลย`)) setAdding(null);
+  }
+
   async function saveName(e) {
     e.preventDefault();
     const name = editing.name.trim();
@@ -77,11 +135,28 @@ function GatewayCard({ gateways, retired, ok, gwOnline, canEdit, reload }) {
     <Card title="Gateway" ok={ok}>
       <p>ออนไลน์ {gwOnline}/{gateways.length}</p>
       {error && <Notice tone="error">{error}</Notice>}
+      {secret && <SecretPanel secret={secret} onClose={() => setSecret(null)} />}
+      {canEdit && (adding ? (
+        <form onSubmit={addGateway} className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 p-2">
+          <label className="text-xs text-slate-600">Topic ของ gateway
+            <input aria-label="Topic ของ gateway" autoFocus value={adding.topic} maxLength={64} placeholder="เช่น esp32_lab1"
+              onChange={(e) => setAdding({ ...adding, topic: e.target.value })} className="mt-0.5 block rounded border border-slate-300 px-2 py-1 text-sm" />
+          </label>
+          <label className="text-xs text-slate-600">ชื่อเรียก (ไม่บังคับ)
+            <input aria-label="ชื่อเรียก gateway" value={adding.name} maxLength={64} placeholder="เช่น ห้องแล็บ 1"
+              onChange={(e) => setAdding({ ...adding, name: e.target.value })} className="mt-0.5 block rounded border border-slate-300 px-2 py-1 text-sm" />
+          </label>
+          <button type="submit" className={smallBtn}>เพิ่ม</button>
+          <button type="button" className={smallBtn} onClick={() => { setAdding(null); setError(null); }}>ยกเลิก</button>
+        </form>
+      ) : (
+        <div><button type="button" className={smallBtn} onClick={() => setAdding({ topic: '', name: '' })}>เพิ่ม gateway</button></div>
+      ))}
       {gateways.length === 0 && <p>ยังไม่มี gateway ส่งข้อมูลเข้ามา</p>}
       {gateways.length > 0 && (
         <table className="data-table mt-1">
           <thead>
-            <tr><th>ชื่อ / topic</th><th>สถานะ</th><th>เห็นล่าสุด</th>{canEdit && <th><span className="sr-only">การจัดการ</span></th>}</tr>
+            <tr><th>ชื่อ / topic</th><th>สถานะ</th><th>เห็นล่าสุด</th><th>รหัสผ่าน MQTT</th>{canEdit && <th><span className="sr-only">การจัดการ</span></th>}</tr>
           </thead>
           <tbody>
             {gateways.map((g) => (
@@ -109,9 +184,13 @@ function GatewayCard({ gateways, retired, ok, gwOnline, canEdit, reload }) {
                     'ยังไม่เคยส่งข้อมูล'
                   )}
                 </td>
+                <td>{g.mqtt?.hasPassword ? <span title={g.mqtt.setAt ? formatDateTime(g.mqtt.setAt) : undefined}>ตั้งรหัสผ่าน MQTT แล้ว</span> : <span className="text-amber-700">ยังไม่ตั้งรหัสผ่าน MQTT</span>}</td>
                 {canEdit && (
                   <td>
                     <div className="flex flex-wrap gap-1">
+                      <button type="button" className={smallBtn} aria-label={`${g.mqtt?.hasPassword ? 'สร้างรหัสผ่านใหม่' : 'สร้างรหัสผ่าน MQTT'} ${g.topic}`} onClick={() => makePassword(g)}>
+                        {g.mqtt?.hasPassword ? 'สร้างรหัสผ่านใหม่' : 'สร้างรหัสผ่าน MQTT'}
+                      </button>
                       <button type="button" className={smallBtn} aria-label={`ตั้งชื่อ ${g.topic}`} onClick={() => setEditing({ id: g.id, name: gwLabel(g) })}>ตั้งชื่อ</button>
                       <button type="button" className={`${smallBtn} border-red-300 text-red-700`} aria-label={`เลิกใช้ gateway ${g.topic}`} onClick={() => retire(g)}>เลิกใช้ gateway</button>
                     </div>

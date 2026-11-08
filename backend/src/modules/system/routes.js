@@ -29,7 +29,8 @@ export function createSystemRoutes({ db, audit, settings, config, clock, getRunt
     pageSize: db.prepare('PRAGMA page_size'),
     raw24h: db.prepare('SELECT COUNT(*) AS c FROM readings_raw WHERE ts > ?'),
     m1: db.prepare('SELECT COUNT(*) AS c FROM readings_1m'),
-    gateways: db.prepare('SELECT id, topic, name, online, last_seen FROM gateways WHERE retired_at IS NULL ORDER BY id'),
+    gateways: db.prepare(`SELECT g.id, g.topic, g.name, g.online, g.last_seen, c.set_at AS pw_set_at FROM gateways g
+      LEFT JOIN gateway_credentials c ON c.gateway_id = g.id WHERE g.retired_at IS NULL ORDER BY g.id`),
     retired: db.prepare('SELECT id, topic, name, last_seen, retired_at FROM gateways WHERE retired_at IS NOT NULL ORDER BY retired_at DESC, id DESC'),
     gwRule: db.prepare("SELECT params FROM alert_rules WHERE rule_key = 'gateway_offline'"),
   };
@@ -40,9 +41,10 @@ export function createSystemRoutes({ db, audit, settings, config, clock, getRunt
     let afterS = 180;
     try { const p = JSON.parse(q.gwRule.get()?.params ?? '{}'); if (Number.isFinite(p.after_s)) afterS = p.after_s; } catch { /* default */ }
     const now = clock.now();
-    return q.gateways.all().map((g) => {
+    return q.gateways.all().map(({ pw_set_at: pwSetAt, ...g }) => {
       const stale = g.last_seen == null || now - g.last_seen > afterS * 1000;
-      return { ...g, online: Boolean(g.online) && !stale, stale };
+      // only whether an MQTT password exists, never the hash
+      return { ...g, online: Boolean(g.online) && !stale, stale, mqtt: { hasPassword: pwSetAt != null, setAt: pwSetAt ?? null } };
     });
   }
 

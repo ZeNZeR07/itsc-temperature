@@ -9,6 +9,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = path.join(ROOT, 'e2e', '.tmp');
 const PORT = 3999;
 const MQTT_PORT = 1884;
+// The e2e broker runs with username/password + ACL on (the same code path as production). Fixed test-only credentials.
+const MQTT_BACKEND = { user: 'e2e_backend', password: 'e2e-backend-mqtt-pass' };
+const SIM_GW_PASSWORD = 'e2e-sim-gw-mqtt-pass';
 const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const imp = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
 
@@ -70,6 +73,7 @@ async function seed(dbPath) {
     // Bind the 3 simulator sensors to room 1 (seeded by the migration) along its centre line.
     const devices = createDevicesRepo(db, { clock: systemClock });
     const gw = devices.touchGateway('sim_gw');
+    devices.setGatewayMqttPassword(gw.id, SIM_GW_PASSWORD);
     const macs = ['a4c1384167e1', 'a4c138ea7953', 'a4c138000003'];
     const xs = [6, 12, 18];
     const sensors = macs.map((mac, i) => {
@@ -99,7 +103,12 @@ export default async function globalSetup() {
     execFileSync(npmCmd, ['run', 'build', '-w', 'frontend'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
   }
 
-  start('broker', process.execPath, ['simulator/src/broker.js'], { MQTT_PORT: String(MQTT_PORT) });
+  start('broker', process.execPath, ['simulator/src/broker.js'], {
+    MQTT_PORT: String(MQTT_PORT),
+    MQTT_AUTH_DB: path.join(TMP, 'itsc.sqlite'),
+    MQTT_AUTH_BACKEND_USER: MQTT_BACKEND.user,
+    MQTT_AUTH_BACKEND_PASSWORD: MQTT_BACKEND.password,
+  });
   await new Promise((r) => setTimeout(r, 1000));
   start('backend', process.execPath, ['backend/src/server.js'], {
     NODE_ENV: 'production',
@@ -109,12 +118,15 @@ export default async function globalSetup() {
     DB_PATH: path.join(TMP, 'itsc.sqlite'),
     DATA_DIR: path.join(TMP, 'data'),
     MQTT_URL: `mqtt://127.0.0.1:${MQTT_PORT}`,
+    MQTT_USERNAME: MQTT_BACKEND.user,
+    MQTT_PASSWORD: MQTT_BACKEND.password,
     LOG_LEVEL: 'warn',
   });
   try {
     await waitFor(async () => (await fetch(`${BASE_URL}/api/health`)).ok, 'backend /api/health');
     start('simulator', process.execPath, [
       'simulator/src/index.js', '--url', `mqtt://127.0.0.1:${MQTT_PORT}`, '--gateway', 'sim_gw', '--scenario', 'normal', '--interval', '2',
+      '--username', 'sim_gw', '--password', SIM_GW_PASSWORD,
     ]);
 
     // Log in once per role; tests reuse the stored cookies (login endpoint is rate limited).

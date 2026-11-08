@@ -99,3 +99,57 @@ test('a sensor pre-registered by the admin (POST /api/sensors) receives the data
   expect(devices.getSensor(pre.id)).toMatchObject({ name: 'โต๊ะกลาง', room_id: 1, state: 'active' });
   expect(devices.getSensor(pre.id).gateway_id).toBeTypeOf('number');
 });
+
+const payload = (mac, temp, rssi, extra = {}) => JSON.stringify({ [`MI_${mac.toUpperCase()}`]: { mac, Temperature: temp, Humidity: 50, Battery: 90, RSSI: rssi, ...extra } });
+
+test('the same sensor heard by two gateways counts once, and both gateways are remembered with their RSSI', async () => {
+  await pub.publishAsync('tele/gw_1/SENSOR', payload('a4c1384167e1', 24.5, -80));
+  await vi.waitFor(() => expect(events.reading).toHaveLength(1));
+  await pub.publishAsync('tele/gw_2/SENSOR', payload('a4c1384167e1', 24.5, -60));
+  await vi.waitFor(() => expect(ingest.status().received).toBe(2));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(events.reading).toHaveLength(1);
+  expect(ingest.status()).toMatchObject({ received: 2, duplicates: 1 });
+  const sensor = devices.getSensorByMac('a4c1384167e1');
+  const heard = devices.listSensorGateways(sensor.id);
+  expect(heard.map((h) => [h.topic, h.rssi]).sort()).toEqual([['gw_1', -80], ['gw_2', -60]]);
+  // the sensor is attributed to the gateway with the stronger signal, although it spoke second
+  expect(heard.find((h) => h.used).topic).toBe('gw_2');
+});
+
+test('the other gateway reporting a CHANGED value is a new reading', async () => {
+  await pub.publishAsync('tele/gw_1/SENSOR', payload('a4c1384167e1', 24.5, -80));
+  await vi.waitFor(() => expect(events.reading).toHaveLength(1));
+  await pub.publishAsync('tele/gw_2/SENSOR', payload('a4c1384167e1', 24.6, -60));
+  await vi.waitFor(() => expect(events.reading).toHaveLength(2));
+  expect(events.reading[1].temp_raw).toBe(24.6);
+});
+
+test('a stale value repeated by the same gateway inside the window is dropped; after the window it counts again', async () => {
+  await ingest.stop(); // use a service with a controllable clock instead of the shared one
+  let t = 1_000_000;
+  const ing = createIngestService({ config: { mqttUrl: url }, devices, bus, clock: { now: () => t }, logger: silent });
+  await ing.start();
+  try {
+    await pub.publishAsync('tele/gw_9/SENSOR', payload('a4c138000009', 22, -70));
+    await vi.waitFor(() => expect(events.reading).toHaveLength(1));
+    t += 5000;
+    await pub.publishAsync('tele/gw_9/SENSOR', payload('a4c138000009', 22, -70));
+    await vi.waitFor(() => expect(ing.status().duplicates).toBe(1));
+    t += 30_000;
+    await pub.publishAsync('tele/gw_9/SENSOR', payload('a4c138000009', 22, -70));
+    await vi.waitFor(() => expect(events.reading).toHaveLength(2));
+    expect(ing.status().duplicates).toBe(1);
+  } finally {
+    await ing.stop();
+  }
+});
+
+test('MQTT credentials from the config are used to connect (a broker that demands them refuses without)', async () => {
+  const seen = [];
+  const fakeConnect = (u, opts) => { seen.push(opts); return { on() {}, subscribe() {}, end(_f, _o, cb) { cb?.(); } }; };
+  const ing = createIngestService({ config: { mqttUrl: url, mqttUsername: 'backend', mqttPassword: 'pw' }, devices, bus, clock: systemClock, logger: silent, mqttConnect: fakeConnect });
+  ing.start();
+  expect(seen[0]).toMatchObject({ username: 'backend', password: 'pw' });
+  await ing.stop();
+});

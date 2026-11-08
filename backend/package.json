@@ -10,7 +10,8 @@
     "test": "vitest run",
     "dev": "node --import ./src/load-env.js --watch-path=./src src/server.js",
     "start": "node --import ./src/load-env.js src/server.js",
-    "create-admin": "node src/cli/createAdmin.js"
+    "create-admin": "node src/cli/createAdmin.js",
+    "export-mqtt": "node --import ./src/load-env.js src/cli/exportMqtt.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

@@ -43,7 +43,7 @@ test('ensureSensor creates unassigned, never overwrites admin name', () => {
   const second = repo.ensureSensor({ mac: 'a4c1384167e1', gatewayId: gw2.id, label: 'OTHER' });
   expect(second.id).toBe(first.id);
   expect(second.name).toBe('โต๊ะกลาง');
-  expect(second.gateway_id).toBe(gw2.id);
+  expect(second.gateway_id).toBe(gw.id); // stays with the first gateway; noteHeard() moves it only when another gateway is clearly closer
 });
 
 test('ensureSensor twice with different labels keeps first label', () => {

@@ -21,6 +21,8 @@ const ACTION_LABEL = {
   'devices.sensor.update': 'แก้ไขเซนเซอร์ (รวมปิด/เปิดใช้งานชั่วคราว)',
   'devices.sensor.delete': 'ลบเซนเซอร์',
   'devices.sensor.restore': 'เพิ่มเซนเซอร์เดิมกลับเข้ามา (กู้คืน)',
+  'devices.gateway.create': 'เพิ่ม gateway',
+  'devices.gateway.mqtt_password': 'สร้างรหัสผ่าน MQTT ของ gateway',
   'devices.gateway.rename': 'ตั้งชื่อ gateway',
   'devices.gateway.retire': 'เลิกใช้ gateway',
   'devices.gateway.restore': 'นำ gateway กลับมาใช้',

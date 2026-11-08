@@ -98,7 +98,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
     settings, queue: notifierQueue, config, audit, getSender: () => notifierSender, requireAuth, requireRole,
   }));
   api.use(createReadingsRoutes({ readings, requireAuth, requireRole }));
-  api.use(createDevicesRoutes({ devices, roomArchive, lifecycle, audit, requireAuth, requireRole }));
+  api.use(createDevicesRoutes({ devices, roomArchive, lifecycle, audit, requireAuth, requireRole, mqttUsername: config.mqttUsername }));
   api.use('/calibration', createCalibrationRoutes({ calibration, readings, audit, requireAuth, requireRole }));
   api.use(createReportsRoutes({ readings, devices, audit, requireAuth, requireRole, db, settings, clock, timezone: config.timezone }));
   api.use(createFloorplanRoutes({ devices, audit, config, requireAuth, requireRole }));

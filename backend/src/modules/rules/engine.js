@@ -184,7 +184,8 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
         apply('low_battery', 'sensor', sensor.id, lowBattery, { battery: b ? b.battery : null }, rules.battery.params, ctx, detail);
       }
     }
-    for (const gw of devices.listGateways()) evaluateGateway(gw, now); // retired gateways are not listed
+    // retired gateways are not listed; one the admin added but that never connected (last_seen NULL) is still being installed
+    for (const gw of devices.listGateways()) if (gw.last_seen != null) evaluateGateway(gw, now);
   }
 
   return {

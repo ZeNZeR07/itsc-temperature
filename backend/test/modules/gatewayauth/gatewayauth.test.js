@@ -1,0 +1,94 @@
+import { test, expect } from 'vitest';
+import { hashMqttPassword, verifyMqttPassword, generateMqttPassword } from '../../../src/modules/gatewayauth/password.js';
+import { canPublish, canSubscribe } from '../../../src/modules/gatewayauth/acl.js';
+import { createMqttAuthenticator } from '../../../src/modules/gatewayauth/authenticator.js';
+import { renderMosquittoFiles } from '../../../src/modules/gatewayauth/export.js';
+
+test('generateMqttPassword is long, url-safe and unique', () => {
+  const a = generateMqttPassword();
+  const b = generateMqttPassword();
+  expect(a).toMatch(/^[A-Za-z0-9_-]{24,}$/);
+  expect(a).not.toBe(b);
+});
+
+test('hash is salted, mosquitto-style ($7$) and verifies only the right password', () => {
+  const h1 = hashMqttPassword('s3cret-pass');
+  const h2 = hashMqttPassword('s3cret-pass');
+  expect(h1).toMatch(/^\$7\$101\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/);
+  expect(h1).not.toBe(h2);
+  expect(h1).not.toContain('s3cret-pass');
+  expect(verifyMqttPassword('s3cret-pass', h1)).toBe(true);
+  expect(verifyMqttPassword('s3cret-pasS', h1)).toBe(false);
+  expect(verifyMqttPassword('', h1)).toBe(false);
+});
+
+test('verify never throws on a malformed hash', () => {
+  for (const bad of [null, undefined, '', 'plain', '$7$101$$', '$6$1$a$b', '$7$x$a$b']) expect(verifyMqttPassword('x', bad)).toBe(false);
+});
+
+const gw = { kind: 'gateway', name: 'esp32_lab1' };
+const backend = { kind: 'backend', name: 'backend' };
+
+test('a gateway may publish only under tele/<its own name>/', () => {
+  expect(canPublish(gw, 'tele/esp32_lab1/SENSOR')).toBe(true);
+  expect(canPublish(gw, 'tele/esp32_lab1/LWT')).toBe(true);
+  expect(canPublish(gw, 'tele/esp32_lab2/SENSOR')).toBe(false); // another gateway's topic
+  expect(canPublish(gw, 'tele/esp32_lab1')).toBe(false); // no sub-topic
+  expect(canPublish(gw, 'tele/esp32_lab10/SENSOR')).toBe(false); // prefix trick
+  expect(canPublish(gw, 'tele/esp32_lab1/../esp32_lab2/SENSOR')).toBe(false);
+  expect(canPublish(gw, 'cmnd/esp32_lab1/POWER')).toBe(false);
+  expect(canPublish(gw, 'stat/esp32_lab1/RESULT')).toBe(false);
+  expect(canPublish(gw, '$SYS/x')).toBe(false);
+});
+
+test('a gateway may read only its own cmnd/ topics; the backend reads tele/ and publishes nothing', () => {
+  expect(canSubscribe(gw, 'cmnd/esp32_lab1/#')).toBe(true);
+  expect(canSubscribe(gw, 'cmnd/esp32_lab1/POWER')).toBe(true);
+  expect(canSubscribe(gw, 'cmnd/esp32_lab2/#')).toBe(false);
+  expect(canSubscribe(gw, 'cmnd/+/#')).toBe(false);
+  expect(canSubscribe(gw, '#')).toBe(false);
+  expect(canSubscribe(gw, 'tele/#')).toBe(false);
+  expect(canSubscribe(backend, 'tele/+/SENSOR')).toBe(true);
+  expect(canSubscribe(backend, 'tele/#')).toBe(true);
+  expect(canSubscribe(backend, '#')).toBe(false);
+  expect(canSubscribe(backend, 'cmnd/#')).toBe(false);
+  expect(canPublish(backend, 'tele/esp32_lab1/SENSOR')).toBe(false);
+  expect(canPublish(null, 'tele/x/SENSOR')).toBe(false);
+  expect(canSubscribe(null, 'tele/#')).toBe(false);
+});
+
+function auth(over = {}) {
+  const hashes = { esp32_lab1: hashMqttPassword('gw-pass') };
+  return createMqttAuthenticator({ lookupHash: (u) => hashes[u] ?? null, backend: { username: 'backend', password: 'be-pass' }, ...over });
+}
+
+test('authenticate: right gateway password and backend password pass; everything else is refused', () => {
+  const a = auth();
+  expect(a.authenticate('esp32_lab1', 'gw-pass')).toEqual({ kind: 'gateway', name: 'esp32_lab1' });
+  expect(a.authenticate('backend', 'be-pass')).toEqual({ kind: 'backend', name: 'backend' });
+  expect(a.authenticate('esp32_lab1', 'nope')).toBeNull();
+  expect(a.authenticate('esp32_lab1', Buffer.from('gw-pass'))).toEqual({ kind: 'gateway', name: 'esp32_lab1' });
+  expect(a.authenticate('backend', 'gw-pass')).toBeNull();
+  expect(a.authenticate('unknown', 'gw-pass')).toBeNull(); // gateway without a password
+  expect(a.authenticate(undefined, undefined)).toBeNull();
+  expect(a.authenticate('esp32_lab1', undefined)).toBeNull();
+  expect(a.authenticate('../x', 'gw-pass')).toBeNull();
+});
+
+test('the backend name always uses the configured password, never a gateway row', () => {
+  const rowForBackend = (u) => (u === 'backend' ? hashMqttPassword('x') : null);
+  expect(auth({ backend: null, lookupHash: rowForBackend }).authenticate('backend', 'x')).toEqual({ kind: 'gateway', name: 'backend' });
+  expect(auth({ lookupHash: rowForBackend }).authenticate('backend', 'x')).toBeNull();
+});
+
+test('renderMosquittoFiles: passwd lines with hashes and an acl with the backend + %u patterns', () => {
+  const { passwd, acl } = renderMosquittoFiles({
+    gateways: [{ topic: 'esp32_lab1', hash: '$7$101$c2FsdA==$aGFzaA==' }, { topic: 'esp32_lab2', hash: null }],
+    backendUser: 'backend',
+  });
+  expect(passwd).toBe('esp32_lab1:$7$101$c2FsdA==$aGFzaA==\n');
+  expect(acl).toContain('user backend');
+  expect(acl).toContain('topic read tele/#');
+  expect(acl).toContain('pattern write tele/%u/#');
+  expect(acl).toContain('pattern read cmnd/%u/#');
+});

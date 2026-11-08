@@ -1,9 +1,14 @@
 import { resolveAcKind, refitWallAc } from './acKind.js';
 import { validateHours } from './hours.js';
+import { hashMqttPassword } from '../gatewayauth/password.js';
 
 const GATEWAY_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const ROOM_COLS = ['name', 'site', 'width_m', 'depth_m', 'height_m', 'plan2d_path', 'model3d_path'];
 // Legacy single open/close time (migration 004 moved it to room_hours); kept in the table, never read or returned.
+// A sensor heard by several gateways belongs (sensors.gateway_id) to the one with the best RSSI among those that heard it in the
+// last HEARD_WINDOW_MS; it only changes hands when another gateway is clearly better (RSSI jitters by a few dB per packet).
+const HEARD_WINDOW_MS = 10 * 60_000;
+const SWITCH_MARGIN_DB = 6;
 const LEGACY_ROOM_COLS = ['open_time', 'close_time', 'open_days'];
 
 function patchSql(table, allowed, patch) {
@@ -21,6 +26,18 @@ export function createDevicesRepo(db, { clock }) {
     gwList: db.prepare('SELECT * FROM gateways WHERE retired_at IS NULL ORDER BY id'),
     gwListRetired: db.prepare('SELECT * FROM gateways WHERE retired_at IS NOT NULL ORDER BY retired_at DESC, id DESC'),
     gwById: db.prepare('SELECT * FROM gateways WHERE id = ?'),
+    gwCreate: db.prepare('INSERT INTO gateways(topic, name, online, last_seen) VALUES (?, ?, 0, NULL)'),
+    credGet: db.prepare('SELECT password_hash, set_at FROM gateway_credentials WHERE gateway_id = ?'),
+    credHashByTopic: db.prepare('SELECT c.password_hash AS hash FROM gateway_credentials c JOIN gateways g ON g.id = c.gateway_id WHERE g.topic = ?'),
+    credSet: db.prepare(`INSERT INTO gateway_credentials(gateway_id, password_hash, set_at) VALUES (?, ?, ?)
+      ON CONFLICT(gateway_id) DO UPDATE SET password_hash = excluded.password_hash, set_at = excluded.set_at`),
+    credList: db.prepare(`SELECT g.id, g.topic, c.password_hash AS hash, c.set_at FROM gateways g
+      LEFT JOIN gateway_credentials c ON c.gateway_id = g.id ORDER BY g.id`),
+    heardUpsert: db.prepare(`INSERT INTO sensor_gateways(sensor_id, gateway_id, rssi, last_seen) VALUES (?, ?, ?, ?)
+      ON CONFLICT(sensor_id, gateway_id) DO UPDATE SET rssi = excluded.rssi, last_seen = excluded.last_seen`),
+    heardRecent: db.prepare('SELECT gateway_id, rssi, last_seen FROM sensor_gateways WHERE sensor_id = ? AND last_seen >= ?'),
+    heardList: db.prepare(`SELECT sg.gateway_id AS gatewayId, g.topic, g.name, sg.rssi, sg.last_seen AS lastSeen
+      FROM sensor_gateways sg JOIN gateways g ON g.id = sg.gateway_id WHERE sg.sensor_id = ? ORDER BY sg.last_seen DESC, sg.gateway_id`),
     gwRename: db.prepare('UPDATE gateways SET name = ? WHERE id = ?'),
     gwRetire: db.prepare('UPDATE gateways SET retired_at = ? WHERE id = ?'),
     gwRevive: db.prepare('UPDATE gateways SET retired_at = NULL WHERE id = ?'),
@@ -97,6 +114,47 @@ export function createDevicesRepo(db, { clock }) {
   return {
     // Any message from a gateway proves it is alive. A retired gateway that talks again is put back in use (`revived: true` on the
     // returned row, once) unless the caller passes revive:false (an LWT "Offline" must not bring it back; it is left untouched).
+    // Admin adds a gateway before it is installed (so its MQTT password exists before it first connects). Not online, never seen.
+    createGateway({ topic, name }) {
+      if (typeof topic !== 'string' || !GATEWAY_RE.test(topic)) throw new Error('invalid_gateway');
+      if (q.gwByTopic.get(topic)) throw new Error('gateway_exists');
+      q.gwCreate.run(topic, name?.trim() || topic);
+      return q.gwByTopic.get(topic);
+    },
+    // MQTT password of a gateway: only the salted hash is stored (gateway_credentials), and no gateway row ever carries it.
+    setGatewayMqttPassword(id, password) {
+      if (!q.gwById.get(id)) throw new Error('not_found');
+      const setAt = clock.now();
+      q.credSet.run(id, hashMqttPassword(password), setAt);
+      return { setAt };
+    },
+    getGatewayMqttInfo(id) {
+      const c = q.credGet.get(id);
+      return { hasPassword: Boolean(c), setAt: c?.set_at ?? null };
+    },
+    getMqttHashByTopic: (topic) => q.credHashByTopic.get(topic)?.hash ?? null,
+    // Every gateway (retired too) with its hash or null, for the Mosquitto passwd export.
+    listGatewayMqtt: () => q.credList.all().map((r) => ({ id: r.id, topic: r.topic, hash: r.hash ?? null, setAt: r.set_at ?? null })),
+
+    // A gateway heard this sensor (even when its reading was a duplicate of another gateway's): remember its RSSI and
+    // re-pick the gateway that "owns" the sensor.
+    noteHeard({ sensorId, gatewayId, rssi = null, ts }) {
+      q.heardUpsert.run(sensorId, gatewayId, rssi, ts);
+      const rows = q.heardRecent.all(sensorId, ts - HEARD_WINDOW_MS);
+      const score = (r) => (r.rssi == null ? -Infinity : r.rssi);
+      const cur = getSensor(sensorId);
+      const current = rows.find((r) => r.gateway_id === cur?.gateway_id);
+      let best = rows[0];
+      for (const r of rows) if (score(r) > score(best) || (score(r) === score(best) && r.last_seen < best.last_seen && score(r) !== -Infinity)) best = r;
+      // no RSSI anywhere: keep the first (current) one while it is still being heard
+      if (current && (score(best) - score(current) < SWITCH_MARGIN_DB || score(best) === -Infinity)) best = current;
+      if (best.gateway_id !== cur?.gateway_id) q.sensorGw.run(best.gateway_id, sensorId);
+    },
+    listSensorGateways(sensorId) {
+      const owner = getSensor(sensorId)?.gateway_id;
+      return q.heardList.all(sensorId).map((r) => ({ ...r, used: r.gatewayId === owner }));
+    },
+
     touchGateway(topic, { revive = true } = {}) {
       if (typeof topic !== 'string' || !GATEWAY_RE.test(topic)) throw new Error('invalid_gateway');
       const now = clock.now();
@@ -140,7 +198,8 @@ export function createDevicesRepo(db, { clock }) {
     ensureSensor({ mac, gatewayId, label }) {
       const existing = q.sensorByMac.get(mac);
       if (existing) {
-        if (existing.gateway_id !== gatewayId) q.sensorGw.run(gatewayId, existing.id);
+        // only a sensor without a gateway adopts this one; afterwards noteHeard() decides (so two gateways do not flip it back and forth)
+        if (existing.gateway_id == null) q.sensorGw.run(gatewayId, existing.id);
         return getSensor(existing.id);
       }
       const info = q.sensorInsert.run(mac, label ?? mac, gatewayId);
