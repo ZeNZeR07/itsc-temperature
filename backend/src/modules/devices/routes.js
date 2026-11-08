@@ -64,6 +64,7 @@ const sceneFields = {
   model3d_rotation_y: z.number().min(-360).max(360).optional(),
   model3d_offset_x: z.number().min(-1000).max(1000).optional(),
   model3d_offset_z: z.number().min(-1000).max(1000).optional(),
+  model3d_offset_y: z.number().min(-1000).max(1000).optional(),
 };
 const roomPatch = z.strictObject({
   ...Object.fromEntries(Object.entries(roomFields).map(([k, v]) => [k, v.optional()])),

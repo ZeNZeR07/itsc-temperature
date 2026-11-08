@@ -54,7 +54,7 @@ test('admin deletes a sensor from its detail page (danger zone) by typing its na
   // the list has no delete button
   await expect(row.getByRole('button', { name: /ลบเซนเซอร์/ })).toHaveCount(0);
   await row.getByRole('link', { name: GONE, exact: true }).click();
-  const zone = page.getByRole('region', { name: 'โซนอันตราย' });
+  const zone = page.getByRole('region', { name: 'ลบเซนเซอร์' });
   await zone.getByRole('button', { name: `ลบเซนเซอร์ ${GONE}` }).click();
   const dialog = page.getByRole('dialog');
   const confirm = dialog.getByRole('button', { name: 'ยืนยันลบเซนเซอร์' });

@@ -1,11 +1,13 @@
 import { test, expect, describe, vi, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import {
-  CONVERT_ERROR_TEXT, IFRAME_SANDBOX, buildSrcdoc, glbBounds, modelOffsetFor, renderSceneJson, sceneJsonToGlb, withoutUnloadable,
+  CONVERT_ERROR_TEXT, EXTERNAL_TEXTURE_TEXT, IFRAME_SANDBOX, buildSrcdoc, glbBounds, hasExternalImages, modelOffsetFor, renderSceneJson, sceneJsonToGlb, withoutUnloadable,
 } from './htmlToGlb.js';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   document.body.innerHTML = '';
 });
@@ -121,6 +123,34 @@ describe('sceneJsonToGlb', () => {
   });
 });
 
+describe('external textures', () => {
+  // jsdom never loads images, so the loader is replaced by one that returns a small scene (the export step is what is under test)
+  const withExternal = (url) => {
+    const sc = new THREE.Scene();
+    sc.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff })));
+    vi.spyOn(THREE.ObjectLoader.prototype, 'parseAsync').mockResolvedValue(sc);
+    return { images: [{ uuid: 'i1', url }] };
+  };
+  test('hasExternalImages: http(s)/relative urls count, embedded data: urls do not', () => {
+    expect(hasExternalImages({ images: [{ url: 'https://x.test/a.jpg' }] })).toBe(true);
+    expect(hasExternalImages({ images: [{ url: 'textures/a.jpg' }] })).toBe(true);
+    expect(hasExternalImages({ images: [{ url: 'data:image/png;base64,AAAA' }] })).toBe(false);
+    expect(hasExternalImages({})).toBe(false);
+  });
+  test('an export failure with an outside image says so clearly', async () => {
+    vi.spyOn(GLTFExporter.prototype, 'parse').mockImplementation((_s, _ok, fail) => fail(new Error('tainted')));
+    await expect(sceneJsonToGlb(withExternal('https://x.test/a.jpg'))).rejects.toMatchObject({
+      reason: 'external_textures',
+      thai: EXTERNAL_TEXTURE_TEXT,
+    });
+    expect(EXTERNAL_TEXTURE_TEXT).toBe('ไฟล์ใช้รูปจากภายนอก — ใส่รูปไว้ในไฟล์หรือใช้ .glb');
+  });
+  test('an export failure without outside images keeps the generic message', async () => {
+    vi.spyOn(GLTFExporter.prototype, 'parse').mockImplementation((_s, _ok, fail) => fail(new Error('boom')));
+    await expect(sceneJsonToGlb(withExternal('data:image/png;base64,AAAA'))).rejects.toMatchObject({ reason: 'export_failed' });
+  });
+});
+
 describe('scene JSON from other three.js versions', () => {
   // three r128 writes EdgesGeometry as just { uuid, type } (no parameters, no data): r187's ObjectLoader cannot rebuild it
   const json = () => {
@@ -156,8 +186,8 @@ describe('scene JSON from other three.js versions', () => {
 
 describe('modelOffsetFor', () => {
   test('moves the min corner to x 0, z 0 (rounded to cm)', () => {
-    expect(modelOffsetFor({ min: { x: -11.94, z: -3.155 } })).toEqual({ offset_x: 11.94, offset_z: 3.155 });
-    expect(modelOffsetFor({ min: { x: 2.5, z: 0 } })).toEqual({ offset_x: -2.5, offset_z: 0 });
-    expect(modelOffsetFor(null)).toEqual({ offset_x: 0, offset_z: 0 });
+    expect(modelOffsetFor({ min: { x: -11.94, z: -3.155 } })).toEqual({ offset_x: 11.94, offset_y: 0, offset_z: 3.155 });
+    expect(modelOffsetFor({ min: { x: 2.5, z: 0 } })).toEqual({ offset_x: -2.5, offset_y: 0, offset_z: 0 });
+    expect(modelOffsetFor(null)).toEqual({ offset_x: 0, offset_y: 0, offset_z: 0 });
   });
 });

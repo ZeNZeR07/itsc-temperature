@@ -141,10 +141,15 @@ test('detail page: the place button says ย้ายบนผัง once the se
   expect(await screen.findByRole('link', { name: 'วางบนผัง' })).toBeInTheDocument();
 });
 
+test('detail page shows the offset label in Thai', async () => {
+  renderAt('/admin/sensors/2');
+  expect(await screen.findByText('ค่าชดเชย (offset)')).toBeInTheDocument();
+});
+
 test('delete: only on the detail page, in the danger zone; the confirm button stays disabled until the exact name is typed', async () => {
   const user = userEvent.setup();
   renderAt('/admin/sensors/2');
-  const zone = await screen.findByRole('region', { name: 'โซนอันตราย' });
+  const zone = await screen.findByRole('region', { name: 'ลบเซนเซอร์' });
   expect(within(zone).getByText(DELETE_HELP)).toBeInTheDocument();
   await user.click(within(zone).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
   const dlg = screen.getByRole('dialog');
@@ -178,8 +183,9 @@ test('sensor detail page: switch section + a separate danger zone; deleting retu
   const sw = await screen.findByRole('region', { name: 'เปิด/ปิดใช้เซนเซอร์' });
   expect(within(sw).getByText(DISABLE_HELP)).toBeInTheDocument();
   expect(within(sw).queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
-  const zone = screen.getByRole('region', { name: 'โซนอันตราย' });
-  expect(within(zone).getByRole('heading', { name: 'โซนอันตราย' })).toBeInTheDocument();
+  const zone = screen.getByRole('region', { name: 'ลบเซนเซอร์' });
+  expect(within(zone).getByRole('heading', { name: 'ลบเซนเซอร์' })).toBeInTheDocument();
+  expect(screen.queryByText('โซนอันตราย')).not.toBeInTheDocument(); // the heading is the action, not a generic label
   await user.click(within(zone).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
   await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'โต๊ะกลาง{Enter}');
   // Enter in the confirmation must not submit the rename form
@@ -231,7 +237,7 @@ test('staff / viewer see no disable, enable or delete buttons on the list or the
     const second = renderAt('/admin/sensors/2');
     await screen.findByRole('heading', { name: 'โต๊ะกลาง' });
     expect(screen.queryByRole('button', { name: /ปิดใช้ชั่วคราว|เปิดใช้|ลบเซนเซอร์/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'โซนอันตราย' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'ลบเซนเซอร์' })).not.toBeInTheDocument();
     second.unmount();
   }
   expect(writes()).toEqual([]);
@@ -244,7 +250,7 @@ test('gateways page: admin deletes a gateway only after typing its name; there i
   expect(within(card).queryByRole('button', { name: /ตั้งชื่อ/ })).toBeNull(); // renaming is on the gateway's own page
   // delete: the dialog says it cannot be undone and asks for the name
   await user.click(within(card).getByRole('button', { name: 'เมนูเพิ่มเติม gw_floor2' }));
-  await user.click(within(card).getByRole('menuitem', { name: 'ลบ gateway' }));
+  await user.click(screen.getByRole('menuitem', { name: 'ลบ gateway' }));
   const dlg = screen.getByRole('dialog');
   expect(dlg).toHaveTextContent('เรียกคืนไม่ได้');
   expect(dlg).toHaveTextContent('ปิดอัตโนมัติ');
@@ -255,7 +261,7 @@ test('gateways page: admin deletes a gateway only after typing its name; there i
   await user.click(within(dlg).getByRole('button', { name: 'ยกเลิก' }));
   expect(writes()).toHaveLength(0);
   await user.click(within(card).getByRole('button', { name: 'เมนูเพิ่มเติม gw_floor2' }));
-  await user.click(within(card).getByRole('menuitem', { name: 'ลบ gateway' }));
+  await user.click(screen.getByRole('menuitem', { name: 'ลบ gateway' }));
   const dlg2 = screen.getByRole('dialog');
   await user.type(within(dlg2).getByLabelText('พิมพ์ชื่อ gateway เพื่อยืนยัน'), 'ชั้น 2');
   await user.click(within(dlg2).getByRole('button', { name: 'ยืนยันลบ gateway' }));

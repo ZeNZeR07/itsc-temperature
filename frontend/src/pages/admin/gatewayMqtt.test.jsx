@@ -77,7 +77,7 @@ test('gateway card shows whether each gateway has an MQTT password', async () =>
 // one name for the action on every row, whether or not the gateway already has a password (the dialog says what happens to the old one)
 async function openPasswordAction(user, card, topic) {
   await user.click(within(card).getByRole('button', { name: `เมนูเพิ่มเติม ${topic}` }));
-  await user.click(within(card).getByRole('menuitem', { name: 'สร้างรหัสผ่าน MQTT' }));
+  await user.click(screen.getByRole('menuitem', { name: 'สร้างรหัสผ่าน MQTT' }));
 }
 
 test('admin creates an MQTT password: shown once with a copy button, gone after closing; nothing else is stored in the page', async () => {

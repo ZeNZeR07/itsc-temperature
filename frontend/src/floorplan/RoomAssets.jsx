@@ -1,6 +1,6 @@
 // Admin controls for the room's files: 2D plan image (upload / delete) and the 3D model (upload .glb or a
 // three.js .html converted in this browser, delete, and the alignment fields that feed the draft).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api.js';
 import {
   KINDS, checkModelFile, checkPlanFile, isHtmlModel, postRoomFile, uploadErrorMessage,
@@ -12,11 +12,15 @@ export const CONVERTING_TEXT = 'กำลังแปลงโมเดล 3D…
 const DELETE_PLAN_CONFIRM = 'ลบรูปผังนี้? ตำแหน่งแอร์/เซนเซอร์ยังอยู่';
 const DELETE_MODEL_CONFIRM = 'ลบโมเดล 3D นี้? ห้องจะกลับไปใช้ฉากพื้นฐาน';
 
+export const REPLACE_MODEL_CONFIRM = 'โมเดลเดิมมีการปรับตำแหน่งที่ยังไม่บันทึก — อัปโหลดโมเดลใหม่จะทิ้งค่าที่ปรับไว้นั้น ทำต่อหรือไม่?';
+export const REALIGN_LABEL = 'จัดให้อยู่มุม 0,0 อีกครั้ง';
+
 const FIELDS = [
   ['scale', 'ขนาด', 0.1],
   ['rotation_y', 'หมุน (องศา)', 5],
   ['offset_x', 'เลื่อน X (ม.)', 0.1],
   ['offset_z', 'เลื่อน Y (ม.)', 0.1],
+  ['offset_y', 'ยก/ลดความสูง (ม.)', 0.1],
 ];
 
 // A number box that keeps what is being typed ("1.", "-") and only reports complete, acceptable numbers.
@@ -45,11 +49,13 @@ function NumberField({ field, label, value, step, onChange }) {
 }
 
 export default function RoomAssets({
-  room, viewRoom, mode, disabled, setBusy, clearMessages, onError, onNotice, reloadRooms, onModelChange, onModelFresh, onModelGone,
+  room, viewRoom, mode, disabled, setBusy, clearMessages, onError, onNotice, reloadRooms, onModelChange, onModelFresh, onModelGone, hasUnsavedModel,
 }) {
-  async function run(kind, task) {
+  const boundsRef = useRef(null); // { path, bounds } of the model uploaded in this page, so re-aligning needs no download
+
+  async function run(kind, task, progress = 'กำลังอัปโหลด…') {
     clearMessages();
-    setBusy('');
+    setBusy(progress);
     try {
       await task();
     } catch (err) {
@@ -83,7 +89,7 @@ export default function RoomAssets({
       await apiFetch(`/api/rooms/${room.id}/plan2d`, { method: 'DELETE' });
       await reloadRooms();
       onNotice('ลบรูปผังแล้ว');
-    });
+    }, 'กำลังลบ…');
   }
 
   function uploadModel(e) {
@@ -92,6 +98,7 @@ export default function RoomAssets({
     if (!file) return;
     const bad = checkModelFile(file);
     if (bad) return refuse(bad);
+    if (hasUnsavedModel && !window.confirm(REPLACE_MODEL_CONFIRM)) return undefined;
     return run('model3d', async () => {
       // three.js is only loaded here, when someone actually uploads a model
       const conv = await import('./htmlToGlb.js');
@@ -111,7 +118,9 @@ export default function RoomAssets({
       setBusy('กำลังอัปโหลดโมเดล 3D…');
       await postRoomFile(room.id, 'model3d', blob, name);
       const fresh = (await reloadRooms()).find((r) => r.id === room.id);
-      onModelFresh(fresh, { scale: 1, rotation_y: 0, ...modelOffsetFor(bounds) });
+      boundsRef.current = { path: fresh?.model3d_path, bounds };
+      // the new model starts at scale 1 / rotation 0, so that is what its offsets are computed for
+      onModelFresh(fresh, { scale: 1, rotation_y: 0, ...modelOffsetFor(bounds, { scale: 1, rotation_y: 0 }) });
       onNotice('อัปโหลดโมเดล 3D แล้ว');
     });
   }
@@ -123,7 +132,24 @@ export default function RoomAssets({
       onModelGone();
       await reloadRooms();
       onNotice('ลบโมเดล 3D แล้ว');
-    });
+    }, 'กำลังลบ…');
+  }
+
+  // Puts the model's min x/z corner back at 0,0 and its lowest point on the floor for the CURRENT scale and rotation (a draft edit).
+  function realign() {
+    return run('model3d', async () => {
+      let bounds = boundsRef.current?.path === room.model3d_path ? boundsRef.current.bounds : undefined;
+      if (bounds === undefined) {
+        const conv = await import('./htmlToGlb.js');
+        const r = await fetch(`/api/rooms/${room.id}/model3d?v=${encodeURIComponent(room.model3d_path)}`, { credentials: 'same-origin' });
+        if (!r.ok) throw Object.assign(new Error('download'), { thai: 'โหลดไฟล์โมเดลไม่สำเร็จ' });
+        bounds = await conv.glbBounds(await r.arrayBuffer());
+        boundsRef.current = { path: room.model3d_path, bounds };
+      }
+      if (!bounds) throw Object.assign(new Error('bounds'), { thai: 'อ่านขนาดโมเดลไม่ได้ จึงจัดตำแหน่งให้อัตโนมัติไม่ได้' });
+      onModelChange(modelOffsetFor(bounds, { scale: values.scale, rotation_y: values.rotation_y }));
+      onNotice('จัดโมเดลให้อยู่มุม 0,0 แล้ว (ยังไม่บันทึก — กด บันทึก เพื่อใช้จริง)');
+    }, 'กำลังอ่านขนาดโมเดล…');
   }
 
   const values = modelValuesOf(viewRoom);
@@ -162,6 +188,8 @@ export default function RoomAssets({
               {FIELDS.map(([field, label, step]) => (
                 <NumberField key={field} field={field} label={label} value={values[field]} step={step} onChange={(v) => onModelChange({ [field]: v })} />
               ))}
+              <button type="button" disabled={disabled} onClick={realign} className="rounded border px-3 py-1 text-sm disabled:opacity-40"
+                title="คำนวณเลื่อน X, Y และความสูงใหม่ตามขนาดและการหมุนตอนนี้">{REALIGN_LABEL}</button>
             </fieldset>
           )}
         </>

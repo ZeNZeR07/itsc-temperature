@@ -44,7 +44,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['mo
     test('sensor detail page: delete lives in a separate danger zone', async ({ page }) => {
       await page.goto('/admin/sensors');
       await page.getByRole('row').filter({ hasText: 'เซนเซอร์ 1' }).getByRole('link', { name: 'เซนเซอร์ 1', exact: true }).click();
-      const zone = page.getByRole('region', { name: 'โซนอันตราย' });
+      const zone = page.getByRole('region', { name: 'ลบเซนเซอร์' });
       await expect(zone).toBeVisible();
       await expect(zone.getByRole('button', { name: /^ลบเซนเซอร์/ })).toBeVisible();
       // the facts box shows the latest battery and signal like the list does

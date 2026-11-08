@@ -31,7 +31,7 @@ test('admin adds a gateway, gets its MQTT password once, and regenerating makes 
   expect(await canConnect(TOPIC, 'whatever')).toBe(false);
 
   await row.getByRole('button', { name: `เมนูเพิ่มเติม ${TOPIC}` }).click();
-  await row.getByRole('menuitem', { name: 'สร้างรหัสผ่าน MQTT' }).click();
+  await page.getByRole('menuitem', { name: 'สร้างรหัสผ่าน MQTT' }).click();
   const panel = page.getByTestId('mqtt-secret');
   await expect(panel).toContainText('แสดงครั้งเดียว');
   const first = (await panel.locator('code').nth(1).innerText()).trim();
@@ -48,7 +48,7 @@ test('admin adds a gateway, gets its MQTT password once, and regenerating makes 
 
   // regenerate (with confirm): the old password is refused by the broker from now on
   await row.getByRole('button', { name: `เมนูเพิ่มเติม ${TOPIC}` }).click();
-  await row.getByRole('menuitem', { name: 'สร้างรหัสผ่าน MQTT' }).click();
+  await page.getByRole('menuitem', { name: 'สร้างรหัสผ่าน MQTT' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'สร้างรหัสผ่านใหม่' }).click();
   const second = (await page.getByTestId('mqtt-secret').locator('code').nth(1).innerText()).trim();
   expect(second).not.toBe(first);
@@ -64,7 +64,7 @@ test('admin adds a gateway, gets its MQTT password once, and regenerating makes 
 
   // "ลบ gateway" (also leaves the shared e2e database as other specs expect it): type the name, then the broker refuses its login
   await row.getByRole('button', { name: `เมนูเพิ่มเติม ${TOPIC}` }).click();
-  await row.getByRole('menuitem', { name: 'ลบ gateway' }).click();
+  await page.getByRole('menuitem', { name: 'ลบ gateway' }).click();
   const dlg = page.getByRole('dialog');
   await expect(dlg).toContainText('เรียกคืนไม่ได้');
   const confirmBtn = dlg.getByRole('button', { name: 'ยืนยันลบ gateway' });

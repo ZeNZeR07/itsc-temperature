@@ -89,7 +89,7 @@ function GlbScene({ room }) {
       object={cloned}
       scale={room.model3d_scale ?? 1}
       rotation={[0, ((room.model3d_rotation_y ?? 0) * Math.PI) / 180, 0]}
-      position={[room.model3d_offset_x ?? 0, 0, room.model3d_offset_z ?? 0]}
+      position={[room.model3d_offset_x ?? 0, room.model3d_offset_y ?? 0, room.model3d_offset_z ?? 0]}
     />
   );
 }

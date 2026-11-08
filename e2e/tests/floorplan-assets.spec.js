@@ -125,6 +125,14 @@ test.describe('admin', () => {
     const saved = await room(page);
     expect(saved).toMatchObject({ model3d_scale: 1.5, model3d_rotation_y: 0, model3d_offset_x: offX, model3d_offset_z: offZ });
 
+    // t19: the height field exists, and "align again" recomputes the offsets for the CURRENT scale and rotation (a draft)
+    await expect(group.getByLabel('ยก/ลดความสูง (ม.)')).toBeVisible();
+    await group.getByLabel('หมุน (องศา)').fill('90');
+    await group.getByRole('button', { name: 'จัดให้อยู่มุม 0,0 อีกครั้ง' }).click();
+    await expect(page.getByText(/จัดโมเดลให้อยู่มุม 0,0 แล้ว/)).toBeVisible();
+    await expect(group.getByLabel('เลื่อน X (ม.)')).not.toHaveValue(String(offX));
+    expect((await room(page)).model3d_rotation_y).toBe(0); // still a draft
+
     // delete: back to the built-in / automatic scene
     await page.getByRole('button', { name: 'ลบโมเดล 3D' }).click();
     await expect(page.getByText('ลบโมเดล 3D แล้ว')).toBeVisible();

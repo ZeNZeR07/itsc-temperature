@@ -334,7 +334,7 @@ export function createDevicesRepo(db, { clock }) {
     },
     updateRoom(id, patch) {
       const { cols, sql } = patchSql('rooms', [...ROOM_COLS, 'builtin_scene', 'model3d_scale', 'model3d_rotation_y',
-        'model3d_offset_x', 'model3d_offset_z'], patch);
+        'model3d_offset_x', 'model3d_offset_z', 'model3d_offset_y'], patch);
       return db.transaction(() => {
         const old = getRoom(id);
         if (cols.length) db.prepare(sql).run({ ...patch, id });

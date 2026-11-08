@@ -232,9 +232,31 @@ describe('3D model alignment (draft, saved only on บันทึก)', () => {
     expect(changesOf(d)).toHaveLength(0);
   });
 
-  test('only the four alignment fields are accepted', () => {
+  test('only the alignment fields are accepted (scale, rotation, offset x/y/z)', () => {
     const d = run(align({ scale: 2, plan2d_path: 'x', name: 'hack' }));
     expect(changesOf(d)[0].body).toEqual({ model3d_scale: 2 });
+    const y = run(align({ offset_y: -0.4 }));
+    expect(changesOf(y)[0].body).toEqual({ model3d_offset_y: -0.4 });
+    expect(applyDraft(y.present, { room: ROOM }).room.model3d_offset_y).toBe(-0.4);
+  });
+
+  test('replaceModel (a new upload) is ONE history step: drops the old edit and starts from the computed placement', () => {
+    const fresh = { ...ROOM, model3d_path: 'new.glb' };
+    const old = run(align({ scale: 2 }));
+    const d = draftReducer(old, { type: 'replaceModel', roomId: 1, fields: { scale: 1, rotation_y: 0, offset_x: 3, offset_y: -1, offset_z: 2 }, current: fresh });
+    expect(d.past).toHaveLength(old.past.length + 1);
+    expect(changesOf(d)[0].body).toEqual({ model3d_offset_x: 3, model3d_offset_y: -1, model3d_offset_z: 2 });
+    const undone = draftReducer(d, { type: 'undo' });
+    expect(undone.present).toBe(old.present); // one undo = back to before the upload
+    expect(draftReducer(undone, { type: 'redo' }).present).toBe(d.present);
+  });
+
+  test('replaceModel with no earlier edit is still one undo step; with no fresh room it just drops', () => {
+    const d = draftReducer(initialDraft(), { type: 'replaceModel', roomId: 1, fields: { offset_x: 1 }, current: ROOM });
+    expect(d.past).toHaveLength(1);
+    expect(changesOf(draftReducer(d, { type: 'undo' }))).toHaveLength(0);
+    const none = draftReducer(run(align({ scale: 2 })), { type: 'replaceModel', roomId: 1, fields: { offset_x: 1 }, current: null });
+    expect(changesOf(none)).toHaveLength(0);
   });
 });
 

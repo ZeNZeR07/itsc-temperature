@@ -64,7 +64,7 @@ test('a row has one link to its settings page (rename lives there) and one "⋯"
   expect(within(row).queryByRole('button', { name: /ตั้งชื่อ/ })).not.toBeInTheDocument(); // rename is on the settings page only
   expect(within(row).queryByRole('button', { name: /ลบ gateway/ })).not.toBeInTheDocument();
   await user.click(within(row).getByRole('button', { name: 'เมนูเพิ่มเติม gw_floor2' }));
-  expect(within(row).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['สร้างรหัสผ่าน MQTT', 'ลบ gateway']);
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['สร้างรหัสผ่าน MQTT', 'ลบ gateway']);
   expect(screen.queryByText(/เลิกใช้|กลับมาใช้/)).not.toBeInTheDocument();
 });
 

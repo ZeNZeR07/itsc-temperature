@@ -49,7 +49,7 @@ function InfoReadOnly({ sensor, rooms, latest }) {
         <div><dt className="text-slate-500">สถานะ</dt><dd><SensorStatus sensor={sensor} latest={latest} /></dd></div>
         <div><dt className="text-slate-500">แบตเตอรี่</dt><dd><BatteryLabel value={sensor.state === 'disabled' ? null : latest?.battery} /></dd></div>
         <div><dt className="text-slate-500">สัญญาณ</dt><dd><SignalLabel rssi={sensor.state === 'disabled' ? null : latest?.rssi} /></dd></div>
-        <div><dt className="text-slate-500">offset</dt><dd>{`${n2(sensor.offset_c ?? 0)} °C`}</dd></div>
+        <div><dt className="text-slate-500">ค่าชดเชย (offset)</dt><dd>{`${n2(sensor.offset_c ?? 0)} °C`}</dd></div>
         <div><dt className="text-slate-500">ตำแหน่งบนผัง</dt><dd>{sensor.x_m != null ? `x ${n2(sensor.x_m)} · y ${n2(sensor.y_m)} m` : 'ยังไม่วาง'}</dd></div>
       </dl>
       <p className="text-xs text-slate-500">ดูได้อย่างเดียว — การแก้ไขทำได้เฉพาะผู้ดูแลระบบ</p>
@@ -136,7 +136,7 @@ function InfoTab({ sensor, rooms, latest, onSaved, onChanged, onDeleted }) {
         <div><dt className="text-slate-500">สถานะ</dt><dd><SensorStatus sensor={sensor} latest={latest} /></dd></div>
         <div><dt className="text-slate-500">แบตเตอรี่</dt><dd><BatteryLabel value={sensor.state === 'disabled' ? null : latest?.battery} /></dd></div>
         <div><dt className="text-slate-500">สัญญาณ</dt><dd><SignalLabel rssi={sensor.state === 'disabled' ? null : latest?.rssi} /></dd></div>
-        <div><dt className="text-slate-500">offset</dt><dd>{`${n2(sensor.offset_c ?? 0)} °C`}</dd></div>
+        <div><dt className="text-slate-500">ค่าชดเชย (offset)</dt><dd>{`${n2(sensor.offset_c ?? 0)} °C`}</dd></div>
         <div><dt className="text-slate-500">ตำแหน่งบนผัง</dt><dd>{sensor.x_m != null ? `x ${n2(sensor.x_m)} · y ${n2(sensor.y_m)} m` : 'ยังไม่วาง'}</dd></div>
       </dl>
       <div className="grid gap-3 sm:grid-cols-2">

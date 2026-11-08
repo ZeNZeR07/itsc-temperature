@@ -11,6 +11,16 @@ export const CONVERT_TIMEOUT_MS = 20_000;
 export const SETTLE_MS = 1500; // after window load, give the page time to build its scene
 export const CONVERT_ERROR_TEXT = 'แปลงไฟล์ไม่สำเร็จ: ไม่พบฉาก 3D (ต้องเป็นไฟล์ three.js ที่มีตัวแปร scene) หรือเครื่องไม่ได้ต่ออินเทอร์เน็ต';
 
+export const EXTERNAL_TEXTURE_TEXT = 'ไฟล์ใช้รูปจากภายนอก — ใส่รูปไว้ในไฟล์หรือใช้ .glb';
+
+/** True when the scene JSON refers to an image that is not embedded (a http(s) or relative url): exporting it can fail on a tainted canvas. */
+export function hasExternalImages(json) {
+  return (json?.images ?? []).some((i) => {
+    const url = Array.isArray(i?.url) ? i.url[0] : i?.url;
+    return typeof url === 'string' && !url.startsWith('data:');
+  });
+}
+
 export function convertError(reason, thai = CONVERT_ERROR_TEXT) {
   return Object.assign(new Error(`convert_${reason}`), { reason, thai });
 }
@@ -123,7 +133,8 @@ export async function sceneJsonToGlb(json) {
     return await new Promise((resolve, reject) => {
       new GLTFExporter().parse(scene, (result) => resolve(result), reject, { binary: true });
     });
-  } catch {
+  } catch (err) {
+    if (hasExternalImages(json) || err?.name === 'SecurityError') throw convertError('external_textures', EXTERNAL_TEXTURE_TEXT);
     throw convertError('export_failed', 'แปลงไฟล์ไม่สำเร็จ: ส่งออกเป็น .glb ไม่ได้');
   }
 }

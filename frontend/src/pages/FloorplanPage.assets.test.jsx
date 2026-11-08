@@ -59,6 +59,7 @@ beforeEach(() => {
       room = { ...room, ...b };
       return res(200, { room });
     }
+    if (method === 'GET' && url.startsWith('/api/rooms/1/model3d')) return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(8) };
     if (url === '/api/settings/public') return res(200, { temp_min: 18, temp_max: 26 });
     if (url.startsWith('/api/readings/latest')) return res(200, { sensors: [] });
     if (url === '/api/sensors') return res(200, { sensors: [] });
@@ -338,5 +339,107 @@ describe('3D model: alignment (draft) and delete', () => {
     await user.click(screen.getByRole('button', { name: 'ลบโมเดล 3D' }));
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
     expect(within(screen.getByRole('group', { name: 'ปรับตำแหน่งโมเดล 3D' })).getByLabelText('ขนาด')).toBeInTheDocument();
+  });
+});
+
+describe('3D model: replacing, floor and re-aligning', () => {
+  const WITH_MODEL = { ...BASE, model3d_path: 'm.glb', model3d_scale: 1, model3d_rotation_y: 0, model3d_offset_x: 0, model3d_offset_y: 0, model3d_offset_z: 0 };
+  const glb = () => new File([new Uint8Array([0x67, 0x6c, 0x54, 0x46, 0, 0, 0, 0])], 'new.glb');
+  const BOUNDS = { min: { x: -2, y: 0.5, z: -1 }, max: { x: 4, y: 3, z: 3 } };
+
+  test('upload puts the lowest point on the floor too (offset_y) and shows the height field', async () => {
+    converter.glbBounds.mockResolvedValue(BOUNDS);
+    const user = userEvent.setup();
+    await open(user, '3d');
+    pick('อัปโหลดโมเดล 3D', glb());
+    expect(await screen.findByText('อัปโหลดโมเดล 3D แล้ว')).toBeInTheDocument();
+    await waitFor(() => expect(plan3d.room).toMatchObject({ model3d_offset_x: 2, model3d_offset_y: -0.5, model3d_offset_z: 1 }));
+    expect(screen.getByLabelText('ยก/ลดความสูง (ม.)')).toHaveValue(-0.5);
+  });
+
+  test('the height field is a draft like the others and is saved with บันทึก', async () => {
+    room = { ...WITH_MODEL };
+    const user = userEvent.setup();
+    await open(user, '3d');
+    fireEvent.change(screen.getByLabelText('ยก/ลดความสูง (ม.)'), { target: { value: '-0.4' } });
+    await waitFor(() => expect(plan3d.room.model3d_offset_y).toBe(-0.4));
+    await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(JSON.parse(calls.find((c) => c.method === 'PATCH').body)).toEqual({ model3d_offset_y: -0.4 });
+  });
+
+  test('uploading over a model with unsaved alignment asks first; cancelling uploads nothing', async () => {
+    room = { ...WITH_MODEL };
+    window.confirm.mockReturnValue(false);
+    const user = userEvent.setup();
+    await open(user, '3d');
+    fireEvent.change(screen.getByLabelText('ขนาด'), { target: { value: '2.5' } });
+    await waitFor(() => expect(plan3d.room.model3d_scale).toBe(2.5));
+    pick('อัปโหลดโมเดล 3D', glb());
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('ยังไม่บันทึก'));
+    expect(posts()).toHaveLength(0);
+    expect(plan3d.room.model3d_scale).toBe(2.5); // the old alignment is still there
+  });
+
+  test('confirming uploads; no question is asked when the old model has no unsaved alignment', async () => {
+    converter.glbBounds.mockResolvedValue(BOUNDS);
+    room = { ...WITH_MODEL };
+    const user = userEvent.setup();
+    await open(user, '3d');
+    pick('อัปโหลดโมเดล 3D', glb());
+    expect(await screen.findByText('อัปโหลดโมเดล 3D แล้ว')).toBeInTheDocument();
+    expect(window.confirm).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('ขนาด'), { target: { value: '3' } });
+    window.confirm.mockClear();
+    pick('อัปโหลดโมเดล 3D', glb());
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(await screen.findAllByText('อัปโหลดโมเดล 3D แล้ว')).not.toHaveLength(0);
+    expect(posts()).toHaveLength(2);
+  });
+
+  test('replacing a model is ONE undo step', async () => {
+    converter.glbBounds.mockResolvedValue(BOUNDS);
+    room = { ...WITH_MODEL };
+    const user = userEvent.setup();
+    await open(user, '3d');
+    fireEvent.change(screen.getByLabelText('ขนาด'), { target: { value: '2.5' } });
+    await waitFor(() => expect(plan3d.room.model3d_scale).toBe(2.5));
+    pick('อัปโหลดโมเดล 3D', glb());
+    await waitFor(() => expect(plan3d.room.model3d_offset_x).toBe(2));
+    expect(plan3d.room.model3d_scale).toBe(1);
+    await user.click(screen.getByRole('button', { name: 'ย้อนกลับ' }));
+    await waitFor(() => expect(plan3d.room.model3d_scale).toBe(2.5)); // one click is enough to see something happen
+    expect(plan3d.room.model3d_offset_x).toBe(0);
+  });
+
+  test('จัดให้อยู่มุม 0,0 อีกครั้ง uses the CURRENT scale and rotation (a draft; nothing is saved)', async () => {
+    converter.glbBounds.mockResolvedValue(BOUNDS);
+    room = { ...WITH_MODEL, model3d_scale: 2, model3d_rotation_y: 90 };
+    const user = userEvent.setup();
+    await open(user, '3d');
+    await user.click(screen.getByRole('button', { name: 'จัดให้อยู่มุม 0,0 อีกครั้ง' }));
+    // scale 2, 90°: x' = 2z in [-2,6], z' = -2x in [-8,4], y floor = -0.5 * 2
+    await waitFor(() => expect(plan3d.room).toMatchObject({ model3d_offset_x: 2, model3d_offset_y: -1, model3d_offset_z: 8 }));
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+    expect(screen.getByText('มีการเปลี่ยนแปลง 1 รายการที่ยังไม่บันทึก')).toBeInTheDocument();
+  });
+
+  test('the align-again button is for admins with a model only', async () => {
+    const user = userEvent.setup();
+    await open(user, '3d');
+    expect(screen.queryByRole('button', { name: 'จัดให้อยู่มุม 0,0 อีกครั้ง' })).not.toBeInTheDocument();
+  });
+
+  test('progress text for file work is never "กำลังบันทึก..." (that is the draft)', async () => {
+    let release;
+    room = { ...BASE, plan2d_path: 'p.png' };
+    const f = fetch;
+    vi.stubGlobal('fetch', vi.fn((url, init = {}) => (init.method === 'DELETE' ? new Promise((r) => { release = () => r({ ok: true, status: 204, json: async () => ({}) }); }) : f(url, init))));
+    const user = userEvent.setup();
+    await open(user);
+    await user.click(screen.getByRole('button', { name: 'ลบรูปผัง' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('กำลังลบ…');
+    expect(screen.queryByText('กำลังบันทึก...')).not.toBeInTheDocument();
+    release();
   });
 });

@@ -6,7 +6,7 @@
 //   AC entry:     { kind: 'ac', id, isNew, orig: {code, name, x_m, y_m, kind, facing_deg, mount_height_m} | null, cur: {same + disabled} }
 //                 (`kind` of the AC: 'cassette' | 'wall' — display only; facing/height are null for a cassette)
 //   sensor entry: { kind: 'sensor', id, name, orig: {x_m, y_m, room_id, state}, cur: {x_m, y_m, place, roomId} }
-//   model entry:  { kind: 'model', id: roomId, orig: {scale, rotation_y, offset_x, offset_z}, cur: {same} }
+//   model entry:  { kind: 'model', id: roomId, orig: {scale, rotation_y, offset_x, offset_y, offset_z}, cur: {same} }
 //                 (alignment of the room's uploaded 3D model; saved with PATCH /api/rooms/:id)
 // New ACs get a temporary id 'new-<n>' until they are saved.
 
@@ -39,8 +39,8 @@ function sensorEntry(entries, id, current) {
   return { kind: 'sensor', id, name: current.name, orig, cur: { x_m: orig.x_m, y_m: orig.y_m, place: false, roomId: orig.room_id } };
 }
 
-const MODEL_FIELDS = ['scale', 'rotation_y', 'offset_x', 'offset_z'];
-const MODEL_DEFAULTS = { scale: 1, rotation_y: 0, offset_x: 0, offset_z: 0 };
+const MODEL_FIELDS = ['scale', 'rotation_y', 'offset_x', 'offset_y', 'offset_z'];
+const MODEL_DEFAULTS = { scale: 1, rotation_y: 0, offset_x: 0, offset_y: 0, offset_z: 0 };
 export const modelValuesOf = (room) => Object.fromEntries(MODEL_FIELDS.map((f) => [f, room?.[`model3d_${f}`] ?? MODEL_DEFAULTS[f]]));
 
 function modelEntry(entries, roomId, current) {
@@ -115,6 +115,16 @@ function edit(present, action) {
     case 'dropModel':
       delete entries[keyOf('model', action.roomId)];
       break;
+    case 'replaceModel': {
+      // a new upload: forget the old model's unsaved alignment and start from the computed placement, in ONE history step
+      delete entries[keyOf('model', action.roomId)];
+      const e = modelEntry(entries, action.roomId, action.current);
+      if (e) {
+        const picked = Object.fromEntries(Object.entries(action.fields).filter(([k]) => MODEL_FIELDS.includes(k)));
+        put({ ...e, cur: { ...e.cur, ...picked } });
+      }
+      break;
+    }
     case 'disableAc': {
       const e = acEntry(entries, action.id, action.current);
       if (!e) return present;

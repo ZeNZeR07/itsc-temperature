@@ -36,6 +36,7 @@ test('migration 003 adds scene columns and seeds room 1 as co_working', () => {
   expect(room.model3d_rotation_y).toBe(0);
   expect(room.model3d_offset_x).toBe(0);
   expect(room.model3d_offset_z).toBe(0);
+  expect(room.model3d_offset_y).toBe(0);
 });
 
 test('plan image is served when the data dir sits under a dot-folder (e.g. preview .pv/data)', async () => {
@@ -146,12 +147,13 @@ test('DELETE removes the file, clears the column, audits; staff gets 403', async
 
 test('PATCH /api/rooms/:id accepts scene fields and validates them', async () => {
   const ok = await request(app).patch('/api/rooms/1').set('Cookie', admin)
-    .send({ model3d_scale: 2.5, model3d_rotation_y: 1.57, model3d_offset_x: -1, model3d_offset_z: 0.5, builtin_scene: null });
+    .send({ model3d_scale: 2.5, model3d_rotation_y: 1.57, model3d_offset_x: -1, model3d_offset_z: 0.5, model3d_offset_y: -0.2, builtin_scene: null });
   expect(ok.status).toBe(200);
-  expect(ok.body.room).toMatchObject({ model3d_scale: 2.5, model3d_rotation_y: 1.57, model3d_offset_x: -1, builtin_scene: null });
+  expect(ok.body.room).toMatchObject({ model3d_scale: 2.5, model3d_rotation_y: 1.57, model3d_offset_x: -1, model3d_offset_y: -0.2, builtin_scene: null });
   const back = await request(app).patch('/api/rooms/1').set('Cookie', admin).send({ builtin_scene: 'co_working' });
   expect(back.body.room.builtin_scene).toBe('co_working');
   expect((await request(app).patch('/api/rooms/1').set('Cookie', admin).send({ builtin_scene: 'other' })).status).toBe(400);
+  expect((await request(app).patch('/api/rooms/1').set('Cookie', admin).send({ model3d_offset_y: 5000 })).status).toBe(400);
   expect((await request(app).patch('/api/rooms/1').set('Cookie', admin).send({ model3d_scale: 0 })).status).toBe(400);
   expect((await request(app).patch('/api/rooms/1').set('Cookie', admin).send({ plan2d_path: '../x' })).status).toBe(400);
 });

@@ -12,7 +12,7 @@ export const DISABLE_HELP = 'พักเซนเซอร์ที่แบต
 export const ENABLE_HELP = 'เปิดกลับมาใช้ที่ตำแหน่งเดิมทันที';
 export const IGNORE_HELP = 'ใช้กับเซนเซอร์ที่ไม่ได้ติดในศูนย์ของเรา (เช่น ของห้องข้าง ๆ ที่ gateway รับสัญญาณได้) จะไม่แสดงเป็นเซนเซอร์ใหม่อีก และระบบจะไม่ตรวจกฎแจ้งเตือนของเซนเซอร์นี้ เปิดใช้หรือเพิ่มเข้าศูนย์ภายหลังได้จากหัวข้อ “เซนเซอร์ที่ปิดใช้”';
 export const ENABLE_LOOSE_HELP = 'เปิดใช้แล้วเซนเซอร์จะกลับไปอยู่ในรายการ “พบเซนเซอร์ใหม่” ของหน้าศูนย์ — เพิ่มเข้าศูนย์ได้ภายหลัง';
-export const DELETE_HELP = 'ใช้เมื่อทิ้งไปแล้ว เปลี่ยนตัวใหม่ หรือใส่ MAC ผิด — เอาออกจากศูนย์ ผัง และทุกรายการ';
+export const DELETE_HELP = 'ลบเซนเซอร์, เปลี่ยนตัวใหม่ หรือใส่ MAC ผิด — เอาออกจากศูนย์ ผัง และทุกรายการ';
 
 const rowBtn = 'rounded-md border px-2 py-1 text-sm whitespace-nowrap hover:bg-slate-50 disabled:opacity-50';
 
@@ -153,7 +153,7 @@ export function SensorDangerZone({ sensor, onChanged, onDeleted }) {
   if (!canEdit) return null;
   return (
     <section aria-labelledby="sensor-danger-title" className="rounded-xl border border-red-200 bg-red-50/40 p-4 space-y-2">
-      <h2 id="sensor-danger-title" className="font-medium text-red-800">โซนอันตราย</h2>
+      <h2 id="sensor-danger-title" className="font-medium text-red-800">ลบเซนเซอร์</h2>
       <p className="text-sm text-slate-700">{DELETE_HELP}</p>
       <button type="button" aria-label={`ลบเซนเซอร์ ${sensor.name}`} onClick={() => setDeleting(true)}
         className={`${rowBtn} border-red-300 text-red-700 hover:bg-red-50`}>ลบเซนเซอร์</button>

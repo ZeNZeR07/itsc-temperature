@@ -370,10 +370,9 @@ export default function FloorplanPage() {
     clearMessages();
     dispatch({ type: 'setModel', roomId, fields, current: room });
   }
-  // a new model replaces the old one: forget alignment edits of the old model, start from the computed placement
+  // a new model replaces the old one: forget alignment edits of the old model, start from the computed placement (one undo step)
   function onModelFresh(fresh, fields) {
-    dispatch({ type: 'dropModel', roomId });
-    if (fresh) dispatch({ type: 'setModel', roomId, fields, current: fresh });
+    dispatch({ type: 'replaceModel', roomId, fields, current: fresh });
   }
   const onModelGone = () => dispatch({ type: 'dropModel', roomId });
 
@@ -483,6 +482,7 @@ export default function FloorplanPage() {
             onModelChange={onModelChange}
             onModelFresh={onModelFresh}
             onModelGone={onModelGone}
+            hasUnsavedModel={Boolean(draft.present.entries[`model:${roomId}`])}
           />
 
           {pendingAc && (
