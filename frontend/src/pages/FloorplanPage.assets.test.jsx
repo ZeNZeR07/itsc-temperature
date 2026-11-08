@@ -397,6 +397,18 @@ describe('3D model: replacing, floor and re-aligning', () => {
     expect(posts()).toHaveLength(2);
   });
 
+  test('uploading twice in a row asks nothing: the auto-placement of the first upload is not an unsaved edit', async () => {
+    converter.glbBounds.mockResolvedValue(BOUNDS);
+    room = { ...WITH_MODEL };
+    const user = userEvent.setup();
+    await open(user, '3d');
+    pick('อัปโหลดโมเดล 3D', glb());
+    expect(await screen.findByText('อัปโหลดโมเดล 3D แล้ว')).toBeInTheDocument();
+    pick('อัปโหลดโมเดล 3D', glb());
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(window.confirm).not.toHaveBeenCalled();
+  });
+
   test('replacing a model is ONE undo step', async () => {
     converter.glbBounds.mockResolvedValue(BOUNDS);
     room = { ...WITH_MODEL };

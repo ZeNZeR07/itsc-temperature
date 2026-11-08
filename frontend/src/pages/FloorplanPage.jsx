@@ -59,6 +59,7 @@ export default function FloorplanPage() {
   const [selected, setSelected] = useState(null);
   const panelRef = useRef(null);
   const scrollToPanel = useRef(false);
+  const autoModel = useRef(null); // { roomId, fields } placement computed for the last uploaded model
   const [pendingAc, setPendingAc] = useState(null);
 
   const tools = toolsFor(user.role, mode);
@@ -370,8 +371,17 @@ export default function FloorplanPage() {
     clearMessages();
     dispatch({ type: 'setModel', roomId, fields, current: room });
   }
+  // true only when the admin changed the alignment away from what the system computed right after the upload
+  function modelEdited() {
+    const e = draft.present.entries[`model:${roomId}`];
+    if (!e) return false;
+    const auto = autoModel.current?.roomId === roomId ? autoModel.current.fields : null;
+    if (!auto) return true;
+    return Object.keys(auto).some((k) => e.cur?.[k] !== auto[k]);
+  }
   // a new model replaces the old one: forget alignment edits of the old model, start from the computed placement (one undo step)
   function onModelFresh(fresh, fields) {
+    autoModel.current = { roomId, fields };
     dispatch({ type: 'replaceModel', roomId, fields, current: fresh });
   }
   const onModelGone = () => dispatch({ type: 'dropModel', roomId });
@@ -482,7 +492,7 @@ export default function FloorplanPage() {
             onModelChange={onModelChange}
             onModelFresh={onModelFresh}
             onModelGone={onModelGone}
-            hasUnsavedModel={Boolean(draft.present.entries[`model:${roomId}`])}
+            hasUnsavedModel={modelEdited()}
           />
 
           {pendingAc && (

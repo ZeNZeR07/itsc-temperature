@@ -185,7 +185,7 @@ function RawTab({ sensorId }) {
         </label>
         <button type="button" className={btnGhost} onClick={load}>รีเฟรช</button>
       </div>
-      <p className="text-xs text-slate-500">ค่าดิบ = ค่าที่เซนเซอร์ส่งมาก่อนบวก offset · ค่าที่ใช้ = ค่าดิบ + offset (ใช้แสดงผลและแจ้งเตือน)</p>
+      <p className="text-xs text-slate-500">ค่าดิบ = ค่าที่เซนเซอร์ส่งมาก่อนบวกค่าชดเชย · ค่าที่ใช้ = ค่าดิบ + ค่าชดเชย (ใช้แสดงผลและแจ้งเตือน)</p>
       {error && <Notice tone="error" onRetry={load}>{error}</Notice>}
       {rows === null ? (!error && <LoadingState />) : rows.length === 0 ? (
         <EmptyState title="ยังไม่มีข้อมูลในช่วงนี้">ตรวจว่าเซนเซอร์อยู่ใกล้ gateway และมีแบตเตอรี่</EmptyState>
@@ -247,7 +247,7 @@ function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
         <h2 className="font-medium mb-2">ประวัติการสอบเทียบ</h2>
         {sessions === null ? <LoadingState /> : sessions.length === 0 ? <p className="text-sm text-slate-500">ยังไม่เคยสอบเทียบ</p> : (
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-slate-500"><th>เริ่มเมื่อ</th><th>ผล</th><th>offset</th><th>ความคลาดเคลื่อน</th></tr></thead>
+            <thead><tr className="text-left text-slate-500"><th>เริ่มเมื่อ</th><th>ผล</th><th>ค่าชดเชย</th><th>ความคลาดเคลื่อน</th></tr></thead>
             <tbody>
               {sessions.map((s) => (
                 <tr key={s.id} className="border-t">
