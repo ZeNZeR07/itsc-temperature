@@ -199,6 +199,7 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
     const id = req.valid.params.id;
     const gateway = devices.getGateway(id);
     if (!gateway) throw new Error('not_found');
+    if (mqttUsername && gateway.topic === mqttUsername) throw new Error('reserved_name'); // would collide with the backend's passwd line
     const regenerated = devices.getGatewayMqttInfo(id).hasPassword;
     const password = generateMqttPassword();
     const { setAt } = devices.setGatewayMqttPassword(id, password);

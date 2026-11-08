@@ -110,13 +110,13 @@ Status 6
 
 ## 4. ตั้งค่า MQTT broker ฝั่ง server
 
-**โหมดทดลอง (เครื่องนักพัฒนา):** `npm run dev:all` เปิด broker ในตัวแบบไม่ต้องล็อกอิน (ไม่ใช้กับ gateway จริง)
+**โหมดทดลอง (เครื่องนักพัฒนา):** `npm run dev:all` เปิด broker ในตัวแบบไม่ต้องล็อกอิน (ไม่ใช้กับ gateway จริง) — broker ในตัวแบบเปิด auth (`MQTT_AUTH_DB=…`, ดู §11) ใช้กับ simulator เท่านั้น: ถ้า publish นอกสิทธิ์ (เช่น `stat/...`, `tasmota/discovery/...` ที่ Tasmota จริงส่ง) broker ในตัวจะ **ตัดการเชื่อมต่อ** ต่างจาก Mosquitto ที่แค่ทิ้งข้อความ gateway จริงจึงจะหลุดวนซ้ำ — งานจริงใช้ Mosquitto
 
 **โหมดจริง (Mosquitto, `infra/mosquitto`):**
 
 - [ ] ตั้ง `.env`: `MQTT_USERNAME=backend` และ `MQTT_PASSWORD=<รหัสผ่านยาว ๆ>` (เว้นว่างได้เฉพาะ broker เปิดโล่ง)
-- [ ] ส่งออกไฟล์ผู้ใช้จากฐานข้อมูล: `npm run export-mqtt -w backend -- --out ../infra/mosquitto` ได้ `passwd` (เฉพาะ gateway ที่ตั้งรหัสผ่านแล้ว) กับ `acl`
-- [ ] เพิ่มผู้ใช้ backend: `mosquitto_passwd -b infra/mosquitto/passwd backend <MQTT_PASSWORD>`
+- [ ] ส่งออกไฟล์ผู้ใช้จากฐานข้อมูล: `npm run export-mqtt -w backend -- --out ../infra/mosquitto` ได้ `passwd` (gateway ที่ตั้งรหัสผ่านแล้ว) กับ `acl` — ถ้าตั้ง `MQTT_PASSWORD` ใน `.env` คำสั่งนี้เขียนบรรทัดผู้ใช้ backend (แฮช) ให้เอง
+- [ ] ถ้าไม่ได้ตั้ง `MQTT_PASSWORD` ใน `.env` ให้เพิ่มผู้ใช้ backend ครั้งเดียว: `mosquitto_passwd -b infra/mosquitto/passwd backend <MQTT_PASSWORD>` — export ครั้งต่อไป **เก็บบรรทัดนี้ไว้** (เขียนทับเฉพาะบรรทัดของ gateway)
 - [ ] รีสตาร์ท Mosquitto ทุกครั้งที่สร้าง/เปลี่ยนรหัสผ่าน gateway แล้วรัน export ใหม่ (broker จริงอ่านไฟล์ ไม่ได้อ่านฐานข้อมูลสด) — รูปแบบแฮชที่ระบบเก็บเป็นรูปแบบ `$7$` ของ Mosquitto 2.x **[ตรวจกับอุปกรณ์จริง]** ว่า Mosquitto รุ่นที่ใช้รับไฟล์นี้ ถ้าไม่รับให้สร้างผู้ใช้ด้วย `mosquitto_passwd -b` แทน
 - [ ] ACL ที่ใช้: ผู้ใช้ `backend` อ่าน `tele/#` ได้อย่างเดียว · ผู้ใช้ gateway ใดเขียนได้เฉพาะ `tele/<ชื่อตัวเอง>/#` และอ่าน `cmnd/<ชื่อตัวเอง>/#`
 - [ ] ห้าม commit `passwd`, `acl`, `.env` (อยู่ใน `.gitignore` แล้ว)
@@ -189,7 +189,7 @@ Status 6
 | ออนไลน์แต่ไม่มีข้อมูลเซนเซอร์ | ไม่ได้เปิด BLE (`SetOption115 1`), ลง firmware ที่ไม่ใช่ bluetooth, เซนเซอร์ยังเป็น firmware โรงงาน/format ผิด, ห่างเกินไป | ตรวจ §1–§3.5; ดูหน้าเว็บ Tasmota ว่าเห็น LYWSD03 หรือไม่; เข้าใกล้ภายใน 2–3 ม. ทดสอบ |
 | ข้อมูลหยุดหลังสร้างรหัสผ่านใหม่ | gateway ยังใช้รหัสเก่า | ตั้ง `MqttPassword` ใหม่ (§3.3) |
 | บอร์ดรีสตาร์ทเอง / หลุดเป็นช่วง ๆ (brownout) | อะแดปเตอร์/สาย USB จ่ายไฟไม่พอ ไฟตกตอนส่ง Wi-Fi/BLE | ใช้อะแดปเตอร์ 5V 2A คุณภาพดี สาย USB สั้น/หนา ไม่เสียบผ่านช่อง USB ของคอมพิวเตอร์; ดูผล `Status 1` |
-| ค่าเหมือนเดิมซ้ำ ๆ | เซนเซอร์ไม่ส่งค่าใหม่ (แบตหมด/ไกล) แต่ Tasmota ส่งค่าล่าสุดซ้ำ | ระบบนับค่าซ้ำภายใน 20 วินาทีเป็นครั้งเดียว; ถ้าค่าไม่เปลี่ยนนาน ๆ ให้ตรวจแบตและระยะ — กฎ "เซนเซอร์ออฟไลน์" จะเตือนเมื่อไม่มีค่าใหม่ |
+| ค่าเหมือนเดิมซ้ำ ๆ | เซนเซอร์ไม่ส่งค่าใหม่ (แบตหมด/ไกล) แต่ Tasmota ส่งค่าล่าสุดซ้ำทุก TelePeriod (60 วินาที) | ระบบนับซ้ำเป็นครั้งเดียวเฉพาะค่าที่ซ้ำภายใน 20 วินาที (เช่น gateway สองตัวได้ยินเซนเซอร์เดียวกัน) — ค่าค้างที่ Tasmota ส่งซ้ำทุก 60 วินาทีจะ **ยังถูกบันทึก** และกฎ "เซนเซอร์ออฟไลน์" **ไม่เตือน** เพราะยังมีค่าเข้า ถ้าค่าไม่เปลี่ยนนานผิดปกติ (เช่น เกิน 1–2 ชั่วโมงทั้งที่ห้องมีคนใช้) ให้ตรวจแบตและระยะด้วยตัวเอง (ยังไม่มีกฎเตือนค่าไม่เปลี่ยนอัตโนมัติ) |
 | เจอเซนเซอร์ของห้องข้าง ๆ | gateway รับสัญญาณได้ไกล | ในหน้า **เซนเซอร์** กด **ลบเซนเซอร์** ที่ไม่ใช่ของเรา (จะไม่ขึ้นอีก) |
 | ลืมรหัสผ่านที่ตั้งไว้ | ระบบไม่เก็บรหัสผ่านจริง | สร้างรหัสผ่านใหม่ในหน้า สถานะระบบ แล้วตั้งใน Tasmota |
 
@@ -218,4 +218,4 @@ node simulator/src/index.js --url mqtt://localhost:1883 --gateway sim_gw --scena
 
 จำลอง gateway สองตัวได้ยินเซนเซอร์เดียวกัน (ทดสอบการไม่นับซ้ำ): เพิ่ม `--duplicate-gateway sim_gw2` ตัวที่สองจะส่งค่าเดียวกันด้วย RSSI แรงกว่า 8 dB
 
-ถ้า broker เปิด auth: ใส่ `--username <gateway> --password <รหัสผ่าน>` (และ `--duplicate-username/--duplicate-password` สำหรับตัวที่สอง) broker ในตัวเปิด auth ได้ด้วย `MQTT_AUTH_DB=<ไฟล์ sqlite> MQTT_AUTH_BACKEND_USER=… MQTT_AUTH_BACKEND_PASSWORD=… node simulator/src/broker.js`
+ถ้า broker เปิด auth (ใช้กับ simulator เท่านั้น — อย่าต่อ gateway จริงเข้า broker ในตัวที่เปิด auth เพราะจะถูกตัดการเชื่อมต่อเมื่อส่งหัวข้อนอกสิทธิ์ ดู §4): ใส่ `--username <gateway> --password <รหัสผ่าน>` (และ `--duplicate-username/--duplicate-password` สำหรับตัวที่สอง) broker ในตัวเปิด auth ได้ด้วย `MQTT_AUTH_DB=<ไฟล์ sqlite> MQTT_AUTH_BACKEND_USER=… MQTT_AUTH_BACKEND_PASSWORD=… node simulator/src/broker.js`

@@ -92,3 +92,25 @@ test('renderMosquittoFiles: passwd lines with hashes and an acl with the backend
   expect(acl).toContain('pattern write tele/%u/#');
   expect(acl).toContain('pattern read cmnd/%u/#');
 });
+
+test('renderMosquittoFiles keeps non-gateway lines (the backend user) from the existing passwd and drops stale gateway lines', () => {
+  const { passwd } = renderMosquittoFiles({
+    gateways: [{ topic: 'esp32_lab1', hash: '$7$101$bmV3$bmV3' }, { topic: 'esp32_lab2', hash: null }],
+    backendUser: 'backend',
+    existingPasswd: 'backend:$7$101$b2xk$b2xk\nesp32_lab1:$7$101$b2xk$b2xk\nesp32_lab2:$7$101$b2xk$b2xk\nother:$7$101$b3Ro$b3Ro\n\n',
+  });
+  expect(passwd.trim().split('\n').sort()).toEqual([
+    'backend:$7$101$b2xk$b2xk', 'esp32_lab1:$7$101$bmV3$bmV3', 'other:$7$101$b3Ro$b3Ro',
+  ]);
+});
+
+test('renderMosquittoFiles writes the backend line from backendPassword (hashed, replacing an old one)', () => {
+  const { passwd } = renderMosquittoFiles({
+    gateways: [], backendUser: 'backend', backendPassword: 'be-secret', existingPasswd: 'backend:$7$101$b2xk$b2xk\n',
+  });
+  const lines = passwd.trim().split('\n');
+  expect(lines).toHaveLength(1);
+  expect(lines[0].startsWith('backend:$7$101$')).toBe(true);
+  expect(lines[0]).not.toContain('be-secret');
+  expect(verifyMqttPassword('be-secret', lines[0].slice('backend:'.length))).toBe(true);
+});

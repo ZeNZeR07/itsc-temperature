@@ -21,9 +21,9 @@ function uptime(s) {
   return d ? `${d} วัน ${h} ชม. ${m} นาที` : `${h} ชม. ${m} นาที`;
 }
 
-function Card({ title, ok, children }) {
+function Card({ title, ok, children, className = '' }) {
   return (
-    <section data-testid="status-card" data-ok={String(ok)} className={`rounded-xl shadow p-4 bg-white border-l-4 ${ok ? 'border-green-500' : 'border-red-500'}`}>
+    <section data-testid="status-card" data-ok={String(ok)} className={`rounded-xl shadow p-4 bg-white border-l-4 ${ok ? 'border-green-500' : 'border-red-500'} ${className}`}>
       <h2 className="font-medium flex items-center gap-2">
         <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 rounded-full ${ok ? 'bg-green-500' : 'bg-red-500'}`} />
         {title}
@@ -132,7 +132,7 @@ function GatewayCard({ gateways, retired, ok, gwOnline, canEdit, reload }) {
   }
 
   return (
-    <Card title="Gateway" ok={ok}>
+    <Card title="Gateway" ok={ok} className="md:col-span-2 lg:col-span-3">
       <p>ออนไลน์ {gwOnline}/{gateways.length}</p>
       {error && <Notice tone="error">{error}</Notice>}
       {secret && <SecretPanel secret={secret} onClose={() => setSecret(null)} />}
@@ -154,14 +154,14 @@ function GatewayCard({ gateways, retired, ok, gwOnline, canEdit, reload }) {
       ))}
       {gateways.length === 0 && <p>ยังไม่มี gateway ส่งข้อมูลเข้ามา</p>}
       {gateways.length > 0 && (
-        <table className="data-table mt-1">
+        <table className="data-table table-stack mt-1">
           <thead>
             <tr><th>ชื่อ / topic</th><th>สถานะ</th><th>เห็นล่าสุด</th><th>รหัสผ่าน MQTT</th>{canEdit && <th><span className="sr-only">การจัดการ</span></th>}</tr>
           </thead>
           <tbody>
             {gateways.map((g) => (
               <tr key={g.id}>
-                <td className="break-all">
+                <td className="break-all" data-label="ชื่อ / topic">
                   {editing?.id === g.id ? (
                     <form onSubmit={saveName} className="flex flex-wrap items-center gap-1">
                       <input aria-label={`ชื่อ gateway ${g.topic}`} autoFocus value={editing.name} maxLength={64}
@@ -176,23 +176,23 @@ function GatewayCard({ gateways, retired, ok, gwOnline, canEdit, reload }) {
                     </>
                   )}
                 </td>
-                <td><StatusBadge tone={g.online ? 'ok' : 'danger'}>{g.online ? 'ออนไลน์' : 'ออฟไลน์'}</StatusBadge></td>
-                <td>
+                <td data-label="สถานะ"><StatusBadge tone={g.online ? 'ok' : 'danger'}>{g.online ? 'ออนไลน์' : 'ออฟไลน์'}</StatusBadge></td>
+                <td className="sm:whitespace-nowrap" data-label="เห็นล่าสุด">
                   {g.last_seen ? (
                     <span title={formatDateTime(g.last_seen)}>{`${formatDateTime(g.last_seen)} (${formatAgo(g.last_seen)})`}</span>
                   ) : (
                     'ยังไม่เคยส่งข้อมูล'
                   )}
                 </td>
-                <td>{g.mqtt?.hasPassword ? <span title={g.mqtt.setAt ? formatDateTime(g.mqtt.setAt) : undefined}>ตั้งรหัสผ่าน MQTT แล้ว</span> : <span className="text-amber-700">ยังไม่ตั้งรหัสผ่าน MQTT</span>}</td>
+                <td className="sm:whitespace-nowrap" data-label="รหัสผ่าน MQTT">{g.mqtt?.hasPassword ? <span title={g.mqtt.setAt ? formatDateTime(g.mqtt.setAt) : undefined}>ตั้งรหัสผ่าน MQTT แล้ว</span> : <span className="text-amber-700">ยังไม่ตั้งรหัสผ่าน MQTT</span>}</td>
                 {canEdit && (
                   <td>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       <button type="button" className={smallBtn} aria-label={`${g.mqtt?.hasPassword ? 'สร้างรหัสผ่านใหม่' : 'สร้างรหัสผ่าน MQTT'} ${g.topic}`} onClick={() => makePassword(g)}>
                         {g.mqtt?.hasPassword ? 'สร้างรหัสผ่านใหม่' : 'สร้างรหัสผ่าน MQTT'}
                       </button>
                       <button type="button" className={smallBtn} aria-label={`ตั้งชื่อ ${g.topic}`} onClick={() => setEditing({ id: g.id, name: gwLabel(g) })}>ตั้งชื่อ</button>
-                      <button type="button" className={`${smallBtn} border-red-300 text-red-700`} aria-label={`เลิกใช้ gateway ${g.topic}`} onClick={() => retire(g)}>เลิกใช้ gateway</button>
+                      <button type="button" className={`${smallBtn} border-red-300 text-red-700 ml-3`} aria-label={`เลิกใช้ gateway ${g.topic}`} onClick={() => retire(g)}>เลิกใช้ gateway</button>
                     </div>
                   </td>
                 )}
@@ -306,7 +306,6 @@ export default function SystemPage() {
           <p>รับแล้ว {nf.format(s.mqtt.received)} · ถูกปฏิเสธ {nf.format(s.mqtt.rejected)} · รูปแบบผิด {nf.format(s.mqtt.invalid)}</p>
           <p>ข้อความล่าสุด: {s.mqtt.lastMessageAt ? `${formatDateTime(s.mqtt.lastMessageAt)} (${formatAgo(s.mqtt.lastMessageAt)})` : 'ไม่มีข้อมูล'}</p>
         </Card>
-        <GatewayCard gateways={s.gateways} retired={s.retiredGateways ?? []} ok={ok.Gateway} gwOnline={gwOnline} canEdit={canEdit} reload={load} />
         <Card title="ฐานข้อมูล" ok={ok['ฐานข้อมูล']}>
           <p>ขนาดไฟล์ {mb(s.db.sizeBytes)}</p>
           <p>แถวข้อมูลดิบ 24 ชั่วโมงล่าสุด: {nf.format(s.db.rawRows)}</p>
@@ -316,6 +315,7 @@ export default function SystemPage() {
           <p>รอเขียน {nf.format(s.storage.pendingWrites)} แถว</p>
           {!ok['การเขียนข้อมูล'] && <p className="text-red-700">คิวเขียนข้อมูลค้างมาก ตรวจสอบพื้นที่ดิสก์ของเซิร์ฟเวอร์</p>}
         </Card>
+        <GatewayCard gateways={s.gateways} retired={s.retiredGateways ?? []} ok={ok.Gateway} gwOnline={gwOnline} canEdit={canEdit} reload={load} />
         <Card title="Telegram" ok={ok.Telegram}>
           <p>{s.notifier.tokenConfigured ? 'ตั้งค่า token แล้ว' : 'ยังไม่ได้ตั้งค่า token'}</p>
           <p>{s.notifier.chatConfigured ? 'ตั้งค่า Chat ID แล้ว' : 'ยังไม่ได้ตั้งค่า Chat ID'}</p>

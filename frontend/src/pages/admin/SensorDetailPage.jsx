@@ -45,7 +45,7 @@ function InfoReadOnly({ sensor, rooms }) {
 }
 
 // Which gateway(s) hear this sensor (RSSI = signal strength; closer to 0 is stronger). A sensor heard by two gateways is stored once,
-// from the one marked "ใช้ค่าจากตัวนี้".
+// from whichever arrives first; the one marked "gateway หลัก" is the one with the best signal (a label, not a filter).
 function GatewaysHearing({ sensorId }) {
   const [rows, setRows] = useState(null);
   useEffect(() => {
@@ -68,7 +68,7 @@ function GatewaysHearing({ sensorId }) {
                   <td>{g.name && g.name !== g.topic ? g.name : g.topic}</td>
                   <td>{g.rssi != null ? `${g.rssi} dBm` : 'ไม่ทราบ'}</td>
                   <td>{formatDateTime(g.lastSeen)}</td>
-                  <td>{g.used && <StatusBadge tone="ok">ใช้ค่าจากตัวนี้</StatusBadge>}</td>
+                  <td>{g.used && <StatusBadge tone="ok">gateway หลัก</StatusBadge>}</td>
                 </tr>
               ))}
             </tbody>

@@ -145,9 +145,9 @@ test('sensor detail lists the gateways that hear the sensor with RSSI and marks 
   const rows = await within(box).findAllByRole('row');
   expect(rows).toHaveLength(3); // header + 2
   expect(within(box).getByText('esp32_lab2').closest('tr')).toHaveTextContent('-61 dBm');
-  expect(within(box).getByText('esp32_lab2').closest('tr')).toHaveTextContent('ใช้ค่าจากตัวนี้');
+  expect(within(box).getByText('esp32_lab2').closest('tr')).toHaveTextContent('gateway หลัก');
   expect(within(box).getByText('ห้องแล็บ 1').closest('tr')).toHaveTextContent('-82 dBm');
-  expect(within(box).getByText('ห้องแล็บ 1').closest('tr')).not.toHaveTextContent('ใช้ค่าจากตัวนี้');
+  expect(within(box).getByText('ห้องแล็บ 1').closest('tr')).not.toHaveTextContent('gateway หลัก');
 });
 
 test('sensor detail says so when no gateway has heard the sensor yet', async () => {

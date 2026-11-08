@@ -10,7 +10,8 @@ import { renderMosquittoFiles } from '../modules/gatewayauth/export.js';
 
 // Production (Mosquitto): writes `passwd` and `acl` for every gateway that has an MQTT password in the admin page.
 //   npm run export-mqtt -w backend -- --out ../infra/mosquitto
-// The backend's own login is added separately:  mosquitto_passwd -b <out>/passwd <MQTT_USERNAME> <MQTT_PASSWORD>
+// Re-running keeps the backend's line (added once with  mosquitto_passwd -b <out>/passwd <MQTT_USERNAME> <MQTT_PASSWORD>)
+// and any other non-gateway user; when MQTT_PASSWORD is set in .env the backend line is written (hashed) for you.
 export async function exportMqttCli(argv, env = process.env, io = {}) {
   const stdout = io.stdout ?? process.stdout;
   let values;
@@ -29,13 +30,22 @@ export async function exportMqttCli(argv, env = process.env, io = {}) {
   try {
     runMigrations(db);
     const gateways = createDevicesRepo(db, { clock: systemClock }).listGatewayMqtt();
-    const { passwd, acl } = renderMosquittoFiles({ gateways, backendUser: config.mqttUsername || 'backend' });
+    const passwdFile = path.join(values.out, 'passwd');
+    const existingPasswd = fs.existsSync(passwdFile) ? fs.readFileSync(passwdFile, 'utf8') : '';
+    const backendUser = config.mqttUsername || 'backend';
+    const { passwd, acl } = renderMosquittoFiles({
+      gateways, backendUser, backendPassword: config.mqttPassword || '', existingPasswd,
+    });
     fs.mkdirSync(values.out, { recursive: true });
-    fs.writeFileSync(path.join(values.out, 'passwd'), passwd, { mode: 0o600 });
+    fs.writeFileSync(passwdFile, passwd, { mode: 0o600 });
     fs.writeFileSync(path.join(values.out, 'acl'), acl);
-    const n = passwd.split('\n').filter(Boolean).length;
-    stdout.write(`wrote ${n} gateway(s) to ${path.join(values.out, 'passwd')} and the ACL to ${path.join(values.out, 'acl')}\n`);
-    stdout.write(`next: mosquitto_passwd -b ${path.join(values.out, 'passwd')} ${config.mqttUsername || 'backend'} <MQTT_PASSWORD>, then restart Mosquitto\n`);
+    const lines = passwd.split('\n').filter(Boolean);
+    stdout.write(`wrote ${lines.length} user(s) to ${passwdFile} and the ACL to ${path.join(values.out, 'acl')}\n`);
+    if (lines.some((l) => l.startsWith(`${backendUser}:`))) {
+      stdout.write('next: restart Mosquitto\n');
+    } else {
+      stdout.write(`next: mosquitto_passwd -b ${passwdFile} ${backendUser} <MQTT_PASSWORD> (or set MQTT_PASSWORD in .env and export again), then restart Mosquitto\n`);
+    }
     return 0;
   } finally {
     db.close();

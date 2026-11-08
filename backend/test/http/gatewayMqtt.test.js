@@ -57,6 +57,15 @@ test('POST /gateways/:id/mqtt-password: shows the password once, stores only a h
   expect(dump).not.toContain('$7$');
 });
 
+test('POST /gateways/:id/mqtt-password refuses a gateway whose name is the backend MQTT user (reserved_name)', async () => {
+  const e = await makePipelineApp({ mqttUsername: 'backend' });
+  const reserved = e.services.devices.touchGateway('backend'); // possible through the old open broker
+  const res = await call(e, 'admin', 'post', `/api/gateways/${reserved.id}/mqtt-password`, {});
+  expect(res.status).toBe(400);
+  expect(res.body.error).toBe('reserved_name');
+  expect(e.db.prepare('SELECT COUNT(*) AS n FROM gateway_credentials WHERE gateway_id = ?').get(reserved.id).n).toBe(0);
+});
+
 test('mqtt-password is admin only, 404 for an unknown gateway, 400 for a body', async () => {
   const e = await makePipelineApp();
   const id = gwId(e);

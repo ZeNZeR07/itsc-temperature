@@ -43,3 +43,24 @@ test('export-mqtt without --out prints usage and fails', async () => {
   const { env, io } = setup();
   expect(await exportMqttCli([], env, io)).toBe(1);
 });
+
+test('export-mqtt run again keeps the backend line added with mosquitto_passwd (does not overwrite the whole file)', async () => {
+  const { dir, env, io } = setup();
+  const out = path.join(dir, 'out');
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, 'passwd'), 'backend:$7$101$b2xk$b2xk\nesp32_a:$7$101$c3Rh$c3Rh\n');
+  expect(await exportMqttCli(['--out', out], env, io)).toBe(0);
+  const lines = fs.readFileSync(path.join(out, 'passwd'), 'utf8').trim().split('\n');
+  expect(lines).toContain('backend:$7$101$b2xk$b2xk');
+  expect(lines.filter((l) => l.startsWith('esp32_a:'))).toHaveLength(1);
+  expect(lines.find((l) => l.startsWith('esp32_a:'))).not.toContain('c3Rh');
+});
+
+test('export-mqtt writes the backend line itself when MQTT_PASSWORD is set', async () => {
+  const { dir, env, io } = setup();
+  const out = path.join(dir, 'out');
+  expect(await exportMqttCli(['--out', out], { ...env, MQTT_PASSWORD: 'be-secret' }, io)).toBe(0);
+  const passwd = fs.readFileSync(path.join(out, 'passwd'), 'utf8');
+  expect(passwd).toMatch(/^backend:\$7\$101\$/m);
+  expect(passwd).not.toContain('be-secret');
+});

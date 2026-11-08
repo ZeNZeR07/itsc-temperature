@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { apiFetch } from '../../../api.js';
 import { errorMessage } from '../../../lib/errors.js';
 import { formatAgo, formatDateTime, formatTemp } from '../../../lib/format.js';
+import { formatMac } from '../../../lib/mac.js';
 import StatusBadge from '../../../components/StatusBadge.jsx';
 import LoadingState from '../../../components/LoadingState.jsx';
 import EmptyState from '../../../components/EmptyState.jsx';
@@ -131,7 +132,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                         className="w-full min-w-[9rem] rounded-md border border-slate-300 px-2 py-1"
                       />}
                     </td>
-                    <td data-label="MAC"><code className="text-xs">{s.mac}</code></td>
+                    <td data-label="MAC"><code className="text-xs">{formatMac(s.mac)}</code></td>
                     <td data-label="ค่าล่าสุด">{s.state === 'disabled' ? '-' : formatTemp(l?.temp ?? null)}</td>
                     <td data-label="การเชื่อมต่อ">{s.state === 'disabled' ? '-' : <Connection l={l} />}</td>
                     <td data-label="แบตเตอรี่">{s.state === 'disabled' ? '-' : <Battery value={l?.battery ?? null} />}</td>
@@ -207,7 +208,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
 
   async function ignore(s) {
     const ok = await confirm({
-      title: `ไม่ใช้เซนเซอร์ ${s.mac}?`,
+      title: `ไม่ใช้เซนเซอร์ ${formatMac(s.mac)}?`,
       message: 'ใช้กับเซนเซอร์ที่ไม่ได้ติดในศูนย์ของเรา (เช่น ของห้องข้าง ๆ ที่ gateway รับสัญญาณได้) เซนเซอร์จะไม่แสดงเป็นเซนเซอร์ใหม่อีกและระบบจะไม่ตรวจกฎแจ้งเตือนของเซนเซอร์นี้ เพิ่มเข้าศูนย์ภายหลังได้จากหัวข้อ “เซนเซอร์ที่ไม่ใช้”',
       confirmLabel: 'ไม่ใช้เซนเซอร์นี้',
     });
@@ -215,7 +216,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
     setError(null);
     try {
       await patchSensor(s.id, { state: 'disabled' });
-      toast(`ย้าย ${s.mac} ไปที่ “เซนเซอร์ที่ไม่ใช้” แล้ว`);
+      toast(`ย้าย ${formatMac(s.mac)} ไปที่ “เซนเซอร์ที่ไม่ใช้” แล้ว`);
       await onChanged();
     } catch (err) {
       setError(errorMessage(err));
@@ -250,7 +251,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
               return (
                 <li key={s.id} className="rounded-lg border border-slate-200 bg-white p-3">
                   <div className="flex flex-wrap items-center gap-3">
-                    <code>{s.mac}</code>
+                    <code>{formatMac(s.mac)}</code>
                     <span>{formatTemp(l?.temp ?? null)}</span>
                     <Connection l={l} />
                     {canEdit && adding !== s.id && (
@@ -314,7 +315,7 @@ export function IgnoredSensors({ room, sensors, latest, onChanged }) {
       {sensors.map((s) => (
         <li key={s.id} className="rounded-lg border border-slate-200 bg-white p-3">
           <div className="flex flex-wrap items-center gap-3">
-            <code>{s.mac}</code>
+            <code>{formatMac(s.mac)}</code>
             <span>{formatTemp(latest[s.id]?.temp ?? null)}</span>
             <Connection l={latest[s.id]} />
             {canEdit && adding !== s.id && (

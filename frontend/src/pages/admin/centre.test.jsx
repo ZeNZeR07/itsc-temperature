@@ -296,7 +296,7 @@ test('แอร์: soft-disables a unit with DELETE only after confirmation', a
 test('centre sensors show name, MAC, latest value, connection, battery and state', async () => {
   renderAt('/admin/rooms/1');
   const sec = await section('เซนเซอร์ของศูนย์');
-  const row = (await within(sec).findByText('a4c138ea7953')).closest('tr');
+  const row = (await within(sec).findByText('a4:c1:38:ea:79:53')).closest('tr');
   expect(within(row).getByLabelText('ชื่อ a4c138ea7953')).toHaveValue('โต๊ะกลาง');
   expect(within(row).getByText('25.1 °C')).toBeInTheDocument();
   expect(within(row).getByText('ออนไลน์')).toBeInTheDocument();
@@ -360,7 +360,7 @@ test('new sensors: เพิ่มเข้าศูนย์นี้ sets name
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
   const sec = await section('เซนเซอร์ใหม่ที่ยังไม่ผูก');
-  expect(await within(sec).findByText('a4c1384167e1')).toBeInTheDocument();
+  expect(await within(sec).findByText('a4:c1:38:41:67:e1')).toBeInTheDocument();
   expect(within(sec).getByText('24.7 °C')).toBeInTheDocument();
   await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4c1384167e1' }));
   await user.clear(within(sec).getByLabelText('ชื่อเซนเซอร์'));
@@ -399,21 +399,21 @@ test('new sensors: ไม่ใช้เซนเซอร์นี้ asks firs
   const sec = await section('เซนเซอร์ใหม่ที่ยังไม่ผูก');
   await user.click(await within(sec).findByRole('button', { name: 'ไม่ใช้เซนเซอร์นี้ a4c1384167e1' }));
   const dialog = screen.getByRole('dialog');
-  expect(dialog).toHaveTextContent('a4c1384167e1');
+  expect(dialog).toHaveTextContent('a4:c1:38:41:67:e1');
   await user.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }));
   expect(patches()).toHaveLength(0);
   await user.click(within(sec).getByRole('button', { name: 'ไม่ใช้เซนเซอร์นี้ a4c1384167e1' }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ไม่ใช้เซนเซอร์นี้' }));
   await waitFor(() => expect(patches()[0]).toEqual({ url: '/api/sensors/1', method: 'PATCH', body: { state: 'disabled' } }));
-  expect(await screen.findByText('ย้าย a4c1384167e1 ไปที่ “เซนเซอร์ที่ไม่ใช้” แล้ว')).toBeInTheDocument();
+  expect(await screen.findByText('ย้าย a4:c1:38:41:67:e1 ไปที่ “เซนเซอร์ที่ไม่ใช้” แล้ว')).toBeInTheDocument();
 });
 
 test('sensors not used and not in any centre are listed (not ones of a centre) and can be added to this centre', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
   const sec = await section('เซนเซอร์ที่ไม่ใช้');
-  expect(await within(sec).findByText('a4c138000007')).toBeInTheDocument();
-  expect(within(sec).queryByText('a4c138000003')).not.toBeInTheDocument();
+  expect(await within(sec).findByText('a4:c1:38:00:00:07')).toBeInTheDocument();
+  expect(within(sec).queryByText('a4:c1:38:00:00:03')).not.toBeInTheDocument();
   await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4c138000007' }));
   await user.clear(within(sec).getByLabelText('ชื่อเซนเซอร์'));
   await user.type(within(sec).getByLabelText('ชื่อเซนเซอร์'), 'ริมหน้าต่าง');
