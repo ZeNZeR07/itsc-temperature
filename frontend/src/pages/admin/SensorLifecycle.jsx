@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
+import { sensorTitle } from '../../lib/mac.js';
 import { ConfirmDialog, useConfirm } from '../../components/ConfirmDialog.jsx';
 import Notice from '../../components/Notice.jsx';
 import { toast } from '../../components/Toast.jsx';
@@ -10,6 +11,7 @@ import { useCanEdit } from '../../auth/useCanEdit.js';
 export const DISABLE_HELP = 'พักเซนเซอร์ที่แบตหมด ส่งซ่อม หรือค่าเพี้ยน — ยังอยู่ที่เดิมบนผัง (สีเทา) ไม่นำค่าไปใช้ ไม่แจ้งเตือน';
 export const ENABLE_HELP = 'เปิดกลับมาใช้ที่ตำแหน่งเดิมทันที';
 export const IGNORE_HELP = 'ใช้กับเซนเซอร์ที่ไม่ได้ติดในศูนย์ของเรา (เช่น ของห้องข้าง ๆ ที่ gateway รับสัญญาณได้) จะไม่แสดงเป็นเซนเซอร์ใหม่อีก และระบบจะไม่ตรวจกฎแจ้งเตือนของเซนเซอร์นี้ เปิดใช้หรือเพิ่มเข้าศูนย์ภายหลังได้จากหัวข้อ “เซนเซอร์ที่ปิดใช้”';
+export const ENABLE_LOOSE_HELP = 'เปิดใช้แล้วเซนเซอร์จะกลับไปอยู่ในรายการ “พบเซนเซอร์ใหม่” ของหน้าศูนย์ — เพิ่มเข้าศูนย์ได้ภายหลัง';
 export const DELETE_HELP = 'ใช้เมื่อทิ้งไปแล้ว เปลี่ยนตัวใหม่ หรือใส่ MAC ผิด — เอาออกจากศูนย์ ผัง และทุกรายการ';
 
 const rowBtn = 'rounded-md border px-2 py-1 text-sm whitespace-nowrap hover:bg-slate-50 disabled:opacity-50';
@@ -73,6 +75,7 @@ export function useSensorSwitch(sensor, onChanged) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const disabled = sensor.state === 'disabled';
+  const title = sensorTitle(sensor);
 
   async function patch(state, done) {
     setError(null);
@@ -89,21 +92,21 @@ export function useSensorSwitch(sensor, onChanged) {
   }
 
   async function toggle() {
-    if (disabled) return patch(sensor.room_id != null ? 'active' : 'unassigned', `เปิดใช้ “${sensor.name}” แล้ว`);
+    if (disabled) return patch(sensor.room_id != null ? 'active' : 'unassigned', `เปิดใช้ “${title}” แล้ว`);
     // a MAC the gateway merely heard (no centre yet) is usually a neighbour's sensor
     const heard = sensor.room_id == null && sensor.state === 'unassigned';
     const ok = await confirm({
-      title: `ปิดใช้ชั่วคราว “${sensor.name}”?`,
+      title: `ปิดใช้ชั่วคราว “${title}”?`,
       message: heard
         ? IGNORE_HELP
         : `${DISABLE_HELP} เหตุการณ์ที่ยังเปิดอยู่ของเซนเซอร์นี้จะถูกปิดอัตโนมัติ เปิดใช้กลับมาได้ทันทีที่ตำแหน่งเดิม`,
       confirmLabel: 'ปิดใช้ชั่วคราว',
       tone: 'primary',
     });
-    if (ok) return patch('disabled', heard ? `ปิดใช้ “${sensor.name}” ชั่วคราวแล้ว — อยู่ที่หัวข้อ “เซนเซอร์ที่ปิดใช้”` : `ปิดใช้ “${sensor.name}” ชั่วคราวแล้ว`);
+    if (ok) return patch('disabled', heard ? `ปิดใช้ “${title}” ชั่วคราวแล้ว — อยู่ที่หัวข้อ “เซนเซอร์ที่ปิดใช้”` : `ปิดใช้ “${title}” ชั่วคราวแล้ว`);
   }
 
-  return { disabled, busy, error, toggle, dialog, label: disabled ? 'เปิดใช้' : 'ปิดใช้ชั่วคราว' };
+  return { disabled, busy, error, toggle, dialog, title, label: disabled ? 'เปิดใช้' : 'ปิดใช้ชั่วคราว' };
 }
 
 // The one small button per list row. No explanation text here (see useSensorSwitch).
@@ -113,7 +116,7 @@ export function SensorSwitchButton({ sensor, onChanged }) {
   if (!canEdit) return null;
   return (
     <>
-      <button type="button" aria-label={`${sw.label} ${sensor.name}`} disabled={sw.busy} onClick={sw.toggle}
+      <button type="button" aria-label={`${sw.label} ${sw.title}`} disabled={sw.busy} onClick={sw.toggle}
         className={`${rowBtn} ${sw.disabled ? 'border-sky-600 text-sky-700' : 'border-slate-300 text-slate-800'}`}>{sw.label}</button>
       {sw.error && <span role="alert" className="block text-xs text-red-600">{sw.error}</span>}
       {sw.dialog}
@@ -129,12 +132,15 @@ export function SensorSwitchSection({ sensor, onChanged }) {
   const canEdit = useCanEdit();
   const sw = useSensorSwitch(sensor, onChanged);
   if (!canEdit) return null;
+  // a sensor in no centre is not on any plan: do not promise "stays on the plan"
+  const noCentre = sensor.room_id == null;
+  const help = sw.disabled ? (noCentre ? ENABLE_LOOSE_HELP : ENABLE_HELP) : (noCentre ? IGNORE_HELP : DISABLE_HELP);
   return (
     <section aria-label="เปิด/ปิดใช้เซนเซอร์" className="bg-white rounded-xl shadow p-4 space-y-2">
       <h2 className="font-medium">{sw.disabled ? 'เซนเซอร์นี้ปิดใช้ชั่วคราวอยู่' : 'ปิดใช้ชั่วคราว'}</h2>
-      <p className="text-sm text-slate-600">{sw.disabled ? ENABLE_HELP : DISABLE_HELP}</p>
+      <p className="text-sm text-slate-600">{help}</p>
       {sw.error && <Notice tone="error">{sw.error}</Notice>}
-      <button type="button" aria-label={`${sw.label} ${sensor.name}`} disabled={sw.busy} onClick={sw.toggle}
+      <button type="button" aria-label={`${sw.label} ${sw.title}`} disabled={sw.busy} onClick={sw.toggle}
         className={`${rowBtn} ${sw.disabled ? 'border-sky-600 text-sky-700' : 'border-slate-300 text-slate-800'}`}>{sw.label}</button>
       {sw.dialog}
     </section>

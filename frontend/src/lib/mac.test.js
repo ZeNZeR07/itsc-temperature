@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { normalizeMac, formatMac, macError } from './mac.js';
+import { normalizeMac, formatMac, macError, sensorTitle, gatewayLabel, hasAutoName } from './mac.js';
 
 describe('MAC helpers', () => {
   test('normalizeMac accepts colons, dashes, spaces and upper case', () => {
@@ -20,5 +20,20 @@ describe('MAC helpers', () => {
     expect(macError('')).toBe('กรุณากรอก MAC');
     expect(macError('123')).toBe('MAC ต้องเป็นเลขฐานสิบหก 12 หลัก เช่น A4:C1:38:XX:XX:XX');
     expect(macError('A4C1384167E1')).toBeNull();
+  });
+  test('sensorTitle: a centre-less sensor with only the gateway label is called by its MAC; named or placed ones keep their name', () => {
+    const mac = 'a4c138000007';
+    expect(sensorTitle({ mac, name: 'MI_C', room_id: null })).toBe('a4:c1:38:00:00:07');
+    expect(sensorTitle({ mac, name: 'MI_A4C138000007', room_id: null })).toBe('a4:c1:38:00:00:07');
+    expect(sensorTitle({ mac, name: 'ตัวสำรอง', room_id: null })).toBe('ตัวสำรอง');
+    expect(sensorTitle({ mac, name: 'MI_C', room_id: 1 })).toBe('MI_C');
+    expect(hasAutoName({ mac, name: 'โต๊ะ' })).toBe(false);
+  });
+  test('gatewayLabel: grey label only when it adds something beyond the MAC', () => {
+    const mac = 'a4c138000007';
+    expect(gatewayLabel({ mac, name: 'MI_C', room_id: null })).toBe('MI_C');
+    expect(gatewayLabel({ mac, name: 'MI_A4C138000007', room_id: null })).toBeNull();
+    expect(gatewayLabel({ mac, name: 'ตัวสำรอง', room_id: null })).toBeNull();
+    expect(gatewayLabel({ mac, name: 'MI_C', room_id: 1 })).toBeNull();
   });
 });

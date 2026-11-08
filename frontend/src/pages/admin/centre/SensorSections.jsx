@@ -4,6 +4,7 @@ import { apiFetch } from '../../../api.js';
 import { errorMessage } from '../../../lib/errors.js';
 import { formatAgo, formatDateTime, formatTemp } from '../../../lib/format.js';
 import { formatMac } from '../../../lib/mac.js';
+import SensorNameLink from '../../../components/SensorNameLink.jsx';
 import RowMenu from '../../../components/RowMenu.jsx';
 import { SignalLabel, BatteryLabel } from '../../../components/SensorHealth.jsx';
 import StatusBadge from '../../../components/StatusBadge.jsx';
@@ -53,7 +54,8 @@ async function patchSensor(id, body) {
   return apiFetch(`/api/sensors/${id}`, { method: 'PATCH', body });
 }
 
-function Connection({ l }) {
+function Connection({ l, sensor }) {
+  if (sensor?.state === 'disabled') return <StatusBadge tone="neutral">ปิดใช้ชั่วคราว</StatusBadge>;
   if (!l?.ts) return <StatusBadge tone="offline">ไม่มีข้อมูล</StatusBadge>;
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
@@ -67,9 +69,10 @@ function Connection({ l }) {
 function SensorRowActions({ room, sensor, canEdit, onMoveOut, onChanged }) {
   const sw = useSensorSwitch(sensor, onChanged);
   const base = `/admin/sensors/${sensor.id}`;
+  const placed = sensor.x_m != null && sensor.y_m != null;
   return (
     <div className="inline-flex items-center justify-end gap-1.5">
-      {canEdit && <Link to={`/floorplan?roomId=${room.id}&placeSensor=${sensor.id}`} aria-label={`วางบนผัง ${sensor.name}`} className={linkBtn}>วางบนผัง</Link>}
+      {canEdit && <Link to={`/floorplan?roomId=${room.id}&placeSensor=${sensor.id}`} aria-label={`${placed ? 'ย้ายบนผัง' : 'วางบนผัง'} ${sensor.name}`} className={linkBtn}>{placed ? 'ย้ายบนผัง' : 'วางบนผัง'}</Link>}
       <RowMenu
         label={`เมนูเพิ่มเติม ${sensor.name}`}
         items={[
@@ -131,8 +134,10 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
               return (
                 <tr key={s.id} data-testid={`sensor-row-${s.id}`}>
                   <td data-label="ชื่อ">
-                    <Link to={`/admin/sensors/${s.id}`} title={s.name} className="block max-w-[13rem] truncate font-medium text-sky-700 hover:underline max-sm:max-w-none">{s.name}</Link>
-                    {notPlaced && <span className="block text-xs text-amber-700">ยังไม่วางบนผัง</span>}
+                    <div className="flex flex-col">
+                      <SensorNameLink sensor={s} truncate />
+                      {notPlaced && <span className="text-xs text-amber-700">ยังไม่วางบนผัง</span>}
+                    </div>
                   </td>
                   <td data-label="MAC" className="whitespace-nowrap hide-mobile"><code className="text-xs">{formatMac(s.mac)}</code></td>
                   <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
@@ -196,9 +201,9 @@ function AddForm({ sensor, room, onDone, onCancel }) {
   );
 }
 
-// MAC as a link to the detail page (a heard-only sensor has no friendlier name yet).
+// A sensor in no centre: its MAC is the title (link to the detail page), the gateway's label sits under it in grey.
 function MacLink({ sensor }) {
-  return <Link to={`/admin/sensors/${sensor.id}`} aria-label={`รายละเอียด ${formatMac(sensor.mac)}`} className="font-mono text-sm text-sky-700 underline">{formatMac(sensor.mac)}</Link>;
+  return <SensorNameLink sensor={sensor} forceMac />;
 }
 
 function AddToCentreButton({ sensor, onClick }) {
@@ -240,8 +245,8 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
               <li key={s.id} className="rounded-lg border border-slate-200 bg-white p-3">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <MacLink sensor={s} />
-                  <span>{formatTemp(l?.temp ?? null)}</span>
-                  <Connection l={l} />
+                  <span>{l?.temp == null ? '-' : formatTemp(l.temp)}</span>
+                  <Connection l={l} sensor={s} />
                   {canEdit && adding !== s.id && (
                     <span className="ml-auto flex flex-wrap items-center gap-1.5">
                       <AddToCentreButton sensor={s} onClick={() => setAdding(s.id)} />
@@ -287,8 +292,8 @@ export function IgnoredSensors({ room, sensors, latest, onChanged }) {
         <li key={s.id} className="rounded-lg border border-slate-200 bg-white p-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <MacLink sensor={s} />
-            <span>{formatTemp(latest[s.id]?.temp ?? null)}</span>
-            <Connection l={latest[s.id]} />
+            <span>{s.state === 'disabled' || latest[s.id]?.temp == null ? '-' : formatTemp(latest[s.id].temp)}</span>
+            <Connection l={latest[s.id]} sensor={s} />
             {canEdit && adding !== s.id && (
               <span className="ml-auto flex flex-wrap items-center gap-1.5">
                 <AddToCentreButton sensor={s} onClick={() => setAdding(s.id)} />

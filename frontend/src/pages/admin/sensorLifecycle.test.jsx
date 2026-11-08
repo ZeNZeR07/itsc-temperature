@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import SensorsPage from './SensorsPage.jsx';
 import SensorDetailPage from './SensorDetailPage.jsx';
 import SystemPage from './SystemPage.jsx';
-import { DELETE_HELP, DISABLE_HELP, ENABLE_HELP, IGNORE_HELP } from './SensorLifecycle.jsx';
+import { DELETE_HELP, DISABLE_HELP, ENABLE_HELP, ENABLE_LOOSE_HELP, IGNORE_HELP } from './SensorLifecycle.jsx';
 
 const socketHandlers = vi.hoisted(() => ({}));
 vi.mock('../../hooks/useSocket.js', () => ({
@@ -141,7 +141,7 @@ test('a discovered MAC (heard by the gateway): MAC links to the detail page, can
   expect(within(box).getByRole('link', { name: 'รายละเอียด a4:c1:38:aa:aa:aa' })).toHaveAttribute('href', '/admin/sensors/5');
   expect(within(box).queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
   expect(within(box).getByRole('button', { name: 'เพิ่มเข้าระบบ a4:c1:38:aa:aa:aa' })).toBeInTheDocument();
-  await user.click(within(box).getByRole('button', { name: 'ปิดใช้ชั่วคราว MI_A4C138AAAAAA' }));
+  await user.click(within(box).getByRole('button', { name: 'ปิดใช้ชั่วคราว a4:c1:38:aa:aa:aa' }));
   expect(screen.getByRole('dialog')).toHaveTextContent(IGNORE_HELP);
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้ชั่วคราว' }));
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/5', method: 'PATCH', body: { state: 'disabled' } }));
@@ -162,6 +162,24 @@ test('sensor detail page: switch section + a separate danger zone; deleting retu
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ยืนยันลบเซนเซอร์' }));
   await waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/sensors/2', method: 'DELETE' }));
   await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/sensors'));
+});
+
+test('detail page of a sensor in no centre does not promise "stays on the plan"', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors/5'); // heard by the gateway, in no centre
+  let sw = await screen.findByRole('region', { name: 'เปิด/ปิดใช้เซนเซอร์' });
+  expect(within(sw).getByText(IGNORE_HELP)).toBeInTheDocument();
+  expect(within(sw).queryByText(DISABLE_HELP)).not.toBeInTheDocument();
+  // and the button / dialog call it by its MAC, as the list does
+  await user.click(within(sw).getByRole('button', { name: 'ปิดใช้ชั่วคราว a4:c1:38:aa:aa:aa' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('ปิดใช้ชั่วคราว “a4:c1:38:aa:aa:aa”?');
+});
+
+test('detail page of a disabled sensor in no centre explains where it goes when switched on', async () => {
+  renderAt('/admin/sensors/4');
+  const sw = await screen.findByRole('region', { name: 'เปิด/ปิดใช้เซนเซอร์' });
+  expect(within(sw).getByText(ENABLE_LOOSE_HELP)).toBeInTheDocument();
+  expect(within(sw).queryByText(ENABLE_HELP)).not.toBeInTheDocument();
 });
 
 test('sensor detail page of a disabled sensor explains and offers เปิดใช้', async () => {

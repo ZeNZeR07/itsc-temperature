@@ -13,10 +13,10 @@ import StatusBadge from '../../components/StatusBadge.jsx';
 import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { Wizard, Compare } from '../CalibrationPage.jsx';
-import { STATE_LABEL } from './SensorsPage.jsx';
+import { SensorStatus } from './SensorsPage.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 import { SensorSwitchSection, SensorDangerZone } from './SensorLifecycle.jsx';
-import { SignalLabel } from '../../components/SensorHealth.jsx';
+import { SignalLabel, BatteryLabel } from '../../components/SensorHealth.jsx';
 
 const TABS = [
   { id: 'info', label: 'ข้อมูลเซนเซอร์' },
@@ -29,14 +29,16 @@ const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:
 const n2 = (v) => (v == null ? '-' : Number(v).toFixed(2));
 
 // Staff view: the same facts as plain text, nothing to edit.
-function InfoReadOnly({ sensor, rooms }) {
+function InfoReadOnly({ sensor, rooms, latest }) {
   return (
     <section className="bg-white rounded-xl shadow p-4 space-y-3" aria-label="ข้อมูลเซนเซอร์">
       <dl className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
         <div><dt className="text-slate-500">ชื่อเซนเซอร์</dt><dd>{sensor.name}</dd></div>
         <div><dt className="text-slate-500">MAC</dt><dd className="font-mono">{formatMac(sensor.mac)}</dd></div>
         <div><dt className="text-slate-500">ศูนย์</dt><dd>{rooms.find((r) => r.id === sensor.room_id)?.name ?? 'ยังไม่ระบุศูนย์'}</dd></div>
-        <div><dt className="text-slate-500">สถานะ</dt><dd>{STATE_LABEL[sensor.state] ?? sensor.state}</dd></div>
+        <div><dt className="text-slate-500">สถานะ</dt><dd><SensorStatus sensor={sensor} latest={latest} /></dd></div>
+        <div><dt className="text-slate-500">แบตเตอรี่</dt><dd><BatteryLabel value={sensor.state === 'disabled' ? null : latest?.battery} /></dd></div>
+        <div><dt className="text-slate-500">สัญญาณ</dt><dd><SignalLabel rssi={sensor.state === 'disabled' ? null : latest?.rssi} /></dd></div>
         <div><dt className="text-slate-500">offset</dt><dd>{`${n2(sensor.offset_c ?? 0)} °C`}</dd></div>
         <div><dt className="text-slate-500">ตำแหน่งบนผัง</dt><dd>{sensor.x_m != null ? `x ${n2(sensor.x_m)} · y ${n2(sensor.y_m)} m` : 'ยังไม่วาง'}</dd></div>
       </dl>
@@ -80,7 +82,7 @@ function GatewaysHearing({ sensorId }) {
   );
 }
 
-function InfoTab({ sensor, rooms, onSaved, onChanged, onDeleted }) {
+function InfoTab({ sensor, rooms, latest, onSaved, onChanged, onDeleted }) {
   const [name, setName] = useState(sensor.name);
   const [roomId, setRoomId] = useState(sensor.room_id != null ? String(sensor.room_id) : '');
   const [error, setError] = useState(null);
@@ -118,7 +120,9 @@ function InfoTab({ sensor, rooms, onSaved, onChanged, onDeleted }) {
       {error && <Notice tone="error">{error}</Notice>}
       <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
         <div><dt className="text-slate-500">MAC</dt><dd className="font-mono">{formatMac(sensor.mac)}</dd></div>
-        <div><dt className="text-slate-500">สถานะ</dt><dd>{STATE_LABEL[sensor.state] ?? sensor.state}</dd></div>
+        <div><dt className="text-slate-500">สถานะ</dt><dd><SensorStatus sensor={sensor} latest={latest} /></dd></div>
+        <div><dt className="text-slate-500">แบตเตอรี่</dt><dd><BatteryLabel value={sensor.state === 'disabled' ? null : latest?.battery} /></dd></div>
+        <div><dt className="text-slate-500">สัญญาณ</dt><dd><SignalLabel rssi={sensor.state === 'disabled' ? null : latest?.rssi} /></dd></div>
         <div><dt className="text-slate-500">offset</dt><dd>{`${n2(sensor.offset_c ?? 0)} °C`}</dd></div>
         <div><dt className="text-slate-500">ตำแหน่งบนผัง</dt><dd>{sensor.x_m != null ? `x ${n2(sensor.x_m)} · y ${n2(sensor.y_m)} m` : 'ยังไม่วาง'}</dd></div>
       </dl>
@@ -259,13 +263,18 @@ export default function SensorDetailPage() {
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'info';
   const [sensors, setSensors] = useState(null);
   const [rooms, setRooms] = useState([]);
+  const [latest, setLatest] = useState({});
   const [error, setError] = useState(null);
   const canEdit = useCanEdit();
 
   const load = useCallback(() => {
     setError(null);
-    return Promise.all([apiFetch('/api/sensors'), apiFetch('/api/rooms')])
-      .then(([s, r]) => { setSensors(s.sensors ?? []); setRooms(r.rooms ?? []); })
+    return Promise.all([apiFetch('/api/sensors'), apiFetch('/api/rooms'), apiFetch('/api/readings/latest').catch(() => ({ sensors: [] }))])
+      .then(([s, r, l]) => {
+        setSensors(s.sensors ?? []);
+        setRooms(r.rooms ?? []);
+        setLatest(Object.fromEntries((l.sensors ?? []).map((x) => [x.sensorId, x])));
+      })
       .catch(() => setError('โหลดข้อมูลเซนเซอร์ไม่สำเร็จ'));
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -290,11 +299,11 @@ export default function SensorDetailPage() {
           </div>
           {tab === 'info' && !canEdit && (
             <div className="space-y-4">
-              <InfoReadOnly sensor={sensor} rooms={rooms} />
+              <InfoReadOnly sensor={sensor} rooms={rooms} latest={latest[sensor.id]} />
               <GatewaysHearing sensorId={sensor.id} />
             </div>
           )}
-          {tab === 'info' && canEdit && <InfoTab key={`${sensor.id}-${sensor.name}-${sensor.room_id}-${sensor.state}`} sensor={sensor} rooms={rooms}
+          {tab === 'info' && canEdit && <InfoTab key={`${sensor.id}-${sensor.name}-${sensor.room_id}-${sensor.state}`} sensor={sensor} rooms={rooms} latest={latest[sensor.id]}
             onSaved={(s) => setSensors((all) => all.map((x) => (x.id === s.id ? s : x)))}
             onChanged={load} onDeleted={() => navigate('/admin/sensors')} />}
           {tab === 'raw' && <RawTab sensorId={sensor.id} />}

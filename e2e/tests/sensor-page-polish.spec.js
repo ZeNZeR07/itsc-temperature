@@ -33,7 +33,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['mo
       await expect(sec).not.toContainText('a4c1384167e1');
       for (const h of HELP) await expect(sec).not.toContainText(h);
       await expect(sec.getByRole('button', { name: /ลบเซนเซอร์/ })).toHaveCount(0);
-      await expect(row.getByRole('link', { name: /^วางบนผัง/ })).toBeVisible();
+      await expect(row.getByRole('link', { name: /^(วาง|ย้าย)บนผัง/ })).toBeVisible();
       await row.getByRole('button', { name: /^เมนูเพิ่มเติม/ }).click();
       const menu = page.getByRole('menu');
       for (const item of ['Calibration', 'ข้อมูลดิบ', 'ปิดใช้ชั่วคราว', 'ย้ายออกจากศูนย์']) await expect(menu.getByRole('menuitem', { name: item })).toBeVisible();
@@ -47,6 +47,8 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['mo
       const zone = page.getByRole('region', { name: 'โซนอันตราย' });
       await expect(zone).toBeVisible();
       await expect(zone.getByRole('button', { name: /^ลบเซนเซอร์/ })).toBeVisible();
+      // the facts box shows the latest battery and signal like the list does
+      await expect(page.locator('dl').filter({ hasText: 'แบตเตอรี่' }).locator('[data-level]')).toContainText(/(ดี|พอใช้|อ่อน) \(-\d+ dBm\)/);
       await expect(page.getByRole('region', { name: 'เปิด/ปิดใช้เซนเซอร์' }).getByRole('button', { name: /ปิดใช้ชั่วคราว/ })).toBeVisible();
     });
   });

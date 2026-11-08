@@ -14,6 +14,7 @@ import { toast } from '../../components/Toast.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 import { SensorSwitchButton } from './SensorLifecycle.jsx';
 import { SignalLabel, BatteryLabel } from '../../components/SensorHealth.jsx';
+import SensorNameLink from '../../components/SensorNameLink.jsx';
 
 const btn = 'rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50';
 const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
@@ -190,11 +191,11 @@ export default function SensorsPage() {
           {discovered.length > 0 && (
             <section aria-label="พบเซนเซอร์ใหม่" className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2">
               <h2 className="font-medium">พบเซนเซอร์ใหม่</h2>
-              <p className="text-sm text-slate-600">เซนเซอร์ที่ gateway พบแต่ยังไม่ได้เพิ่ม — กด “เพิ่มเข้าระบบ” ถ้าเป็นของเรา ถ้าเป็นของห้องอื่นให้ “ปิดใช้ชั่วคราว” (ลบเซนเซอร์ทำที่หน้ารายละเอียด)</p>
+              {canEdit && <p className="text-sm text-slate-600">เซนเซอร์ที่ gateway พบแต่ยังไม่ได้เพิ่ม — กด “เพิ่มเข้าระบบ” ถ้าเป็นของเรา ถ้าเป็นของห้องอื่นให้ “ปิดใช้ชั่วคราว” (ลบเซนเซอร์ทำที่หน้ารายละเอียด)</p>}
               <ul className="divide-y divide-amber-200">
                 {discovered.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-1.5 text-sm">
-                    <Link to={`/admin/sensors/${s.id}`} aria-label={`รายละเอียด ${formatMac(s.mac)}`} className="font-mono text-sky-700 underline">{formatMac(s.mac)}</Link>
+                    <SensorNameLink sensor={s} forceMac />
                     <span className="text-slate-600">{latest[s.id]?.temp != null ? formatTemp(latest[s.id].temp) : 'ยังไม่มีค่า'}</span>
                     {canEdit && (
                       <span className="ml-auto flex flex-wrap gap-1.5">
@@ -232,7 +233,7 @@ export default function SensorsPage() {
                     const centre = s.room_id != null ? (roomName[s.room_id] ?? `ศูนย์ ${s.room_id}`) : 'ยังไม่ระบุ';
                     return (
                       <tr key={s.id} data-testid={`sensor-row-${s.id}`}>
-                        <td data-label="ชื่อ"><Link to={`/admin/sensors/${s.id}`} title={s.name} className="block max-w-[13rem] truncate font-medium text-sky-700 hover:underline max-sm:max-w-none">{s.name}</Link></td>
+                        <td data-label="ชื่อ"><SensorNameLink sensor={s} truncate /></td>
                         <td data-label="MAC" className="font-mono whitespace-nowrap hide-mobile">{formatMac(s.mac)}</td>
                         <td data-label="ศูนย์" className="hide-mobile"><span className="block max-w-[11rem] truncate" title={centre}>{centre}</span></td>
                         <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>

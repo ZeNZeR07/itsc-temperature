@@ -321,7 +321,7 @@ test('centre sensors: no explanation paragraphs and no delete button in rows; hi
   expect(within(sec).queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
   expect(within(sec).queryByText(/แก้ชื่อในช่อง/)).not.toBeInTheDocument();
   // per row: one primary button + the "⋯" menu
-  expect(within(row).getByRole('link', { name: 'วางบนผัง โต๊ะกลาง' })).toHaveAttribute('href', '/floorplan?roomId=1&placeSensor=2');
+  expect(within(row).getByRole('link', { name: 'ย้ายบนผัง โต๊ะกลาง' })).toHaveAttribute('href', '/floorplan?roomId=1&placeSensor=2');
   expect(within(row).getByRole('button', { name: 'เมนูเพิ่มเติม โต๊ะกลาง' })).toBeInTheDocument();
   expect(within(row).queryByRole('link', { name: /Calibration|ข้อมูลดิบ/ })).not.toBeInTheDocument();
 });
@@ -416,16 +416,16 @@ test('new sensors: ปิดใช้ชั่วคราว asks first, then P
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
   const sec = await section('พบเซนเซอร์ใหม่');
-  await user.click(await within(sec).findByRole('button', { name: 'ปิดใช้ชั่วคราว MI_A4C1384167E1' }));
+  await user.click(await within(sec).findByRole('button', { name: 'ปิดใช้ชั่วคราว a4:c1:38:41:67:e1' }));
   const dialog = screen.getByRole('dialog');
-  expect(dialog).toHaveTextContent('MI_A4C1384167E1');
+  expect(dialog).toHaveTextContent('a4:c1:38:41:67:e1');
   expect(dialog).toHaveTextContent('ห้องข้าง ๆ');
   await user.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }));
   expect(patches()).toHaveLength(0);
-  await user.click(within(sec).getByRole('button', { name: 'ปิดใช้ชั่วคราว MI_A4C1384167E1' }));
+  await user.click(within(sec).getByRole('button', { name: 'ปิดใช้ชั่วคราว a4:c1:38:41:67:e1' }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้ชั่วคราว' }));
   await waitFor(() => expect(patches()[0]).toEqual({ url: '/api/sensors/1', method: 'PATCH', body: { state: 'disabled' } }));
-  expect(await screen.findByText(/ปิดใช้ “MI_A4C1384167E1” ชั่วคราวแล้ว/)).toBeInTheDocument();
+  expect(await screen.findByText(/ปิดใช้ “a4:c1:38:41:67:e1” ชั่วคราวแล้ว/)).toBeInTheDocument();
 });
 
 test('sensors not used and not in any centre are listed (not ones of a centre) and can be added to this centre', async () => {
@@ -454,4 +454,22 @@ test('new / unused sensors list the MAC (formatted) as a link, with the same voc
   expect(await within(off).findByRole('button', { name: /^เปิดใช้ / })).toBeInTheDocument();
   expect(within(off).getByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4:c1:38:00:00:07' })).toBeInTheDocument();
   expect(within(off).queryByRole('button', { name: /ลบเซนเซอร์/ })).not.toBeInTheDocument();
+});
+
+test('centre sensors: the plan button says ย้ายบนผัง for a placed sensor and วางบนผัง for one that is not placed yet', async () => {
+  renderAt('/admin/rooms/1');
+  const sec = await section('เซนเซอร์ของศูนย์');
+  expect(await within(sec).findByRole('link', { name: 'ย้ายบนผัง โต๊ะกลาง' })).toBeInTheDocument();
+  expect(within(screen.getByTestId('sensor-row-4')).getByRole('link', { name: 'วางบนผัง ใหม่ในศูนย์' })).toHaveAttribute('href', '/floorplan?roomId=1&placeSensor=4');
+});
+
+test('unused sensors: a switched-off sensor shows one "ปิดใช้ชั่วคราว" badge and a dash, not "ไม่มีข้อมูล" twice; gateway label stays in grey', async () => {
+  overrides['GET /api/sensors?state=disabled'] = res(200, { sensors: [{ ...IGNORED, name: 'MI_C' }] });
+  renderAt('/admin/rooms/1');
+  const off = await section('เซนเซอร์ที่ปิดใช้');
+  const link = await within(off).findByRole('link', { name: 'รายละเอียด a4:c1:38:00:00:07' });
+  const item = link.closest('li');
+  expect(within(item).getAllByText('ปิดใช้ชั่วคราว')).toHaveLength(1); // only the status badge — the row button is "เปิดใช้"
+  expect(within(item).queryByText('ไม่มีข้อมูล')).not.toBeInTheDocument();
+  expect(within(item).getByText('MI_C')).toBeInTheDocument();
 });

@@ -248,3 +248,22 @@ test('list: header cells are real column headers (MAC, ศูนย์, แบ�
   expect(table).toHaveClass('data-table', 'table-stack');
   expect(within(table).queryByText(/พักเซนเซอร์|ใช้เมื่อทิ้งไปแล้ว/)).not.toBeInTheDocument();
 });
+
+test('detail info tab shows the latest battery (with แบตต่ำ) and signal label, and the same ออนไลน์/ออฟไลน์ status as the list', async () => {
+  overrides['GET /api/readings/latest'] = res(200, { sensors: [{ sensorId: 2, temp: 25.1, ts: Date.now(), online: true, battery: 12, rssi: -82 }] });
+  renderAt('/admin/sensors/2');
+  const info = (await screen.findByText('แบตเตอรี่')).closest('dl');
+  expect(within(info).getByText('12%')).toBeInTheDocument();
+  expect(within(info).getByText('แบตต่ำ')).toBeInTheDocument();
+  expect(within(info).getByText('อ่อน (-82 dBm)')).toHaveAttribute('data-level', 'weak');
+  expect(within(info).getByText('ออนไลน์')).toBeInTheDocument();
+  expect(within(info).queryByText('ใช้งาน')).not.toBeInTheDocument();
+});
+
+test('list: a sensor in no centre that only has the gateway label is shown by its MAC with the label in grey', async () => {
+  overrides['GET /api/sensors'] = res(200, { sensors: [{ ...SPARE, id: 11, mac: 'a4c138000011', name: 'MI_C', registered: 1, state: 'disabled' }, S2] });
+  renderAt('/admin/sensors');
+  const link = await screen.findByRole('link', { name: 'รายละเอียด a4:c1:38:00:00:11' });
+  expect(link).toHaveAttribute('href', '/admin/sensors/11');
+  expect(within(link.closest('tr')).getByText('MI_C')).toBeInTheDocument();
+});

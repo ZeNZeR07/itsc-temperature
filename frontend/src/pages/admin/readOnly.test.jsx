@@ -84,6 +84,10 @@ test('staff: sensors list has no add form and no "เพิ่มเข้าร
   noButton(/เพิ่มเข้าระบบ/);
   noButton(/บันทึกเซนเซอร์/);
   expect(screen.getByRole('link', { name: 'โต๊ะกลาง' })).toBeInTheDocument();
+  // staff have no buttons, so the heard-sensor box gives them no instructions
+  const found = screen.getByRole('region', { name: 'พบเซนเซอร์ใหม่' });
+  expect(within(found).queryByText(/กด “เพิ่มเข้าระบบ”|ปิดใช้ชั่วคราว/)).not.toBeInTheDocument();
+  expect(within(found).getByText('a4:c1:38:41:67:e1')).toBeInTheDocument();
 });
 
 test('admin still gets the add form on the sensors list', async () => {
