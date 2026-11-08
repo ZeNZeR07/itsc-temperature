@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
-import { formatDateTime, formatTemp, formatTime } from '../../lib/format.js';
+import { formatAgo, formatDateTime, formatTemp, formatTime } from '../../lib/format.js';
 import { formatMac } from '../../lib/mac.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -59,21 +59,21 @@ function GatewaysHearing({ sensorId }) {
       {rows === null ? <LoadingState /> : rows.length === 0 ? (
         <p className="text-sm text-slate-500">ยังไม่มี gateway ได้ยินเซนเซอร์นี้ — ใส่แบตเตอรี่และวางใกล้ gateway</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-slate-500"><th>Gateway</th><th>สัญญาณ</th><th>ได้ยินล่าสุด</th><th><span className="sr-only">การใช้งาน</span></th></tr></thead>
-            <tbody>
-              {rows.map((g) => (
-                <tr key={g.gatewayId} className="border-t">
-                  <td>{g.name && g.name !== g.topic ? g.name : g.topic}</td>
-                  <td>{g.rssi != null ? `${g.rssi} dBm` : 'ไม่ทราบ'}</td>
-                  <td>{formatDateTime(g.lastSeen)}</td>
-                  <td>{g.used && <StatusBadge tone="ok">gateway หลัก</StatusBadge>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <table className="data-table table-stack">
+          <thead><tr><th>Gateway</th><th>สัญญาณ</th><th>ได้ยินล่าสุด</th><th><span className="sr-only">การใช้งาน</span></th></tr></thead>
+          <tbody>
+            {rows.map((g) => (
+              <tr key={g.gatewayId}>
+                <td className="break-all" data-label="Gateway">{g.name && g.name !== g.topic ? g.name : g.topic}</td>
+                <td className="sm:whitespace-nowrap" data-label="สัญญาณ">{g.rssi != null ? `${g.rssi} dBm` : 'ไม่ทราบ'}</td>
+                <td className="sm:whitespace-nowrap" data-label="ได้ยินล่าสุด">
+                  <span title={formatDateTime(g.lastSeen)}>{`${formatDateTime(g.lastSeen)} (${formatAgo(g.lastSeen)})`}</span>
+                </td>
+                <td>{g.used && <StatusBadge tone="ok">gateway หลัก</StatusBadge>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );

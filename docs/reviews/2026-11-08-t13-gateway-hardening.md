@@ -36,3 +36,11 @@ Checks (Opus รันเอง): lint ✓ · npm test ✓ (backend 472, fronten
   - หน้า centre แสดง MAC ไม่มี colon (`a4c1384167e1`) ต่างจากหน้าเซนเซอร์/รายละเอียด → ใช้ `formatMac` ทุกจุดที่แสดง (รวม confirm/toast) และแก้ test centre ให้ตรง
 
 Checks (Sonnet รันเอง): lint ✓ · npm test ✓ (backend 477, frontend 583, simulator 15) · build frontend ✓ · Playwright 38/38 ✓
+
+## ตรวจซ้ำ (Opus)
+- ต้องแก้ 1–6 แก้ครบจริง (ตรวจ diff 8a9ab61): export เก็บบรรทัด backend/ผู้ใช้อื่น + เขียน backend ให้เองเมื่อมี MQTT_PASSWORD (test 4 ตัว), บล็อก TLS ไม่ซ้ำ, `reserved_name` ตอบ 400 + test, docs ค่าซ้ำ/aedes ถูกต้อง, ป้าย "gateway หลัก", MAC centre มี colon
+- Opus แก้เพิ่ม: (1) ตาราง "Gateway ที่ได้ยินเซนเซอร์นี้" (หน้ารายละเอียดเซนเซอร์) บนมือถือหัวตาราง/วันที่เบียดกัน และหน้าตาต่างจากตาราง gateway ในหน้าสถานะระบบ → ใช้ `data-table table-stack` + data-label และแสดง "วันที่ (เมื่อสักครู่)" แบบเดียวกัน + unit test; (2) `infra/mosquitto/mosquitto.conf` ถูกแปลงเป็น CRLF ในรอบแก้ → คืนเป็น LF (ไฟล์อ่านโดย Mosquitto บน Linux)
+- ภาพ 1280×800 / 390×844 admin+staff: `G:\ITSC\_runs\shots\t13-gateway-hardening\after` (ก่อน) และ `\final` (หลังแก้) — system/การยืนยัน/แสดงรหัสครั้งเดียว/sensor/sensors/centre/audit/rules/floorplan/dashboard ไม่มี page error; audit แสดง "สร้างรหัสผ่าน MQTT ของ gateway" ไม่มีรหัสผ่านหลุด; staff ไม่เห็นปุ่มจัดการ gateway
+- ข้อสังเกต (ไม่ใช่ของงานนี้): แถวเซนเซอร์ในหน้า เซนเซอร์/centre ยังมีคำอธิบายซ้ำทุกแถวใต้ปุ่ม "ปิดใช้งานชั่วคราว/ลบเซนเซอร์" (มาจาก t12)
+- Checks (Opus): lint ✓ · npm test ✓ (backend 477, frontend 584, simulator 15) · build ✓ · Playwright 38/38 ✓
+FINAL: OK

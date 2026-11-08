@@ -150,6 +150,16 @@ test('sensor detail lists the gateways that hear the sensor with RSSI and marks 
   expect(within(box).getByText('ห้องแล็บ 1').closest('tr')).not.toHaveTextContent('gateway หลัก');
 });
 
+test('sensor detail gateway table matches the system page: stacked on phones, last heard with relative time', async () => {
+  render(<MemoryRouter initialEntries={['/admin/sensors/2']}><Routes><Route path="/admin/sensors/:id" element={<SensorDetailPage />} /></Routes></MemoryRouter>);
+  const box = await screen.findByRole('region', { name: 'Gateway ที่ได้ยินเซนเซอร์นี้' });
+  const table = await within(box).findByRole('table');
+  expect(table).toHaveClass('data-table', 'table-stack');
+  const row = within(box).getByText('esp32_lab2').closest('tr');
+  expect(row.querySelector('[data-label="สัญญาณ"]')).toHaveTextContent('-61 dBm');
+  expect(row.querySelector('[data-label="ได้ยินล่าสุด"]')).toHaveTextContent(/\((เมื่อสักครู่|\d+ (นาที|ชั่วโมง|วัน)ที่แล้ว)\)/);
+});
+
 test('sensor detail says so when no gateway has heard the sensor yet', async () => {
   sensorGateways = [];
   render(<MemoryRouter initialEntries={['/admin/sensors/2']}><Routes><Route path="/admin/sensors/:id" element={<SensorDetailPage />} /></Routes></MemoryRouter>);
