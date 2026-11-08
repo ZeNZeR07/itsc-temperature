@@ -37,11 +37,15 @@ test('a gateway may publish only under tele/<its own name>/', () => {
   expect(canPublish(gw, 'tele/esp32_lab10/SENSOR')).toBe(false); // prefix trick
   expect(canPublish(gw, 'tele/esp32_lab1/../esp32_lab2/SENSOR')).toBe(false);
   expect(canPublish(gw, 'cmnd/esp32_lab1/POWER')).toBe(false);
-  expect(canPublish(gw, 'stat/esp32_lab1/RESULT')).toBe(false);
+  expect(canPublish(gw, 'stat/esp32_lab1/RESULT')).toBe(true); // Tasmota's reply to a command (t14)
+  expect(canPublish(gw, 'stat/esp32_lab1/STATUS0')).toBe(true);
+  expect(canPublish(gw, 'stat/esp32_lab2/RESULT')).toBe(false); // another gateway's replies
+  expect(canPublish(gw, 'stat/esp32_lab1/#')).toBe(false);
+  expect(canPublish(gw, 'stat/esp32_lab1/../esp32_lab2/RESULT')).toBe(false);
   expect(canPublish(gw, '$SYS/x')).toBe(false);
 });
 
-test('a gateway may read only its own cmnd/ topics; the backend reads tele/ and publishes nothing', () => {
+test('a gateway may read only its own cmnd/ topics; the backend reads tele/ + stat/ and sends cmnd/<gateway>/<Command> only', () => {
   expect(canSubscribe(gw, 'cmnd/esp32_lab1/#')).toBe(true);
   expect(canSubscribe(gw, 'cmnd/esp32_lab1/POWER')).toBe(true);
   expect(canSubscribe(gw, 'cmnd/esp32_lab2/#')).toBe(false);
@@ -51,8 +55,16 @@ test('a gateway may read only its own cmnd/ topics; the backend reads tele/ and 
   expect(canSubscribe(backend, 'tele/+/SENSOR')).toBe(true);
   expect(canSubscribe(backend, 'tele/#')).toBe(true);
   expect(canSubscribe(backend, '#')).toBe(false);
+  expect(canSubscribe(backend, 'stat/+/RESULT')).toBe(true);
   expect(canSubscribe(backend, 'cmnd/#')).toBe(false);
   expect(canPublish(backend, 'tele/esp32_lab1/SENSOR')).toBe(false);
+  expect(canPublish(backend, 'stat/esp32_lab1/RESULT')).toBe(false);
+  expect(canPublish(backend, 'cmnd/esp32_lab1/TelePeriod')).toBe(true);
+  expect(canPublish(backend, 'cmnd/esp32_lab1/Status')).toBe(true);
+  expect(canPublish(backend, 'cmnd/esp32_lab1')).toBe(false);
+  expect(canPublish(backend, 'cmnd/+/Restart')).toBe(false);
+  expect(canPublish(backend, 'cmnd/esp32_lab1/a/b')).toBe(false);
+  expect(canPublish(backend, 'cmnd/../x/Restart')).toBe(false);
   expect(canPublish(null, 'tele/x/SENSOR')).toBe(false);
   expect(canSubscribe(null, 'tele/#')).toBe(false);
 });
@@ -89,7 +101,10 @@ test('renderMosquittoFiles: passwd lines with hashes and an acl with the backend
   expect(passwd).toBe('esp32_lab1:$7$101$c2FsdA==$aGFzaA==\n');
   expect(acl).toContain('user backend');
   expect(acl).toContain('topic read tele/#');
+  expect(acl).toContain('topic read stat/#');
+  expect(acl).toContain('topic write cmnd/#');
   expect(acl).toContain('pattern write tele/%u/#');
+  expect(acl).toContain('pattern write stat/%u/#');
   expect(acl).toContain('pattern read cmnd/%u/#');
 });
 
@@ -113,4 +128,11 @@ test('renderMosquittoFiles writes the backend line from backendPassword (hashed,
   expect(lines[0].startsWith('backend:$7$101$')).toBe(true);
   expect(lines[0]).not.toContain('be-secret');
   expect(verifyMqttPassword('be-secret', lines[0].slice('backend:'.length))).toBe(true);
+});
+
+test('lookupHash may return several hashes (current + pending): either password logs in', () => {
+  const a = createMqttAuthenticator({ lookupHash: () => [hashMqttPassword('old-pw'), hashMqttPassword('new-pw')] });
+  expect(a.authenticate('gw', 'old-pw')).toEqual({ kind: 'gateway', name: 'gw' });
+  expect(a.authenticate('gw', 'new-pw')).toEqual({ kind: 'gateway', name: 'gw' });
+  expect(a.authenticate('gw', 'third')).toBeNull();
 });

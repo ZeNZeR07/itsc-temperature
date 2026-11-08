@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ConfirmDialog, useConfirm } from '../../components/ConfirmDialog.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
@@ -151,10 +152,11 @@ export default function GatewaysPage() {
   const header = (
     <PageHeader
       title="Gateway"
-      description={canEdit ? 'ตัวรับสัญญาณเซนเซอร์ที่ส่งข้อมูลเข้าระบบ — เพิ่ม ตั้งชื่อ และสร้างรหัสผ่าน MQTT ได้ที่นี่' : 'ตัวรับสัญญาณเซนเซอร์ที่ส่งข้อมูลเข้าระบบ (ดูอย่างเดียว)'}
+      description={canEdit ? 'ตัวรับสัญญาณเซนเซอร์ที่ส่งข้อมูลเข้าระบบ — คลิกชื่อเพื่อดูสถานะและตั้งค่าจากระยะไกล · ติดตั้ง gateway ใหม่ผ่าน USB ได้จากหน้านี้' : 'ตัวรับสัญญาณเซนเซอร์ที่ส่งข้อมูลเข้าระบบ (ดูอย่างเดียว)'}
       actions={(
         <>
-          {canEdit && !adding && <button type="button" className={btnPrimary} onClick={() => setAdding({ topic: '', name: '' })}>เพิ่ม gateway</button>}
+          {canEdit && <Link to="/admin/gateways/install" className={btnPrimary}>ติดตั้ง gateway</Link>}
+          {canEdit && !adding && <button type="button" className={btnSecondary} onClick={() => setAdding({ topic: '', name: '' })}>เพิ่ม gateway</button>}
           <button type="button" onClick={load} disabled={busy} className={btnSecondary}>รีเฟรช</button>
         </>
       )}
@@ -221,7 +223,9 @@ export default function GatewaysPage() {
                         <button type="button" className={smallBtn} onClick={() => setEditing(null)}>ยกเลิก</button>
                       </form>
                     ) : (
-                      <span data-gw-name className="font-medium text-slate-900">{gwLabel(g)}</span>
+                      canEdit
+                        ? <Link to={`/admin/gateways/${g.id}`} data-gw-name className="font-medium text-sky-700 hover:underline">{gwLabel(g)}</Link>
+                        : <span data-gw-name className="font-medium text-slate-900">{gwLabel(g)}</span>
                     )}
                   </td>
                   <td className={`break-all text-slate-600 ${gwLabel(g) === g.topic ? 'hide-mobile' : ''}`} data-label="Topic">{g.topic}</td>

@@ -57,8 +57,13 @@ export function createSystemRoutes({ db, audit, settings, config, clock, getRunt
     const now = clock.now();
     return q.gateways.all(now - DAY_MS).map(({ pw_set_at: pwSetAt, sensors_heard: sensorsHeard, ...g }) => {
       const stale = g.last_seen == null || now - g.last_seen > afterS * 1000;
+      // version / IP of the last remote "Status" (t14), when the admin has asked for it since the server started
+      const remote = getRuntime()?.gatewayCmd?.lastStatus?.(g.topic);
       // only whether an MQTT password exists, never the hash
-      return { ...g, online: Boolean(g.online) && !stale, stale, sensorsHeard, mqtt: { hasPassword: pwSetAt != null, setAt: pwSetAt ?? null } };
+      return {
+        ...g, online: Boolean(g.online) && !stale, stale, sensorsHeard, mqtt: { hasPassword: pwSetAt != null, setAt: pwSetAt ?? null },
+        ...(remote?.version && { firmware: remote.version }), ...(remote?.ip && { ip: remote.ip }),
+      };
     });
   }
 

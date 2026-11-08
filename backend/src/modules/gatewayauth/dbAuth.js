@@ -12,9 +12,10 @@ export function createDbMqttAuth({ dbPath, backendUser, backendPassword }) {
     try {
       if (!stmt) {
         db = new Database(dbPath, { readonly: true, fileMustExist: true });
-        stmt = db.prepare('SELECT c.password_hash AS hash FROM gateway_credentials c JOIN gateways g ON g.id = c.gateway_id WHERE g.topic = ?');
+        stmt = db.prepare('SELECT c.password_hash AS hash, c.pending_hash AS pending FROM gateway_credentials c JOIN gateways g ON g.id = c.gateway_id WHERE g.topic = ?');
       }
-      return stmt.get(topic)?.hash ?? null;
+      const r = stmt.get(topic);
+      return r ? [r.hash, r.pending].filter(Boolean) : null;
     } catch {
       // database or table not there yet (before the first migration): nobody but the backend gets in
       db?.close();

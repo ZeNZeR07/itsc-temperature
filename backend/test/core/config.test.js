@@ -29,3 +29,9 @@ test('production allows http PUBLIC_BASE_URL only for localhost (local e2e runs)
 
 test('production requires https PUBLIC_BASE_URL', () =>
   expect(() => loadConfig({ NODE_ENV: 'production', PUBLIC_BASE_URL: 'http://x' })).toThrow(/PUBLIC_BASE_URL/));
+
+test('FIRMWARE_PUBLIC_URL (where gateways download their firmware update) defaults to PUBLIC_BASE_URL, without a trailing slash', () => {
+  expect(loadConfig({ PUBLIC_BASE_URL: 'http://localhost:5173/' }).firmwarePublicUrl).toBe('http://localhost:5173');
+  expect(loadConfig({ FIRMWARE_PUBLIC_URL: 'http://10.1.2.3:3001/' }).firmwarePublicUrl).toBe('http://10.1.2.3:3001');
+  expect(() => loadConfig({ FIRMWARE_PUBLIC_URL: 'not a url' })).toThrow(/FIRMWARE_PUBLIC_URL/);
+});

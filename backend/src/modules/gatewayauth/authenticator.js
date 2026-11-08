@@ -4,7 +4,7 @@ import { verifyMqttPassword } from './password.js';
 const NAME = /^[A-Za-z0-9_-]{1,64}$/;
 const digest = (v) => crypto.createHash('sha256').update(v).digest();
 
-// lookupHash(username) -> stored gateway hash | null (read on every connect, so a regenerated password applies to the next
+// lookupHash(username) -> stored gateway hash (or an array of them: current + pending password) | null (read on every connect, so a regenerated password applies to the next
 // connection). backend = { username, password } of the ingest client from .env, or null. Returns { kind, name } or null.
 export function createMqttAuthenticator({ lookupHash, backend = null }) {
   return {
@@ -17,7 +17,8 @@ export function createMqttAuthenticator({ lookupHash, backend = null }) {
         return ok ? { kind: 'backend', name: username } : null;
       }
       const stored = lookupHash(username);
-      return stored && verifyMqttPassword(pw, stored) ? { kind: 'gateway', name: username } : null;
+      const hashes = Array.isArray(stored) ? stored : [stored];
+      return hashes.some((h) => h && verifyMqttPassword(pw, h)) ? { kind: 'gateway', name: username } : null;
     },
   };
 }

@@ -133,7 +133,7 @@ export default async function globalSetup() {
     await waitFor(async () => (await fetch(`${BASE_URL}/api/health`)).ok, 'backend /api/health');
     start('simulator', process.execPath, [
       'simulator/src/index.js', '--url', `mqtt://127.0.0.1:${MQTT_PORT}`, '--gateway', 'sim_gw', '--scenario', 'normal', '--interval', '2',
-      '--username', 'sim_gw', '--password', SIM_GW_PASSWORD,
+      '--username', 'sim_gw', '--password', SIM_GW_PASSWORD, '--no-restart-offline',
     ]);
 
     // Log in once per role; tests reuse the stored cookies (login endpoint is rate limited).

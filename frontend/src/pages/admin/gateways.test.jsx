@@ -87,3 +87,17 @@ test('empty state when no gateway has sent data yet', async () => {
   renderPage();
   expect(await screen.findByText(/ยังไม่มี gateway/)).toBeInTheDocument();
 });
+
+test('admin: "ติดตั้ง gateway" button and gateway names link to the settings page; staff get neither', async () => {
+  const first = renderPage();
+  await screen.findByRole('table');
+  expect(screen.getByRole('link', { name: 'ติดตั้ง gateway' })).toHaveAttribute('href', '/admin/gateways/install');
+  expect(screen.getByRole('link', { name: 'ชั้น 2' })).toHaveAttribute('href', '/admin/gateways/2');
+  first.unmount();
+  role = 'staff';
+  renderPage();
+  await screen.findByRole('table');
+  expect(screen.queryByRole('link', { name: 'ติดตั้ง gateway' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'ชั้น 2' })).not.toBeInTheDocument();
+  expect(screen.getByText('ชั้น 2')).toBeInTheDocument();
+});

@@ -23,6 +23,9 @@ function renderAs(role, path = '/admin/rooms') {
           <Route path="/admin/rooms/:id" element={<p>หน้าศูนย์ 1</p>} />
           <Route path="/admin/users" element={<p>หน้าผู้ใช้</p>} />
           <Route path="/admin/telegram" element={<p>หน้า Telegram</p>} />
+          <Route path="/admin/gateways" element={<p>หน้า Gateway</p>} />
+          <Route path="/admin/gateways/install" element={<p>หน้าติดตั้ง gateway</p>} />
+          <Route path="/admin/gateways/:id" element={<p>หน้าตั้งค่า gateway</p>} />
           <Route path="/admin/system" element={<SystemPage />} />
           <Route path="/history" element={<p>หน้าประวัติ</p>} />
         </Route>
@@ -138,4 +141,20 @@ test('staff opens สถานะระบบ through the layout and the page on
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('t14: the gateway list is readable by staff, but install and per-gateway settings (flash, remote commands) are admin only', () => {
+  for (const path of ['/admin/gateways/install', '/admin/gateways/3']) {
+    const staff = renderAs('staff', path);
+    expect(screen.getByText('ไม่มีสิทธิ์เข้าถึงหน้านี้')).toBeInTheDocument();
+    staff.unmount();
+    const viewer = renderAs('viewer', path);
+    expect(screen.getByText('ไม่มีสิทธิ์เข้าถึงหน้านี้')).toBeInTheDocument();
+    viewer.unmount();
+    const admin = renderAs('admin', path);
+    expect(screen.queryByText('ไม่มีสิทธิ์เข้าถึงหน้านี้')).not.toBeInTheDocument();
+    admin.unmount();
+  }
+  renderAs('staff', '/admin/gateways');
+  expect(screen.getByText('หน้า Gateway')).toBeInTheDocument();
 });

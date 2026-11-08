@@ -73,10 +73,18 @@ export function createIngestService({ config, devices, bus, clock, logger, audit
     bus.emit('gateway.status', { gatewayId: gw.id, topic: lwt.gateway, online: lwt.online });
   }
 
+  // Tasmota's reply to a command we sent (cmnd/<gateway>/<Command>): stat/<gateway>/<RESULT|STATUS0|...>. Not telemetry, so it does not
+  // count as a message from the gateway; the remote settings service (gatewaycmd) listens to the event.
+  function handleStat(topic, text) {
+    const m = /^stat\/([A-Za-z0-9_-]{1,64})\/([A-Za-z0-9]+)$/.exec(topic);
+    if (m) bus.emit('gateway.stat', { topic: m[1], suffix: m[2], text });
+  }
+
   function onMessage(topic, buf) {
-    stats.lastMessageAt = clock.now();
     try {
       const text = buf.toString('utf8');
+      if (topic.startsWith('stat/')) return handleStat(topic, text);
+      stats.lastMessageAt = clock.now();
       if (topic.endsWith('/LWT')) handleLwt(topic, text);
       else handleSensor(topic, text);
     } catch (err) {
@@ -102,7 +110,7 @@ export function createIngestService({ config, devices, bus, clock, logger, audit
         const settle = () => { if (!settled) { settled = true; resolve(); } };
         client.on('connect', () => {
           setConnected(true);
-          client.subscribe(['tele/+/SENSOR', 'tele/+/LWT'], (err) => {
+          client.subscribe(['tele/+/SENSOR', 'tele/+/LWT', 'stat/+/+'], (err) => {
             if (err) logger.error({ err }, 'subscribe failed');
             settle();
           });
@@ -123,5 +131,13 @@ export function createIngestService({ config, devices, bus, clock, logger, audit
       stats.connected = false;
     },
     status: () => ({ ...stats }),
+    isConnected: () => stats.connected,
+    // Publishes a command (cmnd/<gateway>/<Command>) with QoS 1; rejects when the broker is not connected.
+    publish(topic, payload) {
+      if (!client || !stats.connected) return Promise.reject(new Error('mqtt_not_connected'));
+      return new Promise((resolve, reject) => {
+        client.publish(topic, String(payload), { qos: 1 }, (err) => (err ? reject(err) : resolve()));
+      });
+    },
   };
 }

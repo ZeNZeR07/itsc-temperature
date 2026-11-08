@@ -12,6 +12,8 @@ const schema = z.object({
   MQTT_USERNAME: z.string().optional(),
   MQTT_PASSWORD: z.string().optional(),
   DATA_DIR: z.string().min(1).default('data'),
+  // base URL a gateway uses to download its firmware update (Tasmota OTA over plain http), e.g. http://10.1.2.3:3001; default PUBLIC_BASE_URL
+  FIRMWARE_PUBLIC_URL: z.string().url().optional(),
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   TZ_BUSINESS: z.string().min(1).default('Asia/Bangkok'),
   MQTT_ENABLED: boolStr.default(true),
@@ -44,6 +46,7 @@ export function loadConfig(env = process.env) {
     mqttUsername: e.MQTT_USERNAME,
     mqttPassword: e.MQTT_PASSWORD,
     dataDir: e.DATA_DIR,
+    firmwarePublicUrl: (e.FIRMWARE_PUBLIC_URL ?? e.PUBLIC_BASE_URL).replace(/\/+$/, ''),
     telegramBotToken: e.TELEGRAM_BOT_TOKEN,
     timezone: e.TZ_BUSINESS,
     mqttEnabled: e.MQTT_ENABLED,

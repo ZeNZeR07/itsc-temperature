@@ -12,6 +12,7 @@ import { createRulesEngine } from './modules/rules/engine.js';
 import { createNotifier } from './modules/notifier/index.js';
 import { createEstimator } from './modules/analysis/estimator.js';
 import { createAuditLog } from './modules/audit/log.js';
+import { createGatewayCommands } from './modules/gatewaycmd/service.js';
 
 // Wires every background service. Later tasks add rules, incidents, notifier and estimator here.
 export async function startRuntime({ db, config, logger, bus, clock }) {
@@ -32,11 +33,19 @@ export async function startRuntime({ db, config, logger, bus, clock }) {
   const estimator = createEstimator({ db, bus, devices, settings });
   const ingest = config.mqttEnabled ? createIngestService({ config, devices, bus, clock, logger, audit: createAuditLog(db) }) : null;
 
-  const services = { settings, devices, rawWriter, aggregator, retention, snapshots, backup, incidents, rules, notifier, estimator, ingest };
+  // remote gateway settings (cmnd/<gateway>/... over the ingest's MQTT connection); without MQTT every action answers 503
+  const audit = createAuditLog(db);
+  const gatewayCmd = createGatewayCommands({
+    bus, devices, clock,
+    publish: ingest ? (topic, payload) => ingest.publish(topic, payload) : null,
+    onMqttPasswordApplied: (g) => audit.write({ userId: null, ip: null, action: 'devices.gateway.remote.mqtt_password_applied', detail: { id: g.id, topic: g.topic } }),
+  });
+
+  const services = { settings, devices, rawWriter, aggregator, retention, snapshots, backup, incidents, rules, notifier, estimator, ingest, gatewayCmd };
   const started = [];
   // Order: storage first, then consumers (incidents before rules so no signal is missed,
   // notifier before incidents so no notify is missed), ingest last.
-  for (const s of [rawWriter, aggregator, retention, snapshots, backup, notifier, incidents, rules, estimator, ingest]) {
+  for (const s of [rawWriter, aggregator, retention, snapshots, backup, notifier, incidents, rules, estimator, gatewayCmd, ingest]) {
     if (!s) continue;
     await s.start();
     started.push(s);

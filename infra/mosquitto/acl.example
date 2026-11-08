@@ -3,11 +3,15 @@
 #   mosquitto_passwd    infra/mosquitto/passwd tasmota_DC93AC   (one per gateway)
 # Gateway user names are the Tasmota `Topic` of each ESP32 (MqttUser = Topic).
 
-# backend: read-only access to every gateway's telemetry
+# backend: reads every gateway's telemetry + command replies and sends commands (remote gateway settings, t14)
 user backend
 topic read tele/#
+topic read stat/#
+topic write cmnd/#
 
 # every gateway user (no per-gateway block needed): %u is replaced by the connected username,
-# so a gateway may publish only under tele/<its own username>/ and read only cmnd/<its own username>/
+# so a gateway may publish only under tele/<its own username>/ and stat/<its own username>/ (replies to commands)
+# and read only cmnd/<its own username>/
 pattern write tele/%u/#
+pattern write stat/%u/#
 pattern read cmnd/%u/#

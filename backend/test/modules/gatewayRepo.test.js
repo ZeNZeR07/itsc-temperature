@@ -117,3 +117,42 @@ describe('which gateways hear a sensor', () => {
     expect(repo.getSensor(pre.id).gateway_id).toBe(gw2.id);
   });
 });
+
+describe('pending MQTT password (t14: remote "เปลี่ยนรหัส MQTT")', () => {
+  test('the pending hash lives next to the current one; both are accepted until it is promoted', () => {
+    const g = repo.createGateway({ topic: 'gw1' });
+    repo.setGatewayMqttPassword(g.id, 'old-password');
+    clock.advance?.(1000);
+    const { pendingAt } = repo.setGatewayMqttPending(g.id, 'new-password');
+    expect(repo.getGatewayMqttPendingAt(g.id)).toBe(pendingAt);
+    const hashes = repo.getMqttHashesByTopic('gw1');
+    expect(hashes).toHaveLength(2);
+    expect(hashes.some((h) => verifyMqttPassword('old-password', h))).toBe(true);
+    expect(hashes.some((h) => verifyMqttPassword('new-password', h))).toBe(true);
+    // the Mosquitto export can hold one password per user: the new one
+    expect(verifyMqttPassword('new-password', repo.listGatewayMqtt()[0].hash)).toBe(true);
+  });
+  test('promote makes the new password the only one; clear drops it and keeps the old one', () => {
+    const g = repo.createGateway({ topic: 'gw1' });
+    repo.setGatewayMqttPassword(g.id, 'old-password');
+    repo.setGatewayMqttPending(g.id, 'new-password');
+    repo.clearGatewayMqttPending(g.id);
+    expect(repo.getMqttHashesByTopic('gw1')).toHaveLength(1);
+    expect(verifyMqttPassword('old-password', repo.getMqttHashByTopic('gw1'))).toBe(true);
+    repo.setGatewayMqttPending(g.id, 'new-password');
+    expect(repo.promoteGatewayMqttPending(g.id)).toBe(true);
+    expect(repo.promoteGatewayMqttPending(g.id)).toBe(false); // nothing pending any more
+    expect(repo.getMqttHashesByTopic('gw1')).toHaveLength(1);
+    expect(verifyMqttPassword('new-password', repo.getMqttHashByTopic('gw1'))).toBe(true);
+    expect(repo.getGatewayMqttPendingAt(g.id)).toBeNull();
+  });
+  test('needs an existing password; a plain "สร้างรหัสผ่านใหม่" discards a pending one', () => {
+    const g = repo.createGateway({ topic: 'gw1' });
+    expect(() => repo.setGatewayMqttPending(g.id, 'x-password')).toThrow('no_password');
+    repo.setGatewayMqttPassword(g.id, 'old-password');
+    repo.setGatewayMqttPending(g.id, 'new-password');
+    repo.setGatewayMqttPassword(g.id, 'third-password');
+    expect(repo.getMqttHashesByTopic('gw1')).toHaveLength(1);
+    expect(repo.getGatewayMqttPendingAt(g.id)).toBeNull();
+  });
+});

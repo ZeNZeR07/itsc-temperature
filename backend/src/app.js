@@ -34,6 +34,8 @@ import { createReadingsRepo } from './modules/readings/repo.js';
 import { createReadingsRoutes } from './modules/readings/routes.js';
 import { createFloorplanRoutes } from './modules/floorplan/routes.js';
 import { createSystemRoutes } from './modules/system/routes.js';
+import { createGatewayAdminRoutes, createFirmwareRoutes } from './modules/gatewaycmd/routes.js';
+import { createFirmwareStore } from './modules/gatewayfw/store.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const FRONTEND_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
@@ -61,6 +63,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   let runtimeServices = null;
   const readings = createReadingsRepo({ db, settings, clock });
   const calibration = createCalibrationService({ db, devices, clock });
+  const firmware = createFirmwareStore({ dir: path.join(config.dataDir ?? 'data', 'firmware') });
 
   const app = express();
   app.disable('x-powered-by');
@@ -98,6 +101,10 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
     settings, queue: notifierQueue, config, audit, getSender: () => notifierSender, requireAuth, requireRole,
   }));
   api.use(createReadingsRoutes({ readings, requireAuth, requireRole }));
+  api.use(createFirmwareRoutes({ firmware }));
+  api.use(createGatewayAdminRoutes({
+    devices, settings, audit, firmware, config, clock, getCmd: () => runtimeServices?.gatewayCmd ?? null, requireAuth, requireRole,
+  }));
   api.use(createDevicesRoutes({ devices, roomArchive, lifecycle, audit, requireAuth, requireRole, mqttUsername: config.mqttUsername }));
   api.use('/calibration', createCalibrationRoutes({ calibration, readings, audit, requireAuth, requireRole }));
   api.use(createReportsRoutes({ readings, devices, audit, requireAuth, requireRole, db, settings, clock, timezone: config.timezone }));

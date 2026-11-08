@@ -153,3 +153,31 @@ test('MQTT credentials from the config are used to connect (a broker that demand
   expect(seen[0]).toMatchObject({ username: 'backend', password: 'pw' });
   await ing.stop();
 });
+
+test('stat/<gateway>/<suffix> replies become gateway.stat bus events (t14 remote settings); other stat topics are ignored', async () => {
+  const stats = [];
+  bus.on('gateway.stat', (p) => stats.push(p));
+  await pub.publishAsync('stat/gw_1/RESULT', '{"TelePeriod":60}');
+  await pub.publishAsync('stat/gw_1/STATUS0', '{"StatusFWR":{"Version":"16.0.0"}}');
+  await vi.waitFor(() => expect(stats).toHaveLength(2));
+  expect(stats[0]).toEqual({ topic: 'gw_1', suffix: 'RESULT', text: '{"TelePeriod":60}' });
+  expect(stats[1].suffix).toBe('STATUS0');
+  // a reply must not mark the gateway as seen / create it
+  expect(devices.listGateways().map((g) => g.topic)).not.toContain('gw_1');
+});
+
+test('publish() sends a command to the broker; a gateway subscribed to its cmnd/ topic receives it', async () => {
+  const got = [];
+  await pub.subscribeAsync('cmnd/gw_1/#');
+  pub.on('message', (t, m) => got.push([t, m.toString()]));
+  await ingest.publish('cmnd/gw_1/TelePeriod', '120');
+  await vi.waitFor(() => expect(got).toEqual([['cmnd/gw_1/TelePeriod', '120']]));
+  expect(ingest.isConnected()).toBe(true);
+});
+
+test('publish() rejects when the broker is not connected', async () => {
+  const fake = createIngestService({ config: { mqttUrl: 'mqtt://x' }, devices, bus, clock: systemClock, logger: silent,
+    mqttConnect: () => ({ on(ev, cb) { if (ev === 'error') setImmediate(() => cb(new Error('down'))); }, subscribe() {}, end(_f, _o, cb) { cb?.(); } }) });
+  await fake.start();
+  await expect(fake.publish('cmnd/gw/Status', '0')).rejects.toThrow('mqtt_not_connected');
+});

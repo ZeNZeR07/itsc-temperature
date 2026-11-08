@@ -27,17 +27,23 @@ export function createDevicesRepo(db, { clock }) {
     // a deleted gateway is never returned (rename / password / delete on it are not_found)
     gwById: db.prepare('SELECT * FROM gateways WHERE id = ? AND deleted_at IS NULL'),
     gwCreate: db.prepare('INSERT INTO gateways(topic, name, online, last_seen) VALUES (?, ?, 0, NULL)'),
-    credGet: db.prepare('SELECT password_hash, set_at FROM gateway_credentials WHERE gateway_id = ?'),
-    credHashByTopic: db.prepare('SELECT c.password_hash AS hash FROM gateway_credentials c JOIN gateways g ON g.id = c.gateway_id WHERE g.topic = ?'),
+    credGet: db.prepare('SELECT password_hash, set_at, pending_at FROM gateway_credentials WHERE gateway_id = ?'),
+    credHashByTopic: db.prepare('SELECT c.password_hash AS hash, c.pending_hash AS pending FROM gateway_credentials c JOIN gateways g ON g.id = c.gateway_id WHERE g.topic = ?'),
     credSet: db.prepare(`INSERT INTO gateway_credentials(gateway_id, password_hash, set_at) VALUES (?, ?, ?)
-      ON CONFLICT(gateway_id) DO UPDATE SET password_hash = excluded.password_hash, set_at = excluded.set_at`),
-    credList: db.prepare(`SELECT g.id, g.topic, c.password_hash AS hash, c.set_at FROM gateways g
+      ON CONFLICT(gateway_id) DO UPDATE SET password_hash = excluded.password_hash, set_at = excluded.set_at, pending_hash = NULL, pending_at = NULL`),
+    credSetPending: db.prepare('UPDATE gateway_credentials SET pending_hash = ?, pending_at = ? WHERE gateway_id = ?'),
+    credClearPending: db.prepare('UPDATE gateway_credentials SET pending_hash = NULL, pending_at = NULL WHERE gateway_id = ? AND pending_hash IS NOT NULL'),
+    credPromote: db.prepare(`UPDATE gateway_credentials SET password_hash = pending_hash, set_at = ?, pending_hash = NULL, pending_at = NULL
+      WHERE gateway_id = ? AND pending_hash IS NOT NULL`),
+    credList: db.prepare(`SELECT g.id, g.topic, COALESCE(c.pending_hash, c.password_hash) AS hash, c.set_at FROM gateways g
       LEFT JOIN gateway_credentials c ON c.gateway_id = g.id WHERE g.deleted_at IS NULL ORDER BY g.id`),
     heardUpsert: db.prepare(`INSERT INTO sensor_gateways(sensor_id, gateway_id, rssi, last_seen) VALUES (?, ?, ?, ?)
       ON CONFLICT(sensor_id, gateway_id) DO UPDATE SET rssi = excluded.rssi, last_seen = excluded.last_seen`),
     heardRecent: db.prepare('SELECT gateway_id, rssi, last_seen FROM sensor_gateways WHERE sensor_id = ? AND last_seen >= ?'),
     heardList: db.prepare(`SELECT sg.gateway_id AS gatewayId, g.topic, g.name, sg.rssi, sg.last_seen AS lastSeen
       FROM sensor_gateways sg JOIN gateways g ON g.id = sg.gateway_id WHERE sg.sensor_id = ? ORDER BY sg.last_seen DESC, sg.gateway_id`),
+    heardByGateway: db.prepare(`SELECT s.id, s.mac, s.name, s.state, sg.rssi, sg.last_seen AS lastSeen FROM sensor_gateways sg
+      JOIN sensors s ON s.id = sg.sensor_id WHERE sg.gateway_id = ? AND sg.last_seen >= ? AND s.deleted_at IS NULL ORDER BY sg.last_seen DESC, s.id`),
     gwRename: db.prepare('UPDATE gateways SET name = ? WHERE id = ?'),
     gwDelete: db.prepare("UPDATE gateways SET deleted_at = ?, online = 0, topic = topic || '~deleted~' || id WHERE id = ?"),
     gwDeleteCred: db.prepare('DELETE FROM gateway_credentials WHERE gateway_id = ?'),
@@ -130,7 +136,24 @@ export function createDevicesRepo(db, { clock }) {
       const c = q.credGet.get(id);
       return { hasPassword: Boolean(c), setAt: c?.set_at ?? null };
     },
+    getGatewayMqttPendingAt: (id) => q.credGet.get(id)?.pending_at ?? null,
     getMqttHashByTopic: (topic) => q.credHashByTopic.get(topic)?.hash ?? null,
+    // Current hash + the pending one while a remote password change has not been confirmed yet (the broker accepts both).
+    getMqttHashesByTopic(topic) {
+      const r = q.credHashByTopic.get(topic);
+      return r ? [r.hash, r.pending].filter(Boolean) : [];
+    },
+    // Remote "เปลี่ยนรหัส MQTT": the new password waits next to the current one until the gateway has reconnected with it.
+    setGatewayMqttPending(id, password) {
+      if (!q.gwById.get(id)) throw new Error('not_found');
+      if (!q.credGet.get(id)) throw new Error('no_password');
+      const pendingAt = clock.now();
+      q.credSetPending.run(hashMqttPassword(password), pendingAt, id);
+      return { pendingAt };
+    },
+    clearGatewayMqttPending: (id) => q.credClearPending.run(id).changes > 0,
+    // The gateway is back on the new password: it becomes the only one. False when nothing was pending.
+    promoteGatewayMqttPending: (id) => q.credPromote.run(clock.now(), id).changes > 0,
     // Every live gateway with its hash or null, for the Mosquitto passwd export (a deleted gateway has no line = cannot log in).
     listGatewayMqtt: () => q.credList.all().map((r) => ({ id: r.id, topic: r.topic, hash: r.hash ?? null, setAt: r.set_at ?? null })),
 
@@ -148,6 +171,8 @@ export function createDevicesRepo(db, { clock }) {
       if (current && (score(best) - score(current) < SWITCH_MARGIN_DB || score(best) === -Infinity)) best = current;
       if (best.gateway_id !== cur?.gateway_id) q.sensorGw.run(best.gateway_id, sensorId);
     },
+    // Sensors this gateway has heard since `since` (the install page waits for the first ones).
+    listSensorsHeardBy: (gatewayId, since) => q.heardByGateway.all(gatewayId, since),
     listSensorGateways(sensorId) {
       const owner = getSensor(sensorId)?.gateway_id;
       return q.heardList.all(sensorId).map((r) => ({ ...r, used: r.gatewayId === owner }));

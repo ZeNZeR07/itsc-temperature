@@ -57,7 +57,9 @@ export default function AppLayout() {
   const canManage = isAdmin || user.role === 'staff'; // staff: read-only pages
   const onAdminRoute = pathname.startsWith('/admin') || pathname.startsWith('/calibration');
 
-  const forbidden = onAdminRoute && (!canManage || (!isAdmin && ADMIN_ONLY_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))));
+  // /admin/gateways/install and /admin/gateways/:id (flash, remote settings) are admin only; the list itself is read-only for staff
+  const adminOnlySub = pathname.startsWith('/admin/gateways/');
+  const forbidden = onAdminRoute && (!canManage || (!isAdmin && (adminOnlySub || ADMIN_ONLY_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`)))));
 
   useEffect(() => {
     setMenuOpen(false);

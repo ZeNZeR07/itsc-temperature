@@ -1,0 +1,206 @@
+import { test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import InstallPage from './InstallPage.jsx';
+import { createFakeTasmotaPort, createFakeSerial } from '../../lib/gatewayInstall/fakePort.js';
+
+vi.mock('esp-web-tools/dist/web/install-button.js', () => ({}));
+vi.mock('../../hooks/useSocket.js', () => ({ useSocket: () => {}, useSocketStatus: () => ({ connected: true }), useFallbackPolling: () => {} }));
+
+const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
+const FAST = { aliveMs: 600, settleMs: 5, resultMs: 400, wifiMs: 500, wifiGraceMs: 60, mqttMs: 500, mqttGraceMs: 60, pollMs: 15 };
+const WIFI_PASSWORD = 'iot-wifi-secret-77';
+
+let calls;
+let info;
+let installStatus;
+let gateways;
+
+function stubFetch() {
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const method = init.method ?? 'GET';
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ url, method, body, raw: init.body });
+    if (url === '/api/gateways/install/info') return res(200, info);
+    if (url === '/api/gateways' && method === 'GET') return res(200, { gateways });
+    if (url === '/api/gateways' && method === 'POST') return res(201, { gateway: { id: 7, topic: body.topic, name: body.name ?? body.topic } });
+    if (/\/mqtt-password$/.test(url)) return res(200, { username: 'esp32_lab1', password: 'Gw-mqtt-password_123456789', setAt: 1 });
+    if (url.startsWith('/api/gateways/7/install-status')) return res(200, installStatus);
+    if (url === '/api/gateways/install/defaults') return res(200, { defaults: {} });
+    return res(404, { error: 'not_found' });
+  }));
+}
+
+function setSerial(port) {
+  Object.defineProperty(navigator, 'serial', { value: createFakeSerial(port), configurable: true });
+}
+
+const renderPage = () => render(
+  <MemoryRouter initialEntries={['/admin/gateways/install']}>
+    <Routes>
+      <Route path="/admin/gateways/install" element={<InstallPage pollMs={15} waitMs={600} sensorGraceMs={200} usbTimeouts={FAST} />} />
+      <Route path="/admin/sensors" element={<p>หน้าเซนเซอร์</p>} />
+    </Routes>
+  </MemoryRouter>,
+);
+
+async function fillForm(user, { topic = 'esp32_lab1', name = 'ห้องแล็บ 1' } = {}) {
+  await user.type(await screen.findByLabelText('Topic ของ gateway'), topic);
+  await user.type(screen.getByLabelText('ชื่อเรียก (ไม่บังคับ)'), name);
+  const ssid = screen.getByLabelText('Wi-Fi (SSID สำหรับอุปกรณ์ IoT)');
+  await user.clear(ssid);
+  await user.type(ssid, 'ITSC-IoT');
+  await user.type(screen.getByLabelText('รหัสผ่าน Wi-Fi'), WIFI_PASSWORD);
+}
+
+beforeEach(() => {
+  calls = [];
+  gateways = [];
+  info = {
+    firmware: { version: '16.0.0', factoryReady: true, otaReady: true },
+    defaults: { wifiSsid: '', wifiSsid2: '', mqttHost: '10.1.2.3', mqttPort: 1883 },
+  };
+  installStatus = { online: true, lastSeen: 5, sensors: [{ id: 5, mac: 'a4c138aabbcc', name: 'MI_A4C138AABBCC', state: 'unassigned', rssi: -70 }], now: 1000 };
+  vi.stubGlobal('isSecureContext', true);
+  stubFetch();
+});
+afterEach(() => {
+  delete navigator.serial;
+  vi.unstubAllGlobals();
+});
+
+test('a browser without Web Serial gets a clear Thai explanation instead of the form', async () => {
+  delete navigator.serial;
+  renderPage();
+  expect(await screen.findByTestId('install-unsupported')).toHaveTextContent('Chrome');
+  expect(screen.queryByLabelText('Topic ของ gateway')).toBeNull();
+  expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
+});
+
+test('plain http (not a secure context) explains HTTPS / localhost', async () => {
+  setSerial(createFakeTasmotaPort());
+  vi.stubGlobal('isSecureContext', false);
+  renderPage();
+  expect(await screen.findByTestId('install-unsupported')).toHaveTextContent('HTTPS');
+});
+
+test('"ตั้งค่าใหม่ผ่าน USB": creates the gateway + MQTT password, sends the settings over the port, waits for the server, shows the new MACs', async () => {
+  const port = createFakeTasmotaPort({ bootMs: 5 });
+  setSerial(port);
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }));
+  expect(screen.queryByTestId('install-flash')).toBeNull(); // no flashing in this mode
+  await fillForm(user);
+  await user.click(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }));
+
+  const ok = await screen.findByTestId('install-success', {}, { timeout: 4000 });
+  expect(ok).toHaveTextContent('ติดตั้งสำเร็จ');
+  expect(ok).toHaveTextContent('192.168.50.77');
+  expect(within(ok).getByTestId('install-sensors')).toHaveTextContent('a4:c1:38:aa:bb:cc'); // MACs with colons (lib/mac.js) like everywhere else
+  expect(within(ok).getByRole('link', { name: /ไปหน้าเซนเซอร์/ })).toHaveAttribute('href', '/admin/sensors');
+
+  // what the board got: WiFi + the MQTT credentials made by the server for this gateway name
+  expect(port.config).toMatchObject({
+    SSId1: 'ITSC-IoT', Password1: WIFI_PASSWORD, Topic: 'esp32_lab1', MqttHost: '10.1.2.3', MqttUser: 'esp32_lab1', MqttPassword: 'Gw-mqtt-password_123456789',
+  });
+  // what the server got: the gateway, a password request, the remembered NAMES - and never the WiFi password
+  expect(calls.find((c) => c.method === 'POST' && c.url === '/api/gateways').body).toEqual({ topic: 'esp32_lab1', name: 'ห้องแล็บ 1' });
+  expect(calls.some((c) => /\/7\/mqtt-password$/.test(c.url) && c.method === 'POST')).toBe(true);
+  expect(calls.find((c) => c.url === '/api/gateways/install/defaults').body).toEqual({ wifiSsid: 'ITSC-IoT', wifiSsid2: '', mqttHost: '10.1.2.3', mqttPort: 1883 });
+  expect(calls.map((c) => c.raw ?? '').join('\n')).not.toContain(WIFI_PASSWORD);
+  expect(port.closed).toBe(true);
+});
+
+test('input problems are shown under the fields and nothing is sent to the server', async () => {
+  setSerial(createFakeTasmotaPort());
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }));
+  await user.clear(screen.getByLabelText('MQTT broker (IP หรือชื่อ server)'));
+  await user.type(screen.getByLabelText('MQTT broker (IP หรือชื่อ server)'), 'srv.local');
+  await user.type(screen.getByLabelText('Topic ของ gateway'), 'bad topic');
+  await user.type(screen.getByLabelText('รหัสผ่าน Wi-Fi'), 'short');
+  await user.click(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }));
+  expect(await screen.findByText(/ห้ามลงท้ายด้วย \.local/)).toBeInTheDocument();
+  expect(screen.getByText(/อย่างน้อย 8 ตัวอักษร/)).toBeInTheDocument();
+  expect(screen.getByText(/Topic ใช้ได้เฉพาะตัวอักษรอังกฤษ/)).toBeInTheDocument();
+  expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
+});
+
+test.each([
+  [{ wifi: 'bad_password' }, /รหัสผ่าน Wi-Fi ไม่ถูกต้อง/, 'wifi'],
+  [{ wifi: 'not_found' }, /หา Wi-Fi ชื่อนี้ไม่เจอ/, 'wifi'],
+  [{ mqtt: 'rc5' }, /broker ปฏิเสธชื่อผู้ใช้\/รหัสผ่าน/, 'mqtt'],
+  [{ mqtt: 'unreachable' }, /ต่อ broker ไม่ได้/, 'mqtt'],
+  [{ silent: true }, /บอร์ดไม่ตอบ/, 'alive'],
+  [{ busy: true }, /มีโปรแกรมหรือแท็บอื่นใช้พอร์ตนี้อยู่/, 'open'],
+])('failure %j shows a Thai explanation on the right step', async (portOpts, message, step) => {
+  setSerial(createFakeTasmotaPort({ bootMs: 5, ...portOpts }));
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }));
+  await fillForm(user);
+  await user.click(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }));
+  expect(await screen.findByTestId('install-error', {}, { timeout: 4000 })).toHaveTextContent(message);
+  expect(screen.getByTestId('install-steps').querySelector(`[data-step="${step}"]`)).toHaveAttribute('data-status', 'error');
+  expect(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' })).toBeEnabled(); // can try again
+  expect(document.body.textContent).not.toContain(WIFI_PASSWORD);
+});
+
+test('no device chosen in the browser picker -> "ยังไม่ได้เลือกอุปกรณ์"', async () => {
+  const notFound = Object.assign(new Error('No port selected by the user.'), { name: 'NotFoundError' });
+  Object.defineProperty(navigator, 'serial', { value: { getPorts: async () => [], requestPort: async () => { throw notFound; } }, configurable: true });
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }));
+  await fillForm(user);
+  await user.click(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }));
+  expect(await screen.findByTestId('install-error')).toHaveTextContent('ยังไม่ได้เลือกอุปกรณ์');
+});
+
+test('the server never sees the gateway -> the MQTT-not-reaching-the-server message', async () => {
+  installStatus = { online: false, lastSeen: null, sensors: [], now: 1000 };
+  setSerial(createFakeTasmotaPort({ bootMs: 5 }));
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }));
+  await fillForm(user);
+  await user.click(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }));
+  expect(await screen.findByTestId('install-error', {}, { timeout: 4000 })).toHaveTextContent('เซิร์ฟเวอร์ยังไม่เห็น gateway');
+});
+
+test('online but no sensor heard -> success with a hint about the sensors (not an error)', async () => {
+  installStatus = { online: true, lastSeen: 5, sensors: [], now: 1000 };
+  setSerial(createFakeTasmotaPort({ bootMs: 5 }));
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }));
+  await fillForm(user);
+  await user.click(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }));
+  const ok = await screen.findByTestId('install-success', {}, { timeout: 4000 });
+  expect(ok).toHaveTextContent('ยังไม่ได้ยินเซนเซอร์');
+});
+
+test('install mode: the flash button is there when the firmware is on the server, and says what to do when it is not', async () => {
+  setSerial(createFakeTasmotaPort());
+  const { unmount } = renderPage();
+  const flash = await screen.findByTestId('install-flash');
+  expect(within(flash).getByText('แฟลช Tasmota32-Bluetooth')).toBeInTheDocument();
+  expect(flash.querySelector('esp-web-install-button')).toHaveAttribute('manifest', '/api/gateways/install/manifest');
+  unmount();
+  info.firmware.factoryReady = false;
+  renderPage();
+  expect(await screen.findByText(/npm run fetch-firmware/)).toBeInTheDocument();
+});
+
+test('an existing "รอติดตั้ง" gateway can be picked instead of typing a topic; the pvvx flasher is linked', async () => {
+  gateways = [{ id: 7, topic: 'esp32_lab1', name: 'ห้องแล็บ 1', online: 0, last_seen: null }];
+  setSerial(createFakeTasmotaPort());
+  const user = userEvent.setup();
+  renderPage();
+  await user.selectOptions(await screen.findByLabelText('Gateway'), '7');
+  expect(screen.queryByLabelText('Topic ของ gateway')).toBeNull();
+  expect(screen.getByRole('link', { name: /หน้าแฟลชเซนเซอร์ของ pvvx/ })).toHaveAttribute('href', 'https://pvvx.github.io/ATC_MiThermometer/TelinkMiFlasher.html');
+});
