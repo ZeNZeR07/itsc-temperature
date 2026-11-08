@@ -31,3 +31,12 @@ Checks (Opus รันเอง): lint ✓ · npm test ✓ (backend 574, fronten
 - หมายเหตุ spec §7.2 (คง `room_id` ตอน soft delete) มีระบุอยู่แล้ว
 
 Checks: lint ✓ · npm test ✓ (backend 575, frontend 425, simulator 9) · build frontend ✓ · Playwright 36/36 ✓
+
+## ตรวจซ้ำ (Opus)
+- #1 audit `closedIncidents` เป็น array id ครบทุก route (sensor update/delete, AC update/delete, gateway retire) + test ✓
+- #2 `removeSensor` hard delete เฉพาะ `registered=1 && gateway_id IS NULL && ไม่มีข้อมูล` + test soft delete เมื่อ gateway เคยได้ยิน ✓
+- #3 `calibration startSession` ตอบ `not_found` เมื่อ `deleted_at != null` + test ✓
+- #4 `gateway.revived` → realtime `gateway:revived` + `SystemPage` โหลดใหม่ผ่าน `useSocket` + test backend/frontend ✓
+- ไม่พบส่วนที่ใช้งานไม่ได้ ไม่ต้องแก้โค้ดเพิ่ม
+- Checks (Opus รันเอง): lint ✓ · npm test ✓ (backend 575, frontend 425, simulator 9) · build frontend ✓ · Playwright 36/36 ✓
+FINAL: OK
