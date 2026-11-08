@@ -20,3 +20,13 @@ Review of `54e2595..f0991d0` (1 commit) against TASK t19-rowmenu-and-leftovers, 
 - ไม่มี (ไม่มีส่วนที่ใช้งานไม่ได้: RowMenu portal/flip/ปิดเมื่อ scroll/Escape/คลิกนอก/คีย์ลูกศรทำงานจริงทั้ง 5 ตาราง; replaceModel = 1 undo; offset คำนวณตาม scale/หมุนถูกต้อง (ตรวจสูตร R_y·S·p + offset); RBAC เดิม `requireRole('admin')` + zod `model3d_offset_y` ±1000; ไม่มี "โซนอันตราย" เหลือใน UI)
 
 Checks: lint ✓ · npm test ✓ (554 + 739 + 19 = 1312) · build ✓ · E2E ✓ (79 passed) · screenshot specs 8/8 ✓
+
+## Sonnet แก้แล้ว
+- ขาด/spec §7 → เพิ่ม `model3d_offset_y`, min y บนพื้น, ปุ่ม "จัดให้อยู่มุม 0,0 อีกครั้ง", confirm ก่อนอัปโหลดทับ, undo 1 ขั้น, ข้อความรูปจากภายนอก
+- ขาด/offset อังกฤษ → `SensorDetailPage` หัวคอลัมน์ประวัติสอบเทียบ = "ค่าชดเชย", คำอธิบายแท็บข้อมูลดิบใช้ "ค่าชดเชย" ("ค่าชดเชย (offset)" อยู่ครั้งแรกที่แท็บข้อมูลเซนเซอร์)
+- ข้อ 1 + UI 1 → `DELETE_HELP` = "ใช้เมื่อทิ้งไปแล้ว เปลี่ยนตัวใหม่ หรือใส่ MAC ผิด — เอาออกจากศูนย์ ผัง และทุกรายการ ลบแล้วกู้คืนไม่ได้" (ตรวจภาพ 1280/390 แล้ว)
+- ข้อ 2 → `FloorplanPage.modelEdited()` เทียบ entry กับค่าที่ระบบวางให้หลังอัปโหลด (ref `autoModel`) ถามเฉพาะเมื่อผู้ใช้ปรับเอง + test "uploading twice in a row asks nothing"
+- ข้อ 3 → user-guide รวมย่อหน้าซ้ำ, ข้อความค่าขนาดเป็น bullet
+- ข้อ 4 → ไม่ได้เปลี่ยน line ending (ไฟล์ที่แก้เป็น LF อยู่แล้วใน HEAD); ประวัติเดิมแก้ไม่ได้ ไม่ได้เพิ่ม `.gitattributes`
+
+Checks: lint ✓ · npm test ✓ (554 + 740 + 19) · build ✓ · E2E ✓ (79 passed) · ภาพ `G:\ITSC\_runs\shots\t19-rowmenu-and-leftovers` สร้างใหม่ 4/4
