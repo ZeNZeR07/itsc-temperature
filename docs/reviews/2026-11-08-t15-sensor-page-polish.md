@@ -1,0 +1,27 @@
+VERDICT: NEEDS_FIXES
+
+Review of d8c7496 (t15-sensor-page-polish) by Opus, 2026-11-08. Items 1–8 are mostly done: name is the link, there is 1 button per row on the list, 1 button + ⋯ on the centre page, delete only in the "โซนอันตราย" zone, signal/battery labels come from `lib/sensorHealth.js` with tests, mobile cards work, and every MAC goes through formatMac.
+
+## ขาด
+1. The task says the placeholder must never be a real MAC. `docs/user-guide.md:87` still uses sensor 1's real MAC (`a4:c1:38:41:67:e1`) as the example. Change it to `A4:C1:38:XX:XX:XX`.
+2. The detail page (SensorDetailPage, info tab) does not show the latest battery/signal. A low-battery sensor shows no "แบตต่ำ" on its own page (shot `admin-mobile-detail-lowbatt.png`). Add the battery level (BatteryLabel) and the latest reading's signal (SignalLabel) to the info box.
+
+## ต้องแก้
+1. `SensorLifecycle.jsx:135`: on the detail page of a sensor that has no centre (a discovered or ignored sensor), the section text is DISABLE_HELP ("ยังอยู่ที่เดิมบนผัง (สีเทา)"), which is wrong because it is not on any plan. The dialog already uses IGNORE_HELP. Use the same `heard` condition here.
+2. `SensorLifecycle.jsx:96` plus the toast/aria-label: for a discovered sensor the title is `“MI_B”` (the gateway label), but the row shows only the MAC. Use `formatMac(mac)` when the sensor is unassigned with no centre (same rule as MacLink).
+3. `SensorsPage.jsx:193`: the "พบเซนเซอร์ใหม่" text gives action instructions ("กด เพิ่มเข้าระบบ … ปิดใช้ชั่วคราว") to staff/viewer, who have no buttons (shot `staff-mobile-sensors-list.png`). Show it only when `canEdit`, as CentrePage already does.
+4. `centre/SensorSections.jsx:290` + `Connection`: an ignored (disabled) sensor shows "ไม่มีข้อมูล" twice, once as text and once as a badge (shot `admin-desktop-centre.png`, section "เซนเซอร์ที่ปิดใช้"). Show one badge, "ปิดใช้ชั่วคราว", and `-` for the temperature.
+5. `SensorDetailPage.jsx:39,121`: "สถานะ" shows `ใช้งาน`, but the list and centre page show `ออนไลน์/ออฟไลน์` (SensorStatus). Use SensorStatus here too, or label the field "สถานะการใช้งาน".
+6. Commit hygiene: the commit flipped line endings in many files (errors.js, RoomsPage.jsx, user-guide.md and readOnly.test.jsx went CRLF→LF; index.css went LF→CRLF). The diff shows 1557/1279 lines changed, but only 610/332 are real. Do not do this again. Consider adding `.gitattributes` (`* text=auto eol=lf`) in a separate commit.
+
+## UI (ภาพหน้าจอ) — `G:\ITSC\_runs\shots\t15-sensor-page-polish\{admin,staff}-{desktop,mobile}-*.png`
+Pages checked: /admin/sensors, /admin/rooms/1 (+ ⋯ menu, disable dialog), sensor detail (placed / low-battery with long name / discovered), delete dialog, /floorplan, dashboard, /admin/audit.
+1. `admin-mobile-centre.png` (crop `crop-admin-mobile-centre-sensors.png`): on the mobile card, "ยังไม่วางบนผัง" is squeezed to the right of the name and wraps onto 2 lines. Put it on its own line under the name (flex-col on the first cell in `.sensor-cards`).
+2. `admin-desktop-centre.png`: the "วางบนผัง" primary button shows even on sensors that are already placed. Change the label to "ย้ายบนผัง" or "ดูบนผัง" when x/y already exist, or keep it but make it clear this is a move.
+3. Naming of heard-only sensors: /admin/sensors shows the name `MI_C`, while the centre page shows only the MAC for the same sensor (`admin-desktop-sensors-list.png` vs `admin-desktop-centre.png`). Pick one style, e.g. MAC as the title plus the gateway label in grey.
+4. Things that are fine: the menu does not clip, header spacing is OK, long names are truncated with a title tooltip, "แบตต่ำ" and the signal colour show on the list, centre page and dashboard, MAC is formatted everywhere, and there is no horizontal scroll at 390 px.
+
+## Opus แก้แล้ว
+None needed: nothing was broken and there is no RBAC hole (staff see no action buttons, and the API is admin-only).
+
+Checks: lint ✓ · npm test ✓ (477 + 591 + 15) · build -w frontend ✓ · Playwright 45/45 ✓
