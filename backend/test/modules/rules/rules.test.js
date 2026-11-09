@@ -44,13 +44,51 @@ test('sensorOffline', () => {
   expect(r(300000, 301000, off.state).signal).toBe('clear');
 });
 
-test('gatewayOffline: LWT offline triggers immediately, silence over after_s triggers, online clears', () => {
-  const p = { after_s: 180 };
+test('gatewayOffline (grace 0): LWT offline triggers immediately, silence over after_s triggers, online clears', () => {
+  const p = { after_s: 180, grace_s: 0 };
   const a = gatewayOffline(null, { online: false, lastSeen: 1000, now: 1001 }, p);
   expect(a.signal).toBe('trigger');
   expect(gatewayOffline(null, { online: true, lastSeen: 0, now: 181000 }, p).signal).toBe('trigger');
   expect(gatewayOffline(a.state, { online: true, lastSeen: 2000, now: 3000 }, p).signal).toBe('clear');
   expect(gatewayOffline(null, { online: true, lastSeen: 2000, now: 3000 }, p).signal).toBeNull();
+});
+
+test('t21 gatewayOffline: offline shorter than grace_s never signals; a blip resets the clock', () => {
+  const p = { after_s: 180, grace_s: 120 };
+  let st = null;
+  const step = (online, now) => { const r = gatewayOffline(st, { online, lastSeen: now, now }, p); st = r.state; return r; };
+  expect(step(false, 0).signal).toBeNull();
+  expect(step(false, 60000).signal).toBeNull();
+  expect(step(true, 90000).signal).toBeNull(); // back before the grace ended: nothing, not even a clear
+  expect(step(false, 100000).signal).toBeNull();
+  expect(step(false, 219000).signal).toBeNull(); // only 119 s since the NEW drop
+  const t = step(false, 220000);
+  expect(t.signal).toBe('trigger');
+  expect(t.value).toBe(120);
+  expect(t.detail).toEqual({ offlineSince: 100000 });
+  expect(step(false, 300000).signal).toBe('trigger'); // keeps signalling (the service de-duplicates)
+  const c = step(true, 400000);
+  expect(c.signal).toBe('clear');
+  expect(c.value).toBe(300);
+  expect(c.detail).toEqual({ offlineSince: 100000 });
+  expect(step(true, 460000).signal).toBeNull();
+});
+
+test('t21 gatewayOffline: silence without an LWT counts from the last message', () => {
+  const p = { after_s: 180, grace_s: 120 };
+  const r = gatewayOffline(null, { online: true, lastSeen: 0, now: 181000 }, p);
+  expect(r.signal).toBe('trigger'); // silent since 0 s, already > 120 s
+  expect(r.detail).toEqual({ offlineSince: 0 });
+  expect(gatewayOffline(null, { online: true, lastSeen: 100000, now: 281000 }, p).signal).toBe('trigger'); // silent 181 s
+  expect(gatewayOffline(null, { online: true, lastSeen: 100000, now: 200000 }, p).signal).toBeNull(); // 100 s: not stale yet
+});
+
+test('t21 sensorOffline reports when the silence started', () => {
+  const p = { after_s: 180 };
+  const r = sensorOffline(null, { lastTs: 1000, now: 1000 + 200000 }, p);
+  expect(r).toMatchObject({ signal: 'trigger', value: 200, detail: { offlineSince: 1000 } });
+  const c = sensorOffline(r.state, { lastTs: 300000, now: 301000 }, p);
+  expect(c).toMatchObject({ signal: 'clear', detail: { offlineSince: 1000 } });
 });
 
 test('lowBattery has hysteresis 20 -> 25', () => {
@@ -138,16 +176,38 @@ test('low battery and sensor offline come from the latest raw row', () => {
   expect(keys).toContain('sensor_offline:trigger');
 });
 
-test('gateway.status event evaluates gateway_offline immediately', () => {
+test('t21 gateway.status: an LWT Offline signals only after grace_s (timer), Online before that signals nothing', async () => {
   const e = setup();
   const eng = e.mk();
   eng.start();
-  e.devices.setGatewayOnline('gw1', false);
-  e.bus.emit('gateway.status', { gatewayId: e.gw.id, topic: 'gw1', online: false });
-  expect(e.signals.at(-1)).toMatchObject({ ruleKey: 'gateway_offline', targetKind: 'gateway', signal: 'trigger' });
-  e.devices.setGatewayOnline('gw1', true);
-  e.bus.emit('gateway.status', { gatewayId: e.gw.id, topic: 'gw1', online: true });
-  expect(e.signals.at(-1)).toMatchObject({ ruleKey: 'gateway_offline', signal: 'clear' });
+  const gwSignals = () => e.signals.filter((x) => x.ruleKey === 'gateway_offline');
+  const lwt = (online) => { e.devices.touchGateway('gw1'); e.devices.setGatewayOnline('gw1', online); e.bus.emit('gateway.status', { gatewayId: e.gw.id, topic: 'gw1', online }); };
+  lwt(false);
+  expect(gwSignals()).toHaveLength(0);
+  await e.clock.advance(119000);
+  expect(gwSignals()).toHaveLength(0);
+  await e.clock.advance(1500); // grace_s = 120 s elapsed: no minute tick needed
+  expect(gwSignals().at(-1)).toMatchObject({ targetKind: 'gateway', targetId: e.gw.id, signal: 'trigger', value: 120, detail: { topic: 'gw1', offlineSince: expect.any(Number) } });
+  await e.clock.advance(60000);
+  lwt(true);
+  expect(gwSignals().at(-1)).toMatchObject({ signal: 'clear' });
+  expect(gwSignals().at(-1).value).toBeGreaterThanOrEqual(180);
+  eng.stop();
+});
+
+test('t21 a gateway flapping every second for 10 minutes never signals (even with minute ticks)', async () => {
+  const e = setup();
+  const eng = e.mk();
+  eng.start();
+  const lwt = (online) => { e.devices.touchGateway('gw1'); e.devices.setGatewayOnline('gw1', online); e.bus.emit('gateway.status', { gatewayId: e.gw.id, topic: 'gw1', online }); };
+  e.clock.setInterval(() => eng.evaluateMinute(e.clock.now()), 60000);
+  for (let i = 0; i < 600; i++) {
+    lwt(i % 2 === 1);
+    await e.clock.advance(1000);
+  }
+  lwt(true);
+  await e.clock.advance(100000);
+  expect(e.signals.filter((x) => x.ruleKey === 'gateway_offline')).toHaveLength(0);
   eng.stop();
 });
 

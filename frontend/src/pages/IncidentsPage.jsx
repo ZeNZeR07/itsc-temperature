@@ -4,7 +4,7 @@ import { apiFetch } from '../api.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { ESTIMATE_NOTE, formatAgo, formatDateTime } from '../lib/format.js';
 import { roomLabel } from '../lib/rooms.js';
-import { STATE_LABEL, TYPE_TITLE, formatTriggerValue, isAcIncident, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
+import { STATE_LABEL, TYPE_TITLE, flapCount, incidentValueText, isAcIncident, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -136,7 +136,14 @@ export default function IncidentsPage() {
                     </td>
                     <td data-label="เป้าหมาย"><TargetLink incident={i} /></td>
                     <td data-label="ศูนย์">{roomLabel(i.target)}</td>
-                    <td data-label="ค่า" title={isAcIncident(i.type) ? ESTIMATE_NOTE : undefined}>{formatTriggerValue(i.type, i.trigger_value)}</td>
+                    <td data-label="ค่า" title={isAcIncident(i.type) ? ESTIMATE_NOTE : undefined}>
+                      {flapCount(i) > 0 ? (
+                        <span>
+                          {incidentValueText(i)}
+                          <span className="block text-xs text-slate-500">หลุดซ้ำ {flapCount(i)} ครั้ง</span>
+                        </span>
+                      ) : incidentValueText(i)}
+                    </td>
                     <td data-label="เปิดเมื่อ">
                       {formatDateTime(i.opened_at)}
                       <span className="block text-xs text-slate-500">{formatAgo(i.opened_at)}</span>

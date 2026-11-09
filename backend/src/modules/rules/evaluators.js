@@ -18,33 +18,50 @@ export function tempOutOfRange(prev, { avg }, params, ctx) {
   return { state: s, signal: s.active && outside ? 'trigger' : null, value: avg };
 }
 
+// Offline evaluators also return `detail.offlineSince` (ms epoch when the current outage started) so the incident, the Telegram
+// message and the incident page can say how long the device has been offline.
 export function sensorOffline(prev, { lastTs, now }, params) {
   const s = { active: false, ...(prev ?? {}) };
   const silentMs = lastTs === null || lastTs === undefined ? Infinity : now - lastTs;
   const offline = silentMs > params.after_s * 1000;
   const value = Number.isFinite(silentMs) ? Math.round(silentMs / 1000) : null;
+  // the silence is continuous by construction (any reading resets lastTs), so after_s is this rule's grace period
+  const detail = { offlineSince: Number.isFinite(silentMs) ? lastTs : (s.since ?? now) };
   if (offline) {
     s.active = true;
-    return { state: s, signal: 'trigger', value };
+    s.since = detail.offlineSince;
+    return { state: s, signal: 'trigger', value, detail };
   }
   if (s.active) {
+    const since = s.since ?? null;
     s.active = false;
-    return { state: s, signal: 'clear', value };
+    s.since = null;
+    return { state: s, signal: 'clear', value, detail: { offlineSince: since } };
   }
   return { state: s, signal: null, value };
 }
 
+// A gateway is offline when its LWT said so or it has been silent longer than after_s. An incident needs the outage to last
+// CONTINUOUSLY for grace_s: coming back earlier resets the clock and signals nothing (not even a clear).
 export function gatewayOffline(prev, { online, lastSeen, now }, params) {
-  const s = { active: false, ...(prev ?? {}) };
-  const stale = lastSeen === null || lastSeen === undefined || now - lastSeen > params.after_s * 1000;
-  const offline = !online || stale;
-  if (offline) {
-    s.active = true;
-    return { state: s, signal: 'trigger', value: lastSeen == null ? null : Math.round((now - lastSeen) / 1000) };
+  const s = { active: false, since: null, ...(prev ?? {}) };
+  const noSeen = lastSeen === null || lastSeen === undefined;
+  const stale = noSeen || now - lastSeen > params.after_s * 1000;
+  if (!online || stale) {
+    // silent gateway: down since its last message; LWT "Offline": down since we noticed
+    if (s.since == null) s.since = stale && !noSeen ? lastSeen : now;
+    const downMs = now - s.since;
+    if (s.active || downMs >= (params.grace_s ?? 0) * 1000) {
+      s.active = true;
+      return { state: s, signal: 'trigger', value: Math.round(downMs / 1000), detail: { offlineSince: s.since } };
+    }
+    return { state: s, signal: null };
   }
+  const since = s.since;
+  s.since = null;
   if (s.active) {
     s.active = false;
-    return { state: s, signal: 'clear' };
+    return { state: s, signal: 'clear', value: since == null ? null : Math.round((now - since) / 1000), detail: { offlineSince: since } };
   }
   return { state: s, signal: null };
 }

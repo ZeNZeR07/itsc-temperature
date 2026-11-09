@@ -134,7 +134,7 @@ test('other 4xx drops the message so the queue is not blocked', async () => {
 
 test('rate limit: 25 queued messages, at most 20 in the first 60 s, 1 per second', async () => {
   const e = setup();
-  for (let i = 0; i < 25; i++) e.queue.enqueue(1, `m${i}`);
+  for (let i = 0; i < 25; i++) e.queue.enqueue(i + 1, `m${i}`);
   e.sender.start();
   await e.clock.advance(59000);
   expect(e.calls.length).toBe(20);

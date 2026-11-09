@@ -16,6 +16,7 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
     gateway: db.prepare('SELECT * FROM gateways WHERE id = ?'),
   };
   const unsubs = [];
+  const graceTimers = new Map(); // gateway id -> timer that re-checks the gateway when its grace period ends
 
   function loadRule(key) {
     const row = q.rule.get(key);
@@ -39,7 +40,7 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
   function apply(ruleKey, targetKind, targetId, evaluator, input, params, ctx, detail = {}) {
     const out = step(ruleKey, targetKind, targetId, evaluator, input, params, ctx);
     if (out.signal) {
-      bus.emit('rule.signal', { ruleKey, targetKind, targetId, signal: out.signal, value: out.value ?? null, detail });
+      bus.emit('rule.signal', { ruleKey, targetKind, targetId, signal: out.signal, value: out.value ?? null, detail: { ...detail, ...(out.detail ?? {}) } });
     }
   }
 
@@ -159,6 +160,23 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       { online: gw.online === 1, lastSeen: gw.last_seen, now }, rule.params, {}, { topic: gw.topic });
   }
 
+  // An LWT "Offline" opens nothing by itself: re-check exactly when grace_s has passed (the minute tick would be up to 60 s late).
+  function scheduleGraceCheck(gw) {
+    clearTimeout0(gw.id);
+    const rule = loadRule('gateway_offline');
+    if (!rule || gw.online === 1 || !(rule.params.grace_s > 0)) return;
+    const handle = clock.setTimeout(() => {
+      graceTimers.delete(gw.id);
+      const fresh = q.gateway.get(gw.id);
+      if (fresh && fresh.deleted_at == null) evaluateGateway(fresh, clock.now());
+    }, rule.params.grace_s * 1000);
+    graceTimers.set(gw.id, handle);
+  }
+  function clearTimeout0(id) {
+    if (graceTimers.has(id)) clock.clearTimeout(graceTimers.get(id));
+    graceTimers.delete(id);
+  }
+
   function evaluateMinute(tsMin) {
     const now = clock.now();
     const ctx = { tempMin: settings.get('temp_min'), tempMax: settings.get('temp_max') };
@@ -198,11 +216,14 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       unsubs.push(bus.on('estimates.updated', evaluateEstimates));
       unsubs.push(bus.on('gateway.status', ({ gatewayId }) => {
         const gw = q.gateway.get(gatewayId);
-        if (gw && gw.deleted_at == null) evaluateGateway(gw, clock.now());
+        if (!gw || gw.deleted_at != null) return;
+        evaluateGateway(gw, clock.now());
+        scheduleGraceCheck(gw);
       }));
     },
     stop() {
       while (unsubs.length) unsubs.pop()();
+      for (const id of [...graceTimers.keys()]) clearTimeout0(id);
     },
   };
 }

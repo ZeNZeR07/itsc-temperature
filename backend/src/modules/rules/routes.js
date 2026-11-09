@@ -7,11 +7,17 @@ const posInt = z.number().int().positive();
 const unit = z.number().min(0).max(1);
 const pct = z.number().positive().max(100);
 
+// flap protection (offline rules): 0 switches the feature off. Defaults let a stored row from before migration 016 still validate.
+const reopenMin = z.number().int().min(0).max(1440).default(10);
+const notifyWindowMin = z.number().int().min(0).max(1440).default(10);
+
 // One strict schema per seeded rule key; params may be sent partially and are merged with the stored ones.
 export const RULE_PARAMS = {
   temp_out_of_range: z.strictObject({ consecutive_min: posInt }),
-  sensor_offline: z.strictObject({ after_s: posInt }),
-  gateway_offline: z.strictObject({ after_s: posInt }),
+  sensor_offline: z.strictObject({ after_s: posInt, reopen_within_min: reopenMin, notify_window_min: notifyWindowMin }),
+  gateway_offline: z.strictObject({
+    after_s: posInt, grace_s: z.number().int().min(0).max(3600).default(120), reopen_within_min: reopenMin, notify_window_min: notifyWindowMin,
+  }),
   low_battery: z.strictObject({ below_pct: pct, clear_pct: pct }).refine((p) => p.clear_pct >= p.below_pct, {
     message: 'clear_pct must be >= below_pct', path: ['clear_pct'],
   }),
@@ -71,7 +77,7 @@ export function createRulesRoutes({ db, audit, requireAuth, requireRole }) {
       repeat_max: b.repeat_max ?? row.repeat_max,
       repeat_interval_min: b.repeat_interval_min ?? row.repeat_interval_min,
     });
-    audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'rules.update', detail: { key, fields: Object.keys(b) } });
+    audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'rules.update', detail: { key, fields: Object.keys(b), ...(b.params ? { params: b.params } : {}) } });
     res.json({ rule: present(get.get(key)) });
   });
 

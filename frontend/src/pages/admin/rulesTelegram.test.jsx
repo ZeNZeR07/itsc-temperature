@@ -204,3 +204,29 @@ test('RulesPage explains the shared values once (details block) and keeps only s
   expect(repeatHelp).toHaveClass('sr-only');
   expect(within(card).getByLabelText('ระยะห่างการแจ้งซ้ำ (นาที)')).toHaveAccessibleDescription(/ระยะห่าง 5–1440 นาที/);
 });
+
+// ---- t21-flap-protection ----
+const GATEWAY_RULE = { rule_key: 'gateway_offline', enabled: 1, params: { after_s: 180, grace_s: 120, reopen_within_min: 10, notify_window_min: 10 }, repeat_max: 0, repeat_interval_min: 30 };
+
+test('t21 the gateway rule has grace / re-open / Telegram-window fields, validated (0 allowed, negatives and decimals not) and saved as numbers', async () => {
+  const user = userEvent.setup();
+  overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
+  render(<RulesPage />);
+  const card = await cardOf('Gateway ออฟไลน์');
+  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่องอย่างน้อย 2 นาที');
+  const grace = within(card).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
+  expect(grace).toHaveValue(120);
+  await user.clear(grace);
+  await user.type(grace, '-5');
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  expect(await within(card).findByText('ต้องไม่ติดลบ')).toBeInTheDocument();
+  expect(calls.find((c) => c.method === 'PATCH')).toBeUndefined();
+  await user.clear(grace);
+  await user.type(grace, '0');
+  const win = within(card).getByLabelText('จำกัด Telegram ต่อเป้าหมาย (นาที)');
+  await user.clear(win);
+  await user.type(win, '15');
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
+  expect(calls.find((c) => c.method === 'PATCH').body.params).toEqual({ after_s: 180, grace_s: 0, reopen_within_min: 10, notify_window_min: 15 });
+});

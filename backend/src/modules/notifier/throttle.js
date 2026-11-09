@@ -1,0 +1,40 @@
+// Telegram rate limit per target (t21-flap-protection): the first message of a window goes out at once; everything else for the same
+// target inside the window is held and, when the window ends, sent as ONE message (the held message itself when it is only one,
+// otherwise a "หลุด/กลับมา N ครั้ง" summary). State is in memory: a restart forgets held messages (the incident page keeps the history).
+export function createNotifyThrottle({ clock, send, summarize }) {
+  const states = new Map(); // key -> { lastSentAt, held: [{ kind, text, incidentId }], timer, windowMs }
+
+  function flush(key) {
+    const st = states.get(key);
+    if (!st) return;
+    st.timer = null;
+    if (!st.held.length) return;
+    const held = st.held;
+    st.held = [];
+    st.lastSentAt = clock.now();
+    const last = held.at(-1);
+    send(last.incidentId, held.length === 1 ? last.text : summarize(held, st.windowMs));
+  }
+
+  return {
+    // windowMs <= 0 -> not limited
+    submit(key, ev, windowMs) {
+      if (!(windowMs > 0)) { send(ev.incidentId, ev.text); return; }
+      const now = clock.now();
+      const st = states.get(key) ?? { lastSentAt: null, held: [], timer: null, windowMs };
+      states.set(key, st);
+      st.windowMs = windowMs;
+      if (st.held.length === 0 && (st.lastSentAt === null || now - st.lastSentAt >= windowMs)) {
+        st.lastSentAt = now;
+        send(ev.incidentId, ev.text);
+        return;
+      }
+      st.held.push(ev);
+      if (st.timer === null) st.timer = clock.setTimeout(() => flush(key), Math.max(0, st.lastSentAt + windowMs - now));
+    },
+    stop() {
+      for (const st of states.values()) if (st.timer !== null) clock.clearTimeout(st.timer);
+      states.clear();
+    },
+  };
+}

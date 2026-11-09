@@ -7,10 +7,11 @@ import { createTasmotaEmulator } from './tasmota.js';
 
 // duplicateGateway (optional): a second simulated gateway that hears the same sensors, to exercise the server's de-duplication.
 // It publishes the same values with a stronger RSSI. When the broker has auth on, pass duplicateUsername / duplicatePassword.
-export async function startSimulator({ url, gateway, scenario = 'normal', interval = 60, username, password, duplicateGateway, duplicateUsername, duplicatePassword, restartOffline = true }) {
+export async function startSimulator({ url, gateway, scenario = 'normal', interval = 60, username, password, duplicateGateway, duplicateUsername, duplicatePassword, restartOffline = true, flapMs }) {
   const scenarioFn = SCENARIOS[scenario];
   if (!scenarioFn) throw new Error(`Unknown scenario "${scenario}". Choose one of: ${Object.keys(SCENARIOS).join(', ')}`);
   if (!(interval > 0)) throw new Error('interval must be > 0 seconds');
+  if (flapMs !== undefined && !(flapMs > 0)) throw new Error('flap-ms must be > 0');
   if (duplicateGateway && duplicateGateway === gateway) throw new Error('duplicate gateway must differ from the gateway');
 
   const lwtTopic = `tele/${gateway}/LWT`;
@@ -72,9 +73,20 @@ export async function startSimulator({ url, gateway, scenario = 'normal', interv
     publishOnce().catch((err) => console.error('publish failed:', err.message));
   }, interval * 1000);
 
+  // A bad connection: LWT Offline / Online every flapMs (what the real "lab" gateway did before the dev broker bug was fixed).
+  let flapTimer = null;
+  if (flapMs) {
+    let online = true;
+    flapTimer = setInterval(() => {
+      online = !online;
+      client.publishAsync(lwtTopic, online ? 'Online' : 'Offline', { retain: true, qos: 1 }).catch(() => {});
+    }, flapMs);
+  }
+
   return {
     async stop() {
       clearInterval(timer);
+      clearInterval(flapTimer);
       clearTimeout(restartTimer);
       try {
         await client.publishAsync(lwtTopic, 'Offline', { retain: true, qos: 1 });
@@ -101,13 +113,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       'duplicate-username': { type: 'string' },
       'duplicate-password': { type: 'string' },
       'no-restart-offline': { type: 'boolean', default: false },
+      'flap-ms': { type: 'string' },
     },
   });
-  const { 'duplicate-gateway': duplicateGateway, 'duplicate-username': duplicateUsername, 'duplicate-password': duplicatePassword, 'no-restart-offline': noRestartOffline, ...rest } = values;
+  const { 'duplicate-gateway': duplicateGateway, 'duplicate-username': duplicateUsername, 'duplicate-password': duplicatePassword, 'no-restart-offline': noRestartOffline, 'flap-ms': flapMs, ...rest } = values;
   // the dev broker with MQTT_AUTH_DB needs a gateway login: MQTT_SIM_USERNAME / MQTT_SIM_PASSWORD in the repo-root .env
   rest.username ??= process.env.MQTT_SIM_USERNAME || undefined;
   rest.password ??= process.env.MQTT_SIM_PASSWORD || undefined;
-  const sim = await startSimulator({ ...rest, interval: Number(values.interval), duplicateGateway, duplicateUsername, duplicatePassword, restartOffline: !noRestartOffline });
+  const sim = await startSimulator({ ...rest, interval: Number(values.interval), duplicateGateway, duplicateUsername, duplicatePassword, restartOffline: !noRestartOffline, flapMs: flapMs === undefined ? undefined : Number(flapMs) });
   console.log(`simulator running: gateway=${values.gateway}${duplicateGateway ? ` + duplicate gateway ${duplicateGateway}` : ''} scenario=${values.scenario} interval=${values.interval}s`);
   const stop = () => sim.stop().then(() => process.exit(0));
   process.on('SIGINT', stop);

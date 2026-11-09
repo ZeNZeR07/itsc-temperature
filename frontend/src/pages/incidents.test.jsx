@@ -491,3 +491,46 @@ test('detail page: the target is a link too', async () => {
   );
   expect(await screen.findByRole('link', { name: 'โต๊ะกลาง' })).toHaveAttribute('href', '/admin/sensors/1');
 });
+
+// ---- t21-flap-protection ----
+const gwIncident = (over = {}) => ({
+  ...base, id: 5, type: 'gateway_offline', target_kind: 'gateway', target_id: 3, state: 'open', trigger_value: 120,
+  opened_at: Date.now() - 60000, detail: { topic: 'lab', offlineSince: Date.now() - 180000, flaps: 2 },
+  target: { name: 'ห้องแล็บ', topic: 'lab', roomId: null, roomName: null },
+  events: [
+    { id: 1, at: Date.now() - 60000, actor_user_id: null, actor_name: null, action: 'opened', note: null },
+    { id: 2, at: Date.now() - 50000, actor_user_id: null, actor_name: null, action: 'auto_resolved', note: null },
+    { id: 3, at: Date.now() - 40000, actor_user_id: null, actor_name: null, action: 'reopened', note: null },
+  ],
+  ...over,
+});
+
+test('t21 detail page: an offline gateway shows how long it is offline, its topic and the flap counter — and no centre box', async () => {
+  incident = gwIncident();
+  renderDetail();
+  expect(await screen.findByText('ระยะเวลาที่ออฟไลน์')).toBeInTheDocument();
+  expect(screen.getByText('ออฟไลน์มาแล้ว 3 นาที')).toBeInTheDocument();
+  expect(screen.getByText('(lab)')).toBeInTheDocument();
+  expect(screen.getByText('หลุดซ้ำ')).toBeInTheDocument();
+  expect(screen.getByText('2 ครั้ง')).toBeInTheDocument();
+  expect(screen.queryByText('ศูนย์')).not.toBeInTheDocument();
+  expect(screen.queryByText(/ค่าที่ทำให้เกิดเหตุ|0 วินาที/)).not.toBeInTheDocument();
+  expect(screen.getByText('หลุดอีกครั้ง')).toBeInTheDocument(); // timeline
+});
+
+test('t21 detail page: a sensor offline incident keeps its centre box', async () => {
+  incident = gwIncident({ type: 'sensor_offline', target_kind: 'sensor', target: { name: 'โต๊ะกลาง', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 240000 } });
+  renderDetail();
+  expect(await screen.findByText('ศูนย์')).toBeInTheDocument();
+  expect(screen.getByText('ออฟไลน์มาแล้ว 4 นาที')).toBeInTheDocument();
+  expect(screen.queryByText('หลุดซ้ำ')).not.toBeInTheDocument();
+});
+
+test('t21 list: offline value in Thai minutes, flap count under it', async () => {
+  listBody = { incidents: [gwIncident({ state: 'auto_resolved', closed_at: Date.now() }), { ...base, id: 4 }] };
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const table = await screen.findByRole('table');
+  await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(3));
+  expect(within(table).getByText(/หลุดนาน 3 นาที/)).toBeInTheDocument();
+  expect(within(table).getByText('หลุดซ้ำ 2 ครั้ง')).toBeInTheDocument();
+});

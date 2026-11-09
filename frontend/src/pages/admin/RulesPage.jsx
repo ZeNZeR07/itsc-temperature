@@ -17,6 +17,22 @@ import { useCanEdit } from '../../auth/useCanEdit.js';
 const PARAMS = {
   consecutive_min: { label: 'จำนวนนาทีติดต่อกัน', kind: 'int', hint: () => 'นาที', help: 'ต้องนอกเกณฑ์ติดกันเท่านี้จึงแจ้ง และต้องกลับเข้าเกณฑ์ติดกันเท่านี้จึงปิดเอง' },
   after_s: { label: 'ไม่มีข้อมูลเกิน (วินาที)', kind: 'int', hint: (v) => (num(v) ? `วินาที (= ${formatDuration(Number(v))})` : 'วินาที') },
+  // flap protection (offline rules): 0 switches the feature off
+  grace_s: {
+    label: 'ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)', kind: 'int0', max: 3600,
+    hint: (v) => (num(v) ? `วินาที (= ${formatDuration(Number(v))})` : 'วินาที'),
+    help: 'หลุดแล้วกลับมาภายในเวลานี้จะไม่เปิดเหตุการณ์และไม่ส่ง Telegram (0 = แจ้งทันที)',
+  },
+  reopen_within_min: {
+    label: 'หลุดซ้ำภายใน (นาที)', kind: 'int0', max: 1440,
+    hint: () => 'เปิดเหตุการณ์เดิมซ้ำ · 0 = ไม่ใช้',
+    help: 'ถ้าหลุดอีกภายในเวลานี้หลังกลับมา ระบบเปิดเหตุการณ์เดิมซ้ำพร้อมนับจำนวนครั้ง แทนการสร้างเหตุการณ์ใหม่',
+  },
+  notify_window_min: {
+    label: 'จำกัด Telegram ต่อเป้าหมาย (นาที)', kind: 'int0', max: 1440,
+    hint: () => 'ไม่เกิน 1 ข้อความต่อช่วงนี้ · 0 = ไม่จำกัด',
+    help: 'ข้อความอื่นของเป้าหมายเดียวกันในช่วงนี้จะรวมเป็นข้อความสรุปเมื่อครบเวลา (การแจ้งซ้ำด้านล่างไม่ถูกจำกัด)',
+  },
   below_pct: { label: 'แบตเตอรี่ต่ำกว่า (%)', kind: 'pct', hint: () => '%', help: 'แจ้งเมื่อแบตต่ำกว่าค่านี้' },
   clear_pct: { label: 'กลับสู่ปกติเมื่อแบตตั้งแต่ (%)', kind: 'pct', hint: () => '%', help: 'ควรสูงกว่าค่าแจ้งเล็กน้อย กันการแจ้งสลับไปมา' },
   delta_c: { label: 'ต่างจากเกณฑ์เปรียบเทียบ (°C)', kind: 'pos', hint: () => '°C', help: 'ร้อนกว่าตั้งแต่กี่องศาจึงนับว่าผิดปกติ' },
@@ -49,9 +65,10 @@ function num(v) {
   return v !== '' && v != null && !Number.isNaN(Number(v));
 }
 
-function checkValue(kind, v) {
+function checkValue(kind, v, max) {
   if (!num(v)) return 'กรุณากรอกตัวเลข';
   const n = Number(v);
+  if (kind === 'int0') return n < 0 ? 'ต้องไม่ติดลบ' : !Number.isInteger(n) ? 'ต้องเป็นจำนวนเต็ม' : n > max ? `ต้องไม่เกิน ${max}` : null;
   if (kind === 'unit') return n < 0 || n > 1 ? 'ต้องอยู่ระหว่าง 0 ถึง 1' : null;
   if (n <= 0) return 'ต้องมากกว่า 0';
   if (kind === 'int' && !Number.isInteger(n)) return 'ต้องเป็นจำนวนเต็ม';
@@ -62,7 +79,7 @@ function checkValue(kind, v) {
 function validate(params, repeatMax, repeatInterval) {
   const e = {};
   for (const [k, v] of Object.entries(params)) {
-    const err = checkValue(PARAMS[k]?.kind ?? 'pos', v);
+    const err = checkValue(PARAMS[k]?.kind ?? 'pos', v, PARAMS[k]?.max);
     if (err) e[k] = err;
   }
   if (!e.clear_pct && !e.below_pct && 'clear_pct' in params && Number(params.clear_pct) < Number(params.below_pct)) {
@@ -84,9 +101,9 @@ function summarize(key, p, settings) {
         ? `แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีต่ำกว่า ${Number(settings.temp_min).toFixed(1)} °C หรือสูงกว่า ${Number(settings.temp_max).toFixed(1)} °C ติดต่อกัน ${p.consecutive_min} นาที`
         : `แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีอยู่นอกเกณฑ์ติดต่อกัน ${p.consecutive_min} นาที`;
     case 'sensor_offline':
-      return `แจ้งเมื่อเซนเซอร์ไม่ส่งข้อมูลนานเกิน ${num(p.after_s) ? formatDuration(Number(p.after_s)) : '-'}`;
+      return `แจ้งเมื่อเซนเซอร์ไม่ส่งข้อมูลนานเกิน ${num(p.after_s) ? formatDuration(Number(p.after_s)) : '-'}${flapSentence(p)}`;
     case 'gateway_offline':
-      return `แจ้งเมื่อ gateway ออฟไลน์ หรือไม่มีข้อความนานเกิน ${num(p.after_s) ? formatDuration(Number(p.after_s)) : '-'}`;
+      return `แจ้งเมื่อ gateway ออฟไลน์ต่อเนื่องอย่างน้อย ${num(p.grace_s) ? formatDuration(Number(p.grace_s)) : '-'} (หรือไม่มีข้อความนานเกิน ${num(p.after_s) ? formatDuration(Number(p.after_s)) : '-'})${flapSentence(p)}`;
     case 'low_battery':
       return `แจ้งเมื่อแบตเตอรี่เซนเซอร์ต่ำกว่า ${p.below_pct}% และปิดเองเมื่อแบตกลับมาตั้งแต่ ${p.clear_pct}%`;
     case 'ac_zone_hotter':
@@ -98,6 +115,14 @@ function summarize(key, p, settings) {
     default:
       return '';
   }
+}
+
+// "หลุดซ้ำ…" part of the offline rules' summary; empty when both features are off.
+function flapSentence(p) {
+  const parts = [];
+  if (num(p.reopen_within_min) && Number(p.reopen_within_min) > 0) parts.push(`หลุดซ้ำใน ${p.reopen_within_min} นาทีนับเป็นเหตุการณ์เดิม`);
+  if (num(p.notify_window_min) && Number(p.notify_window_min) > 0) parts.push(`Telegram ไม่เกิน 1 ข้อความ/${p.notify_window_min} นาที`);
+  return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 
 function repeatSentence(repeatMax, repeatInterval) {
@@ -329,6 +354,7 @@ export default function RulesPage() {
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li><strong>จำนวนครั้งที่แจ้งซ้ำ</strong> — {REPEAT_HELP}; <strong>ระยะห่างการแจ้งซ้ำ</strong> — {INTERVAL_HELP} (แจ้งซ้ำจนกว่าจะกดแจ้งช่างหรือปิดเหตุการณ์)</li>
           <li><strong>กลับสู่ปกติเมื่อ… / ต้องปกตินาน</strong> — เงื่อนไขที่ระบบใช้ปิดเหตุการณ์เอง เมื่อค่ากลับมาปกติต่อเนื่อง</li>
+          <li><strong>ออฟไลน์ต่อเนื่องก่อนแจ้ง / หลุดซ้ำภายใน / จำกัด Telegram ต่อเป้าหมาย</strong> — กันการแจ้งเตือนท่วมเมื่ออุปกรณ์หลุดสลับไปมา: {PARAMS.grace_s.help}; {PARAMS.reopen_within_min.help}; {PARAMS.notify_window_min.help}</li>
           <li><strong>ความใกล้เซนเซอร์ขั้นต่ำ</strong> — {PARAMS.min_confidence.help}</li>
         </ul>
       </details>

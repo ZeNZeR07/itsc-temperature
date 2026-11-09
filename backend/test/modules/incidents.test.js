@@ -158,3 +158,78 @@ test('changes emit incident.changed with id and state', () => {
   e.sig('trigger');
   expect(e.changes[0]).toMatchObject({ state: 'open' });
 });
+
+// ---- t21-flap-protection: re-open instead of a new incident ----
+function setupGw() {
+  const e = setup();
+  const gw = e.db.prepare("SELECT id FROM gateways WHERE topic = 'gw'").get();
+  const gsig = (signal, over = {}) => e.bus.emit('rule.signal', {
+    ruleKey: 'gateway_offline', targetKind: 'gateway', targetId: gw.id, signal, value: 120, detail: { topic: 'gw', offlineSince: e.clock.now() - 120000 }, ...over,
+  });
+  return { ...e, gw, gsig };
+}
+
+test('t21 a gateway that drops again within 10 min re-opens the same incident (flap counter, timeline, notify)', async () => {
+  const e = setupGw();
+  const svc = e.mk();
+  e.gsig('trigger');
+  const id = svc.list()[0].id;
+  await e.clock.advance(3 * 60000);
+  e.gsig('clear');
+  expect(svc.get(id).state).toBe('auto_resolved');
+  await e.clock.advance(4 * 60000);
+  e.gsig('trigger', { value: 130 });
+  expect(svc.list()).toHaveLength(1);
+  const inc = svc.get(id);
+  expect(inc).toMatchObject({ state: 'open', closed_at: null, trigger_value: 130, notify_count: 1 });
+  expect(inc.detail.flaps).toBe(1);
+  expect(inc.events.map((x) => x.action)).toEqual(['opened', 'auto_resolved', 'reopened']);
+  expect(e.notes.map((n) => n.kind)).toEqual(['opened', 'recovered', 'reopened']);
+  // and again
+  e.gsig('clear'); e.gsig('trigger');
+  expect(svc.get(id).detail.flaps).toBe(2);
+  expect(svc.list()).toHaveLength(1);
+});
+
+test('t21 after reopen_within_min a drop opens a NEW incident; a human-resolved incident is never re-opened', async () => {
+  const e = setupGw();
+  const svc = e.mk();
+  e.gsig('trigger'); e.gsig('clear');
+  await e.clock.advance(11 * 60000);
+  e.gsig('trigger');
+  expect(svc.list()).toHaveLength(2);
+  const newest = svc.list()[0];
+  expect(newest.detail.flaps ?? 0).toBe(0);
+  svc.resolve(newest.id, e.user);
+  e.gsig('trigger');
+  expect(svc.list()).toHaveLength(3);
+});
+
+test('t21 reopen_within_min = 0 switches re-opening off; sensors use the same logic', () => {
+  const e = setupGw();
+  const svc = e.mk();
+  e.db.prepare("UPDATE alert_rules SET params = json_set(params, '$.reopen_within_min', 0) WHERE rule_key = 'gateway_offline'").run();
+  e.gsig('trigger'); e.gsig('clear'); e.gsig('trigger');
+  expect(svc.list()).toHaveLength(2);
+
+  const ssig = (signal) => e.sig(signal, { ruleKey: 'sensor_offline', value: 200, detail: { roomId: 1, offlineSince: e.clock.now() - 200000 } });
+  ssig('trigger'); ssig('clear'); ssig('trigger');
+  const sensorIncs = svc.list({ type: 'sensor_offline' });
+  expect(sensorIncs).toHaveLength(1);
+  expect(sensorIncs[0].detail.flaps).toBe(1);
+  expect(e.notes.filter((n) => n.incidentId === sensorIncs[0].id).map((n) => n.kind)).toEqual(['opened', 'recovered', 'reopened']);
+});
+
+test('t21 other rules never re-open (temperature flaps keep making new incidents)', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger'); e.sig('clear'); e.sig('trigger');
+  expect(svc.list()).toHaveLength(2);
+});
+
+test('t21 gateway target info carries the topic', () => {
+  const e = setupGw();
+  const svc = e.mk();
+  e.gsig('trigger');
+  expect(svc.list()[0].target).toMatchObject({ name: 'gw', topic: 'gw' });
+});

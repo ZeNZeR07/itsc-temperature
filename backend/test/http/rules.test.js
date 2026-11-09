@@ -73,3 +73,18 @@ test('unknown rule key → 404; empty body or unknown field → 400', async () =
   expect((await e.patch('admin', 'sensor_offline', {})).status).toBe(400);
   expect((await e.patch('admin', 'sensor_offline', { rule_key: 'x' })).status).toBe(400);
 });
+
+test('t21: flap-protection params are editable within bounds, audited, and reject nonsense', async () => {
+  const e = await setup();
+  const ok = await e.patch('admin', 'gateway_offline', { params: { grace_s: 300, reopen_within_min: 20, notify_window_min: 15 } });
+  expect(ok.status).toBe(200);
+  expect(ok.body.rule.params).toEqual({ after_s: 180, grace_s: 300, reopen_within_min: 20, notify_window_min: 15 });
+  const audit = e.services.audit.list({ limit: 5 }).find((a) => a.action === 'rules.update');
+  expect(JSON.stringify(audit.detail)).toContain('grace_s');
+  expect((await e.patch('admin', 'gateway_offline', { params: { grace_s: -1 } })).status).toBe(400);
+  expect((await e.patch('admin', 'gateway_offline', { params: { grace_s: 99999 } })).status).toBe(400);
+  expect((await e.patch('admin', 'gateway_offline', { params: { grace_s: 1.5 } })).status).toBe(400);
+  expect((await e.patch('admin', 'sensor_offline', { params: { notify_window_min: 5000 } })).status).toBe(400);
+  expect((await e.patch('admin', 'sensor_offline', { params: { grace_s: 10 } })).status).toBe(400); // sensors: after_s is their grace
+  expect((await e.patch('admin', 'sensor_offline', { params: { reopen_within_min: 0, notify_window_min: 0 } })).status).toBe(200);
+});

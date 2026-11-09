@@ -19,6 +19,7 @@ export const STATE_LABEL = {
 
 export const ACTION_LABEL = {
   opened: 'เปิดเหตุการณ์',
+  reopened: 'หลุดอีกครั้ง',
   reminder: 'แจ้งเตือนซ้ำ',
   auto_resolved: 'กลับสู่ปกติ (ระบบปิดอัตโนมัติ)',
   technician_requested: 'แจ้งช่าง',
@@ -40,7 +41,7 @@ export function formatTriggerValue(type, v) {
   switch (type) {
     case 'sensor_offline':
     case 'gateway_offline':
-      return `ไม่มีข้อมูลมา ${formatDuration(v)}`;
+      return `ออฟไลน์มาแล้ว ${formatDuration(v)}`;
     case 'low_battery':
       return `${Math.round(v)}%`;
     case 'ac_zone_hotter':
@@ -51,6 +52,36 @@ export function formatTriggerValue(type, v) {
       return formatTemp(v);
   }
 }
+
+export const isOfflineIncident = (type) => type === 'sensor_offline' || type === 'gateway_offline';
+
+// How long the target was / has been offline: from the start of the outage recorded in detail.offlineSince
+// (to the close time, or to `now` while still active); older incidents only have the value measured when they opened.
+export function offlineSeconds(incident, now = Date.now()) {
+  const since = incident.detail?.offlineSince;
+  if (typeof since === 'number') {
+    const closed = incident.state === 'auto_resolved' || incident.state === 'resolved';
+    const end = closed && incident.closed_at ? incident.closed_at : now;
+    return Math.max(0, (end - since) / 1000);
+  }
+  // opened before the outage start was recorded: the silence measured at opening + the time the incident has been open
+  if (incident.trigger_value === null || incident.trigger_value === undefined) return null;
+  const closed = incident.state === 'auto_resolved' || incident.state === 'resolved';
+  const end = closed && incident.closed_at ? incident.closed_at : now;
+  return incident.trigger_value + Math.max(0, (end - (incident.opened_at ?? end)) / 1000);
+}
+
+// What the "ค่า" cell / box shows for an incident: offline incidents say how long the target is (was) offline.
+export function incidentValueText(incident, now = Date.now()) {
+  if (!isOfflineIncident(incident.type)) return formatTriggerValue(incident.type, incident.trigger_value);
+  const sec = offlineSeconds(incident, now);
+  if (sec === null || sec === undefined) return '-';
+  const closed = incident.state === 'auto_resolved' || incident.state === 'resolved';
+  return `${closed ? 'หลุดนาน' : 'ออฟไลน์มาแล้ว'} ${formatDuration(sec)}`;
+}
+
+// How many times the target dropped again after its incident had auto-resolved (the incident was re-opened, not duplicated).
+export const flapCount = (incident) => Number(incident.detail?.flaps) || 0;
 
 export function targetName(incident) {
   return incident.target?.name ?? incident.detail?.codes ?? '-';

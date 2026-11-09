@@ -1,11 +1,11 @@
 import { test, expect } from 'vitest';
-import { formatTriggerValue, stateTone, targetName, nextStep } from './incidents.js';
+import { ACTION_LABEL, flapCount, formatTriggerValue, incidentValueText, offlineSeconds, stateTone, targetName, nextStep } from './incidents.js';
 
 test('formatTriggerValue uses the unit of the rule, not always °C', () => {
   expect(formatTriggerValue('temp_out_of_range', 27.44)).toBe('27.4 °C');
   expect(formatTriggerValue('low_battery', 15)).toBe('15%');
-  expect(formatTriggerValue('sensor_offline', 240)).toBe('ไม่มีข้อมูลมา 4 นาที');
-  expect(formatTriggerValue('gateway_offline', 45)).toBe('ไม่มีข้อมูลมา 45 วินาที');
+  expect(formatTriggerValue('sensor_offline', 240)).toBe('ออฟไลน์มาแล้ว 4 นาที');
+  expect(formatTriggerValue('gateway_offline', 45)).toBe('ออฟไลน์มาแล้ว 45 วินาที');
   expect(formatTriggerValue('ac_zone_hotter', 1.83)).toBe('~1.8 °C');
   expect(formatTriggerValue('ac_baseline_dev', 26.04)).toBe('~26.0 °C');
   expect(formatTriggerValue('ac_slow_cooldown', 27.5)).toBe('~27.5 °C');
@@ -38,4 +38,25 @@ test('nextStep tells viewers who acts, not which button to press', () => {
   expect(nextStep('open', 'viewer')).toMatch(/เจ้าหน้าที่/);
   expect(nextStep('technician_requested', 'staff')).toMatch(/กด “ซ่อมแล้ว”/);
   expect(nextStep('resolved', 'viewer')).toMatch(/ปิดเหตุการณ์แล้ว/);
+});
+
+// ---- t21-flap-protection ----
+test('offline incidents say how long the target is / was offline (from detail.offlineSince), not "ค่า: 0 วินาที"', () => {
+  const T0 = 1_000_000_000;
+  const active = { type: 'gateway_offline', state: 'open', opened_at: T0, closed_at: null, trigger_value: 120, detail: { offlineSince: T0 - 120000 } };
+  expect(offlineSeconds(active, T0 + 60000)).toBe(180);
+  expect(incidentValueText(active, T0 + 60000)).toBe('ออฟไลน์มาแล้ว 3 นาที');
+  const closed = { ...active, state: 'auto_resolved', closed_at: T0 + 240000 };
+  expect(incidentValueText(closed, T0 + 99999999)).toBe('หลุดนาน 6 นาที'); // 120 s before opening + 240 s after
+  const old = { type: 'sensor_offline', state: 'open', trigger_value: 240, opened_at: 1000, detail: {} }; // opened before t21: measured value + time open
+  expect(incidentValueText(old, 1000 + 120000)).toBe('ออฟไลน์มาแล้ว 6 นาที');
+  expect(incidentValueText({ ...old, trigger_value: 0, state: 'auto_resolved', closed_at: 1000 + 300000 }, 1)).toBe('หลุดนาน 5 นาที');
+  expect(incidentValueText({ type: 'gateway_offline', state: 'open', trigger_value: null, detail: null }, 1)).toBe('-');
+  expect(incidentValueText({ type: 'temp_out_of_range', state: 'open', trigger_value: 27.44 }, 1)).toBe('27.4 °C');
+});
+
+test('flapCount and the timeline label for a re-opened incident', () => {
+  expect(flapCount({ detail: { flaps: 3 } })).toBe(3);
+  expect(flapCount({ detail: null })).toBe(0);
+  expect(ACTION_LABEL.reopened).toBe('หลุดอีกครั้ง');
 });

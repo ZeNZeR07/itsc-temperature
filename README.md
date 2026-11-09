@@ -18,6 +18,7 @@ End-user guide (Thai): `docs/user-guide.md`.
 2. `npm run dev:all` starts everything needed locally: a dev MQTT broker (1883), backend (3001), frontend (5173) and a simulator publishing 3 sensors every 10 s. Open <http://localhost:5173>.
 3. Bind the simulated sensors in the UI: Manage > Devices (see `docs/user-guide.md` section 6.1).
 4. Other scenarios: `node simulator/src/index.js --url mqtt://127.0.0.1:1883 --scenario ac_fault --interval 10` (an AC fault that raises one sensor's temperature and opens a `temp_out_of_range` incident).
+   A gateway that keeps dropping and reconnecting (to check the flap protection): `node simulator/src/index.js --url mqtt://127.0.0.1:1883 --gateway flappy --flap-ms 1000` (LWT Offline/Online every second).
 
 `npm run dev` alone starts only backend + frontend (use it with a real broker).
 

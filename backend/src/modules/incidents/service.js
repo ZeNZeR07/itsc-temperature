@@ -7,6 +7,8 @@ const HOUR = 3600000;
 const GRAPH_LEAD_MS = 2 * HOUR;
 const MAX_POINTS = 600;
 const NEARBY_SENSORS = 3;
+// Offline rules are flap-protected: a target that drops again soon after its incident auto-resolved re-opens that incident.
+const FLAP_RULES = new Set(['gateway_offline', 'sensor_offline']);
 
 const ROOM_EXPR = `CASE i.target_kind
   WHEN 'sensor' THEN (SELECT room_id FROM sensors WHERE id = i.target_id)
@@ -38,7 +40,10 @@ export function createIncidentsService({ db, bus, clock }) {
     sensor: db.prepare('SELECT s.name, s.deleted_at, s.room_id, r.name AS room_name, r.archived_at FROM sensors s LEFT JOIN rooms r ON r.id = s.room_id WHERE s.id = ?'),
     roomById: db.prepare('SELECT id, name, archived_at FROM rooms WHERE id = ?'),
     activeOfRoom: db.prepare(`SELECT i.id FROM incidents i WHERE i.state IN ${ACTIVE} AND ${ROOM_OF} = ? ORDER BY i.id`),
-    gateway: db.prepare('SELECT name FROM gateways WHERE id = ?'),
+    gateway: db.prepare('SELECT name, topic FROM gateways WHERE id = ?'),
+    lastOfTarget: db.prepare('SELECT * FROM incidents WHERE type = ? AND target_kind = ? AND target_id = ? ORDER BY id DESC LIMIT 1'),
+    reopen: db.prepare("UPDATE incidents SET state = 'open', closed_at = NULL, trigger_value = ?, notify_count = 1, last_notified_at = ?, detail = ? WHERE id = ?"),
+    flapParams: db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?'),
     // still-active incidents whose target is this sensor / AC / gateway (an ac_zone also belongs to every AC listed in detail.acIds)
     activeOfTarget: db.prepare(`SELECT id FROM incidents WHERE state IN ${ACTIVE} AND target_kind = ? AND target_id = ? ORDER BY id`),
     activeOfAcMember: db.prepare(`SELECT i.id FROM incidents i WHERE i.state IN ${ACTIVE} AND i.target_kind = 'ac_zone' AND json_valid(i.detail)
@@ -59,11 +64,33 @@ export function createIncidentsService({ db, bus, clock }) {
   const changed = (id, state) => bus.emit('incident.changed', { id, state });
   const log = (id, userId, action, note = null) => q.event.run(id, clock.now(), userId, action, note);
 
+  // The latest incident of this target when it auto-resolved less than the rule's reopen_within_min ago (never a human-closed one).
+  function reopenCandidate(ruleKey, targetKind, targetId, now) {
+    if (!FLAP_RULES.has(ruleKey)) return null;
+    const row = q.flapParams.get(ruleKey);
+    const within = row ? Number(JSON.parse(row.params).reopen_within_min ?? 0) : 0;
+    if (!(within > 0)) return null;
+    const last = q.lastOfTarget.get(ruleKey, targetKind, targetId);
+    return last && last.state === 'auto_resolved' && last.closed_at != null && now - last.closed_at <= within * MIN ? last : null;
+  }
+
   function onSignal({ ruleKey, targetKind, targetId, signal, value, detail }) {
     const existing = q.active.get(ruleKey, targetKind, targetId);
     const now = clock.now();
     if (signal === 'trigger') {
       if (existing) return;
+      const prev = reopenCandidate(ruleKey, targetKind, targetId, now);
+      if (prev) {
+        const merged = { ...(prev.detail ? JSON.parse(prev.detail) : {}), ...(detail ?? {}) };
+        merged.flaps = (merged.flaps ?? 0) + 1;
+        db.transaction(() => {
+          q.reopen.run(value ?? null, now, JSON.stringify(merged), prev.id);
+          log(prev.id, null, 'reopened');
+        })();
+        bus.emit('incident.notify', { incidentId: prev.id, kind: 'reopened' });
+        changed(prev.id, 'open');
+        return;
+      }
       let id;
       db.transaction(() => {
         const info = q.insert.run(ruleKey, targetKind, targetId, now, value ?? null, now, JSON.stringify(detail ?? {}));
@@ -149,7 +176,7 @@ export function createIncidentsService({ db, bus, clock }) {
       }
     } else if (inc.target_kind === 'gateway') {
       const g = q.gateway.get(inc.target_id);
-      if (g) t.name = g.name;
+      if (g) { t.name = g.name; t.topic = g.topic; }
     } else {
       const a = q.ac.get(inc.target_id);
       if (a) t = { name: inc.target_kind === 'ac_zone' && detail.codes ? detail.codes : a.code, roomId: a.room_id, roomName: a.room_name, roomArchived: a.archived_at != null };

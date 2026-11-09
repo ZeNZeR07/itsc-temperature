@@ -8,7 +8,7 @@ import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { roomLabel } from '../lib/rooms.js';
 import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
-import { ACTION_LABEL, formatTriggerValue, isAcIncident, nextStep, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
+import { ACTION_LABEL, flapCount, formatTriggerValue, incidentValueText, isAcIncident, isOfflineIncident, nextStep, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -244,13 +244,30 @@ export default function IncidentDetailPage() {
 
       <section className="bg-white rounded-xl shadow p-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
         <div><p className="text-slate-500">สถานะ</p><StatusBadge data-testid="state" tone={stateTone(incident.state)}>{stateLabel(incident.state)}</StatusBadge></div>
-        <div><p className="text-slate-500">เป้าหมาย</p><p className="font-medium"><TargetLink incident={incident} /></p></div>
-        <div><p className="text-slate-500">ศูนย์</p><p>{roomLabel(incident.target)}</p></div>
         <div>
-          <p className="text-slate-500">{isAcIncident(incident.type) ? 'ค่าประมาณที่ทำให้เกิดเหตุ' : 'ค่าที่ทำให้เกิดเหตุ'}</p>
-          <p className="font-medium">{formatTriggerValue(incident.type, incident.trigger_value)}</p>
-          {isAcIncident(incident.type) && <p className="text-xs text-slate-500">{ESTIMATE_NOTE}</p>}
+          <p className="text-slate-500">เป้าหมาย</p>
+          <p className="font-medium"><TargetLink incident={incident} /></p>
+          {incident.target_kind === 'gateway' && incident.target?.topic && incident.target.topic !== incident.target.name && (
+            <p className="text-xs text-slate-500">({incident.target.topic})</p>
+          )}
         </div>
+        {/* a gateway belongs to no centre: no empty "ศูนย์" box */}
+        {incident.target_kind !== 'gateway' && <div><p className="text-slate-500">ศูนย์</p><p>{roomLabel(incident.target)}</p></div>}
+        {isOfflineIncident(incident.type) ? (
+          <div>
+            <p className="text-slate-500">ระยะเวลาที่ออฟไลน์</p>
+            <p className="font-medium" data-testid="offline-duration">{incidentValueText(incident)}</p>
+          </div>
+        ) : (
+          <div>
+            <p className="text-slate-500">{isAcIncident(incident.type) ? 'ค่าประมาณที่ทำให้เกิดเหตุ' : 'ค่าที่ทำให้เกิดเหตุ'}</p>
+            <p className="font-medium">{formatTriggerValue(incident.type, incident.trigger_value)}</p>
+            {isAcIncident(incident.type) && <p className="text-xs text-slate-500">{ESTIMATE_NOTE}</p>}
+          </div>
+        )}
+        {flapCount(incident) > 0 && (
+          <div><p className="text-slate-500">หลุดซ้ำ</p><p className="font-medium" data-testid="flap-count">{flapCount(incident)} ครั้ง</p></div>
+        )}
         <div><p className="text-slate-500">เปิดเมื่อ</p><p>{formatDateTime(incident.opened_at)}</p></div>
         {incident.closed_at && <div><p className="text-slate-500">ปิดเมื่อ</p><p>{formatDateTime(incident.closed_at)}</p></div>}
       </section>
