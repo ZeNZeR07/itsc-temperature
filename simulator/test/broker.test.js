@@ -50,11 +50,38 @@ test('a gateway publishes its own tele/ topic and the backend receives it; anoth
   await wait(150);
   expect(got).toEqual([['tele/gw_a/SENSOR', 'mine']]);
 
-  // gw_a pretends to be gw_b: the broker refuses (aedes drops the connection of a client that publishes where it must not)
-  const closed = new Promise((r) => a.once('close', () => r(true)));
+  // gw_a pretends to be gw_b: the message is dropped (not delivered)
   await a.publishAsync('tele/gw_b/SENSOR', 'spoofed').catch(() => {});
-  await Promise.race([closed, wait(1000)]);
+  await wait(150);
   expect(got).toEqual([['tele/gw_a/SENSOR', 'mine']]);
+});
+
+test('a forbidden publish is DROPPED silently like Mosquitto — the gateway stays connected (Tasmota publishes tasmota/discovery/... on every connect; disconnecting it caused an Online/Offline loop every second)', async () => {
+  broker = await startDevBroker({ port: 0, auth });
+  const be = connect({ username: 'backend', password: 'pass-be' });
+  await connected(be);
+  await be.subscribeAsync('tele/+/+');
+  const got = [];
+  be.on('message', (t, m) => got.push([t, m.toString()]));
+  const a = connect({ username: 'gw_a', password: 'pass-a', will: { topic: 'tele/gw_a/LWT', payload: 'Offline', retain: true } });
+  await connected(a);
+  let closed = false;
+  a.on('close', () => { closed = true; });
+  await a.publishAsync('tasmota/discovery/AABBCC/config', '{}', { retain: true }).catch(() => {});
+  await a.publishAsync('tele/gw_b/SENSOR', 'spoofed').catch(() => {});
+  await a.publishAsync('tele/gw_a/SENSOR', 'after');
+  await wait(300);
+  expect(closed).toBe(false);
+  expect(got).toEqual([['tele/gw_a/SENSOR', 'after']]); // no LWT Offline, nothing forbidden delivered
+
+  // the forbidden retained message was not stored either: a new subscriber gets nothing for it
+  const be2 = connect({ username: 'backend', password: 'pass-be' });
+  await connected(be2);
+  const got2 = [];
+  be2.on('message', (t) => got2.push(t));
+  await be2.subscribeAsync('tele/gw_b/+');
+  await wait(150);
+  expect(got2).toEqual([]);
 });
 
 test('subscribe ACL: the backend cannot read everything, a gateway cannot read telemetry (SUBACK failure 0x80)', async () => {

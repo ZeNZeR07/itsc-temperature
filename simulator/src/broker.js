@@ -7,7 +7,11 @@ import { Aedes } from 'aedes';
 //
 // `auth` (optional) switches on the same rules Mosquitto enforces: { authenticate(username, password) -> principal | null,
 // canPublish(principal, topic), canSubscribe(principal, filter) }. Without it the broker is open, so `npm run dev:all` keeps
-// working. A client that publishes where it may not is disconnected (aedes' behaviour; Mosquitto silently drops the message).
+// working. A message published where the client may not is silently dropped (same as Mosquitto); the client stays connected.
+// aedes copies the packet after authorizePublish (a property/Symbol on it is lost), so a denied message is re-addressed to this topic,
+// which no client may subscribe to, and authorizeForward drops it as well.
+const DENIED_TOPIC = '$denied';
+
 export async function startDevBroker({ port = 1883, host = '127.0.0.1', auth = null } = {}) {
   const opts = {};
   if (auth) {
@@ -21,10 +25,17 @@ export async function startDevBroker({ port = 1883, host = '127.0.0.1', auth = n
       client.principal = principal;
       callback(null, true);
     };
+    // A forbidden publish is DROPPED, the client stays connected — like Mosquitto. (Failing the callback makes aedes disconnect the
+    // client: Tasmota publishes tasmota/discovery/... on every connect, so a real gateway went Offline/Online every second.)
+    // The packet is let through but re-addressed: never stored as retained and never forwarded to any subscriber.
     opts.authorizePublish = (client, packet, callback) => {
-      if (auth.canPublish(client.principal, packet.topic)) return callback(null);
-      callback(new Error(`publish to ${packet.topic} not allowed`));
+      if (!auth.canPublish(client.principal, packet.topic)) {
+        packet.topic = DENIED_TOPIC;
+        packet.retain = false;
+      }
+      callback(null);
     };
+    opts.authorizeForward = (client, packet) => (packet.topic === DENIED_TOPIC ? null : packet);
     opts.authorizeSubscribe = (client, sub, callback) => {
       callback(null, auth.canSubscribe(client.principal, sub.topic) ? sub : null);
     };
