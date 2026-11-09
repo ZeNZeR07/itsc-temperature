@@ -18,7 +18,7 @@ export default function KpiCard({ label, value, hint, tone = 'neutral', to }) {
   return (
     <div data-testid="kpi" data-tone={tone} className={`bg-white rounded-xl shadow ${TONE[tone] ?? ''}`}>
       {to ? (
-        <Link to={to} className="block p-4 rounded-xl hover:bg-slate-50/60 focus:outline-none focus:ring-2 focus:ring-sky-500">
+        <Link to={to} className="block p-4 rounded-xl hover:bg-slate-50/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
           {body}
         </Link>
       ) : (

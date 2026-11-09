@@ -194,7 +194,35 @@ test('falsy items are skipped and disabled items are not focusable targets of ar
   await user.click(screen.getByRole('button', { name: 'เมนูเพิ่มเติม A' }));
   expect(screen.getAllByRole('menuitem')).toHaveLength(3);
   const [one, , three] = screen.getAllByRole('menuitem');
+  await user.keyboard('{ArrowDown}');
   expect(one).toHaveFocus();
   await user.keyboard('{ArrowDown}');
   expect(three).toHaveFocus();
+});
+
+test('opening with the mouse highlights no item: focus goes to the menu itself; ArrowDown/ArrowUp then pick first/last', async () => {
+  const user = userEvent.setup();
+  setup([{ label: 'หนึ่ง', onClick() {} }, { label: 'สอง', onClick() {} }]);
+  await user.click(screen.getByRole('button', { name: 'เมนูเพิ่มเติม A' }));
+  const menu = screen.getByRole('menu');
+  const [a] = screen.getAllByRole('menuitem');
+  expect(menu).toHaveFocus();
+  expect(a).not.toHaveFocus();
+  await user.keyboard('{ArrowDown}');
+  expect(a).toHaveFocus();
+  await user.keyboard('{Escape}');
+  await user.click(screen.getByRole('button', { name: 'เมนูเพิ่มเติม A' }));
+  expect(screen.getByRole('menu')).toHaveFocus(); // the popup is re-rendered: query it again
+  await user.keyboard('{ArrowUp}');
+  expect(screen.getByRole('menuitem', { name: 'สอง' })).toHaveFocus();
+});
+
+test('items share one highlight colour, only on hover or keyboard focus (focus-visible), never plain :focus', async () => {
+  const user = userEvent.setup();
+  setup([{ label: 'หนึ่ง', onClick() {} }]);
+  await user.click(screen.getByRole('button', { name: 'เมนูเพิ่มเติม A' }));
+  const cls = screen.getByRole('menuitem').className;
+  expect(cls).toMatch(/hover:bg-slate-100/);
+  expect(cls).toMatch(/focus-visible:bg-slate-100/);
+  expect(cls).not.toMatch(/(^|\s)focus:bg-/);
 });

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 
-const item = 'block w-full px-3 py-1.5 text-left text-sm hover:bg-slate-50 focus:bg-slate-100 focus:outline-none whitespace-nowrap disabled:opacity-50';
+// One highlight colour, only while hovered or keyboard-focused (focus-visible) — a mouse-opened menu shows no highlighted item.
+const item = 'block w-full px-3 py-1.5 text-left text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus:outline-none whitespace-nowrap disabled:opacity-50';
 const GAP = 4; // px between the button and the popup
 const MARGIN = 4; // px kept free at the viewport edges
 
@@ -29,6 +30,7 @@ export default function RowMenu({ label, items }) {
   const btnRef = useRef(null);
   const menuRef = useRef(null);
   const anchor = useRef(null); // where the button was when the popup was placed
+  const byKeyboard = useRef(false); // opened with Enter/Space/arrows → focus the first item; with the mouse → focus the menu itself
   const location = useLocation();
 
   const close = useCallback((focusButton) => {
@@ -50,7 +52,9 @@ export default function RowMenu({ label, items }) {
     setPos(placeMenu(b, { width: m.width, height }, { width: window.innerWidth, height: window.innerHeight }));
   }, [open]);
   useEffect(() => {
-    if (open) menuRef.current?.querySelector('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+    if (!open || !menuRef.current) return;
+    const first = byKeyboard.current && menuRef.current.querySelector('[role="menuitem"]:not(:disabled)');
+    (first || menuRef.current).focus({ preventScroll: true });
   }, [open]);
 
   useEffect(() => {
@@ -93,19 +97,19 @@ export default function RowMenu({ label, items }) {
     else if (e.key === 'Tab') close(true); // focus returns to the button, then Tab moves on from there
   };
   const onButtonKey = (e) => {
-    if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setOpen(true); }
+    if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); byKeyboard.current = true; setOpen(true); }
   };
 
   const shown = items.filter(Boolean);
   const choose = (fn) => () => { close(true); fn?.(); };
   return (
     <span className="inline-block text-left">
-      <button ref={btnRef} type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} onKeyDown={onButtonKey}
+      <button ref={btnRef} type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={(e) => { byKeyboard.current = e.detail === 0; setOpen((o) => !o); }} onKeyDown={onButtonKey}
         className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm leading-none hover:bg-slate-50">⋯</button>
       {open && createPortal(
-        <ul ref={menuRef} role="menu" aria-label={label} data-placement={pos.placement} onKeyDown={onMenuKey}
+        <ul ref={menuRef} role="menu" tabIndex={-1} aria-label={label} data-placement={pos.placement} onKeyDown={onMenuKey}
           style={{ position: 'fixed', top: pos.top, left: pos.left, maxHeight: pos.maxHeight ?? undefined, overflowY: pos.maxHeight != null ? 'auto' : undefined }}
-          className="z-[60] min-w-[10rem] rounded-md border border-slate-200 bg-white py-1 shadow-lg">
+          className="z-[60] min-w-[10rem] rounded-md border border-slate-200 bg-white py-1 shadow-lg focus:outline-none">
           {shown.map((it) => (
             <li key={it.label} role="none">
               {it.to ? (
