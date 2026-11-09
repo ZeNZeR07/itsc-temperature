@@ -104,6 +104,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     },
   });
   const { 'duplicate-gateway': duplicateGateway, 'duplicate-username': duplicateUsername, 'duplicate-password': duplicatePassword, 'no-restart-offline': noRestartOffline, ...rest } = values;
+  // the dev broker with MQTT_AUTH_DB needs a gateway login: MQTT_SIM_USERNAME / MQTT_SIM_PASSWORD in the repo-root .env
+  rest.username ??= process.env.MQTT_SIM_USERNAME || undefined;
+  rest.password ??= process.env.MQTT_SIM_PASSWORD || undefined;
   const sim = await startSimulator({ ...rest, interval: Number(values.interval), duplicateGateway, duplicateUsername, duplicatePassword, restartOffline: !noRestartOffline });
   console.log(`simulator running: gateway=${values.gateway}${duplicateGateway ? ` + duplicate gateway ${duplicateGateway}` : ''} scenario=${values.scenario} interval=${values.interval}s`);
   const stop = () => sim.stop().then(() => process.exit(0));
