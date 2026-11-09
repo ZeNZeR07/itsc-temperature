@@ -5,9 +5,7 @@
 -- (a discovered sensor named / assigned by an admin); a sensor with no trail at all is placed right after the sensors before it
 -- (by id), so the order everyone sees today does not change.
 ALTER TABLE sensors ADD COLUMN added_at INTEGER;
--- old_history = 1 while a sensor that was deleted and heard again waits in "พบเซนเซอร์ใหม่": its old readings are still stored, so the
--- add form offers "ล้างประวัติเดิมของเซนเซอร์นี้". Cleared when the sensor is added or its history is wiped.
-ALTER TABLE sensors ADD COLUMN old_history INTEGER NOT NULL DEFAULT 0 CHECK(old_history IN (0, 1));
+-- (sensors.old_history is added by 018: the live dev DB had already applied this file before that column was added here)
 
 UPDATE sensors SET added_at = COALESCE(
   (SELECT MAX(a.at) FROM audit_log a WHERE a.action IN ('devices.sensor.create', 'devices.sensor.restore')

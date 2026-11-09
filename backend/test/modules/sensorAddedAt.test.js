@@ -11,6 +11,21 @@ import { createEventBus } from '../../src/core/eventBus.js';
 
 const MIGRATIONS = path.resolve(import.meta.dirname, '../../migrations');
 
+// The live dev DB applied an early 017 that had only added_at (no old_history) and recorded it as done: the next start must
+// still get old_history, or the devices repo cannot even prepare its statements and the server does not start.
+test('a DB that already applied the early 017 (added_at only) gets old_history from a later migration and boots', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-'));
+  for (const f of fs.readdirSync(MIGRATIONS)) if (f < '017') fs.copyFileSync(path.join(MIGRATIONS, f), path.join(dir, f));
+  fs.writeFileSync(path.join(dir, '017_sensor_added_at.sql'), 'ALTER TABLE sensors ADD COLUMN added_at INTEGER;\n');
+  const db = openDb(':memory:');
+  runMigrations(db, dir);
+  expect(runMigrations(db).some((f) => f.startsWith('017_'))).toBe(false); // 017 is not run again
+  const cols = db.prepare('PRAGMA table_info(sensors)').all().map((c) => c.name);
+  expect(cols).toEqual(expect.arrayContaining(['added_at', 'old_history']));
+  expect(() => createDevicesRepo(db, { clock: createFakeClock(1) })).not.toThrow();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('migration: added_at is backfilled from the audit log (latest add), else derived from id order', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-'));
   for (const f of fs.readdirSync(MIGRATIONS)) if (!f.startsWith('017_')) fs.copyFileSync(path.join(MIGRATIONS, f), path.join(dir, f));
