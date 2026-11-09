@@ -16,6 +16,8 @@ import { SensorSwitchButton } from './SensorLifecycle.jsx';
 import SensorRowActions from './SensorRowActions.jsx';
 import { SignalLabel, BatteryLabel } from '../../components/SensorHealth.jsx';
 import SensorNameLink from '../../components/SensorNameLink.jsx';
+import WipeHistoryOption, { useSensorHistory } from '../../components/WipeHistoryOption.jsx';
+import { sortSensors } from '../../lib/sensorOrder.js';
 
 const btn = 'rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50';
 const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
@@ -33,7 +35,12 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(null);
+  const [wipe, setWipe] = useState({ query: null, on: false });
   const navigate = useNavigate();
+  // a MAC that already has history (a rediscovered sensor, or one that existed before): offer to start clean
+  const historyQuery = macError(mac) ? null : `mac=${normalizeMac(mac)}`;
+  const history = useSensorHistory(historyQuery);
+  const wipeOn = Boolean(history) && wipe.query === historyQuery && wipe.on;
 
   useEffect(() => {
     if (!prefill) return;
@@ -53,14 +60,14 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
     if (macError(mac) || !name.trim()) return;
     setBusy(true);
     try {
-      const body = { name: name.trim(), mac: normalizeMac(mac), roomId: roomId ? Number(roomId) : null };
+      const body = { name: name.trim(), mac: normalizeMac(mac), roomId: roomId ? Number(roomId) : null, ...(wipeOn && { wipeHistory: true }) };
       let d;
       try {
         d = await apiFetch('/api/sensors', { method: 'POST', body });
       } catch (err) {
         // the gateway already heard this MAC (state unassigned): adopt that row instead of failing
         if (err.status !== 409 || err.body?.state !== 'unassigned' || !err.body?.sensorId) throw err;
-        const patch = { name: body.name, ...(body.roomId ? { roomId: body.roomId, state: 'active' } : {}) };
+        const patch = { name: body.name, ...(body.roomId ? { roomId: body.roomId, state: 'active' } : {}), ...(wipeOn && { wipeHistory: true }) };
         d = await apiFetch(`/api/sensors/${err.body.sensorId}`, { method: 'PATCH', body: patch });
       }
       setAdded(d.sensor);
@@ -127,6 +134,7 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
           </select>
         </Field>
       </div>
+      <WipeHistoryOption info={history} checked={wipeOn} onChange={(on) => setWipe({ query: historyQuery, on })} />
       <button type="submit" className={btn} disabled={busy}>{busy ? 'กำลังบันทึก...' : 'บันทึกเซนเซอร์'}</button>
     </form>
   );
@@ -167,8 +175,8 @@ export default function SensorsPage() {
 
   const roomName = useMemo(() => Object.fromEntries(rooms.map((r) => [r.id, r.name])), [rooms]);
   // heard by the gateway but never added by an admin (registered = 0)
-  const discovered = (sensors ?? []).filter((s) => s.state === 'unassigned' && s.room_id == null && !s.registered);
-  const listed = (sensors ?? []).filter((s) => !discovered.includes(s)).filter((s) => {
+  const discovered = sortSensors(sensors ?? []).filter((s) => s.state === 'unassigned' && s.room_id == null && !s.registered);
+  const listed = sortSensors(sensors ?? []).filter((s) => !discovered.includes(s)).filter((s) => {
     if (roomFilter === 'all') return true;
     if (roomFilter === 'none') return s.room_id == null;
     return String(s.room_id) === roomFilter;

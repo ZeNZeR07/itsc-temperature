@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../api.js';
+import { sortSensors } from '../lib/sensorOrder.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
@@ -59,7 +60,7 @@ export default function HistoryPage() {
       })
       .catch(fail);
     apiFetch('/api/sensors')
-      .then((d) => setSensors((d.sensors ?? []).filter((s) => s.state !== 'disabled')))
+      .then((d) => setSensors(sortSensors((d.sensors ?? []).filter((s) => s.state !== 'disabled'))))
       .catch(fail);
   }, []);
   useEffect(() => {

@@ -216,14 +216,15 @@ test('re-adding the same MAC restores the soft-deleted record instead of mac_tak
   expect(() => e.devices.createSensor({ mac: 'a4c1384167e1', name: 'ซ้ำ' })).toThrow('mac_taken');
 });
 
-test('a discovered (registered=0) sensor is always soft-deleted so it is never re-discovered', () => {
+test('a discovered (registered=0) sensor is always soft-deleted; hearing it again makes it a discovered sensor again (t22)', () => {
   const e = setup();
   const gw = e.devices.touchGateway('gw_1');
   const found = e.devices.ensureSensor({ mac: 'a4c138000777', gatewayId: gw.id, label: 'MI_A4C138000777' });
   expect(found.registered).toBe(0);
   expect(e.lifecycle.deleteSensor(found.id, e.user).mode).toBe('soft');
   expect(e.devices.listSensors().map((x) => x.mac)).not.toContain('a4c138000777');
-  expect(e.devices.ensureSensor({ mac: 'a4c138000777', gatewayId: gw.id }).deleted_at).toEqual(expect.any(Number));
+  const again = e.devices.ensureSensor({ mac: 'a4c138000777', gatewayId: gw.id, label: 'MI_A4C138000777' });
+  expect(again).toMatchObject({ id: found.id, deleted_at: null, registered: 0, room_id: null, x_m: null, y_m: null, state: 'unassigned', name: 'MI_A4C138000777' });
   expect(e.db.prepare('SELECT COUNT(*) AS n FROM sensors WHERE mac = ?').get('a4c138000777').n).toBe(1);
 });
 

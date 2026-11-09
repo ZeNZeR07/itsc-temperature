@@ -21,15 +21,37 @@ export function createDeviceLifecycle({ db, devices, incidents }) {
     return null;
   }
 
+  // Counts of what was deleted, or null when the sensor had no history at all.
+  const wipeIfAny = (id) => {
+    const counts = devices.wipeSensorHistory(id);
+    return counts.hasHistory ? counts : null;
+  };
+
   return {
-    // Admin edit of a sensor (name / centre / position / state). Returns { sensor, closedIncidents: [ids], reason }.
-    updateSensor(id, patch, userId) {
+    // Admin edit of a sensor (name / centre / position / state). Returns { sensor, closedIncidents: [ids], reason, wiped }.
+    // patch.wipeHistory (only while the sensor is being added, i.e. not registered yet) deletes its old readings, gateway
+    // links and calibration first; `wiped` then holds the counts (null when nothing was wiped).
+    updateSensor(id, { wipeHistory = false, ...patch }, userId) {
       return db.transaction(() => {
         const cur = devices.getSensor(id);
+        if (!cur || cur.deleted_at != null) throw new Error('not_found');
+        if (wipeHistory && cur.registered === 1) throw new Error('wipe_not_allowed');
+        const wiped = wipeHistory ? wipeIfAny(id) : null;
         const sensor = devices.updateSensor(id, patch);
         const reason = sensorCloseReason(cur, sensor);
         const closedIncidents = reason ? closeFor('sensor', id, userId, reason) : [];
-        return { sensor, closedIncidents, reason };
+        return { sensor, closedIncidents, reason, wiped };
+      })();
+    },
+    // Admin adds a sensor by MAC. A deleted MAC comes back as the same record (+ a new added_at). wipeHistory deletes its old
+    // data first. Returns { sensor, restored, wiped }.
+    createSensor({ mac, name, roomId = null, wipeHistory = false }) {
+      return db.transaction(() => {
+        const existing = devices.getSensorByMac(mac);
+        const restored = Boolean(existing && existing.deleted_at != null);
+        const wiped = wipeHistory && existing ? wipeIfAny(existing.id) : null;
+        const sensor = devices.createSensor({ mac, name, roomId });
+        return { sensor, restored, wiped };
       })();
     },
     // Hard delete (no data at all) or soft delete (row kept, deleted_at set). Returns { mode, closedIncidents }.

@@ -17,6 +17,8 @@ import { useCanEdit } from '../../../auth/useCanEdit.js';
 import { SensorSwitchButton } from '../SensorLifecycle.jsx';
 import SensorRowActions from '../SensorRowActions.jsx';
 import { SensorStatus, calibrationText } from '../SensorsPage.jsx';
+import WipeHistoryOption, { useSensorHistory } from '../../../components/WipeHistoryOption.jsx';
+import { sortSensors } from '../../../lib/sensorOrder.js';
 
 // Sensors of one centre + sensors not bound to any centre yet + sensors switched off while not in any centre
 // ("ไม่ใช้", e.g. a neighbour's sensor the gateway hears), with the latest reading of each.
@@ -32,9 +34,9 @@ export function useCentreSensors(roomId) {
         apiFetch('/api/readings/latest'),
       ]);
       setData({
-        mine: mine.sensors ?? [],
-        unassigned: unassigned.sensors ?? [],
-        ignored: (disabled.sensors ?? []).filter((x) => x.room_id == null),
+        mine: sortSensors(mine.sensors),
+        unassigned: sortSensors(unassigned.sensors),
+        ignored: sortSensors((disabled.sensors ?? []).filter((x) => x.room_id == null)),
         latest: Object.fromEntries((latest.sensors ?? []).map((x) => [x.sensorId, x])),
       });
       setError(null);
@@ -141,6 +143,10 @@ function AddForm({ sensor, room, onDone, onCancel }) {
   const [nameError, setNameError] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [wipe, setWipe] = useState(false);
+  // a rediscovered sensor still has its old history: offer to start clean (not shown for a brand-new MAC)
+  const history = useSensorHistory(`id=${sensor.id}`);
+  const wipeOn = Boolean(history) && wipe;
 
   async function save(e) {
     e.preventDefault();
@@ -152,7 +158,7 @@ function AddForm({ sensor, room, onDone, onCancel }) {
     setNameError(null);
     setBusy(true);
     try {
-      await patchSensor(sensor.id, { name: name.trim(), roomId: room.id, state: 'active' });
+      await patchSensor(sensor.id, { name: name.trim(), roomId: room.id, state: 'active', ...(wipeOn && { wipeHistory: true }) });
       onDone(name.trim());
     } catch (err) {
       setError(errorMessage(err));
@@ -165,6 +171,7 @@ function AddForm({ sensor, room, onDone, onCancel }) {
       <Field label="ชื่อเซนเซอร์" hint="ตั้งตามตำแหน่งที่ติด เพื่อให้หาเจอง่าย" error={nameError}>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} className={inputClass} />
       </Field>
+      {history && <div className="sm:col-span-2"><WipeHistoryOption info={history} checked={wipeOn} onChange={setWipe} /></div>}
       <div className="flex gap-2 sm:pt-6">
         <button type="submit" disabled={busy} className="rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50">
           {`เพิ่มเข้า${room.name}`}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../api.js';
+import { sortSensors } from '../lib/sensorOrder.js';
 import { errorMessage } from '../lib/errors.js';
 import { formatDateTime, formatTemp, formatTime } from '../lib/format.js';
 import PageHeader from '../components/PageHeader.jsx';
@@ -264,7 +265,7 @@ export default function CalibrationPage() {
   const load = useCallback(() => {
     setError(null);
     return apiFetch('/api/sensors')
-      .then((d) => setSensors((d.sensors ?? []).filter((s) => s.state !== 'disabled')))
+      .then((d) => setSensors(sortSensors((d.sensors ?? []).filter((s) => s.state !== 'disabled'))))
       .catch(() => setError('โหลดรายชื่อเซนเซอร์ไม่สำเร็จ'));
   }, []);
   useEffect(() => {

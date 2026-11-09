@@ -43,16 +43,32 @@ afterEach(async () => {
   await new Promise((r) => server.close(r));
 });
 
-test('a soft-deleted sensor is ignored by ingest and is not re-created as a new discovery', async () => {
+test('a soft-deleted sensor that is heard again reappears exactly like a first discovery (t22)', async () => {
   const gw = devices.touchGateway('gw_1');
   const s = devices.ensureSensor({ mac: 'a4c1384167e1', gatewayId: gw.id, label: 'x' });
+  devices.updateSensor(s.id, { name: 'โต๊ะ', roomId: 1, x_m: 1, y_m: 1, state: 'active' });
   lifecycle.deleteSensor(s.id, null);
-  expect(devices.getSensor(s.id).deleted_at).not.toBeNull(); // discovered => soft
-  await pub.publishAsync('tele/gw_1/SENSOR', fixture);
-  await vi.waitFor(() => expect(events.reading).toHaveLength(1)); // only the other MAC in the fixture
-  expect(events.reading[0].mac).toBe('a4c138ea7953');
-  expect(db.prepare('SELECT COUNT(*) AS n FROM sensors WHERE mac = ?').get('a4c1384167e1').n).toBe(1);
+  expect(devices.getSensor(s.id).deleted_at).not.toBeNull(); // registered => soft
   expect(devices.listSensors().map((x) => x.mac)).not.toContain('a4c1384167e1');
+  await pub.publishAsync('tele/gw_1/SENSOR', fixture);
+  await vi.waitFor(() => expect(events.reading).toHaveLength(2)); // both MACs of the fixture are stored
+  expect(db.prepare('SELECT COUNT(*) AS n FROM sensors WHERE mac = ?').get('a4c1384167e1').n).toBe(1);
+  const back = devices.getSensor(s.id);
+  expect(back).toMatchObject({ deleted_at: null, registered: 0, room_id: null, x_m: null, y_m: null, state: 'unassigned' });
+  expect(back.name).not.toBe('โต๊ะ');
+  expect(events.reading.map((r) => r.mac)).toContain('a4c1384167e1');
+  expect(audit.list({ limit: 10, action: 'devices.sensor.rediscover' })).toHaveLength(1);
+  expect(devices.listSensors().map((x) => x.mac)).toContain('a4c1384167e1');
+});
+
+test('a deleted sensor nobody hears stays hidden', async () => {
+  const gw = devices.touchGateway('gw_1');
+  const s = devices.ensureSensor({ mac: 'a4c138000999', gatewayId: gw.id, label: 'x' });
+  lifecycle.deleteSensor(s.id, null);
+  await pub.publishAsync('tele/gw_1/SENSOR', fixture); // other MACs only
+  await vi.waitFor(() => expect(events.reading.length).toBeGreaterThan(0));
+  expect(devices.getSensor(s.id).deleted_at).not.toBeNull();
+  expect(devices.listSensors().map((x) => x.mac)).not.toContain('a4c138000999');
 });
 
 test('a deleted gateway that publishes again appears as a NEW unknown gateway; the deleted one stays hidden and unrevived', async () => {

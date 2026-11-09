@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { apiFetch } from '../api.js';
+import { sortSensors } from '../lib/sensorOrder.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import AcDetailPanel from '../floorplan/AcDetailPanel.jsx';
 import AcPlaceForm from '../floorplan/AcPlaceForm.jsx';
@@ -85,8 +86,8 @@ export default function FloorplanPage() {
   const loadSensors = useCallback(() => {
     if (roomId == null) return Promise.resolve();
     return Promise.all([
-      apiFetch(`/api/readings/latest?roomId=${roomId}&includeDisabled=1`).then((d) => setSensors(d.sensors ?? [])).catch(() => {}),
-      isAdmin ? apiFetch('/api/sensors').then((d) => setAllSensors(d.sensors ?? [])).catch(() => {}) : null,
+      apiFetch(`/api/readings/latest?roomId=${roomId}&includeDisabled=1`).then((d) => setSensors(sortSensors(d.sensors ?? []))).catch(() => {}),
+      isAdmin ? apiFetch('/api/sensors').then((d) => setAllSensors(sortSensors(d.sensors ?? []))).catch(() => {}) : null,
     ]);
   }, [roomId, isAdmin]);
 

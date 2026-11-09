@@ -23,6 +23,8 @@ const ACTION_LABEL = {
   'devices.sensor.update': 'แก้ไขเซนเซอร์ (รวมปิดใช้ชั่วคราว/เปิดใช้)',
   'devices.sensor.delete': 'ลบเซนเซอร์',
   'devices.sensor.restore': 'เพิ่มเซนเซอร์เดิมกลับเข้ามา (กู้คืน)',
+  'devices.sensor.wipe_history': 'ล้างประวัติเดิมของเซนเซอร์ (ตอนเพิ่มเข้าระบบ)',
+  'devices.sensor.rediscover': 'gateway ได้ยินเซนเซอร์ที่เคยลบ — กลับไปเป็นเซนเซอร์ที่พบใหม่',
   'devices.gateway.create': 'เพิ่ม gateway',
   'devices.gateway.mqtt_password': 'สร้างรหัสผ่าน MQTT ของ gateway',
   'devices.gateway.rename': 'ตั้งชื่อ gateway',
@@ -85,6 +87,7 @@ const detailValue = (v) => {
 // ... and of the remote gateway actions (devices.gateway.remote.*): their result and the reason it failed
 const DETAIL_KEY = {
   wifiSsid: 'Wi-Fi', wifiSsid2: 'Wi-Fi สำรอง', mqttHost: 'MQTT broker', mqttPort: 'พอร์ต MQTT',
+  rawRows: 'ค่าดิบที่ลบ (แถว)', minuteRows: 'ค่ารายนาทีที่ลบ (แถว)', gateways: 'gateway ที่เคยได้ยิน', calibrations: 'รอบสอบเทียบที่ลบ',
   seconds: 'รอบส่งค่า (วินาที)', ssid: 'Wi-Fi', keptOld: 'เก็บ Wi-Fi เดิมเป็นสำรอง', version: 'รุ่นเฟิร์มแวร์', ok: 'ผล', error: 'สาเหตุ',
 };
 const REMOTE_ERROR = { no_reply: 'gateway ไม่ตอบ', rejected: 'gateway ไม่รับค่า', rate_limited: 'ส่งคำสั่งถี่เกินไป', unavailable: 'ระบบไม่ได้ต่อ MQTT' };

@@ -17,17 +17,26 @@ const sensorPatch = z.strictObject({
   x_m: coord.nullable().optional(),
   y_m: coord.nullable().optional(),
   state: z.enum(['unassigned', 'active', 'disabled']).optional(),
+  // "ล้างประวัติเดิมของเซนเซอร์นี้": only while a discovered sensor is being added
+  wipeHistory: z.boolean().optional(),
 }).refine((b) => Object.keys(b).length > 0, 'at least one field is required');
+
+const macField = z.string().max(32).transform((v, ctx) => {
+  const mac = normalizeMac(v);
+  if (!mac) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'invalid_mac' });
+  return mac ?? z.NEVER;
+});
 
 const sensorCreate = z.strictObject({
   name: z.string().trim().min(1).max(64),
-  mac: z.string().max(32).transform((v, ctx) => {
-    const mac = normalizeMac(v);
-    if (!mac) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'invalid_mac' });
-    return mac ?? z.NEVER;
-  }),
+  mac: macField,
   roomId: id.nullable().optional(),
+  wipeHistory: z.boolean().optional(),
 });
+
+// which sensor's history the add form asks about: by MAC (typed / from the discovered list) or by id
+const historyQuery = z.object({ mac: macField.optional(), id: id.optional() })
+  .refine((q) => (q.mac === undefined) !== (q.id === undefined), 'mac or id');
 
 // Per-weekday opening hours (ISO weekday 1=Mon..7=Sun). A weekday that is not listed is closed.
 // Same-day windows only: open_time must be before close_time.
@@ -97,7 +106,10 @@ const acPatch = z.strictObject({
   mount_height_m: acKindFields.mount_height_m.optional(),
 }).refine((b) => Object.keys(b).length > 0, 'at least one field is required');
 
-const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height', 'invalid_facing', 'invalid_gateway', 'reserved_name']);
+// what the audit entry of a history wipe records (counts only)
+const wipeCounts = ({ rawRows, minuteRows, gateways, calibrations }) => ({ rawRows, minuteRows, gateways, calibrations });
+
+const REPO_ERRORS = new Set(['out_of_room', 'sensor_needs_room', 'room_not_found', 'ac_wall_required', 'invalid_mount_height', 'invalid_facing', 'invalid_gateway', 'reserved_name', 'wipe_not_allowed']);
 
 const CONFLICTS = new Set(['room_archived', 'already_archived', 'gateway_exists']);
 
@@ -132,6 +144,17 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
     const { roomId, state } = req.valid.query;
     res.json({ sensors: devices.listSensors({ roomId, state }) });
   });
+  // What "ล้างประวัติเดิมของเซนเซอร์นี้" would delete (shown in the add form). A MAC / id that is not in the system: exists = false.
+  router.get('/sensors/history-info', ...admin, validate({ query: historyQuery }), (req, res) => {
+    const { mac, id: sid } = req.valid.query;
+    const sensor = mac !== undefined ? devices.getSensorByMac(mac) : devices.getSensor(sid);
+    if (!sensor) return res.json({ exists: false, hasHistory: false });
+    // Only a deleted MAC, or a deleted one heard again (old_history), has a history worth asking about: the readings of a first
+    // discovery are not "old". An already added sensor cannot be added again.
+    const h = devices.sensorHistory(sensor.id);
+    const relevant = sensor.deleted_at != null || (sensor.registered === 0 && sensor.old_history === 1);
+    res.json({ exists: true, sensorId: sensor.id, deleted: sensor.deleted_at != null, ...h, hasHistory: relevant && h.hasHistory });
+  });
   router.get('/gateways', requireAuth, (req, res) => res.json({
     gateways: devices.listGateways().map((g) => ({ ...g, mqtt: devices.getGatewayMqttInfo(g.id) })),
   }));
@@ -155,21 +178,23 @@ export function createDevicesRoutes({ devices, roomArchive, lifecycle, audit, re
   });
 
   router.post('/sensors', ...admin, validate({ body: sensorCreate }), guard((req, res) => {
-    const { name, mac, roomId = null } = req.valid.body;
+    const { name, mac, roomId = null, wipeHistory = false } = req.valid.body;
     if (roomId != null && !devices.getRoom(roomId)) throw new Error('room_not_found');
     const existing = devices.getSensorByMac(mac);
     if (existing && existing.deleted_at == null) return res.status(409).json({ error: 'mac_taken', sensorId: existing.id, state: existing.state });
     // a MAC deleted earlier comes back as the same record (its history stays) instead of mac_taken
-    const sensor = devices.createSensor({ mac, name, roomId });
+    const { sensor, wiped } = lifecycle.createSensor({ mac, name, roomId, wipeHistory });
     log(req, existing ? 'devices.sensor.restore' : 'devices.sensor.create', { id: sensor.id, mac, roomId });
+    if (wiped) log(req, 'devices.sensor.wipe_history', { id: sensor.id, mac, ...wipeCounts(wiped) });
     res.status(201).json({ sensor });
   }));
 
   router.patch('/sensors/:id', ...admin, validate({ params: idParams, body: sensorPatch }), guard((req, res) => {
     const b = req.valid.body;
     if (b.roomId != null && !devices.getRoom(b.roomId)) throw new Error('room_not_found');
-    const { sensor, closedIncidents } = lifecycle.updateSensor(req.valid.params.id, b, req.user.id);
-    log(req, 'devices.sensor.update', { id: sensor.id, fields: Object.keys(b), ...(closedIncidents.length && { closedIncidents }) });
+    const { sensor, closedIncidents, wiped } = lifecycle.updateSensor(req.valid.params.id, b, req.user.id);
+    log(req, 'devices.sensor.update', { id: sensor.id, fields: Object.keys(b).filter((k) => k !== 'wipeHistory'), ...(closedIncidents.length && { closedIncidents }) });
+    if (wiped) log(req, 'devices.sensor.wipe_history', { id: sensor.id, mac: sensor.mac, ...wipeCounts(wiped) });
     res.json({ sensor });
   }));
 

@@ -9,8 +9,8 @@ export const MAX_RANGE_MS = 400 * DAY;
 
 export function createReadingsRepo({ db, settings, clock }) {
   const q = {
-    sensors: db.prepare('SELECT * FROM sensors WHERE deleted_at IS NULL ORDER BY id'),
-    sensorsByRoom: db.prepare('SELECT * FROM sensors WHERE room_id = ? AND deleted_at IS NULL ORDER BY id'),
+    sensors: db.prepare('SELECT * FROM sensors WHERE deleted_at IS NULL ORDER BY COALESCE(added_at, 0), id'),
+    sensorsByRoom: db.prepare('SELECT * FROM sensors WHERE room_id = ? AND deleted_at IS NULL ORDER BY COALESCE(added_at, 0), id'),
     lastRaw: db.prepare('SELECT ts, temp, humidity, battery, rssi FROM readings_raw WHERE sensor_id = ? ORDER BY ts DESC LIMIT 1'),
     rule: db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?'),
     raw: db.prepare('SELECT ts, temp FROM readings_raw WHERE sensor_id = ? AND ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT ?'),
@@ -58,13 +58,13 @@ export function createReadingsRepo({ db, settings, clock }) {
     const sensors = sensorsOf(roomId).filter((s) => includeDisabled || s.state !== 'disabled').map((s) => {
       if (s.state === 'disabled') {
         return {
-          sensorId: s.id, name: s.name, roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m,
+          sensorId: s.id, name: s.name, roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m, addedAt: s.added_at ?? 0,
           ts: null, temp: null, humidity: null, battery: null, rssi: null, online: false, inRange: null,
         };
       }
       const r = q.lastRaw.get(s.id);
       return {
-        sensorId: s.id, name: s.name, roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m,
+        sensorId: s.id, name: s.name, roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m, addedAt: s.added_at ?? 0,
         ts: r?.ts ?? null, temp: r?.temp ?? null, humidity: r?.humidity ?? null,
         battery: r?.battery ?? null, rssi: r?.rssi ?? null,
         online: r ? now - r.ts <= offlineMs : false,

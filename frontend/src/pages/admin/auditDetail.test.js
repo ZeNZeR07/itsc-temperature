@@ -21,4 +21,8 @@ describe('audit detail text', () => {
     expect(formatDetail({ id: 1, topic: 'sim_gw', ssid: 'ITSC-IoT', keptOld: true, ok: false, error: 'no_reply' }))
       .toBe('id: 1 · topic: sim_gw · Wi-Fi: ITSC-IoT · เก็บ Wi-Fi เดิมเป็นสำรอง: ใช่ · ผล: ไม่สำเร็จ · สาเหตุ: gateway ไม่ตอบ');
   });
+  it('sensor history wipe (t22) shows Thai names for the counts', () => {
+    expect(formatDetail({ id: 2, mac: 'a4c138ea7953', rawRows: 120, minuteRows: 40, gateways: 1, calibrations: 0 }))
+      .toBe('id: 2 · mac: a4:c1:38:ea:79:53 · ค่าดิบที่ลบ (แถว): 120 · ค่ารายนาทีที่ลบ (แถว): 40 · gateway ที่เคยได้ยิน: 1 · รอบสอบเทียบที่ลบ: 0');
+  });
 });

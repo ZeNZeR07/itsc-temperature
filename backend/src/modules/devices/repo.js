@@ -56,10 +56,26 @@ export function createDevicesRepo(db, { clock }) {
     gwUnlinkSensors: db.prepare('UPDATE sensors SET gateway_id = NULL WHERE gateway_id = ?'),
     sensorByMac: db.prepare('SELECT * FROM sensors WHERE mac = ?'),
     sensorById: db.prepare('SELECT * FROM sensors WHERE id = ?'),
-    sensorInsert: db.prepare("INSERT INTO sensors(mac, name, gateway_id, state) VALUES (?, ?, ?, 'unassigned')"),
-    sensorCreate: db.prepare('INSERT INTO sensors(mac, name, room_id, state, registered) VALUES (?, ?, ?, ?, 1)'),
-    // Re-adding a MAC that was deleted: same row (its history stays), fresh name / centre, no position yet.
-    sensorRestore: db.prepare('UPDATE sensors SET name = ?, room_id = ?, x_m = NULL, y_m = NULL, state = ?, registered = 1, deleted_at = NULL WHERE id = ?'),
+    sensorInsert: db.prepare("INSERT INTO sensors(mac, name, gateway_id, state, added_at) VALUES (?, ?, ?, 'unassigned', ?)"),
+    sensorCreate: db.prepare('INSERT INTO sensors(mac, name, room_id, state, registered, added_at) VALUES (?, ?, ?, ?, 1, ?)'),
+    // Re-adding a MAC that was deleted: same row (its history stays unless the admin wipes it), fresh name / centre, no position
+    // yet, and a NEW added_at so it is listed last.
+    sensorRestore: db.prepare('UPDATE sensors SET name = ?, room_id = ?, x_m = NULL, y_m = NULL, state = ?, registered = 1, deleted_at = NULL, added_at = ?, old_history = 0 WHERE id = ?'),
+    // A deleted sensor that a gateway hears again goes back to the "discovered" state, exactly like a first discovery.
+    sensorRediscover: db.prepare(`UPDATE sensors SET deleted_at = NULL, registered = 0, room_id = NULL, x_m = NULL, y_m = NULL, state = 'unassigned',
+      name = ?, gateway_id = ?, added_at = ?, old_history = 1 WHERE id = ?`),
+    sensorRegister: db.prepare('UPDATE sensors SET added_at = ?, old_history = 0 WHERE id = ?'),
+    // History of one sensor (what a wipe would delete)
+    histRaw: db.prepare('SELECT COUNT(*) AS n, MIN(ts) AS from_ts, MAX(ts) AS to_ts FROM readings_raw WHERE sensor_id = ?'),
+    hist1m: db.prepare('SELECT COUNT(*) AS n, MIN(ts_min) AS from_ts, MAX(ts_min) AS to_ts FROM readings_1m WHERE sensor_id = ?'),
+    histGw: db.prepare('SELECT COUNT(*) AS n FROM sensor_gateways WHERE sensor_id = ?'),
+    histCal: db.prepare('SELECT COUNT(*) AS n FROM calibration_sessions WHERE sensor_id = ?'),
+    wipeRaw: db.prepare('DELETE FROM readings_raw WHERE sensor_id = ?'),
+    wipe1m: db.prepare('DELETE FROM readings_1m WHERE sensor_id = ?'),
+    wipeGw: db.prepare('DELETE FROM sensor_gateways WHERE sensor_id = ?'),
+    wipeCalPoints: db.prepare('DELETE FROM calibration_points WHERE session_id IN (SELECT id FROM calibration_sessions WHERE sensor_id = ?)'),
+    wipeCal: db.prepare('DELETE FROM calibration_sessions WHERE sensor_id = ?'),
+    wipeOffset: db.prepare('UPDATE sensors SET offset_c = 0, calibrated_at = NULL, old_history = 0 WHERE id = ?'),
     sensorSoftDelete: db.prepare("UPDATE sensors SET deleted_at = ?, x_m = NULL, y_m = NULL, state = 'unassigned' WHERE id = ?"),
     sensorHardDelete: db.prepare('DELETE FROM sensors WHERE id = ?'),
     ruleStateDelete: db.prepare('DELETE FROM rule_state WHERE target_kind = ? AND target_id = ?'),
@@ -122,7 +138,7 @@ export function createDevicesRepo(db, { clock }) {
     if (!room || x < 0 || y < 0 || x > room.width_m || y > room.depth_m) throw new Error('out_of_room');
   }
 
-  return {
+  const repo = {
     // Admin adds a gateway before it is installed (so its MQTT password exists before it first connects). Not online, never seen.
     createGateway({ topic, name }) {
       if (typeof topic !== 'string' || !GATEWAY_RE.test(topic)) throw new Error('invalid_gateway');
@@ -227,14 +243,20 @@ export function createDevicesRepo(db, { clock }) {
       })();
     },
 
+    // A deleted sensor that is heard again comes back EXACTLY like a first discovery (registered 0, no centre, no position,
+    // named after the label, a new added_at). Its old data and (closed) incidents stay. Returns the live row.
     ensureSensor({ mac, gatewayId, label }) {
       const existing = q.sensorByMac.get(mac);
+      if (existing && existing.deleted_at != null) {
+        q.sensorRediscover.run(label ?? mac, gatewayId, clock.now(), existing.id);
+        return getSensor(existing.id);
+      }
       if (existing) {
         // only a sensor without a gateway adopts this one; afterwards noteHeard() decides (so two gateways do not flip it back and forth)
         if (existing.gateway_id == null) q.sensorGw.run(gatewayId, existing.id);
         return getSensor(existing.id);
       }
-      const info = q.sensorInsert.run(mac, label ?? mac, gatewayId);
+      const info = q.sensorInsert.run(mac, label ?? mac, gatewayId, clock.now());
       return getSensor(Number(info.lastInsertRowid));
     },
     getSensor,
@@ -246,13 +268,14 @@ export function createDevicesRepo(db, { clock }) {
       if (roomId != null) assertAssignable(roomId);
       const state = roomId == null ? 'unassigned' : 'active';
       if (existing) {
-        q.sensorRestore.run(name, roomId, state, existing.id);
+        q.sensorRestore.run(name, roomId, state, clock.now(), existing.id);
         return getSensor(existing.id);
       }
-      return getSensor(Number(q.sensorCreate.run(mac, name, roomId, state).lastInsertRowid));
+      return getSensor(Number(q.sensorCreate.run(mac, name, roomId, state, clock.now()).lastInsertRowid));
     },
     // Hard delete when an admin added the sensor and it has no data at all (typed a wrong MAC); otherwise soft delete.
-    // A MAC a gateway has heard (registered = 0, or gateway_id set) is always soft-deleted so it is never rediscovered.
+    // A MAC a gateway has heard (registered = 0, or gateway_id set) is always soft-deleted; when it is heard again it comes back
+    // as a discovered sensor (ensureSensor).
     // Returns 'hard' | 'soft'. Closing incidents is the caller's job (devices/lifecycle.js).
     removeSensor(id) {
       const s = getSensor(id);
@@ -275,7 +298,7 @@ export function createDevicesRepo(db, { clock }) {
       if (!includeDeleted) where.push('deleted_at IS NULL');
       if (roomId !== undefined) { where.push('room_id = ?'); args.push(roomId); }
       if (state !== undefined) { where.push('state = ?'); args.push(state); }
-      const sql = `SELECT * FROM sensors${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id`;
+      const sql = `SELECT * FROM sensors${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY COALESCE(added_at, 0), id`;
       return db.prepare(sql).all(...args);
     },
     updateSensor(id, patch) {
@@ -292,10 +315,41 @@ export function createDevicesRepo(db, { clock }) {
       if (patch.state !== undefined) next.state = patch.state;
       if (next.state === 'active' && next.room_id == null) throw new Error('sensor_needs_room');
       if (next.room_id != null) checkInRoom(next.room_id, next.x_m, next.y_m);
-      // any admin edit (name, centre, position, state) means the sensor is registered, not just heard
+      // any admin edit (name, centre, position, state) means the sensor is registered, not just heard; the first time (a
+      // discovered sensor is added to the system) it also gets its added_at, which decides the list order
+      if (cur.registered === 0) q.sensorRegister.run(clock.now(), id);
       db.prepare('UPDATE sensors SET name=?, room_id=?, x_m=?, y_m=?, state=?, registered=1 WHERE id=?')
         .run(next.name, next.room_id, next.x_m, next.y_m, next.state, id);
       return getSensor(id);
+    },
+    // What a "ล้างประวัติเดิม" would delete: rows + time span of the readings, gateways heard, calibration sessions.
+    sensorHistory(id) {
+      const raw = q.histRaw.get(id);
+      const m1 = q.hist1m.get(id);
+      const froms = [raw.from_ts, m1.from_ts].filter((v) => v != null);
+      const tos = [raw.to_ts, m1.to_ts].filter((v) => v != null);
+      const gateways = q.histGw.get(id).n;
+      const calibrations = q.histCal.get(id).n;
+      return {
+        rawRows: raw.n, minuteRows: m1.n, gateways, calibrations,
+        from: froms.length ? Math.min(...froms) : null,
+        to: tos.length ? Math.max(...tos) : null,
+        hasHistory: raw.n + m1.n + gateways + calibrations > 0,
+      };
+    },
+    // Deletes the readings, gateway links and calibration of one sensor (incidents are kept). Returns the counts.
+    wipeSensorHistory(id) {
+      if (!getSensor(id)) throw new Error('not_found');
+      return db.transaction(() => {
+        const before = repo.sensorHistory(id);
+        q.wipeRaw.run(id);
+        q.wipe1m.run(id);
+        q.wipeGw.run(id);
+        q.wipeCalPoints.run(id);
+        q.wipeCal.run(id);
+        q.wipeOffset.run(id);
+        return before;
+      })();
     },
     setSensorOffset(id, offsetC, at) {
       q.sensorOffset.run(offsetC, at, id);
@@ -376,4 +430,5 @@ export function createDevicesRepo(db, { clock }) {
       q.acDelete.run(id);
     },
   };
+  return repo;
 }

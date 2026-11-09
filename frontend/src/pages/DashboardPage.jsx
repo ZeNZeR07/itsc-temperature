@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../api.js';
+import { sortSensors } from '../lib/sensorOrder.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { formatAgo, formatDateTime, formatPercent, formatRange, formatTemp, formatTime, NO_DATA } from '../lib/format.js';
@@ -162,7 +163,7 @@ export default function DashboardPage() {
 
   const tMin = settings?.temp_min ?? summary?.tempMin;
   const tMax = settings?.temp_max ?? summary?.tempMax;
-  const list = sensors ?? [];
+  const list = useMemo(() => sortSensors(sensors ?? []), [sensors]); // added order; the status ranking below keeps it within a rank
   const names = useMemo(() => Object.fromEntries(list.map((s) => [s.sensorId, s.name])), [list]);
   const ordered = useMemo(
     () => [...list].sort((a, b) => RANK[sensorStatus(a)] - RANK[sensorStatus(b)]),
