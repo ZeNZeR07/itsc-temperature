@@ -23,3 +23,15 @@ Checked (admin + staff, 1280 + 390): /admin/sensors (table, discovered box, add 
 - Note for the user: the dev server (3001) was not running during this review. The next start runs 018. Sensor a4c138ea7953 is now named "ทดลอง2" (id 2). A wipe removes ALL its history, including the real data after 13:18. There is no partial wipe.
 
 Checks (after the fix): lint OK · npm test 600 + 762 + 25 passed · build OK · E2E 82 passed · shots spec 1/1 (46 PNG)
+
+## Sonnet แก้แล้ว
+- ขาด (ภาพหลัง re-add) → `e2e/shots/t22-sensor-order-rediscover.spec.js` เพิ่มการ re-add ผ่าน UI แล้วถ่าย `admin-desktop-readd-success`, `*-sensors-after-readd`, `*-centre-after-readd` (desktop + phone); เซนเซอร์ที่เพิ่มกลับอยู่ท้ายตารางทั้งสองหน้า
+- ต้องแก้ 1 (lifecycle.js) → PATCH `wipeHistory` ใช้กฎเดียวกับ history-info: ต้อง `registered = 0` และ `old_history = 1` ไม่งั้น `wipe_not_allowed` (400); เทสใหม่ใน `sensorRediscover.test.js` (first discovery ถูกปฏิเสธ, rediscovered ผ่าน)
+- ต้องแก้ 2 (ingest/service.js) → `repo.ensureSensor` ใส่ `rediscovered: true` บนแถวที่คืนเมื่อเรียกครั้งที่ทำให้กลับมา; ingest เลิกเรียก `getSensorByMac` ซ้ำทุก reading; เทส: spy ยืนยันว่าไม่ถูกเรียก + เทสธง `rediscovered`
+- ต้องแก้ 3 (user-guide.md) → แถว "กลับมา" บอกว่ากลับมาที่ "พบเซนเซอร์ใหม่" เองถ้า gateway ยังได้ยิน และติ๊ก "ล้างประวัติเดิมของเซนเซอร์นี้" ได้ (เหตุการณ์เก่าไม่ถูกลบ)
+- UI 1 (WipeHistoryOption) → วันเดียวกันเขียนวันที่ครั้งเดียว "9/11/2569 14:32 → 14:32"; แสดง "รายนาที N นาที" และ "ค่าดิบ N แถว" เสมอ (แม้เป็น 0); เทส `historySummary`
+- UI 2 (audit) → audit ของ rediscover บันทึก `gateway: <ชื่อ>` แทน `gatewayId`; หน้า audit แสดงป้าย "gateway"; เทสตรวจว่าไม่มี `gatewayId`
+- UI 3 (prefill) → "เพิ่มเข้าระบบ" ที่ /admin/sensors เติมชื่อด้วย label (เช่น MI_X) เหมือน "เพิ่มเข้าศูนย์นี้"; เทสใหม่ + แก้เทสเก่าใน `sensors.test.jsx` ที่สมมติว่าช่องชื่อว่าง
+- UI 4 (DELETE_HELP) → ย่อเหลือ "ใช้เมื่อทิ้งไปแล้ว เปลี่ยนตัวใหม่ หรือใส่ MAC ผิด · ถ้า gateway ยังได้ยินจะกลับมาที่ “พบเซนเซอร์ใหม่” (ของห้องอื่นใช้ “ปิดใช้ชั่วคราว”)"
+
+Checks: lint OK · npm test 602 + 764 + 25 passed · build OK · E2E 82 passed · shots spec 1/1 (51 PNG, G:\ITSC\_runs\shots\t22-sensor-order-rediscover, เปิดดูแล้ว)
