@@ -57,8 +57,18 @@ test('a soft-deleted sensor that is heard again reappears exactly like a first d
   expect(back).toMatchObject({ deleted_at: null, registered: 0, room_id: null, x_m: null, y_m: null, state: 'unassigned' });
   expect(back.name).not.toBe('โต๊ะ');
   expect(events.reading.map((r) => r.mac)).toContain('a4c1384167e1');
-  expect(audit.list({ limit: 10, action: 'devices.sensor.rediscover' })).toHaveLength(1);
+  const rediscovered = audit.list({ limit: 10, action: 'devices.sensor.rediscover' });
+  expect(rediscovered).toHaveLength(1);
+  expect(JSON.stringify(rediscovered[0].detail)).toContain('gw_1'); // the gateway by name, not an id
+  expect(JSON.stringify(rediscovered[0].detail)).not.toContain('gatewayId');
   expect(devices.listSensors().map((x) => x.mac)).toContain('a4c1384167e1');
+});
+
+test('ingest does not look a sensor up by MAC per reading (ensureSensor tells whether it was rediscovered)', async () => {
+  const spy = vi.spyOn(devices, 'getSensorByMac');
+  await pub.publishAsync('tele/gw_1/SENSOR', fixture);
+  await vi.waitFor(() => expect(events.reading.length).toBeGreaterThan(0));
+  expect(spy).not.toHaveBeenCalled();
 });
 
 test('a deleted sensor nobody hears stays hidden', async () => {

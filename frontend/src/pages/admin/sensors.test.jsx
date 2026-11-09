@@ -134,6 +134,8 @@ test('a sensor the gateway already heard is offered and adopted via PATCH on 409
   await user.click(within(found).getByRole('button', { name: 'เพิ่มเข้าระบบ a4:c1:38:aa:aa:aa' }));
   const form = screen.getByRole('form', { name: 'เพิ่มเซนเซอร์' });
   expect(within(form).getByLabelText('MAC')).toHaveValue('a4:c1:38:aa:aa:aa');
+  expect(within(form).getByLabelText('ชื่อเซนเซอร์')).toHaveValue(HEARD.name); // pre-filled with the label, like the centre page
+  await user.clear(within(form).getByLabelText('ชื่อเซนเซอร์'));
   await user.type(within(form).getByLabelText('ชื่อเซนเซอร์'), 'ประตู');
   await user.selectOptions(within(form).getByLabelText('ศูนย์'), '1');
   await user.click(within(form).getByRole('button', { name: 'บันทึกเซนเซอร์' }));

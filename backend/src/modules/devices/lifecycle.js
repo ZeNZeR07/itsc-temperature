@@ -29,13 +29,14 @@ export function createDeviceLifecycle({ db, devices, incidents }) {
 
   return {
     // Admin edit of a sensor (name / centre / position / state). Returns { sensor, closedIncidents: [ids], reason, wiped }.
-    // patch.wipeHistory (only while the sensor is being added, i.e. not registered yet) deletes its old readings, gateway
+    // patch.wipeHistory (only while a rediscovered sensor is being added again, i.e. not registered yet and old_history = 1) deletes its old readings, gateway
     // links and calibration first; `wiped` then holds the counts (null when nothing was wiped).
     updateSensor(id, { wipeHistory = false, ...patch }, userId) {
       return db.transaction(() => {
         const cur = devices.getSensor(id);
         if (!cur || cur.deleted_at != null) throw new Error('not_found');
-        if (wipeHistory && cur.registered === 1) throw new Error('wipe_not_allowed');
+        // same rule as GET /sensors/history-info: only a sensor that is being added AND has old history (a deleted one heard again)
+        if (wipeHistory && (cur.registered === 1 || cur.old_history !== 1)) throw new Error('wipe_not_allowed');
         const wiped = wipeHistory ? wipeIfAny(id) : null;
         const sensor = devices.updateSensor(id, patch);
         const reason = sensorCloseReason(cur, sensor);

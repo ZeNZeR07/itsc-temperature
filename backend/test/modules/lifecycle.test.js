@@ -225,6 +225,9 @@ test('a discovered (registered=0) sensor is always soft-deleted; hearing it agai
   expect(e.devices.listSensors().map((x) => x.mac)).not.toContain('a4c138000777');
   const again = e.devices.ensureSensor({ mac: 'a4c138000777', gatewayId: gw.id, label: 'MI_A4C138000777' });
   expect(again).toMatchObject({ id: found.id, deleted_at: null, registered: 0, room_id: null, x_m: null, y_m: null, state: 'unassigned', name: 'MI_A4C138000777' });
+  expect(again.rediscovered).toBe(true);
+  expect(found.rediscovered).toBeUndefined();
+  expect(e.devices.ensureSensor({ mac: 'a4c138000777', gatewayId: gw.id, label: 'x' }).rediscovered).toBeUndefined(); // only the call that brought it back
   expect(e.db.prepare('SELECT COUNT(*) AS n FROM sensors WHERE mac = ?').get('a4c138000777').n).toBe(1);
 });
 

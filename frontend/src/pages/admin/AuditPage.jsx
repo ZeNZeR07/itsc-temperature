@@ -88,7 +88,7 @@ const detailValue = (v) => {
 const DETAIL_KEY = {
   wifiSsid: 'Wi-Fi', wifiSsid2: 'Wi-Fi สำรอง', mqttHost: 'MQTT broker', mqttPort: 'พอร์ต MQTT',
   rawRows: 'ค่าดิบที่ลบ (แถว)', minuteRows: 'ค่ารายนาทีที่ลบ (แถว)', gateways: 'gateway ที่เคยได้ยิน', calibrations: 'รอบสอบเทียบที่ลบ',
-  seconds: 'รอบส่งค่า (วินาที)', ssid: 'Wi-Fi', keptOld: 'เก็บ Wi-Fi เดิมเป็นสำรอง', version: 'รุ่นเฟิร์มแวร์', ok: 'ผล', error: 'สาเหตุ',
+  gateway: 'gateway', seconds: 'รอบส่งค่า (วินาที)', ssid: 'Wi-Fi', keptOld: 'เก็บ Wi-Fi เดิมเป็นสำรอง', version: 'รุ่นเฟิร์มแวร์', ok: 'ผล', error: 'สาเหตุ',
 };
 const REMOTE_ERROR = { no_reply: 'gateway ไม่ตอบ', rejected: 'gateway ไม่รับค่า', rate_limited: 'ส่งคำสั่งถี่เกินไป', unavailable: 'ระบบไม่ได้ต่อ MQTT' };
 const DETAIL_VALUE = {

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import SensorsPage from './SensorsPage.jsx';
 import CentrePage from './CentrePage.jsx';
+import { historySummary } from '../../components/WipeHistoryOption.jsx';
 
 // t22: sensors in the order they were added; a deleted sensor that is heard again looks like a first discovery;
 // "ล้างประวัติเดิมของเซนเซอร์นี้" is offered only when the sensor already has history.
@@ -129,4 +130,21 @@ test('centre page add flow: without the tick (or without history) no wipeHistory
   expect(within(sec).queryByLabelText(/ล้างประวัติเดิม/)).not.toBeInTheDocument();
   await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าCo-Working' }));
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: 'MI_A4C138000005', roomId: 1, state: 'active' }));
+});
+
+test('"เพิ่มเข้าระบบ" on a discovered sensor pre-fills the name with its label, like the centre page', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/admin/sensors']}><Routes><Route path="/admin/sensors" element={<SensorsPage />} /></Routes></MemoryRouter>);
+  const found = await screen.findByRole('region', { name: 'พบเซนเซอร์ใหม่' });
+  await user.click(within(found).getByRole('button', { name: 'เพิ่มเข้าระบบ a4:c1:38:00:00:05' }));
+  const form = screen.getByRole('form', { name: 'เพิ่มเซนเซอร์' });
+  await waitFor(() => expect(within(form).getByLabelText('ชื่อเซนเซอร์')).toHaveValue('MI_A4C138000005'));
+  expect(within(form).getByLabelText('MAC')).toHaveValue('a4:c1:38:00:00:05');
+});
+
+test('wipe note: the same day is written once and the minute count is always shown', () => {
+  const same = historySummary({ from: Date.UTC(2026, 10, 9, 7, 32), to: Date.UTC(2026, 10, 9, 7, 32), rawRows: 3, minuteRows: 0, calibrations: 0 });
+  expect(same).toBe('9/11/2569 14:32 → 14:32 · ค่าดิบ 3 แถว · รายนาที 0 นาที');
+  const days = historySummary({ from: Date.UTC(2026, 10, 3, 3, 0), to: Date.UTC(2026, 10, 9, 6, 18), rawRows: 1200, minuteRows: 340, calibrations: 1 });
+  expect(days).toBe('3/11/2569 10:00 → 9/11/2569 13:18 · ค่าดิบ 1,200 แถว · รายนาที 340 นาที · สอบเทียบ 1 รอบ');
 });

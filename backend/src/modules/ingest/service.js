@@ -28,9 +28,8 @@ export function createIngestService({ config, devices, bus, clock, logger, audit
     stats.rejected += parsed.rejected.length;
     for (const r of parsed.readings) {
       // a deleted sensor that is heard again comes back as a discovered one (repo.ensureSensor), like a first discovery
-      const wasDeleted = devices.getSensorByMac(r.mac)?.deleted_at != null;
       const sensor = devices.ensureSensor({ mac: r.mac, gatewayId: gateway.id, label: r.label });
-      if (wasDeleted) audit?.write({ userId: null, action: 'devices.sensor.rediscover', detail: { id: sensor.id, mac: r.mac, gatewayId: gateway.id } });
+      if (sensor.rediscovered) audit?.write({ userId: null, action: 'devices.sensor.rediscover', detail: { id: sensor.id, mac: r.mac, gateway: gateway.name ?? gateway.topic } });
       stats.received++;
       // switched off by an admin: the value is ignored
       if (sensor.state === 'disabled' || sensor.deleted_at != null) {

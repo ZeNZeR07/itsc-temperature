@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api.js';
-import { formatDateTime } from '../lib/format.js';
+import { formatDate, formatDateTime, formatTime } from '../lib/format.js';
 
 // What is already stored for a sensor that is about to be (re-)added. `query` is `mac=<12 hex>` or `id=<n>`; null = nothing to
 // ask yet. Returns the history-info answer, or null while loading / for a brand-new MAC / when the sensor is already added.
@@ -22,9 +22,11 @@ export function useSensorHistory(query) {
 const nf = (n) => Number(n).toLocaleString('th-TH');
 
 export function historySummary(info) {
-  const parts = [`${formatDateTime(info.from)} → ${formatDateTime(info.to)}`];
-  if (info.rawRows > 0) parts.push(`ค่าดิบ ${nf(info.rawRows)} แถว`);
-  if (info.minuteRows > 0) parts.push(`รายนาที ${nf(info.minuteRows)} นาที`);
+  // the same day is written once: "9/11/2569 14:32 → 15:10"
+  const sameDay = info.from != null && info.to != null && formatDate(info.from) === formatDate(info.to);
+  const parts = [`${formatDateTime(info.from)} → ${sameDay ? formatTime(info.to) : formatDateTime(info.to)}`];
+  parts.push(`ค่าดิบ ${nf(info.rawRows)} แถว`);
+  parts.push(`รายนาที ${nf(info.minuteRows)} นาที`);
   if (info.calibrations > 0) parts.push(`สอบเทียบ ${nf(info.calibrations)} รอบ`);
   return parts.join(' · ');
 }

@@ -244,12 +244,13 @@ export function createDevicesRepo(db, { clock }) {
     },
 
     // A deleted sensor that is heard again comes back EXACTLY like a first discovery (registered 0, no centre, no position,
-    // named after the label, a new added_at). Its old data and (closed) incidents stay. Returns the live row.
+    // named after the label, a new added_at). Its old data and (closed) incidents stay. Returns the live row; that row also
+    // has `rediscovered: true` when this very call brought a deleted sensor back (ingest audits it without a second lookup).
     ensureSensor({ mac, gatewayId, label }) {
       const existing = q.sensorByMac.get(mac);
       if (existing && existing.deleted_at != null) {
         q.sensorRediscover.run(label ?? mac, gatewayId, clock.now(), existing.id);
-        return getSensor(existing.id);
+        return { ...getSensor(existing.id), rediscovered: true };
       }
       if (existing) {
         // only a sensor without a gateway adopts this one; afterwards noteHeard() decides (so two gateways do not flip it back and forth)

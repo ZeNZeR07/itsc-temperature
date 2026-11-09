@@ -104,6 +104,30 @@ test('t22 screenshots', async ({ browser, request }) => {
         await ctx.close();
       }
     }
+    // AFTER the re-add (reviewer: show the success state and that the re-added sensor is now last)
+    for (const [sz, viewport] of Object.entries(SIZES)) {
+      const tag = `admin-${sz}`;
+      const ctx = await browser.newContext({ storageState: storageStateFor('admin'), viewport, locale: 'th-TH', baseURL: BASE_URL });
+      const page = await ctx.newPage();
+      const go = async (url) => { await page.goto(url); await page.waitForLoadState('networkidle').catch(() => {}); };
+      if (sz === 'desktop') {
+        await go('/admin/sensors');
+        await page.getByRole('button', { name: /เพิ่มเข้าระบบ a4:c1:38:e2:2b:00/ }).click();
+        await page.getByLabel(/ล้างประวัติเดิมของเซนเซอร์นี้/).check();
+        await page.getByRole('button', { name: 'บันทึกเซนเซอร์' }).click();
+        await expect(page.getByText(/เพิ่มเซนเซอร์ .* แล้ว/).first()).toBeVisible();
+        await snap(page, `${tag}-readd-success`);
+        await go('/admin/rooms/1');
+        await page.getByRole('button', { name: /เพิ่มเข้าศูนย์นี้ a4:c1:38:e2:2b:f0/ }).click();
+        await page.getByRole('button', { name: /^เพิ่มเข้า(?!ศูนย์นี้)/ }).click();
+        await page.waitForTimeout(800);
+      }
+      await go('/admin/sensors');
+      await full(page, `${tag}-sensors-after-readd`);
+      await go('/admin/rooms/1');
+      await full(page, `${tag}-centre-after-readd`);
+      await ctx.close();
+    }
   } finally {
     clearInterval(keepAlive);
     await gw.endAsync();

@@ -144,6 +144,24 @@ test('wipeHistory is refused for a sensor that is already added (only when addin
   expect(count('readings_raw', a.id)).toBe(1);
 });
 
+test('wipeHistory on PATCH is refused for a first discovery (no old history), allowed for a rediscovered one', async () => {
+  const x = hear('a4c138000f77');
+  addRaw(db, x.id, 1000, 25);
+  const r = await as(admin, 'patch', `/api/sensors/${x.id}`, { name: 'X', roomId: 1, state: 'active', wipeHistory: true });
+  expect(r.status).toBe(400);
+  expect(r.body.error).toBe('wipe_not_allowed');
+  expect(count('readings_raw', x.id)).toBe(1);
+  expect(db.prepare('SELECT registered FROM sensors WHERE id = ?').get(x.id).registered).toBe(0);
+  // a deleted sensor heard again has old history -> allowed
+  const a = (await as(admin, 'post', '/api/sensors', { name: 'A', mac: 'a4c138000f78', roomId: 1 })).body.sensor;
+  addRaw(db, a.id, 1000, 25);
+  await as(admin, 'delete', `/api/sensors/${a.id}`);
+  hear('a4c138000f78');
+  const ok = await as(admin, 'patch', `/api/sensors/${a.id}`, { name: 'A', roomId: 1, state: 'active', wipeHistory: true });
+  expect(ok.status).toBe(200);
+  expect(count('readings_raw', a.id)).toBe(0);
+});
+
 test('history-info and wipe are admin only; history-info validates its query', async () => {
   for (const cookie of [staff, viewer]) {
     expect((await as(cookie, 'get', '/api/sensors/history-info?mac=a4c138000a01')).status).toBe(403);

@@ -25,7 +25,7 @@ const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:
 export const STATE_LABEL = { active: 'ใช้งาน', unassigned: 'ยังไม่ได้เพิ่ม', disabled: 'ปิดใช้ชั่วคราว' };
 
 // Add a sensor by name + MAC + centre, then offer calibration now or later.
-// prefill: { mac, n } — n changes on every "เพิ่มเข้าระบบ" click so the same MAC can be re-filled
+// prefill: { mac, name, n } — name = the label the gateway gave it (same as the centre page's add form); n changes on every "เพิ่มเข้าระบบ" click so the same MAC can be re-filled
 export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoomId = '', onAdded }) {
   const [name, setName] = useState('');
   const [mac, setMac] = useState(prefill?.mac ?? '');
@@ -45,6 +45,7 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
   useEffect(() => {
     if (!prefill) return;
     setMac(prefill.mac);
+    if (prefill.name) setName(prefill.name);
     nameRef.current?.focus();
   }, [prefill]);
 
@@ -183,7 +184,7 @@ export default function SensorsPage() {
   });
 
   function addDiscovered(s) {
-    setPrefill((p) => ({ mac: formatMac(s.mac), n: (p?.n ?? 0) + 1 }));
+    setPrefill((p) => ({ mac: formatMac(s.mac), name: s.name ?? '', n: (p?.n ?? 0) + 1 }));
     document.getElementById('add-sensor')?.scrollIntoView?.({ behavior: 'smooth' });
   }
 
