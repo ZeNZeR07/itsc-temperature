@@ -92,6 +92,20 @@ export function formatDuration(sec) {
   return rest ? `${h} ชั่วโมง ${rest} นาที` : `${h} ชั่วโมง`;
 }
 
+// Like formatDuration but never rounds: '2 นาที 30 วินาที', '1 ชั่วโมง 30 นาที 30 วินาที'. For rule thresholds the admin typed.
+export function formatDurationExact(sec) {
+  if (missing(sec)) return NO_DATA;
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  const parts = [];
+  if (h) parts.push(`${h} ชั่วโมง`);
+  if (m) parts.push(`${m} นาที`);
+  if (r || parts.length === 0) parts.push(`${r} วินาที`);
+  return parts.join(' ');
+}
+
 const ROLE_LABEL = { admin: 'ผู้ดูแลระบบ', staff: 'เจ้าหน้าที่', viewer: 'ผู้เข้าชม' };
 export function roleLabel(role) {
   return ROLE_LABEL[role] ?? role;

@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { ACTION_LABEL, flapCount, formatTriggerValue, incidentValueText, offlineSeconds, stateTone, targetName, nextStep } from './incidents.js';
+import { ACTION_LABEL, flapCount, lastReopenedAt, formatTriggerValue, incidentValueText, offlineSeconds, stateTone, targetName, nextStep } from './incidents.js';
 
 test('formatTriggerValue uses the unit of the rule, not always °C', () => {
   expect(formatTriggerValue('temp_out_of_range', 27.44)).toBe('27.4 °C');
@@ -59,4 +59,20 @@ test('flapCount and the timeline label for a re-opened incident', () => {
   expect(flapCount({ detail: { flaps: 3 } })).toBe(3);
   expect(flapCount({ detail: null })).toBe(0);
   expect(ACTION_LABEL.reopened).toBe('หลุดอีกครั้ง');
+});
+
+test('a technician_requested offline incident stops counting once the device is back (detail.onlineAt)', () => {
+  const T0 = 1_000_000_000;
+  const inc = { type: 'gateway_offline', state: 'technician_requested', opened_at: T0, closed_at: null, trigger_value: 120, detail: { offlineSince: T0 - 120000, onlineAt: T0 + 180000 } };
+  expect(offlineSeconds(inc, T0 + 99999999)).toBe(300); // 120 s before opening + 180 s after, not days
+  expect(incidentValueText(inc, T0 + 99999999)).toBe('หลุดนาน 5 นาที');
+  const still = { ...inc, detail: { offlineSince: T0 - 120000 } };
+  expect(incidentValueText(still, T0 + 180000)).toBe('ออฟไลน์มาแล้ว 5 นาที');
+});
+
+test('lastReopenedAt: detail.lastReopenedAt, else the newest "reopened" event, else null', () => {
+  expect(lastReopenedAt({ detail: { flaps: 1, lastReopenedAt: 5000 } })).toBe(5000);
+  expect(lastReopenedAt({ detail: { flaps: 1 }, events: [{ action: 'reopened', at: 10 }, { action: 'reopened', at: 30 }, { action: 'note', at: 40 }] })).toBe(30);
+  expect(lastReopenedAt({ detail: null })).toBeNull();
+  expect(lastReopenedAt({ detail: { flaps: 1 } })).toBeNull();
 });

@@ -8,7 +8,7 @@ import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { roomLabel } from '../lib/rooms.js';
 import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
-import { ACTION_LABEL, flapCount, formatTriggerValue, incidentValueText, isAcIncident, isOfflineIncident, nextStep, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
+import { ACTION_LABEL, flapCount, formatTriggerValue, lastReopenedAt, incidentValueText, isAcIncident, isOfflineIncident, nextStep, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -269,6 +269,9 @@ export default function IncidentDetailPage() {
           <div><p className="text-slate-500">หลุดซ้ำ</p><p className="font-medium" data-testid="flap-count">{flapCount(incident)} ครั้ง</p></div>
         )}
         <div><p className="text-slate-500">เปิดเมื่อ</p><p>{formatDateTime(incident.opened_at)}</p></div>
+        {flapCount(incident) > 0 && lastReopenedAt(incident) !== null && (
+          <div><p className="text-slate-500">หลุดอีกครั้งล่าสุด</p><p data-testid="last-reopened">{formatDateTime(lastReopenedAt(incident))}</p></div>
+        )}
         {incident.closed_at && <div><p className="text-slate-500">ปิดเมื่อ</p><p>{formatDateTime(incident.closed_at)}</p></div>}
       </section>
 

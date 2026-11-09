@@ -534,3 +534,23 @@ test('t21 list: offline value in Thai minutes, flap count under it', async () =>
   expect(within(table).getByText(/หลุดนาน 3 นาที/)).toBeInTheDocument();
   expect(within(table).getByText('หลุดซ้ำ 2 ครั้ง')).toBeInTheDocument();
 });
+
+test('t21 detail page: a re-opened incident says when the outage now being counted began', async () => {
+  const at = new Date(2026, 10, 9, 13, 43).getTime();
+  incident = gwIncident({ detail: { topic: 'lab', offlineSince: Date.now() - 180000, flaps: 1, lastReopenedAt: at } });
+  renderDetail();
+  expect(await screen.findByText('หลุดอีกครั้งล่าสุด')).toBeInTheDocument();
+  expect(screen.getByTestId('last-reopened')).toHaveTextContent('13:43');
+});
+
+test('t21 list: a gateway card has no empty centre row on phones (hide-mobile), a sensor keeps its centre; re-opened shows the last drop', async () => {
+  const at = Date.now() - 5 * 60000;
+  listBody = { incidents: [gwIncident({ detail: { topic: 'lab', offlineSince: at, flaps: 1, lastReopenedAt: at } }), { ...base, id: 4 }] };
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const table = await screen.findByRole('table');
+  await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(3));
+  const [, gwRow, otherRow] = within(table).getAllByRole('row');
+  expect(gwRow.querySelector('td[data-label="ศูนย์"]')).toHaveClass('hide-mobile');
+  expect(otherRow.querySelector('td[data-label="ศูนย์"]')).not.toHaveClass('hide-mobile');
+  expect(within(gwRow).getByText(/หลุดอีกครั้ง 5 นาทีที่แล้ว/)).toBeInTheDocument();
+});

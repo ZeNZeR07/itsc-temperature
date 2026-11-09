@@ -30,14 +30,17 @@ function seed() {
   };
   const lab = gw('lab', 'ห้องแล็บ');
   const ids = {};
-  ids.flapping = inc('gateway_offline', 'gateway', lab, 'open', now - 25 * MIN, null, 130, { topic: 'lab', offlineSince: now - 7 * MIN, flaps: 3 }, [
-    [now - 25 * MIN, 'opened'], [now - 20 * MIN, 'auto_resolved'], [now - 17 * MIN, 'reopened'], [now - 12 * MIN, 'auto_resolved'], [now - 7 * MIN + 2 * MIN, 'reopened'],
+  ids.flapping = inc('gateway_offline', 'gateway', lab, 'open', now - 25 * MIN, null, 130, { topic: 'lab', offlineSince: now - 5 * MIN, flaps: 3, lastReopenedAt: now - 5 * MIN }, [
+    [now - 25 * MIN, 'opened'], [now - 20 * MIN, 'auto_resolved'], [now - 17 * MIN, 'reopened'], [now - 12 * MIN, 'auto_resolved'], [now - 5 * MIN, 'reopened'],
   ]);
   const lab2 = gw('lab2', 'lab2');
   ids.closed = inc('gateway_offline', 'gateway', lab2, 'auto_resolved', now - 40 * MIN, now - 35 * MIN, 120, { topic: 'lab2', offlineSince: now - 42 * MIN }, [[now - 40 * MIN, 'opened'], [now - 35 * MIN, 'auto_resolved']]);
   const lab3 = gw('lab3', 'lab3');
   ids.old = inc('gateway_offline', 'gateway', lab3, 'open', now - 3 * 3600_000, null, 0, { topic: 'lab3' }, [[now - 3 * 3600_000, 'opened']]); // opened before t21: no offlineSince
   ids.sensor = inc('sensor_offline', 'sensor', 1, 'open', now - 6 * MIN, null, 200, { roomId: 1, offlineSince: now - 9 * MIN }, [[now - 6 * MIN, 'opened']]);
+  // a gateway the technician was called for: it came back 4 min ago, the page must not keep counting
+  const lab4 = gw('lab4', 'lab4');
+  inc('gateway_offline', 'gateway', lab4, 'technician_requested', now - 50 * MIN, null, 120, { topic: 'lab4', offlineSince: now - 52 * MIN, onlineAt: now - 4 * MIN }, [[now - 50 * MIN, 'opened'], [now - 45 * MIN, 'technician_requested']]);
   for (let i = 0; i < 12; i += 1) {
     const g = gw(`lab_extra_${i}`, `Gateway ทดสอบ ${i + 1}`);
     inc('gateway_offline', 'gateway', g, 'auto_resolved', now - (60 + i * 7) * MIN, now - (55 + i * 7) * MIN, 125, { topic: `lab_extra_${i}`, offlineSince: now - (62 + i * 7) * MIN, flaps: i % 4 }, [[now - (60 + i * 7) * MIN, 'opened'], [now - (55 + i * 7) * MIN, 'auto_resolved']]);

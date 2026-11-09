@@ -59,15 +59,12 @@ export const isOfflineIncident = (type) => type === 'sensor_offline' || type ===
 // (to the close time, or to `now` while still active); older incidents only have the value measured when they opened.
 export function offlineSeconds(incident, now = Date.now()) {
   const since = incident.detail?.offlineSince;
-  if (typeof since === 'number') {
-    const closed = incident.state === 'auto_resolved' || incident.state === 'resolved';
-    const end = closed && incident.closed_at ? incident.closed_at : now;
-    return Math.max(0, (end - since) / 1000);
-  }
+  const closed = incident.state === 'auto_resolved' || incident.state === 'resolved';
+  // a technician_requested incident is never auto-closed, but the device may be back: detail.onlineAt ends the outage
+  const end = closed && incident.closed_at ? incident.closed_at : typeof incident.detail?.onlineAt === 'number' ? incident.detail.onlineAt : now;
+  if (typeof since === 'number') return Math.max(0, (end - since) / 1000);
   // opened before the outage start was recorded: the silence measured at opening + the time the incident has been open
   if (incident.trigger_value === null || incident.trigger_value === undefined) return null;
-  const closed = incident.state === 'auto_resolved' || incident.state === 'resolved';
-  const end = closed && incident.closed_at ? incident.closed_at : now;
   return incident.trigger_value + Math.max(0, (end - (incident.opened_at ?? end)) / 1000);
 }
 
@@ -76,12 +73,20 @@ export function incidentValueText(incident, now = Date.now()) {
   if (!isOfflineIncident(incident.type)) return formatTriggerValue(incident.type, incident.trigger_value);
   const sec = offlineSeconds(incident, now);
   if (sec === null || sec === undefined) return '-';
-  const closed = incident.state === 'auto_resolved' || incident.state === 'resolved';
+  const closed = incident.state === 'auto_resolved' || incident.state === 'resolved' || typeof incident.detail?.onlineAt === 'number';
   return `${closed ? 'หลุดนาน' : 'ออฟไลน์มาแล้ว'} ${formatDuration(sec)}`;
 }
 
 // How many times the target dropped again after its incident had auto-resolved (the incident was re-opened, not duplicated).
 export const flapCount = (incident) => Number(incident.detail?.flaps) || 0;
+
+// When the latest re-open happened (= when the outage now being counted began); null when the incident never re-opened.
+export function lastReopenedAt(incident) {
+  const at = incident.detail?.lastReopenedAt;
+  if (typeof at === 'number') return at;
+  const times = (incident.events ?? []).filter((e) => e.action === 'reopened').map((e) => e.at);
+  return times.length ? Math.max(...times) : null;
+}
 
 export function targetName(incident) {
   return incident.target?.name ?? incident.detail?.codes ?? '-';

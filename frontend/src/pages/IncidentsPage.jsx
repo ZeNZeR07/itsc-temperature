@@ -4,7 +4,7 @@ import { apiFetch } from '../api.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { ESTIMATE_NOTE, formatAgo, formatDateTime } from '../lib/format.js';
 import { roomLabel } from '../lib/rooms.js';
-import { STATE_LABEL, TYPE_TITLE, flapCount, incidentValueText, isAcIncident, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
+import { STATE_LABEL, TYPE_TITLE, flapCount, incidentValueText, isAcIncident, lastReopenedAt, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -135,7 +135,8 @@ export default function IncidentsPage() {
                       <Link className="font-medium text-sky-700 underline" to={`/incidents/${i.id}`}>{typeTitle(i.type)}</Link>
                     </td>
                     <td data-label="เป้าหมาย"><TargetLink incident={i} /></td>
-                    <td data-label="ศูนย์">{roomLabel(i.target)}</td>
+                    {/* a gateway belongs to no centre: no empty "ศูนย์ -" row on the phone card */}
+                    <td data-label="ศูนย์" className={i.target_kind === 'gateway' ? 'hide-mobile' : undefined}>{roomLabel(i.target)}</td>
                     <td data-label="ค่า" title={isAcIncident(i.type) ? ESTIMATE_NOTE : undefined}>
                       {flapCount(i) > 0 ? (
                         <span>
@@ -145,8 +146,13 @@ export default function IncidentsPage() {
                       ) : incidentValueText(i)}
                     </td>
                     <td data-label="เปิดเมื่อ">
-                      {formatDateTime(i.opened_at)}
-                      <span className="block text-xs text-slate-500">{formatAgo(i.opened_at)}</span>
+                      <span>
+                        {formatDateTime(i.opened_at)}
+                        <span className="block text-xs text-slate-500">{formatAgo(i.opened_at)}</span>
+                        {flapCount(i) > 0 && lastReopenedAt(i) !== null && (
+                          <span className="block text-xs text-slate-500">หลุดอีกครั้ง {formatAgo(lastReopenedAt(i))}</span>
+                        )}
+                      </span>
                     </td>
                     <td data-label="สถานะ"><StatusBadge tone={stateTone(i.state)}>{stateLabel(i.state)}</StatusBadge></td>
                   </tr>

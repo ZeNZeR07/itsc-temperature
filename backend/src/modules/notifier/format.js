@@ -85,7 +85,7 @@ const linkTo = (baseUrl, incident) => `ดูรายละเอียด: ${b
 export function formatFlapSummary(incident, target, { count, windowMin, online }, { baseUrl }) {
   const subject = incident.target_kind === 'gateway' ? `Gateway ${target?.name ?? incident.detail?.topic ?? '-'}` : `เซนเซอร์ ${target?.name ?? '-'}`;
   const lines = [`🔁 ${subject} หลุด/กลับมา ${count} ครั้งใน ${windowMin} นาที (ล่าสุด: ${online ? 'ออนไลน์' : 'ออฟไลน์'})`];
-  if (incident.target_kind !== 'gateway' && target?.roomName) lines.push(`ห้อง: ${target.roomName}`);
+  if (incident.target_kind !== 'gateway' && target?.roomName) lines.push(`ศูนย์: ${target.roomName}`);
   lines.push(linkTo(baseUrl, incident));
   return lines.join('\n');
 }
@@ -94,18 +94,21 @@ export function formatFlapSummary(incident, target, { count, windowMin, online }
 export function formatIncidentMessage(incident, target, kind, { baseUrl, timezone = 'Asia/Bangkok', now } = {}) {
   const base = incidentTitle(incident.type);
   const title = kind === 'recovered' ? `กลับสู่ปกติ: ${base}` : base;
+  // reopened / reminder = the moment of this message; the incident's own opened_at belongs to the first drop
   const at = kind === 'recovered' ? (incident.closed_at ?? incident.opened_at)
-    : kind === 'reminder' ? (now ?? incident.opened_at) : incident.opened_at;
+    : kind === 'reminder' || kind === 'reopened' ? (now ?? incident.opened_at) : incident.opened_at;
   const targetName = incident.target_kind === 'ac_zone' && incident.detail?.codes ? incident.detail.codes : (target?.name ?? '-');
   const lines = [`${ICONS[kind] ?? ICONS.opened} ${title}`];
   if (incident.target_kind === 'gateway') {
     lines.push(gatewayLine(target, incident));
   } else {
-    if (target?.roomName) lines.push(`ห้อง: ${target.roomName}`);
+    if (target?.roomName) lines.push(`ศูนย์: ${target.roomName}`);
     lines.push(`${TARGET_LABELS[incident.target_kind] ?? 'เป้าหมาย'}: ${targetName}`);
   }
   if (isOfflineRule(incident.type)) {
-    const dur = formatThaiDuration(offlineSeconds(incident, kind, now));
+    const sec = offlineSeconds(incident, kind, now);
+    // nothing measurable yet (grace 0 / opened before t21): leave the line out instead of "0 วินาที"
+    const dur = sec != null && Math.round(sec) > 0 ? formatThaiDuration(sec) : null;
     if (dur) lines.push(kind === 'recovered' ? `กลับมาออนไลน์หลังหลุด ${dur}` : `ออฟไลน์มาแล้ว ${dur}`);
   } else {
     lines.push(isAcRule(incident.type) ? estimateLine(incident) : `ค่า: ${formatValue(incident)}`);

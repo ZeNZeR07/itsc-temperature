@@ -22,10 +22,9 @@ export function createNotifier({ db, bus, clock, settings, config, logger, incid
   const throttle = createNotifyThrottle({
     clock,
     send: (incidentId, text) => queue.enqueue(incidentId, text),
-    summarize(held, wMs) {
+    summarize(held, wMs, drops) {
       const last = held.at(-1);
       const incident = incidents.get(last.incidentId);
-      const drops = held.filter((h) => h.kind === 'opened' || h.kind === 'reopened').length;
       return formatFlapSummary(incident, incident.target, {
         count: Math.max(drops, 1), windowMin: Math.round(wMs / MIN), online: last.kind === 'recovered',
       }, { baseUrl });

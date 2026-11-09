@@ -3,7 +3,7 @@ import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { typeTitle } from '../../lib/incidents.js';
 import { usePublicSettings } from '../../hooks/usePublicSettings.js';
-import { formatDuration, formatRange } from '../../lib/format.js';
+import { formatDurationExact, formatRange } from '../../lib/format.js';
 import { btnPrimary } from '../../components/buttons.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
@@ -16,11 +16,11 @@ import { useCanEdit } from '../../auth/useCanEdit.js';
 // hint = short unit shown under the field; help = the longer explanation (screen readers + the "อธิบายค่าที่ตั้งได้" block once per page).
 const PARAMS = {
   consecutive_min: { label: 'จำนวนนาทีติดต่อกัน', kind: 'int', hint: () => 'นาที', help: 'ต้องนอกเกณฑ์ติดกันเท่านี้จึงแจ้ง และต้องกลับเข้าเกณฑ์ติดกันเท่านี้จึงปิดเอง' },
-  after_s: { label: 'ไม่มีข้อมูลเกิน (วินาที)', kind: 'int', hint: (v) => (num(v) ? `วินาที (= ${formatDuration(Number(v))})` : 'วินาที') },
+  after_s: { label: 'ไม่มีข้อมูลเกิน (วินาที)', kind: 'int', hint: (v) => (okSec(v) ? `วินาที (= ${formatDurationExact(Number(v))})` : 'วินาที') },
   // flap protection (offline rules): 0 switches the feature off
   grace_s: {
     label: 'ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)', kind: 'int0', max: 3600,
-    hint: (v) => (num(v) ? `วินาที (= ${formatDuration(Number(v))})` : 'วินาที'),
+    hint: (v) => (okSec(v) ? `วินาที (= ${formatDurationExact(Number(v))})` : 'วินาที'),
     help: 'หลุดแล้วกลับมาภายในเวลานี้จะไม่เปิดเหตุการณ์และไม่ส่ง Telegram (0 = แจ้งทันที)',
   },
   reopen_within_min: {
@@ -60,6 +60,10 @@ const CONFIDENCE_RANGE_M = 6;
 function maxSensorDistance(v) {
   return Number(((1 - Number(v)) * CONFIDENCE_RANGE_M).toFixed(1));
 }
+
+// a seconds value that can be shown as a duration (a typed -5 or abc is shown as "-")
+const okSec = (v) => num(v) && Number(v) >= 0;
+const durText = (v) => (okSec(v) ? formatDurationExact(Number(v)) : '-');
 
 function num(v) {
   return v !== '' && v != null && !Number.isNaN(Number(v));
@@ -101,9 +105,9 @@ function summarize(key, p, settings) {
         ? `แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีต่ำกว่า ${Number(settings.temp_min).toFixed(1)} °C หรือสูงกว่า ${Number(settings.temp_max).toFixed(1)} °C ติดต่อกัน ${p.consecutive_min} นาที`
         : `แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีอยู่นอกเกณฑ์ติดต่อกัน ${p.consecutive_min} นาที`;
     case 'sensor_offline':
-      return `แจ้งเมื่อเซนเซอร์ไม่ส่งข้อมูลนานเกิน ${num(p.after_s) ? formatDuration(Number(p.after_s)) : '-'}${flapSentence(p)}`;
+      return `แจ้งเมื่อเซนเซอร์ไม่ส่งข้อมูลนานเกิน ${durText(p.after_s)}${flapSentence(p)}`;
     case 'gateway_offline':
-      return `แจ้งเมื่อ gateway ออฟไลน์ต่อเนื่องอย่างน้อย ${num(p.grace_s) ? formatDuration(Number(p.grace_s)) : '-'} (หรือไม่มีข้อความนานเกิน ${num(p.after_s) ? formatDuration(Number(p.after_s)) : '-'})${flapSentence(p)}`;
+      return `แจ้งเมื่อ gateway ออฟไลน์ต่อเนื่อง ${durText(p.grace_s)}${flapSentence(p)}`;
     case 'low_battery':
       return `แจ้งเมื่อแบตเตอรี่เซนเซอร์ต่ำกว่า ${p.below_pct}% และปิดเองเมื่อแบตกลับมาตั้งแต่ ${p.clear_pct}%`;
     case 'ac_zone_hotter':
@@ -120,8 +124,8 @@ function summarize(key, p, settings) {
 // "หลุดซ้ำ…" part of the offline rules' summary; empty when both features are off.
 function flapSentence(p) {
   const parts = [];
-  if (num(p.reopen_within_min) && Number(p.reopen_within_min) > 0) parts.push(`หลุดซ้ำใน ${p.reopen_within_min} นาทีนับเป็นเหตุการณ์เดิม`);
-  if (num(p.notify_window_min) && Number(p.notify_window_min) > 0) parts.push(`Telegram ไม่เกิน 1 ข้อความ/${p.notify_window_min} นาที`);
+  if (num(p.reopen_within_min) && Number(p.reopen_within_min) > 0) parts.push(`หลุดซ้ำใน ${p.reopen_within_min} นาที = เหตุการณ์เดิม`);
+  if (num(p.notify_window_min) && Number(p.notify_window_min) > 0) parts.push(`Telegram ≤1/${p.notify_window_min} นาที`);
   return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 

@@ -213,7 +213,7 @@ test('t21 the gateway rule has grace / re-open / Telegram-window fields, validat
   overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
   render(<RulesPage />);
   const card = await cardOf('Gateway ออฟไลน์');
-  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่องอย่างน้อย 2 นาที');
+  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('แจ้งเมื่อ gateway ออฟไลน์ต่อเนื่อง 2 นาที · หลุดซ้ำใน 10 นาที = เหตุการณ์เดิม · Telegram ≤1/10 นาที');
   const grace = within(card).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
   expect(grace).toHaveValue(120);
   await user.clear(grace);
@@ -229,4 +229,20 @@ test('t21 the gateway rule has grace / re-open / Telegram-window fields, validat
   await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
   expect(calls.find((c) => c.method === 'PATCH').body.params).toEqual({ after_s: 180, grace_s: 0, reopen_within_min: 10, notify_window_min: 15 });
+});
+
+test('t21 rule summary keeps seconds (150 s = 2 นาที 30 วินาที) and shows "-" instead of an invalid value', async () => {
+  const user = userEvent.setup();
+  overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
+  render(<RulesPage />);
+  const card = await cardOf('Gateway ออฟไลน์');
+  const grace = within(card).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
+  await user.clear(grace);
+  await user.type(grace, '150');
+  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่อง 2 นาที 30 วินาที');
+  expect(card.textContent).toContain('(= 2 นาที 30 วินาที)');
+  await user.clear(grace);
+  await user.type(grace, '-5');
+  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่อง - ·');
+  expect(card.textContent).not.toMatch(/-5 วินาที|\(= -/);
 });

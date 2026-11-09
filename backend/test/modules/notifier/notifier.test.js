@@ -16,7 +16,7 @@ test('opened message matches the template exactly', () => {
   const text = formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC Corner Co-Working' }, 'opened', { baseUrl: 'https://itsc.example/', timezone: 'Asia/Bangkok' });
   expect(text).toBe([
     '🔴 อุณหภูมินอกเกณฑ์',
-    'ห้อง: ITSC Corner Co-Working',
+    'ศูนย์: ITSC Corner Co-Working',
     'เซนเซอร์: โต๊ะกลาง',
     'ค่า: 27.3 °C',
     'สถานะ: เปิดอยู่',
@@ -33,7 +33,7 @@ test('recovered/reminder icons, AC estimate value (~, no confidence %) and zone 
   const t = formatIncidentMessage(inc, { name: 'AC-2', roomName: 'R' }, 'recovered', { baseUrl: 'https://x', timezone: 'Asia/Bangkok' });
   expect(t.split('\n')).toEqual([
     '🟢 กลับสู่ปกติ: โซนแอร์ร้อนกว่าโซนอื่น',
-    'ห้อง: R',
+    'ศูนย์: R',
     'โซนแอร์: AC-2–AC-3',
     'ค่าประมาณ: ~28.0 °C (จากเซนเซอร์ใกล้เคียง)',
     'สถานะ: กลับสู่ปกติ',

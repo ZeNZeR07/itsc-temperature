@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import {
   formatTemp, formatDateTime, roleLabel, formatTime, formatDayTime, formatDate, formatPercent, formatAgo, formatRange,
-  formatDuration, formatEstimate, ESTIMATE_NOTE,
+  formatDuration, formatDurationExact, formatEstimate, ESTIMATE_NOTE,
 } from './format.js';
 
 const T = Date.UTC(2026, 10, 3, 7, 5); // 14:05 Bangkok
@@ -36,6 +36,17 @@ test('formatAgo gives a short Thai relative time', () => {
 test('formatRange shows the threshold band', () => {
   expect(formatRange(18, 26)).toBe('18.0–26.0 °C');
   expect(formatRange(null, 26)).toBe('ไม่มีข้อมูล');
+});
+
+test('formatDurationExact keeps the seconds (rule thresholds must not be rounded: 150 s is not "3 นาที")', () => {
+  expect(formatDurationExact(45)).toBe('45 วินาที');
+  expect(formatDurationExact(90)).toBe('1 นาที 30 วินาที');
+  expect(formatDurationExact(120)).toBe('2 นาที');
+  expect(formatDurationExact(150)).toBe('2 นาที 30 วินาที');
+  expect(formatDurationExact(3600)).toBe('1 ชั่วโมง');
+  expect(formatDurationExact(5430)).toBe('1 ชั่วโมง 30 นาที 30 วินาที');
+  expect(formatDurationExact(0)).toBe('0 วินาที');
+  expect(formatDurationExact(null)).toBe('ไม่มีข้อมูล');
 });
 
 test('formatDuration turns seconds into Thai minutes/hours', () => {

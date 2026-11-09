@@ -183,6 +183,7 @@ test('t21 a gateway that drops again within 10 min re-opens the same incident (f
   const inc = svc.get(id);
   expect(inc).toMatchObject({ state: 'open', closed_at: null, trigger_value: 130, notify_count: 1 });
   expect(inc.detail.flaps).toBe(1);
+  expect(inc.detail.lastReopenedAt).toBe(e.clock.now()); // the incident page shows when the outage now counted began
   expect(inc.events.map((x) => x.action)).toEqual(['opened', 'auto_resolved', 'reopened']);
   expect(e.notes.map((n) => n.kind)).toEqual(['opened', 'recovered', 'reopened']);
   // and again
@@ -232,4 +233,25 @@ test('t21 gateway target info carries the topic', () => {
   const svc = e.mk();
   e.gsig('trigger');
   expect(svc.list()[0].target).toMatchObject({ name: 'gw', topic: 'gw' });
+});
+
+test('t21 a technician_requested offline incident records when the device came back (detail.onlineAt) but stays open', async () => {
+  const e = setupGw();
+  const svc = e.mk();
+  e.gsig('trigger');
+  const id = svc.list()[0].id;
+  svc.requestTechnician(id, e.user);
+  await e.clock.advance(5 * 60000);
+  e.gsig('clear');
+  const back = svc.get(id);
+  expect(back.state).toBe('technician_requested'); // only a human closes it
+  expect(back.detail.onlineAt).toBe(e.clock.now());
+  expect(e.notes.map((n) => n.kind)).toEqual(['opened']); // no "recovered" message for a human-owned incident
+  // it drops again: the stale onlineAt is removed and the new outage start is recorded
+  await e.clock.advance(60000);
+  const again = e.clock.now() - 1000;
+  e.gsig('trigger', { detail: { topic: 'gw', offlineSince: again } });
+  const d = svc.get(id).detail;
+  expect(d.onlineAt).toBeUndefined();
+  expect(d.offlineSince).toBe(again);
 });

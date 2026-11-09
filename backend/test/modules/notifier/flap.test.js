@@ -47,11 +47,11 @@ test('recovered says how long the outage lasted; reminder counts up to now; reop
 
 test('sensor offline keeps the room line when known and omits it when not', () => {
   const inc = { id: 6, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 200, opened_at: OPENED, closed_at: null, detail: { offlineSince: OPENED - 200000 } };
-  expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC' }, 'opened', OPTS)).toContain('ห้อง: ITSC\nเซนเซอร์: โต๊ะกลาง\nออฟไลน์มาแล้ว 3 นาที');
-  expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: null }, 'opened', OPTS)).not.toContain('ห้อง:');
+  expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC' }, 'opened', OPTS)).toContain('ศูนย์: ITSC\nเซนเซอร์: โต๊ะกลาง\nออฟไลน์มาแล้ว 3 นาที');
+  expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: null }, 'opened', OPTS)).not.toContain('ศูนย์:');
   // any other incident without a known room also drops the line instead of printing "ห้อง: -"
   const temp = { id: 7, type: 'temp_out_of_range', target_kind: 'sensor', trigger_value: 27, opened_at: OPENED, detail: null };
-  expect(formatIncidentMessage(temp, { name: 'S', roomName: null }, 'opened', OPTS)).not.toContain('ห้อง:');
+  expect(formatIncidentMessage(temp, { name: 'S', roomName: null }, 'opened', OPTS)).not.toContain('ศูนย์:');
 });
 
 function notifierSetup() {
@@ -83,7 +83,7 @@ test('Telegram: at most one message per target per window; the rest is merged in
   await e.clock.advance(10 * 60000); // the window ends
   const out = e.texts();
   expect(out).toHaveLength(1);
-  expect(out[0]).toContain('Gateway lab หลุด/กลับมา 6 ครั้งใน 10 นาที (ล่าสุด: ออนไลน์)');
+  expect(out[0]).toContain('Gateway lab หลุด/กลับมา 7 ครั้งใน 10 นาที (ล่าสุด: ออนไลน์)');
   expect(out[0]).toContain('https://x/incidents/5');
   e.emit(5, 'reopened'); // a new window began when the summary went out
   expect(e.texts()).toHaveLength(0);
@@ -183,7 +183,7 @@ test('offline 3 minutes -> 1 incident, 1 message; flap after the resolve within 
   const summary = [];
   for (let r = b.notifier.queue.nextDue(); r; r = b.notifier.queue.nextDue()) { summary.push(r.text); b.notifier.queue.markSent(r.id); }
   expect(summary).toHaveLength(2); // the 1st message + one summary of the recovery and the 2nd drop
-  expect(summary[1]).toContain('Gateway lab หลุด/กลับมา 1 ครั้งใน 10 นาที (ล่าสุด: ออฟไลน์)');
+  expect(summary[1]).toContain('Gateway lab หลุด/กลับมา 2 ครั้งใน 10 นาที (ล่าสุด: ออฟไลน์)');
   b.stop();
 });
 
@@ -192,5 +192,77 @@ test('an incident opened before t21 (no offlineSince) still gets a sensible dura
   const t = { name: 'lab', topic: 'lab' };
   expect(formatIncidentMessage(old, t, 'reminder', { ...OPTS, now: OPENED + 600000 })).toContain('ออฟไลน์มาแล้ว 10 นาที');
   expect(formatIncidentMessage({ ...old, closed_at: OPENED + 300000 }, t, 'recovered', OPTS)).toContain('กลับมาออนไลน์หลังหลุด 5 นาที');
-  expect(formatIncidentMessage(old, t, 'opened', OPTS)).toContain('ออฟไลน์มาแล้ว 0 วินาที');
+  // nothing measurable (grace 0 / pre-t21): the line is left out instead of "0 วินาที"
+  expect(formatIncidentMessage(old, t, 'opened', OPTS)).not.toMatch(/ออฟไลน์มาแล้ว|0 วินาที|ค่า:/);
+});
+
+test('the Telegram line says "ศูนย์:" like the web, never "ห้อง:"', () => {
+  const inc = { id: 6, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 200, opened_at: OPENED, closed_at: null, detail: { offlineSince: OPENED - 200000 } };
+  const t = formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC' }, 'opened', OPTS);
+  expect(t).toContain('ศูนย์: ITSC\nเซนเซอร์: โต๊ะกลาง');
+  expect(t).not.toContain('ห้อง:');
+});
+
+test('a re-opened message shows the time of the new drop, not the original opened_at', () => {
+  const inc = GW_INC({ detail: { topic: 'lab', flaps: 1, offlineSince: OPENED + 3000000 }, trigger_value: 120 });
+  const at = OPENED + 3600000; // 15:05 Bangkok
+  const t = formatIncidentMessage(inc, { name: 'lab', topic: 'lab' }, 'reopened', { ...OPTS, now: at });
+  expect(t).toContain('เวลา: 3/11/2569 15:05');
+  expect(formatIncidentMessage(inc, { name: 'lab', topic: 'lab' }, 'opened', { ...OPTS, now: at })).toContain('เวลา: 3/11/2569 14:05');
+});
+
+// Same chain for a SENSOR (readings -> minute.closed -> engine -> incidents -> notifier).
+function sensorChain() {
+  const db = openDb(':memory:');
+  runMigrations(db);
+  const bus = createEventBus();
+  const clock = createFakeClock(Date.UTC(2026, 10, 3, 7, 0, 0));
+  const settings = createSettingsRepo(db);
+  const devices = createDevicesRepo(db, { clock });
+  const gw = devices.touchGateway('gw1');
+  db.prepare("UPDATE alert_rules SET enabled = 0 WHERE rule_key = 'gateway_offline'").run(); // this chain is about the sensor only
+  const s = devices.ensureSensor({ mac: 'a4c1384167e1', gatewayId: gw.id, label: 'โต๊ะกลาง' });
+  devices.updateSensor(s.id, { roomId: 1, state: 'active' });
+  const incidents = createIncidentsService({ db, bus, clock });
+  const rules = createRulesEngine({ db, bus, clock, settings, devices });
+  const notifier = createNotifier({ db, bus, clock, settings, config: CONFIG, logger: silent, incidents, fetch: async () => ({}) });
+  incidents.start(); rules.start(); notifier.start();
+  clock.setInterval(() => bus.emit('minute.closed', { tsMin: clock.now() }), 60000);
+  const reading = () => db.prepare('INSERT INTO readings_raw(ts, sensor_id, temp_raw, temp, battery) VALUES (?,?,?,?,?)').run(clock.now(), s.id, 24, 24, 80);
+  const drain = () => { const out = []; for (let r = notifier.queue.nextDue(); r; r = notifier.queue.nextDue()) { out.push(r.text); notifier.queue.markSent(r.id); } return out; };
+  return { clock, incidents, notifier, reading, drain, stop: () => { incidents.stop(); rules.stop(); notifier.stop(); } };
+}
+
+test('sensor chain: silent 4 min -> 1 incident + 1 message; back and silent again within 10 min -> same incident re-opened, one summary', async () => {
+  const c = sensorChain();
+  c.reading();
+  await c.clock.advance(5 * 60000); // silent for 240 s at the 4th tick (after_s 180)
+  expect(c.incidents.list({ type: 'sensor_offline' })).toHaveLength(1);
+  const first = c.drain();
+  expect(first).toHaveLength(1);
+  expect(first[0]).toMatch(/ออฟไลน์มาแล้ว [34] นาที/);
+  c.reading(); // it talks again
+  await c.clock.advance(60000);
+  expect(c.incidents.list({ type: 'sensor_offline' })[0].state).toBe('auto_resolved');
+  expect(c.drain()).toHaveLength(0); // the recovery is inside the window: held
+  await c.clock.advance(5 * 60000); // silent again
+  const incs = c.incidents.list({ type: 'sensor_offline' });
+  expect(incs).toHaveLength(1);
+  expect(incs[0].state).toBe('open');
+  expect(incs[0].detail.flaps).toBe(1);
+  expect(c.incidents.get(incs[0].id).events.map((x) => x.action)).toEqual(['opened', 'auto_resolved', 'reopened']);
+  expect(c.drain()).toHaveLength(0);
+  await c.clock.advance(10 * 60000);
+  const out = c.drain();
+  expect(out).toHaveLength(1);
+  expect(out[0]).toContain('เซนเซอร์ โต๊ะกลาง หลุด/กลับมา 2 ครั้งใน 10 นาที (ล่าสุด: ออฟไลน์)');
+  c.stop();
+});
+
+test('sensor chain: a sensor that keeps reporting every 30 s never opens an incident', async () => {
+  const c = sensorChain();
+  for (let i = 0; i < 40; i++) { c.reading(); await c.clock.advance(30000); }
+  expect(c.incidents.list({ type: 'sensor_offline' })).toHaveLength(0);
+  expect(c.notifier.queue.pendingCount()).toBe(0);
+  c.stop();
 });

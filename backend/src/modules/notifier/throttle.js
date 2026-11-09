@@ -2,7 +2,9 @@
 // target inside the window is held and, when the window ends, sent as ONE message (the held message itself when it is only one,
 // otherwise a "หลุด/กลับมา N ครั้ง" summary). State is in memory: a restart forgets held messages (the incident page keeps the history).
 export function createNotifyThrottle({ clock, send, summarize }) {
-  const states = new Map(); // key -> { lastSentAt, held: [{ kind, text, incidentId }], timer, windowMs }
+  // drops = how many drops (kind opened / reopened) the current window has seen, including the one already sent at its start
+  const states = new Map(); // key -> { lastSentAt, held: [{ kind, text, incidentId }], timer, windowMs, drops }
+  const isDrop = (ev) => ev.kind === 'opened' || ev.kind === 'reopened';
 
   function flush(key) {
     const st = states.get(key);
@@ -10,10 +12,12 @@ export function createNotifyThrottle({ clock, send, summarize }) {
     st.timer = null;
     if (!st.held.length) return;
     const held = st.held;
+    const drops = st.drops;
     st.held = [];
+    st.drops = 0; // a new window starts now
     st.lastSentAt = clock.now();
     const last = held.at(-1);
-    send(last.incidentId, held.length === 1 ? last.text : summarize(held, st.windowMs));
+    send(last.incidentId, held.length === 1 ? last.text : summarize(held, st.windowMs, drops));
   }
 
   return {
@@ -21,14 +25,16 @@ export function createNotifyThrottle({ clock, send, summarize }) {
     submit(key, ev, windowMs) {
       if (!(windowMs > 0)) { send(ev.incidentId, ev.text); return; }
       const now = clock.now();
-      const st = states.get(key) ?? { lastSentAt: null, held: [], timer: null, windowMs };
+      const st = states.get(key) ?? { lastSentAt: null, held: [], timer: null, windowMs, drops: 0 };
       states.set(key, st);
       st.windowMs = windowMs;
       if (st.held.length === 0 && (st.lastSentAt === null || now - st.lastSentAt >= windowMs)) {
         st.lastSentAt = now;
+        st.drops = isDrop(ev) ? 1 : 0;
         send(ev.incidentId, ev.text);
         return;
       }
+      if (isDrop(ev)) st.drops += 1;
       st.held.push(ev);
       if (st.timer === null) st.timer = clock.setTimeout(() => flush(key), Math.max(0, st.lastSentAt + windowMs - now));
     },

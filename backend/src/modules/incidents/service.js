@@ -30,6 +30,7 @@ export function createIncidentsService({ db, bus, clock }) {
     insert: db.prepare(`INSERT INTO incidents(type, target_kind, target_id, state, opened_at, trigger_value, notify_count, last_notified_at, detail)
       VALUES (?, ?, ?, 'open', ?, ?, 1, ?, ?)`),
     byId: db.prepare('SELECT * FROM incidents WHERE id = ?'),
+    setDetail: db.prepare('UPDATE incidents SET detail = ? WHERE id = ?'),
     setState: db.prepare('UPDATE incidents SET state = ?, closed_at = ? WHERE id = ?'),
     event: db.prepare('INSERT INTO incident_events(incident_id, at, actor_user_id, action, note) VALUES (?, ?, ?, ?, ?)'),
     events: db.prepare(`SELECT e.id, e.at, e.actor_user_id, u.display_name AS actor_name, e.action, e.note
@@ -74,15 +75,36 @@ export function createIncidentsService({ db, bus, clock }) {
     return last && last.state === 'auto_resolved' && last.closed_at != null && now - last.closed_at <= within * MIN ? last : null;
   }
 
+  function patchDetail(row, fn) {
+    const d = row.detail ? JSON.parse(row.detail) : {};
+    fn(d);
+    q.setDetail.run(JSON.stringify(d), row.id);
+    changed(row.id, row.state);
+  }
+
+  // A human-owned (technician_requested) offline incident whose device came back and dropped again: count from the new outage.
+  function noteOfflineAgain(existing, detail) {
+    if (!FLAP_RULES.has(existing.type) || existing.state !== 'technician_requested' || !existing.detail) return;
+    if (typeof JSON.parse(existing.detail).onlineAt !== 'number') return;
+    patchDetail(existing, (d) => {
+      delete d.onlineAt;
+      if (typeof detail?.offlineSince === 'number') d.offlineSince = detail.offlineSince;
+    });
+  }
+
   function onSignal({ ruleKey, targetKind, targetId, signal, value, detail }) {
     const existing = q.active.get(ruleKey, targetKind, targetId);
     const now = clock.now();
     if (signal === 'trigger') {
-      if (existing) return;
+      if (existing) {
+        noteOfflineAgain(existing, detail);
+        return;
+      }
       const prev = reopenCandidate(ruleKey, targetKind, targetId, now);
       if (prev) {
         const merged = { ...(prev.detail ? JSON.parse(prev.detail) : {}), ...(detail ?? {}) };
         merged.flaps = (merged.flaps ?? 0) + 1;
+        merged.lastReopenedAt = now; // when the outage now being counted began (the page shows it next to "เปิดเมื่อ")
         db.transaction(() => {
           q.reopen.run(value ?? null, now, JSON.stringify(merged), prev.id);
           log(prev.id, null, 'reopened');
@@ -100,7 +122,12 @@ export function createIncidentsService({ db, bus, clock }) {
       bus.emit('incident.notify', { incidentId: id, kind: 'opened' });
       changed(id, 'open');
     } else if (signal === 'clear') {
-      if (!existing || existing.state !== 'open') return;
+      if (!existing) return;
+      if (existing.state !== 'open') {
+        // technician_requested is closed by a human only, but the page must stop counting "offline for N min" once the device is back
+        if (FLAP_RULES.has(ruleKey)) patchDetail(existing, (d) => { d.onlineAt = now; });
+        return;
+      }
       db.transaction(() => {
         q.setState.run('auto_resolved', now, existing.id);
         log(existing.id, null, 'auto_resolved');

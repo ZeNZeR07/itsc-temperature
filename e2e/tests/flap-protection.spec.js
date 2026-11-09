@@ -49,7 +49,7 @@ test('the rules page lets an admin edit the flap-protection values of the gatewa
   await expect(card.getByRole('status')).toHaveText('บันทึกแล้ว');
   await page.reload();
   await expect(card.getByLabel('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)')).toHaveValue('150');
-  await expect(card.getByTestId('rule-summary')).toContainText('ออฟไลน์ต่อเนื่องอย่างน้อย 3 นาที'); // formatDuration rounds to whole minutes
+  await expect(card.getByTestId('rule-summary')).toContainText('ออฟไลน์ต่อเนื่อง 2 นาที 30 วินาที'); // thresholds keep their seconds
   // put the default back for the other specs
   await card.getByLabel('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)').fill('120');
   await card.getByRole('button', { name: 'บันทึก' }).click();
