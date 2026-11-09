@@ -25,3 +25,20 @@ Checked (admin + staff, 1280 + 390): /, /incidents (all/active/gateway/sensor fi
 None needed: nothing was broken and I found no RBAC or security hole.
 
 Checks: lint OK · npm test 577 + 748 + 25 passed · build OK · E2E 81 passed · shots spec 5/5 (70 PNG).
+
+## Sonnet แก้แล้ว
+- ขาด (sensor full chain) → `flap.test.js`: `sensorChain()` (readings → minute.closed → engine → incidents → notifier): เงียบ 4 นาที = 1 incident + 1 ข้อความ, กลับมาแล้วเงียบอีกใน 10 นาที = incident เดิม re-open (flaps 1, timeline opened/auto_resolved/reopened) + สรุป 1 ข้อความ; เซนเซอร์ที่ส่งทุก 30 วินาที = 0 incident
+- 1 (`เวลา:` ของ reopened) → `format.js`: kind `reopened` ใช้ `now` (เหมือน reminder) + test
+- 2 (สรุปนับไม่ครบ) → `throttle.js` เก็บ `drops` ต่อ key (รวม drop ที่ส่งไปแล้วตอนเริ่มช่วง, รีเซ็ตเมื่อช่วงใหม่เริ่ม) ส่งเข้า `summarize`; test แก้เป็น 2 ครั้ง / 7 ครั้ง
+- 3 (technician_requested นับต่อไม่หยุด) → `service.js`: clear ของกฎออฟไลน์ที่ไม่ใช่ `open` เก็บ `detail.onlineAt` (เหตุการณ์ยังเปิดอยู่, ไม่ส่ง Telegram); ถ้าหลุดอีกจะลบ `onlineAt` และตั้ง `offlineSince` ใหม่; `lib/incidents.js offlineSeconds` ใช้ `onlineAt` เป็นจุดสิ้นสุด (แสดง "หลุดนาน …") + tests backend/frontend
+- 4 (ปัดนาที) → `formatDurationExact` (ไม่ปัด: "2 นาที 30 วินาที") ใช้ใน hint และสรุปกฎของหน้า RulesPage; e2e flap-protection.spec.js แก้ข้อความตาม
+- 5 ("0 วินาที") → `format.js`: ถ้าวัดได้ 0 วินาที ตัดบรรทัดออก; test แก้จากที่เคย assert "0 วินาที"
+- 6 (ห้อง → ศูนย์) → Telegram ใช้ "ศูนย์:" (message + summary) + tests
+- UI 1 (แถว "ศูนย์ -" บนมือถือ) → `IncidentsPage`: เซลล์ศูนย์ของ gateway เป็น `hide-mobile`
+- UI 2 (-5 วินาที) → ค่าที่ไม่ผ่านการตรวจแสดง "-" ทั้งสรุปและ hint
+- UI 3 (เวลาหลุดล่าสุด) → `detail.lastReopenedAt` (service) ; หน้า detail มีช่อง "หลุดอีกครั้งล่าสุด <เวลา>" เมื่อ flaps > 0, หน้ารายการมี "หลุดอีกครั้ง N นาทีที่แล้ว" ใต้ "เปิดเมื่อ" (fallback ใช้ event reopened ล่าสุด)
+- UI 4 (สรุปกฎยาว) → "แจ้งเมื่อ gateway ออฟไลน์ต่อเนื่อง 2 นาที · หลุดซ้ำใน 10 นาที = เหตุการณ์เดิม · Telegram ≤1/10 นาที" (เหลือ 4 บรรทัดบนมือถือ จากเดิม 6)
+- ภาพ: `G:\ITSC\_runs\shots\t21-flap-protection` (70 PNG, seed เพิ่ม gateway แจ้งช่างที่กลับมาแล้ว) ตรวจ admin + staff 1280/390 แล้ว
+- docs/user-guide.md อัปเดต
+
+Checks: lint OK · npm test 582 + 754 + 25 passed · build OK · E2E 81 passed
