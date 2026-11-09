@@ -189,7 +189,10 @@ export function createFirmwareRoutes({ firmware }) {
   router.get('/firmware/:name', (req, res) => {
     const file = firmware.resolve(req.params.name);
     if (!file) return res.status(404).json({ error: 'not_found' });
-    res.type('application/octet-stream').sendFile(file, { maxAge: '1h' });
+    // dotfiles: 'allow' — the data dir may live under a dot-folder (preview: .pv/data); the name is one of two pinned names.
+    res.type('application/octet-stream').sendFile(file, { maxAge: '1h', dotfiles: 'allow' }, (err) => {
+      if (err && !res.headersSent) res.status(err.status === 404 ? 404 : 500).json({ error: err.status === 404 ? 'not_found' : 'internal_error' });
+    });
   });
   return router;
 }

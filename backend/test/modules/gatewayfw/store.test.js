@@ -70,3 +70,19 @@ test('fetchFirmware saves a file only when its checksum matches the pinned one',
   await expect(fetchFirmware({ dir, pinned, fetchFn: async () => ({ ok: false, status: 404 }), log() {} })).rejects.toThrow('404');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('resolve() returns an ABSOLUTE path even when the store dir is relative (res.sendFile rejects relative paths → 500)', () => {
+  const { factory, pinned } = fixture();
+  const dir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-fwstore-')); // same drive as cwd → a real relative path
+  fs.writeFileSync(path.join(dir, 'f.factory.bin'), factory);
+  const rel = path.relative(process.cwd(), dir); // like the real config: path.join('data', 'firmware')
+  expect(path.isAbsolute(rel)).toBe(false);
+  let file;
+  try {
+    file = createFirmwareStore({ dir: rel, pinned }).resolve('f.factory.bin');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  expect(file).not.toBeNull();
+  expect(path.isAbsolute(file)).toBe(true);
+});

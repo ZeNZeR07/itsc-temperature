@@ -27,6 +27,8 @@ export const PINNED_FIRMWARE = {
 // Files live in <DATA_DIR>/firmware (not in git: ~4.5 MB; fetched by `npm run fetch-firmware -w backend`). A file counts as available
 // only when its size and SHA-256 match the pinned values (checked once per file version, then cached).
 export function createFirmwareStore({ dir, pinned = PINNED_FIRMWARE }) {
+  // absolute: express res.sendFile() rejects a relative path (DATA_DIR defaults to the relative "data") with a 500
+  dir = path.resolve(dir);
   const byName = new Map(Object.entries(pinned.files).map(([kind, f]) => [f.name, { kind, ...f }]));
   const cache = new Map(); // path -> { sig, ok }
 

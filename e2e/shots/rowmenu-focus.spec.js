@@ -7,7 +7,8 @@ import { storageStateFor, BASE_URL } from '../support.js';
 //   npx playwright test -c e2e/screenshots.config.js rowmenu-focus
 // A mouse-opened menu must show no highlighted item; hover and keyboard focus use the same colour.
 const OUT = process.env.SHOTS_DIR ?? String.raw`G:\ITSC\_runs\shots\rowmenu-focus`;
-const bg = (loc) => loc.evaluate((el) => getComputedStyle(el).backgroundColor);
+// runs in the browser: reach getComputedStyle through the element's window (no browser globals in this Node file)
+const bg = (loc) => loc.evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).backgroundColor);
 
 for (const [page_, url] of [['sensors', '/admin/sensors'], ['centre', '/admin/rooms/1'], ['gateways', '/admin/gateways'], ['users', '/admin/users']]) {
   test(`rowmenu highlight ${page_}`, async ({ browser }) => {
