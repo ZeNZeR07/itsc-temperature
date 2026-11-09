@@ -61,7 +61,9 @@ export function offlineSeconds(incident, now = Date.now()) {
   const since = incident.detail?.offlineSince;
   const closed = incident.state === 'auto_resolved' || incident.state === 'resolved';
   // a technician_requested incident is never auto-closed, but the device may be back: detail.onlineAt ends the outage
-  const end = closed && incident.closed_at ? incident.closed_at : typeof incident.detail?.onlineAt === 'number' ? incident.detail.onlineAt : now;
+  // (also after a human closes it later — the device was already online then)
+  const onlineAt = incident.detail?.onlineAt;
+  const end = typeof onlineAt === 'number' ? onlineAt : closed && incident.closed_at ? incident.closed_at : now;
   if (typeof since === 'number') return Math.max(0, (end - since) / 1000);
   // opened before the outage start was recorded: the silence measured at opening + the time the incident has been open
   if (incident.trigger_value === null || incident.trigger_value === undefined) return null;

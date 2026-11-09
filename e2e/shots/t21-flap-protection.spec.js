@@ -40,7 +40,7 @@ function seed() {
   ids.sensor = inc('sensor_offline', 'sensor', 1, 'open', now - 6 * MIN, null, 200, { roomId: 1, offlineSince: now - 9 * MIN }, [[now - 6 * MIN, 'opened']]);
   // a gateway the technician was called for: it came back 4 min ago, the page must not keep counting
   const lab4 = gw('lab4', 'lab4');
-  inc('gateway_offline', 'gateway', lab4, 'technician_requested', now - 50 * MIN, null, 120, { topic: 'lab4', offlineSince: now - 52 * MIN, onlineAt: now - 4 * MIN }, [[now - 50 * MIN, 'opened'], [now - 45 * MIN, 'technician_requested']]);
+  ids.techBack = inc('gateway_offline', 'gateway', lab4, 'technician_requested', now - 50 * MIN, null, 120, { topic: 'lab4', offlineSince: now - 52 * MIN, onlineAt: now - 4 * MIN }, [[now - 50 * MIN, 'opened'], [now - 45 * MIN, 'technician_requested']]);
   for (let i = 0; i < 12; i += 1) {
     const g = gw(`lab_extra_${i}`, `Gateway ทดสอบ ${i + 1}`);
     inc('gateway_offline', 'gateway', g, 'auto_resolved', now - (60 + i * 7) * MIN, now - (55 + i * 7) * MIN, 125, { topic: `lab_extra_${i}`, offlineSince: now - (62 + i * 7) * MIN, flaps: i % 4 }, [[now - (60 + i * 7) * MIN, 'opened'], [now - (55 + i * 7) * MIN, 'auto_resolved']]);
@@ -94,6 +94,7 @@ for (const role of ['admin', 'staff']) {
         ['incident-gw-closed', `/incidents/${ids.closed}`],
         ['incident-gw-old', `/incidents/${ids.old}`],
         ['incident-sensor-offline', `/incidents/${ids.sensor}`],
+        ['incident-gw-tech-back', `/incidents/${ids.techBack}`],
         ['incident-temp', `/incidents/${ids.temp}`],
         ['rules', '/admin/rules'],
         ['gateways', '/admin/gateways'],

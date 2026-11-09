@@ -68,6 +68,10 @@ test('a technician_requested offline incident stops counting once the device is 
   expect(incidentValueText(inc, T0 + 99999999)).toBe('หลุดนาน 5 นาที');
   const still = { ...inc, detail: { offlineSince: T0 - 120000 } };
   expect(incidentValueText(still, T0 + 180000)).toBe('ออฟไลน์มาแล้ว 5 นาที');
+  // a human closes it hours after the device came back: the outage still ended at onlineAt, not at closed_at
+  const closedLater = { ...inc, state: 'resolved', closed_at: T0 + 3 * 3600000 };
+  expect(offlineSeconds(closedLater, T0 + 99999999)).toBe(300);
+  expect(incidentValueText(closedLater, T0 + 99999999)).toBe('หลุดนาน 5 นาที');
 });
 
 test('lastReopenedAt: detail.lastReopenedAt, else the newest "reopened" event, else null', () => {

@@ -42,3 +42,10 @@ Checks: lint OK · npm test 577 + 748 + 25 passed · build OK · E2E 81 passed �
 - docs/user-guide.md อัปเดต
 
 Checks: lint OK · npm test 582 + 754 + 25 passed · build OK · E2E 81 passed
+
+## ตรวจซ้ำ (Opus)
+- ตรวจ diff 7c48079 ทีละข้อ: ขาด (sensor chain) + ต้องแก้ 1–6 + UI 1–4 แก้ครบและมี test จริง (throttle นับ drop ทั้งช่วง, reopened ใช้ now, onlineAt, formatDurationExact, ไม่มี "0 วินาที", "ศูนย์:")
+- Opus แก้เพิ่ม: `lib/incidents.js offlineSeconds` — เหตุการณ์แจ้งช่างที่อุปกรณ์กลับมาแล้ว (onlineAt) แล้วคนกดปิดทีหลัง เคยนับถึง closed_at → ตอนนี้จบที่ onlineAt (+ test); shots spec เพิ่มหน้า detail ของ gateway แจ้งช่างที่กลับมาแล้ว
+- ภาพใหม่ (72 PNG, admin+staff, 1280/390): การ์ด gateway บนมือถือไม่มีแถว "ศูนย์ -", ค่าไม่ผ่านตรวจแสดง "-", "หลุดอีกครั้งล่าสุด" ในหน้า detail และใต้ เปิดเมื่อ ในรายการ, สรุปกฎสั้นลง, แจ้งช่างที่กลับมาแสดง "หลุดนาน 48 นาที" (ไม่นับต่อ)
+- Checks: lint OK · npm test 582 + 754 + 25 passed · build OK · E2E 81 passed · shots 5/5
+FINAL: OK
