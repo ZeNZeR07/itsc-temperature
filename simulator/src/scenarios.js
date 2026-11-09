@@ -1,6 +1,7 @@
+// Fake MACs (a4:c1:38 + 00:..): the 2nd was a4c138ea7953 until 9 Nov, which turned out to be a REAL sensor's MAC at ITSC.
 export const DEFAULT_SENSORS = [
   { mac: 'a4c1384167e1', label: 'MI_A4C1384167E1' },
-  { mac: 'a4c138ea7953', label: 'MI_A4C138EA7953' },
+  { mac: 'a4c138000202', label: 'MI_A4C138000202' },
   { mac: 'a4c138000003', label: 'MI_A4C138000003' },
 ];
 

@@ -5,7 +5,7 @@ import { SCENARIOS, DEFAULT_SENSORS } from '../src/scenarios.js';
 
 const states = [
   { mac: 'a4c1384167e1', label: 'MI_A4C1384167E1', temp: 24.7, humidity: 55.1, battery: 88, rssi: -71 },
-  { mac: 'a4c138ea7953', label: 'MI_A4C138EA7953', temp: 25.3, humidity: 50.2, battery: 76, rssi: -64 },
+  { mac: 'a4c138000202', label: 'MI_A4C138000202', temp: 25.3, humidity: 50.2, battery: 76, rssi: -64 },
   { mac: 'a4c138000003', label: 'MI_A4C138000003', temp: 22.1, humidity: 60, battery: 90, rssi: -80 },
 ];
 
@@ -28,7 +28,7 @@ test('Time is local ISO without Z; value keys match Tasmota format', () => {
 
 test('default sensors are the three from the plan', () => {
   expect(DEFAULT_SENSORS.map((s) => [s.mac, s.label])).toEqual([
-    ['a4c1384167e1', 'MI_A4C1384167E1'], ['a4c138ea7953', 'MI_A4C138EA7953'], ['a4c138000003', 'MI_A4C138000003']]);
+    ['a4c1384167e1', 'MI_A4C1384167E1'], ['a4c138000202', 'MI_A4C138000202'], ['a4c138000003', 'MI_A4C138000003']]);
 });
 
 test('normal stays within 23–25 °C', () => {
@@ -51,7 +51,7 @@ test('sensor_offline drops index 1 after minute 2', () => {
   expect(SCENARIOS.sensor_offline(2, DEFAULT_SENSORS)).toHaveLength(3);
   const after = SCENARIOS.sensor_offline(3, DEFAULT_SENSORS);
   expect(after).toHaveLength(2);
-  expect(after.map((s) => s.mac)).not.toContain('a4c138ea7953');
+  expect(after.map((s) => s.mac)).not.toContain('a4c138000202');
 });
 
 test('low_battery sets battery of index 0 to 15', () => {
