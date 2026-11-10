@@ -54,7 +54,7 @@ Checks: lint ✔ · npm test ✔ (621 + 797 + 25) · build ✔ · e2e 83/83 ✔
 - Opus แก้เพิ่ม (`fix(g1-reports-dashboard): final`): การ์ด 7 วันไม่มีข้อมูลยังพูดซ้ำ 2 บรรทัด → เหลือ "ไม่มีข้อมูล" บรรทัดเดียว (`WeekCard.jsx`)
 - Opus แก้เพิ่ม: แถว audit "แก้ไขเกณฑ์อุณหภูมิ" แสดง JSON ดิบ `from: {"temp_min":18,…,"coverage_min_pct":50}` → "เดิม: 18–26 °C, ข้อมูลขั้นต่ำ 50% · ใหม่: …" (`AuditPage.jsx formatDetail`) + มือถือ `break-all` ตัด "1|8" → `overflow-wrap:anywhere`
 - test: `auditDetail.test.js` (+1), `DashboardPage.test.jsx` (การ์ด 7 วันไม่มี note ซ้ำ); shot spec ใหม่ `e2e/shots/g1-recheck.spec.js` (ออฟไลน์จบ/ยังออฟไลน์, ชื่อแอร์, ช่องตั้งค่า error/บันทึก, แถว audit)
-- ภาพหลังแก้: `G:\ITSC\_runs\shots\g1-reports-dashboardinal\` (98 ไฟล์, admin/staff/viewer ×1280/390) — เปิดดูแล้ว
+- ภาพหลังแก้: `G:\ITSC\_runs\shots\g1-reports-dashboard\final\` (98 ไฟล์, admin/staff/viewer ×1280/390) — เปิดดูแล้ว
 - Checks: lint ✔ · npm test ✔ (621 + 798 + 25) · build ✔ · e2e 83/83 ✔
-- ไม่ได้ตรวจ: ข้อความ Telegram จริง (ตรวจแค่ unit test), CSV ไม่มีคอลัมน์ประเภท/สถานะเหตุการณ์จึงไม่เกี่ยว
+- ไม่ได้ตรวจ: ข้อความ Telegram จริง (ตรวจแค่ unit test), CSV มีแค่ค่าอ่าน ts/sensor/avg/min/max ไม่มีประเภท/สถานะเหตุการณ์ จึงไม่เกี่ยว (`reports/routes.js:18-23`)
 FINAL: OK
