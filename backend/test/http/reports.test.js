@@ -1,7 +1,7 @@
 import { test, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createFakeClock } from '../../src/core/clock.js';
-import { makeApp, seedUsers, loginCookie, addSensor, addRaw } from './helpers.js';
+import { makeApp, seedUsers, loginCookie, addSensor, addRaw, addMinute } from './helpers.js';
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3600_000;
@@ -70,6 +70,19 @@ test('summary.pdf: staff gets a PDF and an audit entry', async () => {
   const a = db.prepare("SELECT detail FROM audit_log WHERE action = 'reports.export'").all();
   expect(a).toHaveLength(1);
   expect(JSON.parse(a[0].detail).kind).toBe('summary.pdf');
+});
+
+test('summary.pdf: a few minutes of data in 30 days reads <1% coverage (ข้อมูลไม่พอ), never 0%', async () => {
+  for (let i = 1; i <= 3; i++) addMinute(db, s1, NOW - i * 60_000, 24.5);
+  const r = await request(app).get(pdfUrl(30)).set('Cookie', staff).buffer(true).parse(binary);
+  expect(r.status).toBe(200);
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await getDocument({ data: new Uint8Array(r.body), useSystemFonts: false }).promise;
+  let text = '';
+  for (let i = 1; i <= doc.numPages; i++) text += (await (await doc.getPage(i)).getTextContent()).items.map((it) => it.str).join('') + ' ';
+  expect(text).toContain('<1%');
+  expect(text).toContain('ข้อมูลไม่พอ');
+  expect(text).not.toMatch(/ครบ 0%/);
 });
 
 test('sensorIds outside the requested room are skipped', async () => {

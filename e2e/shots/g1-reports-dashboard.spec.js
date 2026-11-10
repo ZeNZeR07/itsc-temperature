@@ -23,6 +23,24 @@ const SCENARIOS = {
     week: (w) => ({ ...w, inRangePct7d: 100, coveragePct: 4.2, incomplete: true, coverageMinPct: 50 }),
     summary: (s) => ({ ...s, inRangePct24h: 100, coveragePct24h: 8, coverageMinPct: 50, enoughData: false }),
   },
+  // under 1% of the period: "ครบ <1%", never "ครบ 0%"
+  tinycoverage: {
+    week: (w) => ({ ...w, inRangePct7d: 100, coveragePct: 0.2, incomplete: true, coverageMinPct: 50 }),
+    summary: (s) => ({ ...s, inRangePct24h: 100, coveragePct24h: 0.3, coverageMinPct: 50, enoughData: false }),
+  },
+  // no readings in 7 days: one line, not three
+  nodata: {
+    week: (w) => ({ ...w, inRangePct7d: null, coveragePct: 0, incomplete: true, incidentsOpened: 0, incidentsStillOpen: 0, topAc: [] }),
+  },
+  // every sensor fine: green only without open incidents, yellow with them
+  okclear: {
+    latest: (list) => list.map((s) => ({ ...s, online: true, inRange: true, ts: Date.now() })),
+    summary: (s) => ({ ...s, openIncidents: 0 }),
+  },
+  okopen: {
+    latest: (list) => list.map((s) => ({ ...s, online: true, inRange: true, ts: Date.now() })),
+    summary: (s) => ({ ...s, openIncidents: 3 }),
+  },
 };
 
 async function fake(page, sc) {
@@ -69,6 +87,13 @@ test('g1 screenshots', async ({ browser }) => {
       await page.goto(`/incidents/${incidentId}`);
       await page.waitForLoadState('networkidle').catch(() => {});
       await snap('incident-detail');
+      if (role !== 'viewer') {
+        await page.goto('/admin/rules');
+        await page.waitForLoadState('networkidle').catch(() => {});
+        await expect(page.getByTestId('thresholds-card')).toBeVisible();
+        await snap('rules');
+        await page.getByTestId('thresholds-card').screenshot({ path: path.join(OUT, `${role}-${sz}-rules-thresholds-card.png`) });
+      }
       if (role === 'admin') {
         await page.goto('/admin/audit');
         await page.waitForLoadState('networkidle').catch(() => {});
@@ -77,7 +102,8 @@ test('g1 screenshots', async ({ browser }) => {
         const sel = page.getByLabel('การกระทำ');
         const labels = await sel.locator('option').allTextContents();
         fs.writeFileSync(path.join(OUT, `admin-${sz}-audit-options.txt`), labels.join('\n'), 'utf8');
-        expect(labels.some((l) => /\(\w+\.\w+/.test(l) && !/ลบ gateway|ลบไฟล์|อัปโหลดไฟล์/.test(l))).toBe(false);
+        expect(labels.some((l) => /[a-z]+\.[a-z_]+/.test(l))).toBe(false); // no English code in any visible label
+        expect(new Set(labels).size).toBe(labels.length); // no two options read the same
       }
       await ctx.close();
     }

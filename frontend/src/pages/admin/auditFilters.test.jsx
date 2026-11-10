@@ -20,7 +20,7 @@ beforeEach(() => {
     calls.push(url);
     if (url === '/api/audit/filters') {
       return res(200, {
-        actions: ['auth.login_success', 'floorplan.1.upload', 'rules.update', 'some.new_action'],
+        actions: ['auth.login_success', 'devices.gateway.delete', 'devices.gateway.retire', 'floorplan.1.upload', 'rules.update', 'some.new_action'],
         users: [{ id: 7, username: 'somchai', display_name: 'สมชาย' }],
       });
     }
@@ -142,6 +142,16 @@ test('every audit action code the backend writes has a Thai label', async () => 
   expect(codes.size).toBeGreaterThan(15);
   const missing = [...codes].filter((c) => !actionLabel(c));
   expect(missing).toEqual([]);
+});
+
+test('no two actions share a Thai label, so the dropdown never needs an English code to tell them apart', async () => {
+  render(<AuditPage />);
+  const sel = await ready();
+  const names = within(sel).getAllByRole('option').map((o) => o.textContent);
+  expect(new Set(names).size).toBe(names.length);
+  expect(within(sel).getByRole('option', { name: 'ลบ gateway' })).toHaveAttribute('title', 'devices.gateway.delete');
+  expect(within(sel).getByRole('option', { name: 'ลบ gateway (รายการเก่า)' })).toHaveAttribute('title', 'devices.gateway.retire');
+  expect(names.filter((n) => /devices\.gateway/.test(n))).toEqual([]);
 });
 
 test('an invalid date range clears the table instead of showing stale rows', async () => {

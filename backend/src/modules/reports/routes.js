@@ -32,6 +32,7 @@ const pdfQuery = z.object({ roomId: z.coerce.number().int().positive(), from: ms
   .refine((q) => q.to > q.from, 'invalid_range')
   .refine((q) => q.to - q.from <= MAX_PDF_RANGE_MS, 'range_too_large');
 const round1 = (v) => Math.round(v * 10) / 10;
+const round2 = (v) => Math.round(v * 100) / 100; // coverage keeps 2 decimals: 3 minutes of 7 days is 0.03%, not "0.0"
 
 export function createReportsRoutes({ readings, devices, audit, requireAuth, requireRole, db, settings, clock = { now: () => Date.now() }, timezone = 'Asia/Bangkok' }) {
   const router = Router();
@@ -78,7 +79,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
       if (s.deleted_at != null && !r.n) continue;
       const label = s.deleted_at != null ? `${s.name} (ลบแล้ว)` : s.name;
       perSensor.push({ sensorId: s.id, name: label, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: r.n ? round1((r.ok / r.n) * 100) : null,
-        coveragePct: end > from ? Math.min(100, round1((r.n / ((end - from) / 60_000)) * 100)) : 0 });
+        coveragePct: end > from ? Math.min(100, round2((r.n / ((end - from) / 60_000)) * 100)) : 0 });
       for (const d of qDaily.all({ id: s.id, from, to: end })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: label, avg: round1(d.avg), min: d.min, max: d.max });
     }
     daily.sort((a, b) => a.date.localeCompare(b.date) || a.sensorId - b.sensorId);

@@ -11,7 +11,11 @@ export function enoughCoverage(coveragePct, minPct = DEFAULT_COVERAGE_MIN_PCT) {
   return Number.isFinite(coveragePct) && coveragePct >= coverageMinPctOf(minPct);
 }
 
-const pctText = (v) => `${Math.round(Number.isFinite(v) ? v : 0)}%`;
+// '4%' / '<1%' (some data, but rounding it to 0% would read as "no data") / '0%' (none or unknown)
+export const coveragePctText = (v) => {
+  const x = Number.isFinite(v) ? v : 0;
+  return x > 0 && x < 1 ? '<1%' : `${Math.round(x)}%`;
+};
 
-export const coverageText = (coveragePct) => `ความครบถ้วนของข้อมูล ${pctText(coveragePct)}`;
-export const notEnoughDataText = (coveragePct) => `ข้อมูลไม่พอ (ครบ ${pctText(coveragePct)})`;
+export const coverageText = (coveragePct) => `ความครบถ้วนของข้อมูล ${coveragePctText(coveragePct)}`;
+export const notEnoughDataText = (coveragePct) => `ข้อมูลไม่พอ (ครบ ${coveragePctText(coveragePct)})`;

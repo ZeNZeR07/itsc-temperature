@@ -44,12 +44,17 @@ export function offlineSeconds(incident, now = Date.now()) {
   return incident.trigger_value + Math.max(0, (end - (incident.opened_at ?? end)) / 1000);
 }
 
+// The outage is over: the incident is closed, or the device is back (detail.onlineAt) while a technician was requested.
+export const isOfflineEnded = (incident) =>
+  incident.state === 'auto_resolved' || incident.state === 'resolved' || typeof incident.detail?.onlineAt === 'number';
+
 // What the "ค่า" cell / box shows for an incident: offline incidents say how long the target is (was) offline.
+// Still offline -> "ออฟไลน์มาแล้ว X"; ended -> "ออฟไลน์นาน X".
 export function incidentValueText(incident, now = Date.now()) {
   if (!isOfflineIncident(incident.type)) return formatTriggerValue(incident.type, incident.trigger_value);
   const sec = offlineSeconds(incident, now);
   if (sec === null || sec === undefined) return '-';
-  return offlineForText(sec) ?? '-';
+  return offlineForText(sec, { ended: isOfflineEnded(incident) }) ?? '-';
 }
 
 // How many times the target dropped again after its incident had auto-resolved (the incident was re-opened, not duplicated).

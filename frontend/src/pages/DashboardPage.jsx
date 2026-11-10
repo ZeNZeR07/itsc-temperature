@@ -30,6 +30,7 @@ const BAR_STYLE = {
   ok: 'border-green-600 bg-green-50 text-green-900',
   danger: 'border-red-600 bg-red-50 text-red-900',
   offline: 'border-slate-500 bg-slate-200 text-slate-800',
+  warning: 'border-amber-500 bg-amber-50 text-amber-900',
 };
 
 // One line for the whole centre, worst first. Which sensors are affected is shown once, by the cards below (problems on top).
@@ -228,7 +229,7 @@ export default function DashboardPage() {
   }
 
   const openIncidents = summary?.openIncidents ?? null;
-  const status = centreStatus(list);
+  const status = centreStatus(list, Date.now(), openIncidents);
 
   return (
     <div className="space-y-4">

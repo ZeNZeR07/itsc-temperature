@@ -37,7 +37,7 @@ const ACTION_LABEL = {
   'devices.gateway.remote.mqtt_password_applied': 'gateway ต่อกลับด้วยรหัส MQTT ใหม่แล้ว — ระบบเปลี่ยนรหัสบน broker',
   'devices.gateway.remote.mqtt_password_cancel': 'ยกเลิกการเปลี่ยนรหัสผ่าน MQTT ของ gateway',
   'settings.gateway_install': 'จำชื่อ Wi-Fi/ที่อยู่ MQTT สำหรับติดตั้ง gateway',
-  'devices.gateway.retire': 'ลบ gateway', // older entries (before “ลบ gateway” replaced “เลิกใช้”)
+  'devices.gateway.retire': 'ลบ gateway (รายการเก่า)', // older entries (before “ลบ gateway” replaced “เลิกใช้”)
   'devices.gateway.restore': 'นำ gateway กลับมาใช้ (เดิม)',
   'devices.gateway.revive': 'gateway ส่งข้อมูลอีก — กลับมาใช้อัตโนมัติ (เดิม)',
   'system.backup': 'สั่ง Backup ตอนนี้',
@@ -71,13 +71,9 @@ export function actionLabel(action) {
   return null;
 }
 
-// Thai label first; the English code only when a label alone would be ambiguous (two codes share it) or does not exist.
-const actionOptionLabel = (code, codes = []) => {
-  const label = actionLabel(code);
-  if (!label) return code;
-  const shared = codes.some((c) => c !== code && actionLabel(c) === label);
-  return shared ? `${label} (${code})` : label;
-};
+// Thai label only (every known code has its own label, see auditFilters.test); the code is the option's tooltip, and the visible
+// text only for a code that has no label yet.
+const actionOptionLabel = (code) => actionLabel(code) ?? code;
 
 const detailValue = (v) => {
   if (Array.isArray(v)) return v.length ? v.join(', ') : '—'; // an empty list (e.g. no incidents closed) is not a blank
@@ -189,7 +185,7 @@ export default function AuditPage() {
             <select value={action} onChange={(e) => setAction(e.target.value)} className={inputClass}>
               <option value="">ทั้งหมด</option>
               {actionCodes.map((c) => (
-                <option key={c} value={c}>{actionOptionLabel(c, actionCodes)}</option>
+                <option key={c} value={c} title={c}>{actionOptionLabel(c)}</option>
               ))}
             </select>
           </Field>

@@ -37,7 +37,8 @@ test('gateway offline message: how long, "Gateway: name (topic)", no room line, 
 test('recovered says how long the outage lasted; reminder counts up to now; reopened is marked', () => {
   const rec = formatIncidentMessage(GW_INC({ closed_at: OPENED + 60000 }), { name: 'lab', topic: 'lab' }, 'recovered', OPTS);
   expect(rec).toContain('🟢 กลับสู่ปกติ: Gateway ออฟไลน์');
-  expect(rec).toContain('กลับมาออนไลน์หลังหลุด 3 นาที');
+  expect(rec).toContain('ออฟไลน์นาน 3 นาที');
+  expect(rec).not.toContain('ออฟไลน์มาแล้ว');
   const rem = formatIncidentMessage(GW_INC(), { name: 'lab', topic: 'lab' }, 'reminder', { ...OPTS, now: OPENED + 28 * 60000 });
   expect(rem).toContain('ออฟไลน์มาแล้ว 30 นาที');
   const re = formatIncidentMessage(GW_INC({ detail: { topic: 'lab', flaps: 2, offlineSince: OPENED - 130000 }, trigger_value: 130 }), { name: 'lab', topic: 'lab' }, 'reopened', OPTS);
@@ -191,7 +192,7 @@ test('an incident opened before t21 (no offlineSince) still gets a sensible dura
   const old = GW_INC({ trigger_value: 0, detail: { topic: 'lab' } });
   const t = { name: 'lab', topic: 'lab' };
   expect(formatIncidentMessage(old, t, 'reminder', { ...OPTS, now: OPENED + 600000 })).toContain('ออฟไลน์มาแล้ว 10 นาที');
-  expect(formatIncidentMessage({ ...old, closed_at: OPENED + 300000 }, t, 'recovered', OPTS)).toContain('กลับมาออนไลน์หลังหลุด 5 นาที');
+  expect(formatIncidentMessage({ ...old, closed_at: OPENED + 300000 }, t, 'recovered', OPTS)).toContain('ออฟไลน์นาน 5 นาที');
   // nothing measurable (grace 0 / pre-t21): the line is left out instead of "0 วินาที"
   expect(formatIncidentMessage(old, t, 'opened', OPTS)).not.toMatch(/ออฟไลน์มาแล้ว|0 วินาที|ค่า:/);
 });

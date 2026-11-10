@@ -202,7 +202,7 @@ test('GET /api/settings/public is public', async () => {
   const { app } = makeApp();
   const res = await request(app).get('/api/settings/public');
   expect(res.status).toBe(200);
-  expect(res.body).toEqual({ temp_min: 18, temp_max: 26 });
+  expect(res.body).toEqual({ temp_min: 18, temp_max: 26, coverage_min_pct: 50 });
 });
 
 test('GET /api/health', async () => {

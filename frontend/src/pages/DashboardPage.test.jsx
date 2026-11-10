@@ -149,8 +149,20 @@ test('sensor cards are ordered out-of-range, offline, then normal; normal shows 
   expect(within(normal).getByText(/อ่านล่าสุด/)).toBeInTheDocument();
 });
 
+test('every sensor fine but incidents still open: yellow "เหตุการณ์ยังไม่ปิด", never a green ศูนย์ปกติ next to a red KPI', async () => {
+  sensors = sensors.map((s) => ({ ...s, online: true, inRange: true }));
+  summary = { ...summary, openIncidents: 3 };
+  render(<DashboardPage />);
+  const bar = await screen.findByTestId('status-bar');
+  expect(bar).toHaveTextContent('เหตุการณ์ยังไม่ปิด 3 รายการ');
+  expect(bar.textContent).not.toContain('ศูนย์ปกติ');
+  expect(bar).toHaveAttribute('data-tone', 'warning');
+  expect(within(bar).getByRole('link', { name: 'เหตุการณ์' })).toHaveAttribute('href', '/incidents?state=active');
+});
+
 test('all normal shows a green all-clear message', async () => {
   sensors = sensors.map((s) => ({ ...s, online: true, inRange: true }));
+  summary = { ...summary, openIncidents: 0 };
   render(<DashboardPage />);
   const bar = await screen.findByTestId('status-bar');
   expect(bar).toHaveTextContent('ศูนย์ปกติ');
@@ -213,7 +225,10 @@ test('week card: incomplete data shows a note; no data shows ไม่มีข�
   const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
   await within(card).findByText('ไม่มี');
   expect(within(card).getAllByText('ไม่มีข้อมูล').length).toBeGreaterThan(0);
-  expect(within(card).getByRole('note')).toHaveTextContent('ข้อมูลไม่ครบ');
+  // one line says it: not three (ไม่มีข้อมูล + ความครบถ้วน 0% + ข้อมูลไม่ครบ all meaning the same)
+  expect(within(card).getByRole('note')).toHaveTextContent('ยังไม่มีข้อมูลใน 7 วันล่าสุด');
+  expect(card.textContent).not.toContain('ความครบถ้วน');
+  expect(card.textContent).not.toContain('ข้อมูลไม่ครบ');
   expect(card.textContent).not.toContain('0.0%');
   expect(within(card).queryByRole('link')).not.toBeInTheDocument();
 });
@@ -234,7 +249,7 @@ test('week card: coverage below 50% shows ข้อมูลไม่พอ as t
   render(<DashboardPage />);
   const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
   expect(await within(card).findByText('ข้อมูลไม่พอ (ครบ 4%)')).toBeInTheDocument();
-  expect(card).toHaveTextContent('ความครบถ้วนของข้อมูล 4%');
+  expect(card.textContent).not.toContain('ความครบถ้วนของข้อมูล'); // the coverage is already in the main line: shown once
   const small = within(card).getByText('ในเกณฑ์ 100.0%');
   expect(small.className).toContain('text-xs');
   expect(within(card).queryByText('100.0%')).not.toBeInTheDocument(); // never the big figure
@@ -255,7 +270,18 @@ test('24 h pie: low coverage replaces the chart with ข้อมูลไม่
   const section = (await screen.findByRole('heading', { name: /สัดส่วนเวลาที่อยู่ในเกณฑ์/ })).closest('section');
   expect(await within(section).findByText('ข้อมูลไม่พอ (ครบ 8%)')).toBeInTheDocument();
   expect(within(section).getByText('ในเกณฑ์ 100.0%')).toBeInTheDocument();
-  expect(section).toHaveTextContent('ความครบถ้วนของข้อมูล 8%');
+  expect(section.textContent).not.toContain('ความครบถ้วนของข้อมูล'); // shown once, in the main line
+});
+
+test('24 h pie / week card: data under 1% reads ครบ <1%, not 0%', async () => {
+  summary = { ...summary, inRangePct24h: 100, coveragePct24h: 0.3, coverageMinPct: 50, enoughData: false };
+  week = { ...week, inRangePct7d: 100, coveragePct: 0.2, incomplete: true, coverageMinPct: 50 };
+  render(<DashboardPage />);
+  const section = (await screen.findByRole('heading', { name: /สัดส่วนเวลาที่อยู่ในเกณฑ์/ })).closest('section');
+  expect(await within(section).findByText('ข้อมูลไม่พอ (ครบ <1%)')).toBeInTheDocument();
+  const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
+  expect(await within(card).findByText('ข้อมูลไม่พอ (ครบ <1%)')).toBeInTheDocument();
+  expect(document.body.textContent).not.toContain('ครบ 0%');
 });
 
 test('week card: zero incidents shows 0 ครั้ง without the "ปิดครบแล้ว" line', async () => {

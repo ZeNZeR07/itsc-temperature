@@ -11,7 +11,7 @@ function repo() {
 test('setMany writes all keys', () => {
   const s = repo();
   s.setMany({ temp_min: 20, temp_max: 25 });
-  expect(s.getPublic()).toEqual({ temp_min: 20, temp_max: 25 });
+  expect(s.getPublic()).toEqual({ temp_min: 20, temp_max: 25, coverage_min_pct: 50 });
 });
 
 test('setMany is atomic: if one key fails nothing is written', () => {

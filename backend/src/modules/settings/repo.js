@@ -27,7 +27,7 @@ export function createSettingsRepo(db) {
       setStmt.run(key, JSON.stringify(value));
     },
     getPublic() {
-      return { temp_min: get('temp_min'), temp_max: get('temp_max') };
+      return { temp_min: get('temp_min'), temp_max: get('temp_max'), coverage_min_pct: get('coverage_min_pct') };
     },
   };
 }

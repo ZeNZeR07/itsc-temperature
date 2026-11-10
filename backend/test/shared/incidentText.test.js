@@ -28,6 +28,8 @@ test('formatDurationTh rounds to whole minutes without producing "60 นาท�
 });
 
 test('offlineForText has one wording', () => {
-  expect(offlineForText(240)).toBe('ออฟไลน์มาแล้ว 4 นาที');
+  expect(offlineForText(240)).toBe('ออฟไลน์มาแล้ว 4 นาที'); // still offline
+  expect(offlineForText(240, { ended: true })).toBe('ออฟไลน์นาน 4 นาที'); // back online / closed
+  expect(offlineForText(null, { ended: true })).toBeNull();
   expect(offlineForText(null)).toBeNull();
 });

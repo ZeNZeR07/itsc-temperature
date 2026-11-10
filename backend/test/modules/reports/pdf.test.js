@@ -46,9 +46,18 @@ test('PDF shows data coverage next to the in-range figure; low coverage says ข
   expect(full).not.toContain('ข้อมูลไม่พอ');
   const low = { ...input, perSensor: [{ ...input.perSensor[0], inRangePct: 100, coveragePct: 4.2 }], coverageMinPct: 50 };
   const { text } = await extractText(await buildSummaryPdf(low));
-  expect(text).toContain('ข้อมูลไม่พอ (ครบ 4%)');
-  expect(text).toContain('ความครบถ้วนของข้อมูล');
+  expect(text).toContain('ข้อมูลไม่พอ');
+  expect(text).toContain('ความครบถ้วนของข้อมูล'); // the column header: the coverage is printed once, in its own column
+  expect(text).toContain('4%');
+  expect(text).not.toMatch(/ครบ 4%/); // ... not repeated inside the in-range cell
   expect(text).toMatch(/ในเกณฑ์ 100\.0%/); // the in-range figure stays, small
+});
+
+test('data under 1% of the period prints <1%, not 0%', async () => {
+  const low = { ...input, perSensor: [{ ...input.perSensor[0], inRangePct: 100, coveragePct: 0.3 }], coverageMinPct: 50 };
+  const { text } = await extractText(await buildSummaryPdf(low));
+  expect(text).toContain('<1%');
+  expect(text).not.toMatch(/ครบ 0%/);
 });
 
 test('the threshold comes from the caller (coverageMinPct)', async () => {

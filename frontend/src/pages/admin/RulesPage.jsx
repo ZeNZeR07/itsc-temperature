@@ -9,6 +9,7 @@ import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
 import Field from '../../components/Field.jsx';
+import { DEFAULT_COVERAGE_MIN_PCT } from '../../../../shared/coverage.js';
 import { toast } from '../../components/Toast.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 
@@ -255,8 +256,10 @@ function RuleCard({ rule, settings }) {
 // Mirrors backend settings/routes.js (TEMP_BOUNDS): 0–50 °C, max at least 1 °C above min.
 const TEMP_BOUNDS = { min: 0, max: 50, minGap: 1 };
 
-function checkThresholds(minV, maxV) {
+function checkThresholds(minV, maxV, covV) {
   const e = {};
+  if (!num(String(covV).trim())) e.coverage_min_pct = 'กรุณากรอกตัวเลข';
+  else if (Number(covV) < 0 || Number(covV) > 100) e.coverage_min_pct = 'ต้องอยู่ระหว่าง 0 ถึง 100';
   for (const [k, v] of [['temp_min', minV], ['temp_max', maxV]]) {
     const s = String(v).trim();
     if (!num(s)) e[k] = 'กรุณากรอกตัวเลข';
@@ -274,29 +277,32 @@ function ThresholdsCard({ settings, onSaved }) {
   const canEdit = useCanEdit();
   const [minV, setMinV] = useState('');
   const [maxV, setMaxV] = useState('');
+  const [covV, setCovV] = useState('');
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const loaded = settings?.temp_min != null && settings?.temp_max != null;
   const savedMin = loaded ? String(settings.temp_min) : '';
   const savedMax = loaded ? String(settings.temp_max) : '';
+  const savedCov = loaded ? String(settings.coverage_min_pct ?? DEFAULT_COVERAGE_MIN_PCT) : '';
   // (re)load the inputs whenever the saved range changes (first load, or after a successful save)
   useEffect(() => {
     setMinV(savedMin);
     setMaxV(savedMax);
-  }, [savedMin, savedMax]);
-  const dirty = loaded && (minV !== savedMin || maxV !== savedMax);
+    setCovV(savedCov);
+  }, [savedMin, savedMax, savedCov]);
+  const dirty = loaded && (minV !== savedMin || maxV !== savedMax || covV !== savedCov);
 
   async function save(e) {
     e.preventDefault();
     setError(null);
-    const errs = checkThresholds(minV, maxV);
+    const errs = checkThresholds(minV, maxV, covV);
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
     try {
-      const out = await apiFetch('/api/settings/thresholds', { method: 'PUT', body: { temp_min: Number(minV), temp_max: Number(maxV) } });
-      onSaved({ temp_min: out.temp_min, temp_max: out.temp_max });
+      const out = await apiFetch('/api/settings/thresholds', { method: 'PUT', body: { temp_min: Number(minV), temp_max: Number(maxV), coverage_min_pct: Number(covV) } });
+      onSaved({ temp_min: out.temp_min, temp_max: out.temp_max, coverage_min_pct: out.coverage_min_pct });
       toast('บันทึกเกณฑ์อุณหภูมิแล้ว');
     } catch (err) {
       setError(errorMessage(err));
@@ -322,6 +328,9 @@ function ThresholdsCard({ settings, onSaved }) {
         </Field>
         <Field label="อุณหภูมิสูงสุด (°C)" hint={`สูงกว่านี้ถือว่าร้อนเกินไป (0–${TEMP_BOUNDS.max} °C และห่างจากค่าต่ำสุดอย่างน้อย ${TEMP_BOUNDS.minGap} °C)`} error={errors.temp_max} className="max-w-[14rem]">
           <input type="number" step="any" disabled={!canEdit || !loaded} value={maxV} onChange={(e) => setMaxV(e.target.value)} className={field} />
+        </Field>
+        <Field label="ข้อมูลขั้นต่ำก่อนแสดง % ในเกณฑ์ (%)" hint="ถ้าได้รับข้อมูลน้อยกว่านี้ของช่วงเวลา แดชบอร์ดและรายงาน PDF จะแสดง “ข้อมูลไม่พอ” แทนตัวเลข % (0–100)" error={errors.coverage_min_pct} className="max-w-[18rem]">
+          <input type="number" step="any" disabled={!canEdit || !loaded} value={covV} onChange={(e) => setCovV(e.target.value)} className={field} />
         </Field>
       </div>
       {canEdit && (

@@ -17,13 +17,13 @@ const RULES = [
 
 beforeEach(() => {
   calls.length = 0;
-  putResponse = res(200, { temp_min: 20, temp_max: 27.5 });
+  putResponse = res(200, { temp_min: 20, temp_max: 27.5, coverage_min_pct: 50 });
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method, body: init.body ? JSON.parse(init.body) : undefined });
     const key = `${method} ${url}`;
     if (key === 'GET /api/rules') return res(200, { rules: RULES });
-    if (key === 'GET /api/settings/public') return res(200, { temp_min: 18, temp_max: 26 });
+    if (key === 'GET /api/settings/public') return res(200, { temp_min: 18, temp_max: 26, coverage_min_pct: 50 });
     if (key === 'PUT /api/settings/thresholds') return putResponse;
     return res(200, {});
   }));
@@ -32,6 +32,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const MIN = 'อุณหภูมิต่ำสุด (°C)';
 const MAX = 'อุณหภูมิสูงสุด (°C)';
+const COV = 'ข้อมูลขั้นต่ำก่อนแสดง % ในเกณฑ์ (%)';
 const SAVE = 'บันทึกเกณฑ์อุณหภูมิ';
 const puts = () => calls.filter((c) => c.method === 'PUT' && c.url === '/api/settings/thresholds');
 
@@ -60,7 +61,7 @@ test('saving the thresholds PUTs numbers, toasts, and the rule summary uses the 
   await user.type(max, '27.5');
   await user.click(within(c).getByRole('button', { name: SAVE }));
   await waitFor(() => expect(puts()).toHaveLength(1));
-  expect(puts()[0].body).toEqual({ temp_min: 20, temp_max: 27.5 });
+  expect(puts()[0].body).toEqual({ temp_min: 20, temp_max: 27.5, coverage_min_pct: 50 });
   expect(await screen.findByText('บันทึกเกณฑ์อุณหภูมิแล้ว')).toBeInTheDocument();
   const rule = screen.getByText('อุณหภูมินอกเกณฑ์').closest('[data-testid="rule-card"]');
   await waitFor(() => expect(within(rule).getByTestId('rule-summary')).toHaveTextContent('ต่ำกว่า 20.0 °C หรือสูงกว่า 27.5 °C'));
@@ -88,6 +89,36 @@ test('thresholds are validated before sending (min < max with 1 °C gap, bounds,
 
   await user.clear(max); // empty
   await user.click(save);
+  expect(await within(c).findByText('กรุณากรอกตัวเลข')).toBeInTheDocument();
+  expect(puts()).toHaveLength(0);
+});
+
+test('the minimum data coverage field shows the saved value (default 50) and is sent on save', async () => {
+  const user = userEvent.setup();
+  putResponse = res(200, { temp_min: 18, temp_max: 26, coverage_min_pct: 70 });
+  render(<RulesPage />);
+  const c = await card();
+  const cov = within(c).getByLabelText(COV);
+  expect(cov).toHaveValue(50);
+  await user.clear(cov);
+  await user.type(cov, '70');
+  await user.click(within(c).getByRole('button', { name: SAVE }));
+  await waitFor(() => expect(puts()).toHaveLength(1));
+  expect(puts()[0].body).toEqual({ temp_min: 18, temp_max: 26, coverage_min_pct: 70 });
+  await waitFor(() => expect(within(c).getByLabelText(COV)).toHaveValue(70));
+});
+
+test('the minimum data coverage must be a number from 0 to 100', async () => {
+  const user = userEvent.setup();
+  render(<RulesPage />);
+  const c = await card();
+  const cov = within(c).getByLabelText(COV);
+  await user.clear(cov);
+  await user.type(cov, '101');
+  await user.click(within(c).getByRole('button', { name: SAVE }));
+  expect(await within(c).findByText('ต้องอยู่ระหว่าง 0 ถึง 100')).toBeInTheDocument();
+  await user.clear(cov);
+  await user.click(within(c).getByRole('button', { name: SAVE }));
   expect(await within(c).findByText('กรุณากรอกตัวเลข')).toBeInTheDocument();
   expect(puts()).toHaveLength(0);
 });

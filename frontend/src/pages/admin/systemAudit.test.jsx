@@ -107,7 +107,7 @@ test('AuditPage translates known actions to Thai', async () => {
   });
   render(<AuditPage />);
   expect(await screen.findByText('เข้าสู่ระบบไม่สำเร็จ')).toBeInTheDocument();
-  expect(screen.getByTitle('auth.login_failed')).toBeInTheDocument();
+  expect(within(screen.getByRole('table')).getByTitle('auth.login_failed')).toBeInTheDocument();
   expect(screen.getByText('ระบบ')).toBeInTheDocument();
 });
 
@@ -332,7 +332,7 @@ test('AuditPage: the action code is a tooltip when there is a Thai label (not re
   render(<AuditPage />);
   expect(await screen.findByText('เข้าสู่ระบบ')).toBeInTheDocument();
   expect(screen.queryByText('auth.login_success')).not.toBeInTheDocument();
-  expect(screen.getByTitle('auth.login_success')).toBeInTheDocument();
+  expect(within(screen.getByRole('table')).getByTitle('auth.login_success')).toBeInTheDocument();
   expect(screen.getByText('e2e_admin')).toBeInTheDocument();
   expect(screen.queryByText('e2e_admin (e2e_admin)')).not.toBeInTheDocument();
   expect(screen.getByText('some.unknown_action')).toBeInTheDocument(); // no label → the code is all there is

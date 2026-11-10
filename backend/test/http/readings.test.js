@@ -197,7 +197,7 @@ test('week: enoughData follows coverage_min_pct (default 50, from settings)', as
   const low = (await get('/api/dashboard/week?roomId=1')).body;
   expect(low).toMatchObject({ coverageMinPct: 50, enoughData: false });
   expect(low.inRangePct7d).toBe(100); // still reported, the UI decides what is shown big
-  db.prepare("INSERT INTO settings(key, value) VALUES ('coverage_min_pct', '0')").run();
+  db.prepare("INSERT INTO settings(key, value) VALUES ('coverage_min_pct', '0') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
   expect((await get('/api/dashboard/week?roomId=1')).body).toMatchObject({ coverageMinPct: 0, enoughData: true });
 });
 

@@ -23,7 +23,10 @@ export default function WeekCard({ week, roomId, error = false }) {
           <div>
             <p className="text-sm text-slate-500">เวลาที่อยู่ในเกณฑ์</p>
             {week.inRangePct7d == null ? (
-              <p className="text-xl font-semibold text-slate-800">{NO_DATA}</p>
+              <>
+                <p className="text-xl font-semibold text-slate-800">{NO_DATA}</p>
+                <p role="note" className="text-xs text-amber-800 mt-0.5">ยังไม่มีข้อมูลใน 7 วันล่าสุด</p>
+              </>
             ) : enough ? (
               <p className="text-xl font-semibold text-slate-800">{formatPercent(week.inRangePct7d, 1)}</p>
             ) : (
@@ -32,13 +35,10 @@ export default function WeekCard({ week, roomId, error = false }) {
                 <span className="text-xs text-slate-500">{`ในเกณฑ์ ${formatPercent(week.inRangePct7d, 1)}`}</span>
               </p>
             )}
-            <p className="text-xs text-slate-500 mt-0.5">{coverageText(week.coveragePct)}</p>
-            {week.incomplete && (enough || week.inRangePct7d == null) && (
-              <p role="note" className="text-xs text-amber-800 mt-0.5">
-                {week.inRangePct7d == null
-                  ? 'ข้อมูลไม่ครบ — ยังไม่มีข้อมูลใน 7 วันล่าสุด'
-                  : 'ข้อมูลไม่ครบ — ตัวเลขนี้คิดเฉพาะช่วงที่ได้รับข้อมูล'}
-              </p>
+            {/* the coverage appears once: inside "ข้อมูลไม่พอ (ครบ N%)" when too low, as its own line otherwise */}
+            {enough && week.inRangePct7d != null && <p className="text-xs text-slate-500 mt-0.5">{coverageText(week.coveragePct)}</p>}
+            {enough && week.inRangePct7d != null && week.incomplete && (
+              <p role="note" className="text-xs text-amber-800 mt-0.5">ข้อมูลไม่ครบ — ตัวเลขนี้คิดเฉพาะช่วงที่ได้รับข้อมูล</p>
             )}
           </div>
           <div>

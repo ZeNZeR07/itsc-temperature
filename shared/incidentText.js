@@ -48,8 +48,11 @@ export function formatDurationTh(sec) {
   return h ? `${days} วัน ${h} ชม.` : `${days} วัน`;
 }
 
-// 'ออฟไลน์มาแล้ว 6 วัน 8 ชม.' — the only wording for "how long has / had the target been offline", on every surface.
-export const offlineForText = (sec) => {
+// The only wording for "how long has / had the target been offline", on every surface, in two forms:
+//   still offline -> 'ออฟไลน์มาแล้ว 6 วัน 8 ชม.'     back online / closed -> 'ออฟไลน์นาน 5 นาที'
+// ("มาแล้ว" reads as "and still is", so it is never used for an outage that has ended).
+export const offlineForText = (sec, { ended = false } = {}) => {
   const d = formatDurationTh(sec);
-  return d === null ? null : `ออฟไลน์มาแล้ว ${d}`;
+  if (d === null) return null;
+  return ended ? `ออฟไลน์นาน ${d}` : `ออฟไลน์มาแล้ว ${d}`;
 };

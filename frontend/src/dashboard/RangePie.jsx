@@ -11,7 +11,6 @@ export default function RangePie({ pct, incomplete = false, coveragePct = null, 
       <div data-testid="range-not-enough">
         <p className="text-lg font-semibold text-amber-800">{notEnoughDataText(coveragePct)}</p>
         <p className="text-xs text-slate-500 mt-0.5">{`ในเกณฑ์ ${formatPercent(pct, 1)}`}</p>
-        <p className="text-xs text-slate-500">{coverageText(coveragePct)}</p>
       </div>
     );
   }

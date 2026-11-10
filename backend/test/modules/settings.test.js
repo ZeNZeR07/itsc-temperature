@@ -9,7 +9,7 @@ function repo() {
 }
 
 test('getPublic returns thresholds from seeded db', () => {
-  expect(repo().getPublic()).toEqual({ temp_min: 18, temp_max: 26 });
+  expect(repo().getPublic()).toEqual({ temp_min: 18, temp_max: 26, coverage_min_pct: 50 });
 });
 
 test('set then get round-trips JSON values', () => {

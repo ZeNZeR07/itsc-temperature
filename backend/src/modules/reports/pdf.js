@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { zonedParts } from '../../core/time.js';
 import { typeTitle, stateLabel } from '../../../../shared/incidentText.js';
-import { coverageMinPctOf, enoughCoverage, notEnoughDataText } from '../../../../shared/coverage.js';
+import { coverageMinPctOf, coveragePctText, enoughCoverage } from '../../../../shared/coverage.js';
 
 const require = createRequire(import.meta.url);
 const pdfmake = require('pdfmake');
@@ -33,13 +33,13 @@ function table(headers, rows, widths) {
 }
 
 const pctText = (v) => (v == null ? '-' : `${num(v)}%`);
-// "% ในเกณฑ์" cell: with enough data the figure; otherwise "ข้อมูลไม่พอ (ครบ 4%)" as the main text and the figure small beside it.
+// "% ในเกณฑ์" cell: with enough data the figure; otherwise "ข้อมูลไม่พอ" as the main text and the figure small beside it.
+// The coverage itself has its own column right next to it, so it is not repeated here.
 function inRangeCell(s, minPct) {
   if (enoughCoverage(s.coveragePct, minPct) && s.inRangePct != null) return pctText(s.inRangePct);
   const note = s.inRangePct == null ? [] : [{ text: `  ในเกณฑ์ ${pctText(s.inRangePct)}`, fontSize: 8, color: '#666666' }];
-  return { text: [{ text: notEnoughDataText(s.coveragePct), bold: true }, ...note] };
+  return { text: [{ text: 'ข้อมูลไม่พอ', bold: true }, ...note] };
 }
-const coverageCell = (v) => `${Math.round(Number.isFinite(v) ? v : 0)}%`;
 
 export async function buildSummaryPdf({ room, from, to, tempMin, tempMax, perSensor, daily, incidents, generatedBy, timezone, coverageMinPct, now = Date.now() }) {
   const minPct = coverageMinPctOf(coverageMinPct);
@@ -56,7 +56,7 @@ export async function buildSummaryPdf({ room, from, to, tempMin, tempMax, perSen
 
       { text: 'สรุปต่อเซนเซอร์', fontSize: 13, bold: true },
       table(['เซนเซอร์', 'เฉลี่ย (°C)', 'ต่ำสุด (°C)', 'สูงสุด (°C)', '% ในเกณฑ์', 'ความครบถ้วนของข้อมูล'],
-        perSensor.map((s) => [s.name, num(s.avg), num(s.min), num(s.max), inRangeCell(s, minPct), coverageCell(s.coveragePct)]),
+        perSensor.map((s) => [s.name, num(s.avg), num(s.min), num(s.max), inRangeCell(s, minPct), coveragePctText(s.coveragePct)]),
         ['*', 'auto', 'auto', 'auto', 'auto', 'auto']),
       ...(anyLow ? [{ text: `ข้อมูลไม่พอ = ได้รับข้อมูลน้อยกว่า ${minPct}% ของช่วงรายงาน ตัวเลข % ในเกณฑ์จึงไม่ใช่ตัวแทนของทั้งช่วง`, fontSize: 9, color: '#555555', margin: [0, -8, 0, 12] }] : []),
 

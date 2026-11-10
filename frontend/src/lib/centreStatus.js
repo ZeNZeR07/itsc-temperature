@@ -10,12 +10,18 @@ function staleText(ageMs) {
 
 // One sentence for the top of the overview (worst first), e.g. "ศูนย์ปกติ" / "1 เซนเซอร์นอกเกณฑ์ · 1 เซนเซอร์ออฟไลน์" /
 // "ทุกเซนเซอร์ออฟไลน์ · ข้อมูลเก่า 6 วัน". `sensors` = /api/readings/latest rows. Returns null when the centre has no sensors.
-export function centreStatus(sensors, now = Date.now()) {
+// `openIncidents` = open + แจ้งช่างแล้ว in the centre: with every sensor fine but incidents still open the bar must not say
+// "ศูนย์ปกติ" (yellow, counted); null = not loaded yet (no premature all-clear); undefined = ignore incidents.
+export function centreStatus(sensors, now = Date.now(), openIncidents = undefined) {
   const list = sensors ?? [];
-  if (list.length === 0) return null;
+  const incidentsBar = { tone: 'warning', text: `เหตุการณ์ยังไม่ปิด ${openIncidents} รายการ`, problems: true };
+  if (list.length === 0) return openIncidents > 0 ? incidentsBar : null;
   const out = list.filter((s) => sensorStatus(s) === 'out').length;
   const offline = list.filter((s) => sensorStatus(s) === 'offline');
-  if (out === 0 && offline.length === 0) return { tone: 'ok', text: 'ศูนย์ปกติ', problems: false };
+  if (out === 0 && offline.length === 0) {
+    if (openIncidents > 0) return incidentsBar;
+    return openIncidents === null ? null : { tone: 'ok', text: 'ศูนย์ปกติ', problems: false };
+  }
   const parts = [];
   if (out > 0) parts.push(`${out} เซนเซอร์นอกเกณฑ์`);
   if (offline.length > 0) {

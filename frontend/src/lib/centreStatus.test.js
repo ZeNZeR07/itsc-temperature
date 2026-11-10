@@ -13,6 +13,18 @@ test('everything fine → ศูนย์ปกติ (ok)', () => {
   expect(centreStatus([s({}), s({ sensorId: 2 })], NOW)).toMatchObject({ tone: 'ok', text: 'ศูนย์ปกติ', problems: false });
 });
 
+test('open incidents: never "ศูนย์ปกติ" while some are still open (yellow, counted)', () => {
+  const fine = [s({}), s({ sensorId: 2 })];
+  expect(centreStatus(fine, NOW, 3)).toMatchObject({ tone: 'warning', text: 'เหตุการณ์ยังไม่ปิด 3 รายการ', problems: true });
+  expect(centreStatus(fine, NOW, 0)).toMatchObject({ tone: 'ok', text: 'ศูนย์ปกติ' });
+  // incidents not loaded yet: say nothing rather than a premature all-clear
+  expect(centreStatus(fine, NOW, null)).toBeNull();
+  // a sensor problem already says it; the incident count is the KPI card's job
+  expect(centreStatus([s({ inRange: false })], NOW, 3)).toMatchObject({ tone: 'danger', text: '1 เซนเซอร์นอกเกณฑ์' });
+  // no sensors but open incidents (e.g. an offline gateway)
+  expect(centreStatus([], NOW, 2)).toMatchObject({ tone: 'warning', text: 'เหตุการณ์ยังไม่ปิด 2 รายการ' });
+});
+
 test('worst first: out of range, then offline', () => {
   const list = [s({}), s({ sensorId: 2, inRange: false }), s({ sensorId: 3, online: false })];
   expect(centreStatus(list, NOW)).toMatchObject({ tone: 'danger', text: '1 เซนเซอร์นอกเกณฑ์ · 1 เซนเซอร์ออฟไลน์', problems: true });
