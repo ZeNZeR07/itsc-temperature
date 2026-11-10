@@ -1,34 +1,8 @@
-import { formatDuration, formatEstimate, formatTemp } from './format.js';
+import { formatEstimate, formatTemp } from './format.js';
+import { offlineForText } from '../../../shared/incidentText.js';
 
-export const TYPE_TITLE = {
-  temp_out_of_range: 'อุณหภูมินอกเกณฑ์',
-  sensor_offline: 'เซนเซอร์หยุดส่งข้อมูล',
-  gateway_offline: 'Gateway ออฟไลน์',
-  low_battery: 'แบตเตอรี่เซนเซอร์ต่ำ',
-  ac_zone_hotter: 'โซนแอร์ร้อนกว่าโซนอื่น',
-  ac_baseline_dev: 'โซนแอร์ผิดจากค่าปกติ',
-  ac_slow_cooldown: 'ห้องเย็นช้าหลังเปิดแอร์',
-};
-
-export const STATE_LABEL = {
-  open: 'เปิดอยู่',
-  technician_requested: 'แจ้งช่างแล้ว',
-  auto_resolved: 'กลับปกติเอง',
-  resolved: 'ซ่อมแล้ว',
-};
-
-export const ACTION_LABEL = {
-  opened: 'เปิดเหตุการณ์',
-  reopened: 'หลุดอีกครั้ง',
-  reminder: 'แจ้งเตือนซ้ำ',
-  auto_resolved: 'กลับสู่ปกติ (ระบบปิดอัตโนมัติ)',
-  technician_requested: 'แจ้งช่าง',
-  resolved: 'ซ่อมแล้ว',
-  note: 'หมายเหตุ',
-};
-
-export const typeTitle = (t) => TYPE_TITLE[t] ?? t;
-export const stateLabel = (s) => STATE_LABEL[s] ?? s;
+// Type / state / action wording lives in shared/incidentText.js (also used by Telegram and the PDF report).
+export { TYPE_TITLE, STATE_LABEL, ACTION_LABEL, typeTitle, stateLabel, actionLabel } from '../../../shared/incidentText.js';
 
 const STATE_TONE = { open: 'danger', technician_requested: 'warning', auto_resolved: 'ok', resolved: 'ok' };
 export const stateTone = (s) => STATE_TONE[s] ?? 'neutral';
@@ -41,7 +15,7 @@ export function formatTriggerValue(type, v) {
   switch (type) {
     case 'sensor_offline':
     case 'gateway_offline':
-      return `ออฟไลน์มาแล้ว ${formatDuration(v)}`;
+      return offlineForText(v) ?? '-';
     case 'low_battery':
       return `${Math.round(v)}%`;
     case 'ac_zone_hotter':
@@ -75,8 +49,7 @@ export function incidentValueText(incident, now = Date.now()) {
   if (!isOfflineIncident(incident.type)) return formatTriggerValue(incident.type, incident.trigger_value);
   const sec = offlineSeconds(incident, now);
   if (sec === null || sec === undefined) return '-';
-  const closed = incident.state === 'auto_resolved' || incident.state === 'resolved' || typeof incident.detail?.onlineAt === 'number';
-  return `${closed ? 'หลุดนาน' : 'ออฟไลน์มาแล้ว'} ${formatDuration(sec)}`;
+  return offlineForText(sec) ?? '-';
 }
 
 // How many times the target dropped again after its incident had auto-resolved (the incident was re-opened, not duplicated).

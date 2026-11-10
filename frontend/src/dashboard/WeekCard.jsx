@@ -53,7 +53,7 @@ export default function WeekCard({ week, roomId, error = false }) {
               <ol className="mt-1 space-y-0.5">
                 {week.topAc.map((a) => (
                   <li key={a.acId} className="text-sm">
-                    <span className="font-medium">{a.code}</span> — {a.count} ครั้ง
+                    <span className="font-medium">{a.name && a.name !== a.code ? `${a.name} (${a.code})` : a.code}</span> — {a.count} ครั้ง
                   </li>
                 ))}
               </ol>

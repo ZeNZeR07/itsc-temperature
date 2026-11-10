@@ -1,14 +1,6 @@
-const ICONS = { opened: '🔴', reopened: '🔴', reminder: '🔁', recovered: '🟢' };
+import { typeTitle, formatDurationTh } from '../../../../shared/incidentText.js';
 
-const TITLES = {
-  temp_out_of_range: 'อุณหภูมินอกเกณฑ์',
-  sensor_offline: 'เซนเซอร์หยุดส่งข้อมูล',
-  gateway_offline: 'Gateway ออฟไลน์',
-  low_battery: 'แบตเตอรี่เซนเซอร์ต่ำ',
-  ac_zone_hotter: 'โซนแอร์ร้อนกว่าโซนอื่น',
-  ac_baseline_dev: 'โซนแอร์ผิดจากค่าปกติ',
-  ac_slow_cooldown: 'ห้องเย็นช้าหลังเปิดแอร์',
-};
+const ICONS = { opened: '🔴', reopened: '🔴', reminder: '🔁', recovered: '🟢' };
 
 const TARGET_LABELS = { sensor: 'เซนเซอร์', gateway: 'Gateway', ac: 'แอร์', ac_zone: 'โซนแอร์' };
 
@@ -41,21 +33,10 @@ function estimateLine(incident) {
   return `ค่าประมาณ: ~${Number(v).toFixed(1)} °C (จากเซนเซอร์ใกล้เคียง)`;
 }
 
-export function incidentTitle(type) {
-  return TITLES[type] ?? type;
-}
+export const incidentTitle = typeTitle;
 
-// Human Thai duration ("45 วินาที", "3 นาที", "1 ชั่วโมง 5 นาที") — same wording as the web UI (frontend lib/format.js).
-export function formatThaiDuration(sec) {
-  if (sec === null || sec === undefined || Number.isNaN(sec)) return null;
-  const s = Math.max(0, Math.round(sec));
-  if (s < 60) return `${s} วินาที`;
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} นาที`;
-  const h = Math.floor(m / 60);
-  const rest = m % 60;
-  return rest ? `${h} ชั่วโมง ${rest} นาที` : `${h} ชั่วโมง`;
-}
+// Human Thai duration ("45 วินาที", "3 นาที", "3 ชม. 5 นาที", "6 วัน 8 ชม.") — same wording as the web UI and the PDF report.
+export const formatThaiDuration = formatDurationTh;
 
 export const isOfflineRule = (type) => type === 'gateway_offline' || type === 'sensor_offline';
 

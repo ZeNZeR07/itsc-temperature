@@ -30,7 +30,7 @@ export function createReadingsRepo({ db, settings, clock }) {
       FROM incidents i WHERE i.opened_at >= @from AND i.opened_at <= @to AND (@room IS NULL OR (
         (i.target_kind = 'sensor' AND i.target_id IN (SELECT id FROM sensors WHERE room_id = @room))
         OR (i.target_kind IN ('ac','ac_zone') AND i.target_id IN (SELECT id FROM ac_units WHERE room_id = @room))))`),
-    weekTopAc: db.prepare(`SELECT a.id AS acId, a.code AS code, COUNT(*) AS count
+    weekTopAc: db.prepare(`SELECT a.id AS acId, a.code AS code, a.name AS name, COUNT(*) AS count
       FROM incidents i JOIN ac_units a ON a.id = i.target_id
       WHERE i.target_kind IN ('ac','ac_zone') AND i.opened_at >= @from AND i.opened_at <= @to AND (@room IS NULL OR a.room_id = @room)
       GROUP BY a.id ORDER BY count DESC, a.code, a.id LIMIT 3`),

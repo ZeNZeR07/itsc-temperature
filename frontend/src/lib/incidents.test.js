@@ -47,10 +47,10 @@ test('offline incidents say how long the target is / was offline (from detail.of
   expect(offlineSeconds(active, T0 + 60000)).toBe(180);
   expect(incidentValueText(active, T0 + 60000)).toBe('ออฟไลน์มาแล้ว 3 นาที');
   const closed = { ...active, state: 'auto_resolved', closed_at: T0 + 240000 };
-  expect(incidentValueText(closed, T0 + 99999999)).toBe('หลุดนาน 6 นาที'); // 120 s before opening + 240 s after
+  expect(incidentValueText(closed, T0 + 99999999)).toBe('ออฟไลน์มาแล้ว 6 นาที'); // 120 s before opening + 240 s after
   const old = { type: 'sensor_offline', state: 'open', trigger_value: 240, opened_at: 1000, detail: {} }; // opened before t21: measured value + time open
   expect(incidentValueText(old, 1000 + 120000)).toBe('ออฟไลน์มาแล้ว 6 นาที');
-  expect(incidentValueText({ ...old, trigger_value: 0, state: 'auto_resolved', closed_at: 1000 + 300000 }, 1)).toBe('หลุดนาน 5 นาที');
+  expect(incidentValueText({ ...old, trigger_value: 0, state: 'auto_resolved', closed_at: 1000 + 300000 }, 1)).toBe('ออฟไลน์มาแล้ว 5 นาที');
   expect(incidentValueText({ type: 'gateway_offline', state: 'open', trigger_value: null, detail: null }, 1)).toBe('-');
   expect(incidentValueText({ type: 'temp_out_of_range', state: 'open', trigger_value: 27.44 }, 1)).toBe('27.4 °C');
 });
@@ -65,13 +65,13 @@ test('a technician_requested offline incident stops counting once the device is 
   const T0 = 1_000_000_000;
   const inc = { type: 'gateway_offline', state: 'technician_requested', opened_at: T0, closed_at: null, trigger_value: 120, detail: { offlineSince: T0 - 120000, onlineAt: T0 + 180000 } };
   expect(offlineSeconds(inc, T0 + 99999999)).toBe(300); // 120 s before opening + 180 s after, not days
-  expect(incidentValueText(inc, T0 + 99999999)).toBe('หลุดนาน 5 นาที');
+  expect(incidentValueText(inc, T0 + 99999999)).toBe('ออฟไลน์มาแล้ว 5 นาที');
   const still = { ...inc, detail: { offlineSince: T0 - 120000 } };
   expect(incidentValueText(still, T0 + 180000)).toBe('ออฟไลน์มาแล้ว 5 นาที');
   // a human closes it hours after the device came back: the outage still ended at onlineAt, not at closed_at
   const closedLater = { ...inc, state: 'resolved', closed_at: T0 + 3 * 3600000 };
   expect(offlineSeconds(closedLater, T0 + 99999999)).toBe(300);
-  expect(incidentValueText(closedLater, T0 + 99999999)).toBe('หลุดนาน 5 นาที');
+  expect(incidentValueText(closedLater, T0 + 99999999)).toBe('ออฟไลน์มาแล้ว 5 นาที');
 });
 
 test('lastReopenedAt: detail.lastReopenedAt, else the newest "reopened" event, else null', () => {

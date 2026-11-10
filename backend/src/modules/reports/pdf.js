@@ -2,6 +2,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { zonedParts } from '../../core/time.js';
+import { typeTitle, stateLabel } from '../../../../shared/incidentText.js';
 
 const require = createRequire(import.meta.url);
 const pdfmake = require('pdfmake');
@@ -23,7 +24,6 @@ const thDateTime = (ms, tz) => { const p = zonedParts(ms, tz); return `${thDate(
 const num = (v) => (v == null ? '-' : Number(v).toFixed(1));
 const isoToTh = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${Number(y) + 543}`; };
 
-const STATE_TH = { open: 'เปิดอยู่', technician_requested: 'แจ้งช่างแล้ว', auto_resolved: 'หายเอง', resolved: 'ซ่อมแล้ว' };
 
 function table(headers, rows, widths) {
   const head = headers.map((h) => ({ text: h, bold: true, fillColor: '#eeeeee' }));
@@ -54,7 +54,7 @@ export async function buildSummaryPdf({ room, from, to, tempMin, tempMax, perSen
 
       { text: 'เหตุการณ์ในช่วงนี้', fontSize: 13, bold: true },
       table(['#', 'ประเภท', 'เป้าหมาย', 'สถานะ', 'เกิดเมื่อ', 'ปิดเมื่อ'],
-        incidents.map((i) => [String(i.id), i.type, i.target ?? '-', STATE_TH[i.state] ?? i.state,
+        incidents.map((i) => [String(i.id), typeTitle(i.type), i.target ?? '-', stateLabel(i.state),
           thDateTime(i.opened_at, timezone), i.closed_at ? thDateTime(i.closed_at, timezone) : '-']),
         ['auto', 'auto', '*', 'auto', 'auto', 'auto']),
     ],

@@ -37,3 +37,17 @@ test('renders with empty tables', async () => {
   const buf = await buildSummaryPdf({ ...input, perSensor: [], daily: [], incidents: [] });
   expect(buf.subarray(0, 4).toString()).toBe('%PDF');
 });
+
+test('incident table uses the Thai type and state labels, never raw codes', async () => {
+  const incidents = [
+    { id: 7, type: 'temp_out_of_range', target: 'เซนเซอร์ 1', state: 'open', opened_at: Date.UTC(2026, 9, 2), closed_at: null },
+    { id: 8, type: 'sensor_offline', target: 'เซนเซอร์ 2', state: 'auto_resolved', opened_at: Date.UTC(2026, 9, 3), closed_at: Date.UTC(2026, 9, 4) },
+  ];
+  const { text } = await extractText(await buildSummaryPdf({ ...input, incidents }));
+  expect(text).toContain('อุณหภูมินอกเกณฑ์');
+  expect(text).toContain('เซนเซอร์หยุดส่งข้อมูล');
+  expect(text).toContain('กลับปกติเอง');
+  expect(text).not.toContain('sensor_offline');
+  expect(text).not.toContain('temp_out_of_range');
+  expect(text).not.toContain('หายเอง');
+});

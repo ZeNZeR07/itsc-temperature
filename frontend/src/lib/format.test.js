@@ -52,7 +52,8 @@ test('formatDurationExact keeps the seconds (rule thresholds must not be rounded
 test('formatDuration turns seconds into Thai minutes/hours', () => {
   expect(formatDuration(45)).toBe('45 วินาที');
   expect(formatDuration(180)).toBe('3 นาที');
-  expect(formatDuration(5400)).toBe('1 ชั่วโมง 30 นาที');
+  expect(formatDuration(5400)).toBe('1 ชม. 30 นาที');
+  expect(formatDuration((152 * 60 + 42) * 60)).toBe('6 วัน 8 ชม.');
   expect(formatDuration(null)).toBe('ไม่มีข้อมูล');
 });
 

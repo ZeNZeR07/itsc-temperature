@@ -1,3 +1,5 @@
+import { formatDurationTh } from '../../../shared/incidentText.js';
+
 const TZ = 'Asia/Bangkok';
 export const NO_DATA = 'ไม่มีข้อมูล';
 
@@ -80,16 +82,9 @@ export function formatAgo(ms, now = Date.now()) {
   return `${Math.floor(h / 24)} วันที่แล้ว`;
 }
 
-// Seconds → '3 นาที' / '1 ชั่วโมง 30 นาที'.
+// Seconds → '4 นาที' / '3 ชม. 5 นาที' / '6 วัน 8 ชม.' (shared wording: shared/incidentText.js, also used by Telegram + PDF).
 export function formatDuration(sec) {
-  if (missing(sec)) return NO_DATA;
-  const s = Math.round(sec);
-  if (s < 60) return `${s} วินาที`;
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} นาที`;
-  const h = Math.floor(m / 60);
-  const rest = m % 60;
-  return rest ? `${h} ชั่วโมง ${rest} นาที` : `${h} ชั่วโมง`;
+  return formatDurationTh(sec) ?? NO_DATA;
 }
 
 // Like formatDuration but never rounds: '2 นาที 30 วินาที', '1 ชั่วโมง 30 นาที 30 วินาที'. For rule thresholds the admin typed.

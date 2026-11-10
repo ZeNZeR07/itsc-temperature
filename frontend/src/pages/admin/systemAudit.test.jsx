@@ -321,7 +321,7 @@ test('AuditPage names the backup actions in Thai', async () => {
   }));
   render(<AuditPage />);
   expect(await screen.findByText('สั่ง Backup ตอนนี้')).toBeInTheDocument();
-  expect(screen.getByText('สั่ง Backup ตอนนี้ — ไม่สำเร็จ')).toBeInTheDocument();
+  expect(within(screen.getByRole('table')).getByText('สั่ง Backup ตอนนี้ — ไม่สำเร็จ')).toBeInTheDocument();
 });
 
 test('AuditPage: the action code is a tooltip when there is a Thai label (not repeated under every row), and the user is not repeated when the display name equals the username', async () => {

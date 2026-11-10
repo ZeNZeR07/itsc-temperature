@@ -71,9 +71,12 @@ export function actionLabel(action) {
   return null;
 }
 
-const actionOptionLabel = (code) => {
+// Thai label first; the English code only when a label alone would be ambiguous (two codes share it) or does not exist.
+const actionOptionLabel = (code, codes = []) => {
   const label = actionLabel(code);
-  return label ? `${label} (${code})` : code;
+  if (!label) return code;
+  const shared = codes.some((c) => c !== code && actionLabel(c) === label);
+  return shared ? `${label} (${code})` : label;
 };
 
 const detailValue = (v) => {
@@ -186,7 +189,7 @@ export default function AuditPage() {
             <select value={action} onChange={(e) => setAction(e.target.value)} className={inputClass}>
               <option value="">ทั้งหมด</option>
               {actionCodes.map((c) => (
-                <option key={c} value={c}>{actionOptionLabel(c)}</option>
+                <option key={c} value={c}>{actionOptionLabel(c, actionCodes)}</option>
               ))}
             </select>
           </Field>

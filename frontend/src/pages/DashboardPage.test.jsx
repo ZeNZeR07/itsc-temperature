@@ -35,7 +35,7 @@ let rooms;
 beforeEach(() => {
   rooms = [{ id: 1, name: 'ITSC Corner Co-Working' }];
   summary = { avgTemp: 24.5, onlineSensors: 2, totalSensors: 3, inRangePct24h: 90, openIncidents: 1, lastUpdate: NOW, tempMin: 18, tempMax: 26 };
-  week = { from: NOW - 7 * 86400000, to: NOW, inRangePct7d: 91.5, coveragePct: 99, incomplete: false, incidentsOpened: 5, incidentsStillOpen: 2, topAc: [{ acId: 2, code: 'AC-2', count: 3 }, { acId: 1, code: 'AC-1', count: 1 }] };
+  week = { from: NOW - 7 * 86400000, to: NOW, inRangePct7d: 91.5, coveragePct: 99, incomplete: false, incidentsOpened: 5, incidentsStillOpen: 2, topAc: [{ acId: 2, code: 'AC-2', name: 'แอร์หน้าห้อง', count: 3 }, { acId: 1, code: 'AC-1', name: null, count: 1 }] };
   sensors = [
     { sensorId: 1, name: 'โต๊ะกลาง', roomId: 1, state: 'active', x_m: 6, y_m: 3, ts: NOW, temp: 27.0, humidity: 50, battery: 88, rssi: -70, online: true, inRange: false },
     { sensorId: 2, name: 'ประตู', roomId: 1, state: 'active', x_m: 12, y_m: 3, ts: NOW, temp: 24.0, humidity: 50, battery: 80, rssi: -70, online: true, inRange: true },
@@ -163,7 +163,8 @@ test('week card: 7-day in-range %, incident counts linking to the incidents page
   const link = within(card).getByRole('link', { name: /5/ });
   expect(link.getAttribute('href')).toBe(`/incidents?roomId=1&from=${NOW - 7 * 86400000}`);
   expect(card).toHaveTextContent('ยังไม่ปิด 2');
-  expect(card).toHaveTextContent('AC-2');
+  expect(card).toHaveTextContent('แอร์หน้าห้อง (AC-2)'); // the name first, the code in brackets
+  expect(card).not.toHaveTextContent('null');
   expect(card).toHaveTextContent('3 ครั้ง');
   expect(card).toHaveTextContent('AC-1');
   // AC values never show a confidence

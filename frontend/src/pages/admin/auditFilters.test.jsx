@@ -41,7 +41,9 @@ test('action dropdown lists known actions in Thai (unknown ones as raw codes) an
   render(<AuditPage />);
   const sel = await ready();
   expect(within(sel).getByRole('option', { name: 'ทั้งหมด' })).toBeInTheDocument();
-  expect(within(sel).getByRole('option', { name: 'เข้าสู่ระบบ (auth.login_success)' })).toBeInTheDocument();
+  expect(within(sel).getByRole('option', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument();
+  // the English code is only a tooltip, never part of the visible label
+  expect(within(sel).queryByRole('option', { name: /auth\.login_success/ })).not.toBeInTheDocument();
   expect(within(sel).getByRole('option', { name: /อัปโหลดไฟล์ผังห้อง/ })).toBeInTheDocument();
   expect(within(sel).getByRole('option', { name: /some\.new_action/ })).toBeInTheDocument();
   await user.selectOptions(sel, 'rules.update');

@@ -266,3 +266,9 @@ test('sensor chain: a sensor that keeps reporting every 30 s never opens an inci
   expect(c.notifier.queue.pendingCount()).toBe(0);
   c.stop();
 });
+
+test('long outages read "6 วัน 8 ชม." in Telegram messages (same wording as the web UI)', () => {
+  const sec = (152 * 60 + 42) * 60;
+  const inc = { id: 9, type: 'sensor_offline', target_kind: 'sensor', target_id: 1, trigger_value: sec, opened_at: OPENED, detail: {} };
+  expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC' }, 'opened', OPTS)).toContain('ออฟไลน์มาแล้ว 6 วัน 8 ชม.');
+});

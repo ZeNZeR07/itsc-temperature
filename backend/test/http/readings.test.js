@@ -160,6 +160,7 @@ test('week: 7-day in-range %, incomplete note, incidents and top AC', async () =
   ins.run('ac_zone_hotter', 'ac_zone', 4, 'resolved', NOW - 5 * DAY);
   ins.run('temp_out_of_range', 'sensor', s1, 'open', NOW - 9 * DAY); // too old
   ins.run('gateway_offline', 'gateway', 1, 'open', NOW - 1 * DAY); // no room
+  db.prepare("UPDATE ac_units SET name = 'แอร์หน้าห้อง' WHERE id = 2").run();
   const r = await get('/api/dashboard/week?roomId=1');
   expect(r.body.inRangePct7d).toBeCloseTo(75, 2);
   expect(r.body.incomplete).toBe(true); // 4 minutes out of 2 sensors * 7 days
@@ -167,9 +168,9 @@ test('week: 7-day in-range %, incomplete note, incidents and top AC', async () =
   expect(r.body.incidentsOpened).toBe(9);
   expect(r.body.incidentsStillOpen).toBe(2);
   expect(r.body.topAc).toEqual([
-    { acId: 2, code: 'AC-2', count: 3 },
-    { acId: 4, code: 'AC-4', count: 2 },
-    { acId: 1, code: 'AC-1', count: 1 },
+    { acId: 2, code: 'AC-2', name: 'แอร์หน้าห้อง', count: 3 },
+    { acId: 4, code: 'AC-4', name: 'แอร์ 4', count: 2 },
+    { acId: 1, code: 'AC-1', name: 'แอร์ 1', count: 1 },
   ]);
   // never expose a confidence for AC values
   expect(JSON.stringify(r.body)).not.toMatch(/confidence/i);
@@ -182,6 +183,7 @@ test('week: full coverage is not flagged incomplete; thresholds come from settin
   db.prepare("UPDATE sensors SET state = 'disabled' WHERE id = ?").run(s2);
   const ins = db.prepare('INSERT INTO readings_1m(ts_min, sensor_id, avg, min, max, avg_humidity, samples) VALUES (?, ?, ?, ?, ?, 50, 1)');
   db.transaction(() => { for (let i = 0; i < 7 * 24 * 60; i++) ins.run(NOW - (i + 1) * MIN, s1, i % 4 === 0 ? 30 : 24, 24, 24); })();
+  db.prepare("UPDATE ac_units SET name = 'แอร์หน้าห้อง' WHERE id = 2").run();
   const r = await get('/api/dashboard/week?roomId=1');
   expect(r.body.inRangePct7d).toBeCloseTo(75, 2);
   expect(r.body.coveragePct).toBe(100);

@@ -531,7 +531,7 @@ test('t21 list: offline value in Thai minutes, flap count under it', async () =>
   render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
   const table = await screen.findByRole('table');
   await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(3));
-  expect(within(table).getByText(/หลุดนาน 3 นาที/)).toBeInTheDocument();
+  expect(within(table).getByText(/ออฟไลน์มาแล้ว 3 นาที/)).toBeInTheDocument();
   expect(within(table).getByText('หลุดซ้ำ 2 ครั้ง')).toBeInTheDocument();
 });
 
