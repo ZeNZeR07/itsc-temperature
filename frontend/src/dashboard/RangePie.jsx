@@ -1,9 +1,20 @@
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { formatPercent } from '../lib/format.js';
+import { coverageText, enoughCoverage, notEnoughDataText } from '../../../shared/coverage.js';
 
 // incomplete: some sensors are offline, so the % only covers the time data actually arrived.
-export default function RangePie({ pct, incomplete = false }) {
+// coveragePct (share of the 24 h that has data) below the minimum: no chart — "ข้อมูลไม่พอ (ครบ 8%)" with the in-range % small.
+export default function RangePie({ pct, incomplete = false, coveragePct = null, minPct }) {
   if (pct == null) return <p className="text-slate-500">ยังไม่มีข้อมูลใน 24 ชั่วโมงล่าสุด</p>;
+  if (coveragePct != null && !enoughCoverage(coveragePct, minPct)) {
+    return (
+      <div data-testid="range-not-enough">
+        <p className="text-lg font-semibold text-amber-800">{notEnoughDataText(coveragePct)}</p>
+        <p className="text-xs text-slate-500 mt-0.5">{`ในเกณฑ์ ${formatPercent(pct, 1)}`}</p>
+        <p className="text-xs text-slate-500">{coverageText(coveragePct)}</p>
+      </div>
+    );
+  }
   const data = [
     { name: 'ในเกณฑ์', value: pct },
     { name: 'นอกเกณฑ์', value: Math.max(0, 100 - pct) },
@@ -20,6 +31,7 @@ export default function RangePie({ pct, incomplete = false }) {
         </PieChart>
       </ResponsiveContainer>
       <p className="text-center text-sm text-slate-600">ในเกณฑ์ {formatPercent(pct, 1)}</p>
+      {coveragePct != null && <p className="text-center text-xs text-slate-500">{coverageText(coveragePct)}</p>}
       {incomplete && (
         <p role="note" className="text-center text-xs text-amber-800 mt-1">ข้อมูลไม่ครบ — มีเซนเซอร์ออฟไลน์ ตัวเลขนี้คิดเฉพาะช่วงที่ได้รับข้อมูล</p>
       )}

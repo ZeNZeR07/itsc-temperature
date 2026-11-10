@@ -187,9 +187,39 @@ test('week card: partial data keeps the percentage but warns', async () => {
   render(<DashboardPage />);
   const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
   expect(await within(card).findByText('91.5%')).toBeInTheDocument();
-  expect(within(card).getByRole('note')).toHaveTextContent('60%');
+  expect(within(card).getByRole('note')).toHaveTextContent('ข้อมูลไม่ครบ');
+  expect(card).toHaveTextContent('ความครบถ้วนของข้อมูล 60%'); // the coverage is always shown
   // the reason is not asserted: a newly installed sensor looks the same as an offline one
   expect(within(card).getByRole('note').textContent).not.toMatch(/ออฟไลน์/);
+});
+
+test('week card: coverage below 50% shows ข้อมูลไม่พอ as the main text and the in-range % only small', async () => {
+  week = { ...week, inRangePct7d: 100, coveragePct: 4.2, incomplete: true, coverageMinPct: 50 };
+  render(<DashboardPage />);
+  const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
+  expect(await within(card).findByText('ข้อมูลไม่พอ (ครบ 4%)')).toBeInTheDocument();
+  expect(card).toHaveTextContent('ความครบถ้วนของข้อมูล 4%');
+  const small = within(card).getByText('ในเกณฑ์ 100.0%');
+  expect(small.className).toContain('text-xs');
+  expect(within(card).queryByText('100.0%')).not.toBeInTheDocument(); // never the big figure
+});
+
+test('week card: the threshold comes from the server (coverageMinPct), the figure shows once coverage reaches it', async () => {
+  week = { ...week, inRangePct7d: 80, coveragePct: 40, incomplete: true, coverageMinPct: 30 };
+  render(<DashboardPage />);
+  const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
+  expect(await within(card).findByText('80.0%')).toBeInTheDocument();
+  expect(card.textContent).not.toContain('ข้อมูลไม่พอ');
+  expect(card).toHaveTextContent('ความครบถ้วนของข้อมูล 40%');
+});
+
+test('24 h pie: low coverage replaces the chart with ข้อมูลไม่พอ (ครบ N%)', async () => {
+  summary = { ...summary, inRangePct24h: 100, coveragePct24h: 8, coverageMinPct: 50, enoughData: false };
+  render(<DashboardPage />);
+  const section = (await screen.findByRole('heading', { name: /สัดส่วนเวลาที่อยู่ในเกณฑ์/ })).closest('section');
+  expect(await within(section).findByText('ข้อมูลไม่พอ (ครบ 8%)')).toBeInTheDocument();
+  expect(within(section).getByText('ในเกณฑ์ 100.0%')).toBeInTheDocument();
+  expect(section).toHaveTextContent('ความครบถ้วนของข้อมูล 8%');
 });
 
 test('week card: zero incidents shows 0 ครั้ง without the "ปิดครบแล้ว" line', async () => {

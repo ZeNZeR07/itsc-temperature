@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { zonedParts } from '../../core/time.js';
 import { typeTitle, stateLabel } from '../../../../shared/incidentText.js';
+import { coverageMinPctOf, enoughCoverage, notEnoughDataText } from '../../../../shared/coverage.js';
 
 const require = createRequire(import.meta.url);
 const pdfmake = require('pdfmake');
@@ -31,7 +32,18 @@ function table(headers, rows, widths) {
   return { table: { headerRows: 1, widths, body: [head, ...body] }, layout: 'lightHorizontalLines', margin: [0, 4, 0, 12] };
 }
 
-export async function buildSummaryPdf({ room, from, to, tempMin, tempMax, perSensor, daily, incidents, generatedBy, timezone, now = Date.now() }) {
+const pctText = (v) => (v == null ? '-' : `${num(v)}%`);
+// "% ในเกณฑ์" cell: with enough data the figure; otherwise "ข้อมูลไม่พอ (ครบ 4%)" as the main text and the figure small beside it.
+function inRangeCell(s, minPct) {
+  if (enoughCoverage(s.coveragePct, minPct) && s.inRangePct != null) return pctText(s.inRangePct);
+  const note = s.inRangePct == null ? [] : [{ text: `  ในเกณฑ์ ${pctText(s.inRangePct)}`, fontSize: 8, color: '#666666' }];
+  return { text: [{ text: notEnoughDataText(s.coveragePct), bold: true }, ...note] };
+}
+const coverageCell = (v) => `${Math.round(Number.isFinite(v) ? v : 0)}%`;
+
+export async function buildSummaryPdf({ room, from, to, tempMin, tempMax, perSensor, daily, incidents, generatedBy, timezone, coverageMinPct, now = Date.now() }) {
+  const minPct = coverageMinPctOf(coverageMinPct);
+  const anyLow = perSensor.some((s) => !enoughCoverage(s.coveragePct, minPct));
   const docDefinition = {
     pageSize: 'A4',
     pageOrientation: 'portrait',
@@ -43,9 +55,10 @@ export async function buildSummaryPdf({ room, from, to, tempMin, tempMax, perSen
       { text: `ผู้ออกรายงาน ${generatedBy}  ออกเมื่อ ${thDateTime(now, timezone)}`, margin: [0, 0, 0, 10] },
 
       { text: 'สรุปต่อเซนเซอร์', fontSize: 13, bold: true },
-      table(['เซนเซอร์', 'เฉลี่ย (°C)', 'ต่ำสุด (°C)', 'สูงสุด (°C)', '% ในเกณฑ์'],
-        perSensor.map((s) => [s.name, num(s.avg), num(s.min), num(s.max), s.inRangePct == null ? '-' : `${num(s.inRangePct)}%`]),
-        ['*', 'auto', 'auto', 'auto', 'auto']),
+      table(['เซนเซอร์', 'เฉลี่ย (°C)', 'ต่ำสุด (°C)', 'สูงสุด (°C)', '% ในเกณฑ์', 'ความครบถ้วนของข้อมูล'],
+        perSensor.map((s) => [s.name, num(s.avg), num(s.min), num(s.max), inRangeCell(s, minPct), coverageCell(s.coveragePct)]),
+        ['*', 'auto', 'auto', 'auto', 'auto', 'auto']),
+      ...(anyLow ? [{ text: `ข้อมูลไม่พอ = ได้รับข้อมูลน้อยกว่า ${minPct}% ของช่วงรายงาน ตัวเลข % ในเกณฑ์จึงไม่ใช่ตัวแทนของทั้งช่วง`, fontSize: 9, color: '#555555', margin: [0, -8, 0, 12] }] : []),
 
       { text: 'รายวัน', fontSize: 13, bold: true },
       table(['วันที่', 'เซนเซอร์', 'เฉลี่ย', 'ต่ำสุด', 'สูงสุด'],

@@ -192,6 +192,23 @@ test('week: full coverage is not flagged incomplete; thresholds come from settin
   expect((await get('/api/dashboard/week?roomId=1')).body.inRangePct7d).toBe(100);
 });
 
+test('week: enoughData follows coverage_min_pct (default 50, from settings)', async () => {
+  addMinute(db, s1, NOW - 1 * DAY, 24); // 1 minute out of 2 sensors * 7 days
+  const low = (await get('/api/dashboard/week?roomId=1')).body;
+  expect(low).toMatchObject({ coverageMinPct: 50, enoughData: false });
+  expect(low.inRangePct7d).toBe(100); // still reported, the UI decides what is shown big
+  db.prepare("INSERT INTO settings(key, value) VALUES ('coverage_min_pct', '0')").run();
+  expect((await get('/api/dashboard/week?roomId=1')).body).toMatchObject({ coverageMinPct: 0, enoughData: true });
+});
+
+test('summary: 24 h coverage and enoughData', async () => {
+  const ins = db.prepare('INSERT INTO readings_1m(ts_min, sensor_id, avg, min, max, avg_humidity, samples) VALUES (?, ?, ?, ?, ?, 50, 1)');
+  db.transaction(() => { for (let i = 0; i < 720; i++) ins.run(NOW - (i + 1) * MIN, s1, 24, 24, 24); })(); // s1: 12 h of 24 h, s2: none
+  const s = (await get('/api/dashboard/summary?roomId=1')).body;
+  expect(s.coveragePct24h).toBe(25);
+  expect(s).toMatchObject({ coverageMinPct: 50, enoughData: false, inRangePct24h: 100 });
+});
+
 test('latest?includeDisabled=1 lists a switched-off sensor at its place without any value; default still hides it', async () => {
   const sid = addSensor(db, { mac: 'dz', name: 'ปิดอยู่', state: 'disabled', x: 3, y: 2 });
   addRaw(db, sid, Date.now(), 99);

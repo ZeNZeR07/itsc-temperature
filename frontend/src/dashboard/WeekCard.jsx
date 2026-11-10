@@ -1,11 +1,14 @@
 import { Link } from 'react-router-dom';
 import { NO_DATA, formatPercent } from '../lib/format.js';
+import { coverageText, enoughCoverage, notEnoughDataText } from '../../../shared/coverage.js';
 
 // "7 วันล่าสุด" summary for one centre. AC units are only ever listed by code + incident count:
 // they have no sensor of their own, so no temperature or confidence is shown here.
 export default function WeekCard({ week, roomId, error = false }) {
   const href = week && roomId != null ? `/incidents?roomId=${roomId}&from=${week.from}` : null;
   const opened = week?.incidentsOpened ?? null;
+  // too little data (coverage under the setting, default 50%): "ข้อมูลไม่พอ (ครบ 4%)" is the main text, the in-range % only small beside it
+  const enough = week ? enoughCoverage(week.coveragePct, week.coverageMinPct) : true;
   return (
     <section data-testid="week-card" className="bg-white rounded-xl shadow p-4">
       <h2 className="font-medium mb-3">7 วันล่าสุด</h2>
@@ -19,14 +22,22 @@ export default function WeekCard({ week, roomId, error = false }) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <p className="text-sm text-slate-500">เวลาที่อยู่ในเกณฑ์</p>
-            <p className="text-xl font-semibold text-slate-800">
-              {week.inRangePct7d == null ? NO_DATA : formatPercent(week.inRangePct7d, 1)}
-            </p>
+            {week.inRangePct7d == null ? (
+              <p className="text-xl font-semibold text-slate-800">{NO_DATA}</p>
+            ) : enough ? (
+              <p className="text-xl font-semibold text-slate-800">{formatPercent(week.inRangePct7d, 1)}</p>
+            ) : (
+              <p className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-lg font-semibold text-amber-800">{notEnoughDataText(week.coveragePct)}</span>
+                <span className="text-xs text-slate-500">{`ในเกณฑ์ ${formatPercent(week.inRangePct7d, 1)}`}</span>
+              </p>
+            )}
+            <p className="text-xs text-slate-500 mt-0.5">{coverageText(week.coveragePct)}</p>
             {week.incomplete && (
               <p role="note" className="text-xs text-amber-800 mt-0.5">
                 {week.inRangePct7d == null
                   ? 'ข้อมูลไม่ครบ — ยังไม่มีข้อมูลใน 7 วันล่าสุด'
-                  : `ข้อมูลไม่ครบ — ได้รับข้อมูลเพียง ${formatPercent(week.coveragePct, 0)} ของช่วง 7 วัน ตัวเลขนี้คิดเฉพาะช่วงที่ได้รับข้อมูล`}
+                  : 'ข้อมูลไม่ครบ — ตัวเลขนี้คิดเฉพาะช่วงที่ได้รับข้อมูล'}
               </p>
             )}
           </div>

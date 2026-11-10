@@ -285,7 +285,7 @@ export default function DashboardPage() {
         </section>
         <section className="bg-white rounded-xl shadow p-4">
           <h2 className="font-medium mb-2">สัดส่วนเวลาที่อยู่ในเกณฑ์ (24 ชั่วโมง)</h2>
-          <RangePie pct={summary?.inRangePct24h ?? null} incomplete={!!summary && summary.onlineSensors < summary.totalSensors} />
+          <RangePie pct={summary?.inRangePct24h ?? null} incomplete={!!summary && summary.onlineSensors < summary.totalSensors} coveragePct={summary?.coveragePct24h ?? null} minPct={summary?.coverageMinPct} />
         </section>
       </div>
 

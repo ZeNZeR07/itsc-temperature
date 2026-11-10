@@ -3,6 +3,8 @@ const DAY = 24 * HOUR;
 const MINUTE = 60_000;
 const WEEK = 7 * DAY;
 const WEEK_FULL_COVERAGE_PCT = 95;
+import { coverageMinPctOf, enoughCoverage } from '../../../../shared/coverage.js';
+
 export const MAX_POINTS = 10_000;
 export const MAX_RAW_RANGE_MS = DAY;
 export const MAX_RANGE_MS = 400 * DAY;
@@ -111,6 +113,10 @@ export function createReadingsRepo({ db, settings, clock }) {
       n += r.n;
       ok += r.ok ?? 0;
     }
+    // share of the minutes we could have recorded (sensors x 24 h) that actually have data; decides whether the % may be shown big
+    const expected = sensors.length * (DAY / MINUTE);
+    const coveragePct24h = expected ? Math.min(100, round2((n / expected) * 100)) : 0;
+    const coverageMinPct = coverageMinPctOf(settings.get('coverage_min_pct'));
     const stamps = sensors.map((s) => s.ts).filter((t) => t != null);
     const open = roomId === undefined ? q.openIncidents.get() : q.openIncidentsRoom.get({ room: roomId });
     return {
@@ -118,6 +124,9 @@ export function createReadingsRepo({ db, settings, clock }) {
       onlineSensors: online.length,
       totalSensors: sensors.length,
       inRangePct24h: n ? round2((ok / n) * 100) : null,
+      coveragePct24h,
+      coverageMinPct,
+      enoughData: n > 0 && enoughCoverage(coveragePct24h, coverageMinPct),
       openIncidents: open.n,
       lastUpdate: stamps.length ? Math.max(...stamps) : null,
       tempMin: tMin,
@@ -144,6 +153,7 @@ export function createReadingsRepo({ db, settings, clock }) {
     const expected = sensors.length * (WEEK / MINUTE);
     const coveragePct = expected ? Math.min(100, round2((n / expected) * 100)) : 0;
     const room = roomId ?? null;
+    const coverageMinPct = coverageMinPctOf(settings.get('coverage_min_pct'));
     const inc = q.weekIncidents.get({ from, to, room });
     return {
       from,
@@ -151,6 +161,8 @@ export function createReadingsRepo({ db, settings, clock }) {
       inRangePct7d: n ? round2((ok / n) * 100) : null,
       coveragePct,
       incomplete: coveragePct < WEEK_FULL_COVERAGE_PCT,
+      coverageMinPct,
+      enoughData: n > 0 && enoughCoverage(coveragePct, coverageMinPct),
       incidentsOpened: inc.opened,
       incidentsStillOpen: inc.still_open,
       topAc: q.weekTopAc.all({ from, to, room }),

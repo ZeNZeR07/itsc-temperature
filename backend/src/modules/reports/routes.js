@@ -35,6 +35,7 @@ const round1 = (v) => Math.round(v * 10) / 10;
 
 export function createReportsRoutes({ readings, devices, audit, requireAuth, requireRole, db, settings, clock = { now: () => Date.now() }, timezone = 'Asia/Bangkok' }) {
   const router = Router();
+  // coverage = minutes with data / minutes of the period (to the minute): "in range" of 4% of the period is not a verdict
   const qPer = db.prepare(`SELECT SUM(avg * samples) / SUM(samples) AS avg, MIN(min) AS min, MAX(max) AS max,
     COUNT(*) AS n, SUM(CASE WHEN avg >= @lo AND avg <= @hi THEN 1 ELSE 0 END) AS ok
     FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to`);
@@ -76,12 +77,13 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
       const r = qPer.get({ id: s.id, from, to: end, lo: tempMin, hi: tempMax });
       if (s.deleted_at != null && !r.n) continue;
       const label = s.deleted_at != null ? `${s.name} (ลบแล้ว)` : s.name;
-      perSensor.push({ sensorId: s.id, name: label, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: r.n ? round1((r.ok / r.n) * 100) : null });
+      perSensor.push({ sensorId: s.id, name: label, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: r.n ? round1((r.ok / r.n) * 100) : null,
+        coveragePct: end > from ? Math.min(100, round1((r.n / ((end - from) / 60_000)) * 100)) : 0 });
       for (const d of qDaily.all({ id: s.id, from, to: end })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: label, avg: round1(d.avg), min: d.min, max: d.max });
     }
     daily.sort((a, b) => a.date.localeCompare(b.date) || a.sensorId - b.sensorId);
     const incidents = qInc.all({ from, to, room: roomId, archived: archived ? 1 : 0 });
-    const buf = await buildSummaryPdf({ room, from, to, tempMin, tempMax, perSensor, daily, incidents, generatedBy: req.user.username ?? String(req.user.id), timezone, now: clock.now() });
+    const buf = await buildSummaryPdf({ room, from, to, tempMin, tempMax, coverageMinPct: settings.get('coverage_min_pct'), perSensor, daily, incidents, generatedBy: req.user.username ?? String(req.user.id), timezone, now: clock.now() });
     audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'reports.export', detail: { kind: 'summary.pdf', roomId, from, to, sensors: perSensor.length, incidents: incidents.length } });
     res.set('Content-Type', 'application/pdf');
     res.set('Content-Disposition', `attachment; filename="summary-${roomId}-${from}-${to}.pdf"`);

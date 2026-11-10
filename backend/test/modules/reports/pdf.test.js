@@ -17,7 +17,7 @@ const input = {
   room: { id: 1, name: 'ห้องเซิร์ฟเวอร์ A' },
   from: Date.UTC(2026, 9, 1), to: Date.UTC(2026, 9, 8),
   tempMin: 18, tempMax: 27,
-  perSensor: [{ sensorId: 1, name: 'เซนเซอร์ 1', avg: 24.5, min: 22.1, max: 28.3, inRangePct: 97.5 }],
+  perSensor: [{ sensorId: 1, name: 'เซนเซอร์ 1', avg: 24.5, min: 22.1, max: 28.3, inRangePct: 97.5, coveragePct: 99 }],
   daily: [{ date: '2026-10-01', sensorId: 1, name: 'เซนเซอร์ 1', avg: 24.5, min: 22.1, max: 28.3 }],
   incidents: [{ id: 7, type: 'temp_out_of_range', target: 'เซนเซอร์ 1', state: 'open', opened_at: Date.UTC(2026, 9, 2), closed_at: null }],
   generatedBy: 'staff', timezone: 'Asia/Bangkok',
@@ -36,6 +36,24 @@ test('builds a PDF whose text has the Thai title and room name', async () => {
 test('renders with empty tables', async () => {
   const buf = await buildSummaryPdf({ ...input, perSensor: [], daily: [], incidents: [] });
   expect(buf.subarray(0, 4).toString()).toBe('%PDF');
+});
+
+test('PDF shows data coverage next to the in-range figure; low coverage says ข้อมูลไม่พอ instead of the big %', async () => {
+  const full = (await extractText(await buildSummaryPdf(input))).text;
+  expect(full).toContain('ความครบถ้วนของข้อมูล');
+  expect(full).toContain('97.5%');
+  expect(full).toContain('99%');
+  expect(full).not.toContain('ข้อมูลไม่พอ');
+  const low = { ...input, perSensor: [{ ...input.perSensor[0], inRangePct: 100, coveragePct: 4.2 }], coverageMinPct: 50 };
+  const { text } = await extractText(await buildSummaryPdf(low));
+  expect(text).toContain('ข้อมูลไม่พอ (ครบ 4%)');
+  expect(text).toContain('ความครบถ้วนของข้อมูล');
+  expect(text).toMatch(/ในเกณฑ์ 100\.0%/); // the in-range figure stays, small
+});
+
+test('the threshold comes from the caller (coverageMinPct)', async () => {
+  const low = { ...input, perSensor: [{ ...input.perSensor[0], coveragePct: 40 }], coverageMinPct: 30 };
+  expect((await extractText(await buildSummaryPdf(low))).text).not.toContain('ข้อมูลไม่พอ');
 });
 
 test('incident table uses the Thai type and state labels, never raw codes', async () => {
