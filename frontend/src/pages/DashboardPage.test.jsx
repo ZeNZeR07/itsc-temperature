@@ -226,7 +226,8 @@ test('week card: incomplete data shows a note; no data shows ไม่มีข�
   await within(card).findByText('ไม่มี');
   expect(within(card).getAllByText('ไม่มีข้อมูล').length).toBeGreaterThan(0);
   // one line says it: not three (ไม่มีข้อมูล + ความครบถ้วน 0% + ข้อมูลไม่ครบ all meaning the same)
-  expect(within(card).getByRole('note')).toHaveTextContent('ยังไม่มีข้อมูลใน 7 วันล่าสุด');
+  expect(within(card).queryByRole('note')).not.toBeInTheDocument();
+  expect(card.textContent).not.toContain('ยังไม่มีข้อมูลใน 7 วันล่าสุด');
   expect(card.textContent).not.toContain('ความครบถ้วน');
   expect(card.textContent).not.toContain('ข้อมูลไม่ครบ');
   expect(card.textContent).not.toContain('0.0%');

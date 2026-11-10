@@ -25,4 +25,10 @@ describe('audit detail text', () => {
     expect(formatDetail({ id: 2, mac: 'a4c138ea7953', rawRows: 120, minuteRows: 40, gateways: 1, calibrations: 0 }))
       .toBe('id: 2 · mac: a4:c1:38:ea:79:53 · ค่าดิบที่ลบ (แถว): 120 · ค่ารายนาทีที่ลบ (แถว): 40 · gateway ที่เคยได้ยิน: 1 · รอบสอบเทียบที่ลบ: 0');
   });
+  it('threshold change (settings.thresholds) reads in Thai, not raw JSON with temp_min / coverage_min_pct', () => {
+    expect(formatDetail({ from: { temp_min: 18, temp_max: 26, coverage_min_pct: 50 }, to: { temp_min: 18, temp_max: 27, coverage_min_pct: 40 } }))
+      .toBe('เดิม: 18–26 °C, ข้อมูลขั้นต่ำ 50% · ใหม่: 18–27 °C, ข้อมูลขั้นต่ำ 40%');
+    // rows written before the coverage setting existed
+    expect(formatDetail({ from: { temp_min: 18, temp_max: 26 }, to: { temp_min: 19, temp_max: 26 } })).toBe('เดิม: 18–26 °C · ใหม่: 19–26 °C');
+  });
 });

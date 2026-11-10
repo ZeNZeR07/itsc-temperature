@@ -48,3 +48,13 @@ UI (ภาพหน้าจอ)
 4. PDF → ดูต้องแก้ 3–4 (`report-text.txt`: "ข้อมูลไม่พอ | ในเกณฑ์ 100.0% | <1%")
 
 Checks: lint ✔ · npm test ✔ (621 + 797 + 25) · build ✔ · e2e 83/83 ✔
+
+## ตรวจซ้ำ (Opus)
+- ขาด 1 + ต้องแก้ 1–6 + UI 1–4 ตรวจจริงแล้วผ่าน: migration 019/ช่องตั้งค่า (ค่าผิด 150 ขึ้น error, บันทึก 40 ได้ toast + audit), แถบเหลือง "เหตุการณ์ยังไม่ปิด N รายการ", "ออฟไลน์มาแล้ว 6 วัน 8 ชม." / "ออฟไลน์นาน 7 นาที" (รายการ+รายละเอียด, แจ้งช่างแล้วแต่กลับออนไลน์ = "นาน"), "ครบ <1%", PDF "ข้อมูลไม่พอ | ในเกณฑ์ 100.0% | <1%", dropdown audit ไทยไม่ซ้ำ, CRLF คืนแล้ว
+- Opus แก้เพิ่ม (`fix(g1-reports-dashboard): final`): การ์ด 7 วันไม่มีข้อมูลยังพูดซ้ำ 2 บรรทัด → เหลือ "ไม่มีข้อมูล" บรรทัดเดียว (`WeekCard.jsx`)
+- Opus แก้เพิ่ม: แถว audit "แก้ไขเกณฑ์อุณหภูมิ" แสดง JSON ดิบ `from: {"temp_min":18,…,"coverage_min_pct":50}` → "เดิม: 18–26 °C, ข้อมูลขั้นต่ำ 50% · ใหม่: …" (`AuditPage.jsx formatDetail`) + มือถือ `break-all` ตัด "1|8" → `overflow-wrap:anywhere`
+- test: `auditDetail.test.js` (+1), `DashboardPage.test.jsx` (การ์ด 7 วันไม่มี note ซ้ำ); shot spec ใหม่ `e2e/shots/g1-recheck.spec.js` (ออฟไลน์จบ/ยังออฟไลน์, ชื่อแอร์, ช่องตั้งค่า error/บันทึก, แถว audit)
+- ภาพหลังแก้: `G:\ITSC\_runs\shots\g1-reports-dashboardinal\` (98 ไฟล์, admin/staff/viewer ×1280/390) — เปิดดูแล้ว
+- Checks: lint ✔ · npm test ✔ (621 + 798 + 25) · build ✔ · e2e 83/83 ✔
+- ไม่ได้ตรวจ: ข้อความ Telegram จริง (ตรวจแค่ unit test), CSV ไม่มีคอลัมน์ประเภท/สถานะเหตุการณ์จึงไม่เกี่ยว
+FINAL: OK

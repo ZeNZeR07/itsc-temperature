@@ -96,8 +96,13 @@ const DETAIL_VALUE = {
   error: (v) => REMOTE_ERROR[v] ?? detailValue(v),
 };
 
+// settings.thresholds stores { from, to } = the saved range (+ coverage_min_pct since g1): "เดิม: 18–26 °C, ข้อมูลขั้นต่ำ 50% · ใหม่: …"
+const isRange = (v) => v !== null && typeof v === 'object' && Number.isFinite(v.temp_min) && Number.isFinite(v.temp_max);
+const rangeText = (v) => `${v.temp_min}–${v.temp_max} °C${Number.isFinite(v.coverage_min_pct) ? `, ข้อมูลขั้นต่ำ ${v.coverage_min_pct}%` : ''}`;
+
 export function formatDetail(detail) {
   if (!detail || typeof detail !== 'object') return detail ? String(detail) : '';
+  if (isRange(detail.from) && isRange(detail.to)) return `เดิม: ${rangeText(detail.from)} · ใหม่: ${rangeText(detail.to)}`;
   return Object.entries(detail)
     .filter(([, v]) => v !== '' && v !== null && v !== undefined) // an empty value says nothing (e.g. no fallback Wi-Fi)
     .map(([k, v]) => `${DETAIL_KEY[k] ?? k}: ${(DETAIL_VALUE[k] ?? detailValue)(v)}`)
@@ -235,7 +240,7 @@ export default function AuditPage() {
                         {label ? <span title={r.action}>{label}</span> : <code>{r.action}</code>}
                       </div>
                     </td>
-                    <td data-label="รายละเอียด" className="break-all text-slate-600">{formatDetail(r.detail)}</td>
+                    <td data-label="รายละเอียด" className="[overflow-wrap:anywhere] text-slate-600">{formatDetail(r.detail)}</td>
                     <td data-label="IP" className="text-slate-500">{r.ip ?? '-'}</td>
                   </tr>
                 );
