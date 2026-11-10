@@ -26,3 +26,25 @@ VERDICT: NEEDS_FIXES
 ไม่มี — ไม่มีส่วนที่พังหรือรู RBAC
 
 Checks: lint ✔ · npm test ✔ (615 + 791 + 25) · build ✔ · e2e 83/83 ✔
+
+## Sonnet แก้แล้ว
+ภาพหลังแก้: `G:\ITSC\_runs\shots\g1-reports-dashboardix\` (dashboard-okopen / okclear / lowcoverage / tinycoverage / nodata, rules-thresholds-card, audit-options.txt, report-text.txt) ×admin/staff/viewer ×1280/390
+
+ขาด
+1. `coverage_min_pct` ตั้งค่าไม่ได้ → `backend/migrations/019_coverage_min_pct.sql` (seed 50), `PUT /api/settings/thresholds` รับ `coverage_min_pct` (zod 0–100, ไม่ส่ง = คงค่าเดิม, เปลี่ยนค่าเดียวก็ audit), `GET /public` คืนค่านี้ + ช่อง "ข้อมูลขั้นต่ำก่อนแสดง % ในเกณฑ์ (%)" ในการ์ดเกณฑ์หน้ากฎแจ้งเตือน (admin แก้, staff ดูได้อย่างเดียว) + test backend (seed/RBAC/audit/ขอบเขต 0 และ 100/ค่าผิด 400) และ frontend (ส่งค่า, validate 0–100)
+
+ต้องแก้
+1. แถบสถานะไม่ดู incident → `centreStatus(sensors, now, openIncidents)`: เซนเซอร์ปกติแต่ incident > 0 = โทนเหลือง "เหตุการณ์ยังไม่ปิด N รายการ" + ลิงก์ (ไม่ขึ้น "ศูนย์ปกติ"); ยังโหลดจำนวนไม่เสร็จ = ไม่โชว์แถบ (กันเขียวแว้บ); มีเซนเซอร์ผิดปกติอยู่แล้วคงข้อความเดิม + test (unit, DashboardPage, e2e)
+2. "ออฟไลน์มาแล้ว" กับเหตุการณ์ที่จบแล้ว → `offlineForText(sec, { ended })`: ยังออฟไลน์ "ออฟไลน์มาแล้ว X" / จบแล้ว (ปิดแล้ว หรือมี `detail.onlineAt`) "ออฟไลน์นาน X"; หน้าเหตุการณ์ใช้ `isOfflineEnded`, Telegram `format.js` ใช้ helper เดียวกัน (recovered = "ออฟไลน์นาน X") + แก้ test ที่เกี่ยวข้อง
+3. ปัด 0.3% เป็น 0% → `coveragePctText`: มีข้อมูลแต่ < 1% = "<1%" ทุกที่ (การ์ด, พาย, PDF); `reports/routes.js` เก็บ coverage 2 ทศนิยม (เดิมปัด 1 ตำแหน่ง ทำให้ 3 นาทีใน 30 วัน = 0.0) + test (shared, PDF, HTTP, dashboard)
+4. PDF พิมพ์ความครบถ้วนซ้ำ → ช่อง "% ในเกณฑ์" เหลือ "ข้อมูลไม่พอ" + "ในเกณฑ์ X%" ตัวเล็ก (ความครบถ้วนอยู่ในคอลัมน์ถัดไปครั้งเดียว) + test
+5. dropdown audit มีโค้ดอังกฤษ → `devices.gateway.retire` = "ลบ gateway (รายการเก่า)" ไม่ซ้ำกับ "ลบ gateway"; option ไม่ต่อโค้ดท้ายอีก โค้ดอยู่ใน `title` + test ว่าไม่มี label ซ้ำ/ไม่มีโค้ดในข้อความ (e2e shot ตรวจซ้ำ)
+6. `AuditPage.jsx` CRLF→LF → คืน CRLF (diff จากก่อน g1 เหลือ 11 บรรทัด; diff เทียบ HEAD ก่อนหน้าดูใหญ่เพราะ HEAD เป็น LF) — `notifier/format.js` ที่ sed ทำ CR หายก็คืน CRLF แล้ว
+
+UI (ภาพหน้าจอ)
+1. เขียว "ศูนย์ปกติ" ชนแดง "เหตุการณ์ที่ยังไม่ปิด" → แก้ตามต้องแก้ 1 (`*-dashboard-okopen.png` เหลือง, `*-okclear.png` เขียว)
+2. "ครบ 8%" ซ้ำสองบรรทัด → ต่ำกว่าเกณฑ์แสดงความครบถ้วนครั้งเดียวในบรรทัดหลัก บรรทัดเล็กเหลือ "ในเกณฑ์ 100.0%" (การ์ด 7 วัน + พาย 24 ชม.)
+3. การ์ด 7 วันไม่มีข้อมูล 3 บรรทัด → บรรทัดเดียว "ไม่มีข้อมูล" + "ยังไม่มีข้อมูลใน 7 วันล่าสุด" (`*-dashboard-nodata.png`)
+4. PDF → ดูต้องแก้ 3–4 (`report-text.txt`: "ข้อมูลไม่พอ | ในเกณฑ์ 100.0% | <1%")
+
+Checks: lint ✔ · npm test ✔ (621 + 797 + 25) · build ✔ · e2e 83/83 ✔
