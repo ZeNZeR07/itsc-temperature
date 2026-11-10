@@ -148,3 +148,18 @@ test('wipe note: the same day is written once and the minute count is always sho
   const days = historySummary({ from: Date.UTC(2026, 10, 3, 3, 0), to: Date.UTC(2026, 10, 9, 6, 18), rawRows: 1200, minuteRows: 340, calibrations: 1 });
   expect(days).toBe('3/11/2569 10:00 → 9/11/2569 13:18 · ค่าดิบ 1,200 แถว · รายนาที 340 นาที · สอบเทียบ 1 รอบ');
 });
+
+test('the pre-filled label does not warn "ชื่อซ้ำ" about the sensor itself (or other not-yet-added ones); a real duplicate still warns', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/admin/sensors']}><Routes><Route path="/admin/sensors" element={<SensorsPage />} /></Routes></MemoryRouter>);
+  const found = await screen.findByRole('region', { name: 'พบเซนเซอร์ใหม่' });
+  await user.click(within(found).getByRole('button', { name: 'เพิ่มเข้าระบบ a4:c1:38:00:00:05' }));
+  const form = screen.getByRole('form', { name: 'เพิ่มเซนเซอร์' });
+  await waitFor(() => expect(within(form).getByLabelText('ชื่อเซนเซอร์')).toHaveValue('MI_A4C138000005'));
+  expect(within(form).queryByText(/มีเซนเซอร์ชื่อนี้ในศูนย์เดียวกันแล้ว/)).toBeNull();
+  // a name that an added sensor in the chosen centre already has still warns
+  await user.clear(within(form).getByLabelText('ชื่อเซนเซอร์'));
+  await user.type(within(form).getByLabelText('ชื่อเซนเซอร์'), 'บี');
+  await user.selectOptions(within(form).getByLabelText('ศูนย์'), '1');
+  expect(within(form).getByText(/มีเซนเซอร์ชื่อนี้ในศูนย์เดียวกันแล้ว/)).toBeTruthy();
+});

@@ -35,3 +35,10 @@ Checks (after the fix): lint OK · npm test 600 + 762 + 25 passed · build OK ·
 - UI 4 (DELETE_HELP) → ย่อเหลือ "ใช้เมื่อทิ้งไปแล้ว เปลี่ยนตัวใหม่ หรือใส่ MAC ผิด · ถ้า gateway ยังได้ยินจะกลับมาที่ “พบเซนเซอร์ใหม่” (ของห้องอื่นใช้ “ปิดใช้ชั่วคราว”)"
 
 Checks: lint OK · npm test 602 + 764 + 25 passed · build OK · E2E 82 passed · shots spec 1/1 (51 PNG, G:\ITSC\_runs\shots\t22-sensor-order-rediscover, เปิดดูแล้ว)
+
+## ตรวจซ้ำ (Opus)
+- ต้องแก้ 1–3 แก้จริง: PATCH `wipeHistory` ต้อง `registered=0` + `old_history=1` (เทส first discovery → 400) · ingest ใช้ธง `rediscovered` จาก `ensureSensor` ไม่ lookup ซ้ำ · user-guide แถว "กลับมา" ครบ
+- UI 1–4 + ภาพหลัง re-add ตรวจจากภาพใหม่ 51 PNG แล้ว: "10/11/2569 15:06 → 15:06 · ค่าดิบ 5 แถว · รายนาที 0 นาที", audit แสดง "gateway: Gateway t22", เพิ่มเข้าระบบเติมชื่อ label, DELETE_HELP สั้นลง, เซนเซอร์ที่เพิ่มกลับอยู่ท้ายทั้งหน้าเซนเซอร์และหน้าศูนย์ เมนู ⋯ แถวสุดท้ายไม่ถูกตัด
+- Opus แก้เพิ่ม: พอเติมชื่อ label ให้ (UI 3) ฟอร์มขึ้น "มีเซนเซอร์ชื่อนี้ในศูนย์เดียวกันแล้ว" เตือนชื่อซ้ำกับตัวมันเอง/เซนเซอร์ที่ยังไม่ได้เพิ่ม → นับเฉพาะเซนเซอร์ที่เพิ่มแล้วและ MAC อื่น (`SensorsPage.jsx` dupName) + เทสใน `sensorRediscover.test.jsx`; ภาพใหม่ไม่มีคำเตือนแล้ว
+- Checks: lint OK · npm test 602 + 765 + 25 passed · build OK · E2E 82 passed · shots 1/1 (51 PNG)
+FINAL: OK

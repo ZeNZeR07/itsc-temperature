@@ -49,7 +49,9 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
     nameRef.current?.focus();
   }, [prefill]);
 
-  const dupName = name.trim() && sensors.some((s) => s.name === name.trim() && String(s.room_id ?? '') === roomId);
+  // only sensors already added count (a discovered one is named after its label, often the same "MI_X"), never the one being added
+  const dupName = name.trim() && sensors.some((s) => s.registered !== 0 && s.mac !== normalizeMac(mac)
+    && s.name === name.trim() && String(s.room_id ?? '') === roomId);
 
   const macErr = touched ? macError(mac) : null;
   const nameErr = touched && !name.trim() ? 'กรุณาตั้งชื่อเซนเซอร์' : null;
