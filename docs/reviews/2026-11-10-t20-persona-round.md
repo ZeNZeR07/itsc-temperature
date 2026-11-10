@@ -1,4 +1,4 @@
-﻿VERDICT: NEEDS_FIXES
+VERDICT: NEEDS_FIXES
 
 # Review t20-persona-round (Opus) — aebe028..5b6b13c
 งานเป็นรายงานล้วน (commit แอปมีแค่ `docs/reviews/2026-11-10-persona-round.md`) · SUMMARY.md ครบ: จัดกลุ่ม A/B/C, ทุกข้อมีบทบาท/หน้า/ภาพ/ไอเดียแก้/ขนาด, top 10 พร้อมเป็น list task, รวมหน้า t21/t22 · ภาพที่อ้างถึงมีอยู่จริงครบ 36/36 (เปิดดู 6 ภาพ) · preview-now = `aebe028`, migration 006–018 ลง `.pv\data` แล้ว
