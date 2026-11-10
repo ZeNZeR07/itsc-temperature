@@ -101,6 +101,11 @@ export function formatDurationExact(sec) {
   return parts.join(' ');
 }
 
+// "พี่นุ่น (เจ้าหน้าที่)" → "พี่นุ่น": the role has its own badge, so a bracketed role already in the name is not repeated.
+export function plainName(name) {
+  return String(name ?? '').replace(/\s*\((ผู้ดูแลระบบ|เจ้าหน้าที่|ผู้เข้าชม)\)\s*$/, '') || String(name ?? '');
+}
+
 const ROLE_LABEL = { admin: 'ผู้ดูแลระบบ', staff: 'เจ้าหน้าที่', viewer: 'ผู้เข้าชม' };
 export function roleLabel(role) {
   return ROLE_LABEL[role] ?? role;

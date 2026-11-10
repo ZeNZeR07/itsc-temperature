@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useSocketStatus } from '../hooks/useSocket.js';
-import { roleLabel } from '../lib/format.js';
+import { plainName, roleLabel } from '../lib/format.js';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { btnPrimary } from '../components/buttons.js';
 import { Toaster } from '../components/Toast.jsx';
 
@@ -95,7 +96,10 @@ export default function AppLayout() {
               ))}
             </nav>
             <div className="md:ml-auto flex flex-wrap items-center gap-3 text-sm border-t md:border-0 pt-2 md:pt-0">
-              <span>{user.displayName} ({roleLabel(user.role)})</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span>{plainName(user.displayName)}</span>
+                <StatusBadge tone="info" data-testid="role-badge">{roleLabel(user.role)}</StatusBadge>
+              </span>
               <button
                 type="button"
                 onClick={() => logout().catch(() => {})}

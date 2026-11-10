@@ -13,8 +13,8 @@ vi.mock('../hooks/useSocket.js', () => ({
   useSocket: () => {},
 }));
 
-function renderAs(role, path = '/admin/rooms') {
-  globalThis.__user = { user: { displayName: 'ทดสอบ', role }, logout: vi.fn() };
+function renderAs(role, path = '/admin/rooms', displayName = 'ทดสอบ') {
+  globalThis.__user = { user: { displayName, role }, logout: vi.fn() };
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -34,12 +34,26 @@ function renderAs(role, path = '/admin/rooms') {
   );
 }
 
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
+});
+
 test('viewer does not get จัดการ or สอบเทียบเซนเซอร์ menu items', () => {
   const { container } = renderAs('viewer');
   expect(screen.queryByText('จัดการ')).not.toBeInTheDocument();
   expect(container.textContent).not.toContain('สอบเทียบ');
   expect(screen.getByRole('link', { name: 'ภาพรวม' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'ผังห้อง' })).toBeInTheDocument();
+});
+
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
 });
 
 test('viewer on an admin route sees the forbidden message', () => {
@@ -50,6 +64,13 @@ test('viewer on an admin route sees the forbidden message', () => {
   expect(screen.getByRole('link', { name: 'กลับหน้าภาพรวม' })).toHaveAttribute('href', '/');
 });
 
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
+});
+
 test('admin sees admin menus and the page', () => {
   renderAs('admin');
   expect(screen.getByText('จัดการ')).toBeInTheDocument();
@@ -57,6 +78,13 @@ test('admin sees admin menus and the page', () => {
   expect(screen.getByText('หน้าตั้งค่าศูนย์')).toBeInTheDocument();
   expect(screen.getByText('เชื่อมต่อแล้ว')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'ออกจากระบบ' })).toBeInTheDocument();
+});
+
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
 });
 
 test('menu labels are Thai and admin items are grouped', () => {
@@ -71,16 +99,37 @@ test('menu labels are Thai and admin items are grouped', () => {
   expect(within(group('ระบบ')).getAllByRole('link').map((a) => a.textContent)).toEqual(['ผู้ใช้', 'สถานะระบบ', 'Gateway', 'บันทึกการใช้งาน']);
 });
 
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
+});
+
 test('the current page is marked active', () => {
   renderAs('admin');
   expect(screen.getByRole('link', { name: 'ตั้งค่าศูนย์' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: 'ภาพรวม' })).not.toHaveAttribute('aria-current');
 });
 
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
+});
+
 test('ตั้งค่าศูนย์ stays active on a single centre page', () => {
   renderAs('admin', '/admin/rooms/1');
   expect(screen.getByText('หน้าศูนย์ 1')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'ตั้งค่าศูนย์' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
 });
 
 test('mobile menu button toggles the menu and closes after navigating', async () => {
@@ -93,6 +142,13 @@ test('mobile menu button toggles the menu and closes after navigating', async ()
   await user.click(screen.getByRole('link', { name: 'ประวัติ' }));
   expect(screen.getByText('หน้าประวัติ')).toBeInTheDocument();
   expect(btn).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
 });
 
 test('staff sees the จัดการ menu read-only but not ผู้ใช้ or Telegram', () => {
@@ -109,6 +165,13 @@ test('staff sees the จัดการ menu read-only but not ผู้ใช�
   expect(screen.getByText('หน้าตั้งค่าศูนย์')).toBeInTheDocument();
 });
 
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
+});
+
 test('staff typing /admin/users or /admin/telegram gets the forbidden page', () => {
   for (const path of ['/admin/users', '/admin/telegram']) {
     const { unmount } = renderAs('staff', path);
@@ -117,11 +180,25 @@ test('staff typing /admin/users or /admin/telegram gets the forbidden page', () 
   }
 });
 
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
+});
+
 test('admin menu still has ผู้ใช้ and Telegram', () => {
   renderAs('admin');
   const admin = screen.getByRole('navigation', { name: 'เมนูจัดการ' });
   expect(within(admin).getByRole('link', { name: 'ผู้ใช้' })).toBeInTheDocument();
   expect(within(admin).getByRole('link', { name: 'Telegram' })).toBeInTheDocument();
+});
+
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
 });
 
 test('staff opens สถานะระบบ through the layout and the page only offers รีเฟรช', async () => {
@@ -141,6 +218,13 @@ test('staff opens สถานะระบบ through the layout and the page on
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('the role is a small badge; a name that already ends with the role in brackets is not repeated', () => {
+  renderAs('staff', '/admin/rooms', 'พี่นุ่น (เจ้าหน้าที่)');
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
+  expect(screen.getByText('พี่นุ่น')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\(เจ้าหน้าที่\)/);
 });
 
 test('t14: the gateway list is readable by staff, but install and per-gateway settings (flash, remote commands) are admin only', () => {

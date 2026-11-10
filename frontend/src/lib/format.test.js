@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import {
   formatTemp, formatDateTime, roleLabel, formatTime, formatDayTime, formatDate, formatPercent, formatAgo, formatRange,
-  formatDuration, formatDurationExact, formatEstimate, ESTIMATE_NOTE,
+  formatDuration, formatDurationExact, formatEstimate, ESTIMATE_NOTE, plainName,
 } from './format.js';
 
 const T = Date.UTC(2026, 10, 3, 7, 5); // 14:05 Bangkok
@@ -85,4 +85,11 @@ test('formatEstimate: AC values are estimates with ~ and never a percentage', ()
   expect(formatEstimate(null)).toBe('ไม่มีข้อมูล');
   expect(formatEstimate(undefined, false)).toBe('ไม่มีข้อมูล');
   expect(ESTIMATE_NOTE).toBe('~ = ค่าประมาณจากเซนเซอร์ใกล้เคียง (แอร์ไม่มีเซนเซอร์ของตัวเอง)');
+});
+
+test('plainName drops a role already written in brackets at the end of a name', () => {
+  expect(plainName('พี่นุ่น (เจ้าหน้าที่)')).toBe('พี่นุ่น');
+  expect(plainName('Admin (ผู้ดูแลระบบ)')).toBe('Admin');
+  expect(plainName('สมชาย (ฝ่ายขาย)')).toBe('สมชาย (ฝ่ายขาย)');
+  expect(plainName('(เจ้าหน้าที่)')).toBe('(เจ้าหน้าที่)');
 });

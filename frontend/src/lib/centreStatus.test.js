@@ -1,0 +1,39 @@
+import { test, expect } from 'vitest';
+import { centreStatus } from './centreStatus.js';
+
+const NOW = 1_800_000_000_000;
+const s = (over) => ({ sensorId: 1, online: true, inRange: true, ts: NOW - 1000, ...over });
+
+test('no sensors → no status', () => {
+  expect(centreStatus([], NOW)).toBeNull();
+  expect(centreStatus(null, NOW)).toBeNull();
+});
+
+test('everything fine → ศูนย์ปกติ (ok)', () => {
+  expect(centreStatus([s({}), s({ sensorId: 2 })], NOW)).toMatchObject({ tone: 'ok', text: 'ศูนย์ปกติ', problems: false });
+});
+
+test('worst first: out of range, then offline', () => {
+  const list = [s({}), s({ sensorId: 2, inRange: false }), s({ sensorId: 3, online: false })];
+  expect(centreStatus(list, NOW)).toMatchObject({ tone: 'danger', text: '1 เซนเซอร์นอกเกณฑ์ · 1 เซนเซอร์ออฟไลน์', problems: true });
+});
+
+test('only offline sensors (some online) → counted, grey tone', () => {
+  const list = [s({}), s({ sensorId: 2, online: false }), s({ sensorId: 3, online: false })];
+  expect(centreStatus(list, NOW)).toMatchObject({ tone: 'offline', text: '2 เซนเซอร์ออฟไลน์' });
+});
+
+test('every sensor offline → says how old the data is (days)', () => {
+  const six = NOW - (6 * 86400 + 8 * 3600) * 1000;
+  const list = [s({ online: false, ts: six }), s({ sensorId: 2, online: false, ts: six - 5000 })];
+  expect(centreStatus(list, NOW)).toMatchObject({ tone: 'offline', text: 'ทุกเซนเซอร์ออฟไลน์ · ข้อมูลเก่า 6 วัน' });
+});
+
+test('every sensor offline, data a few minutes old → same duration wording as elsewhere', () => {
+  const list = [s({ online: false, ts: NOW - 4 * 60_000 })];
+  expect(centreStatus(list, NOW).text).toBe('1 เซนเซอร์ออฟไลน์ · ข้อมูลเก่า 4 นาที');
+});
+
+test('sensors that never sent data', () => {
+  expect(centreStatus([s({ online: false, ts: null })], NOW).text).toBe('1 เซนเซอร์ออฟไลน์ · ยังไม่เคยได้รับข้อมูล');
+});

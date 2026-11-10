@@ -4,7 +4,9 @@ import { apiFetch } from '../api.js';
 import { sortSensors } from '../lib/sensorOrder.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
-import { formatAgo, formatDateTime, formatPercent, formatRange, formatTemp, formatTime, NO_DATA } from '../lib/format.js';
+import { useAuth } from '../auth/AuthContext.jsx';
+import { centreStatus } from '../lib/centreStatus.js';
+import { formatDateTime, formatPercent, formatRange, formatTemp, formatTime, NO_DATA } from '../lib/format.js';
 import { pickRoomId } from '../lib/rooms.js';
 import KpiCard from '../dashboard/KpiCard.jsx';
 import SensorCard, { STATUS_BADGE, sensorStatus } from '../dashboard/SensorCard.jsx';
@@ -24,41 +26,33 @@ const LOAD_ERROR = 'โหลดข้อมูลไม่สำเร็จ �
 // Problems first: out of range, then offline, then normal.
 const RANK = { out: 0, offline: 1, ok: 2 };
 
-function ProblemSummary({ sensors }) {
-  const out = sensors.filter((s) => sensorStatus(s) === 'out');
-  const offline = sensors.filter((s) => sensorStatus(s) === 'offline');
-  if (out.length === 0 && offline.length === 0) {
-    return (
-      <Notice tone="success">
-        <span>ทุกเซนเซอร์อยู่ในเกณฑ์</span>
-      </Notice>
-    );
-  }
+const BAR_STYLE = {
+  ok: 'border-green-600 bg-green-50 text-green-900',
+  danger: 'border-red-600 bg-red-50 text-red-900',
+  offline: 'border-slate-500 bg-slate-200 text-slate-800',
+};
+
+// One line for the whole centre, worst first. Which sensors are affected is shown once, by the cards below (problems on top).
+// Only roles that can press "แจ้งช่าง" (staff, admin) are told where to do it.
+function StatusBar({ status, canAct }) {
+  if (!status) return null;
   return (
-    <div className="space-y-2">
-      {out.length > 0 && (
-        <div data-testid="alert-out-of-range" className="rounded-lg border-l-4 border-red-600 bg-red-50 px-4 py-3 text-red-900">
-          <p className="font-semibold">นอกเกณฑ์ {out.length} ตัว</p>
-          <p className="text-sm">{out.map((s) => `${s.name} (${formatTemp(s.temp ?? null)})`).join(', ')}</p>
-        </div>
+    <div data-testid="status-bar" data-tone={status.tone} role="status" className={`rounded-lg border-l-4 px-4 py-3 ${BAR_STYLE[status.tone]}`}>
+      <p className="font-semibold">{status.text}</p>
+      {status.problems && (
+        <p className="text-sm mt-0.5">
+          {canAct ? 'ดูรายละเอียดและกดแจ้งช่างได้ที่ ' : 'ดูรายละเอียดได้ที่ '}
+          <Link to="/incidents?state=active" className="text-sky-700 underline">เหตุการณ์</Link>
+        </p>
       )}
-      {offline.length > 0 && (
-        <div data-testid="alert-offline" className="rounded-lg border-l-4 border-slate-500 bg-slate-200 px-4 py-3 text-slate-800">
-          <p className="font-semibold">ออฟไลน์ {offline.length} ตัว</p>
-          <p className="text-sm">
-            {offline.map((s) => `${s.name} (ข้อมูลล่าสุด ${s.ts ? formatAgo(s.ts) : 'ไม่เคยได้รับ'})`).join(', ')}
-          </p>
-        </div>
-      )}
-      <p className="text-xs text-slate-500">
-        ดูรายละเอียดและกดแจ้งช่างได้ที่ <Link to="/incidents?state=active" className="text-sky-700 underline">เหตุการณ์</Link>
-      </p>
     </div>
   );
 }
 
 export default function DashboardPage() {
   const settings = usePublicSettings();
+  const { user } = useAuth();
+  const canAct = user?.role === 'staff' || user?.role === 'admin';
   const [rooms, setRooms] = useState(null);
   const [roomId, setRoomId] = useState(null);
   const [sensors, setSensors] = useState(null);
@@ -234,13 +228,14 @@ export default function DashboardPage() {
   }
 
   const openIncidents = summary?.openIncidents ?? null;
+  const status = centreStatus(list);
 
   return (
     <div className="space-y-4">
       {header}
       {error && <Notice tone="error" onRetry={loadLatest}>{error}</Notice>}
 
-      {list.length > 0 && <ProblemSummary sensors={list} />}
+      <StatusBar status={status} canAct={canAct} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiCard
@@ -292,9 +287,10 @@ export default function DashboardPage() {
       <WeekCard week={week} roomId={roomId} error={weekError} />
 
       {list.length > 0 && (
-        <section className="bg-white rounded-xl shadow p-4">
-          <h2 className="font-medium mb-2">ค่าล่าสุด</h2>
-          <table className="data-table table-stack">
+        // the cards above already show every one of these values, so the table is a collapsed extra for people who want a list
+        <details className="bg-white rounded-xl shadow p-4">
+          <summary className="cursor-pointer font-medium">{`ตารางค่าล่าสุดของทุกเซนเซอร์ (${list.length} ตัว)`}</summary>
+          <table className="data-table table-stack mt-2">
             <thead>
               <tr>
                 <th>เซนเซอร์</th>
@@ -321,7 +317,7 @@ export default function DashboardPage() {
               })}
             </tbody>
           </table>
-        </section>
+        </details>
       )}
     </div>
   );

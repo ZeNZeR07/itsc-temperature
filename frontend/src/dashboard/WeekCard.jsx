@@ -33,7 +33,7 @@ export default function WeekCard({ week, roomId, error = false }) {
               </p>
             )}
             <p className="text-xs text-slate-500 mt-0.5">{coverageText(week.coveragePct)}</p>
-            {week.incomplete && (
+            {week.incomplete && (enough || week.inRangePct7d == null) && (
               <p role="note" className="text-xs text-amber-800 mt-0.5">
                 {week.inRangePct7d == null
                   ? 'ข้อมูลไม่ครบ — ยังไม่มีข้อมูลใน 7 วันล่าสุด'

@@ -24,6 +24,9 @@ vi.mock('recharts', () => {
   };
 });
 
+let mockRole = 'staff';
+vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 1, displayName: 'ทดสอบ', role: mockRole } }) }));
+
 const json = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
 const NOW = Date.now();
 
@@ -33,6 +36,7 @@ let sensors;
 let rooms;
 
 beforeEach(() => {
+  mockRole = 'staff';
   rooms = [{ id: 1, name: 'ITSC Corner Co-Working' }];
   summary = { avgTemp: 24.5, onlineSensors: 2, totalSensors: 3, inRangePct24h: 90, openIncidents: 1, lastUpdate: NOW, tempMin: 18, tempMax: 26 };
   week = { from: NOW - 7 * 86400000, to: NOW, inRangePct7d: 91.5, coveragePct: 99, incomplete: false, incidentsOpened: 5, incidentsStillOpen: 2, topAc: [{ acId: 2, code: 'AC-2', name: 'แอร์หน้าห้อง', count: 3 }, { acId: 1, code: 'AC-1', name: null, count: 1 }] };
@@ -95,14 +99,44 @@ test('shows the four KPI cards', async () => {
   expect(screen.getByText('อัปเดตล่าสุด')).toBeInTheDocument();
 });
 
-test('problems come first: summary banner lists out-of-range and offline sensors', async () => {
+test('status bar on top says it in one line, worst first (the sensors themselves are only in the cards)', async () => {
   render(<DashboardPage />);
-  const out = await screen.findByTestId('alert-out-of-range');
-  expect(out).toHaveTextContent('นอกเกณฑ์ 1 ตัว');
-  expect(out).toHaveTextContent('โต๊ะกลาง (27.0 °C)');
-  const off = screen.getByTestId('alert-offline');
-  expect(off).toHaveTextContent('ออฟไลน์ 1 ตัว');
-  expect(off).toHaveTextContent('มุมห้อง');
+  const bar = await screen.findByTestId('status-bar');
+  expect(bar).toHaveTextContent('1 เซนเซอร์นอกเกณฑ์ · 1 เซนเซอร์ออฟไลน์');
+  expect(bar).toHaveAttribute('data-tone', 'danger');
+  // the same sensor is not repeated by name in a banner: the cards below carry the details
+  expect(bar).not.toHaveTextContent('โต๊ะกลาง');
+  expect(bar).not.toHaveTextContent('มุมห้อง');
+  expect(screen.getAllByText('มุมห้อง')).toHaveLength(2); // card heading + the (collapsed) latest-values table, not a third time
+});
+
+test('status bar: staff/admin are told where to press แจ้งช่าง, viewers are not', async () => {
+  const { unmount } = render(<DashboardPage />);
+  const bar = await screen.findByTestId('status-bar');
+  expect(bar).toHaveTextContent('กดแจ้งช่างได้ที่');
+  expect(within(bar).getByRole('link', { name: 'เหตุการณ์' })).toHaveAttribute('href', '/incidents?state=active');
+  unmount();
+  mockRole = 'viewer';
+  render(<DashboardPage />);
+  const vbar = await screen.findByTestId('status-bar');
+  expect(vbar).toHaveTextContent('1 เซนเซอร์นอกเกณฑ์');
+  expect(vbar.textContent).not.toContain('แจ้งช่าง');
+  expect(within(vbar).getByRole('link', { name: 'เหตุการณ์' })).toBeInTheDocument();
+});
+
+test('status bar: all sensors offline for days says ข้อมูลเก่า', async () => {
+  const old = NOW - 6 * 86400000;
+  sensors = sensors.map((s) => ({ ...s, online: false, ts: old }));
+  render(<DashboardPage />);
+  expect(await screen.findByTestId('status-bar')).toHaveTextContent('ทุกเซนเซอร์ออฟไลน์ · ข้อมูลเก่า 6 วัน');
+});
+
+test('the latest-values table repeats the cards, so it is collapsed by default', async () => {
+  render(<DashboardPage />);
+  await screen.findByRole('heading', { name: 'โต๊ะกลาง' });
+  const details = screen.getByText(/ตารางค่าล่าสุด/).closest('details');
+  expect(details).not.toHaveAttribute('open');
+  expect(within(details).getByRole('table')).toBeInTheDocument();
 });
 
 test('sensor cards are ordered out-of-range, offline, then normal; normal shows ในเกณฑ์', async () => {
@@ -118,8 +152,10 @@ test('sensor cards are ordered out-of-range, offline, then normal; normal shows 
 test('all normal shows a green all-clear message', async () => {
   sensors = sensors.map((s) => ({ ...s, online: true, inRange: true }));
   render(<DashboardPage />);
-  expect(await screen.findByText('ทุกเซนเซอร์อยู่ในเกณฑ์')).toBeInTheDocument();
-  expect(screen.queryByTestId('alert-out-of-range')).not.toBeInTheDocument();
+  const bar = await screen.findByTestId('status-bar');
+  expect(bar).toHaveTextContent('ศูนย์ปกติ');
+  expect(bar).toHaveAttribute('data-tone', 'ok');
+  expect(bar.textContent).not.toContain('แจ้งช่าง');
 });
 
 test('shows the in-range threshold from settings', async () => {

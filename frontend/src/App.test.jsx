@@ -45,7 +45,8 @@ test('unauthenticated users see the login page', async () => {
 test('viewer: name + role in top bar, no จัดการ/สอบเทียบเซนเซอร์ in the DOM', async () => {
   mockMe({ id: 3, username: 'v', displayName: 'นพคุณ ชมภูไชยเกิด', role: 'viewer', active: true });
   const { container } = render(<App />);
-  expect(await screen.findByText('นพคุณ ชมภูไชยเกิด (ผู้เข้าชม)')).toBeInTheDocument();
+  expect(await screen.findByText('นพคุณ ชมภูไชยเกิด')).toBeInTheDocument();
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('ผู้เข้าชม');
   expect(container.textContent).not.toContain('จัดการ');
   expect(container.textContent).not.toContain('สอบเทียบ');
   expect(container.textContent).not.toContain('Calibration');
@@ -54,7 +55,8 @@ test('viewer: name + role in top bar, no จัดการ/สอบเที�
 test('staff label is เจ้าหน้าที่; จัดการ menu is read-only without ผู้ใช้ and Telegram', async () => {
   mockMe({ id: 2, username: 's', displayName: 'S', role: 'staff', active: true });
   render(<App />);
-  expect(await screen.findByText('S (เจ้าหน้าที่)')).toBeInTheDocument();
+  expect(await screen.findByText('S')).toBeInTheDocument();
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
   expect(screen.getByText('จัดการ')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'ผู้ใช้' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Telegram' })).not.toBeInTheDocument();
@@ -63,7 +65,8 @@ test('staff label is เจ้าหน้าที่; จัดการ menu 
 test('admin sees จัดการ menu', async () => {
   mockMe({ id: 1, username: 'a', displayName: 'Admin', role: 'admin', active: true });
   render(<App />);
-  expect(await screen.findByText('Admin (ผู้ดูแลระบบ)')).toBeInTheDocument();
+  expect(await screen.findByText('Admin')).toBeInTheDocument();
+  expect(screen.getByTestId('role-badge')).toHaveTextContent('ผู้ดูแลระบบ');
   expect(screen.getByText('จัดการ')).toBeInTheDocument();
 });
 
