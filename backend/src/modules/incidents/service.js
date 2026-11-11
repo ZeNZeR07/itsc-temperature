@@ -90,6 +90,7 @@ export function createIncidentsService({ db, bus, clock }) {
     patchDetail(existing, (d) => {
       delete d.onlineAt;
       if (typeof detail?.offlineSince === 'number') d.offlineSince = detail.offlineSince;
+      if (detail?.neverReported !== true) delete d.neverReported; // it has reported since: the new outage is a normal "ออฟไลน์"
     });
   }
 
@@ -104,6 +105,7 @@ export function createIncidentsService({ db, bus, clock }) {
       const prev = reopenCandidate(ruleKey, targetKind, targetId, now);
       if (prev) {
         const merged = { ...(prev.detail ? JSON.parse(prev.detail) : {}), ...(detail ?? {}) };
+        if (detail?.neverReported !== true) delete merged.neverReported; // reported in between: no longer "ยังไม่เคยส่งข้อมูล"
         merged.flaps = (merged.flaps ?? 0) + 1;
         merged.lastReopenedAt = now; // when the outage now being counted began (the page shows it next to "เปิดเมื่อ")
         db.transaction(() => {

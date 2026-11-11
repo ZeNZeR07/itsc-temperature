@@ -301,3 +301,35 @@ test('g4 sensor chain: the first reading inside the grace means no incident at a
   expect(c.incidents.list({ type: 'sensor_offline' })).toHaveLength(0);
   c.stop();
 });
+
+test('g4 sensor chain: a never-reported incident that closes on the first reading and drops again (t21 reopen) reads "ออฟไลน์", not "ยังไม่เคยส่งข้อมูล"', async () => {
+  const c = sensorChain();
+  await c.clock.advance(65 * 60000); // past the 60-min grace: never-reported incident
+  expect(c.incidents.list({ type: 'sensor_offline' })[0].detail.neverReported).toBe(true);
+  c.drain();
+  c.reading(); // finally reports -> auto_resolved
+  await c.clock.advance(60000);
+  expect(c.incidents.list({ type: 'sensor_offline' })[0].state).toBe('auto_resolved');
+  await c.clock.advance(5 * 60000); // silent again past after_s, inside reopen_within_min -> the same incident re-opens
+  const [inc] = c.incidents.list({ type: 'sensor_offline' });
+  expect(inc.state).toBe('open');
+  expect(inc.detail.flaps).toBe(1);
+  expect(inc.detail.neverReported).not.toBe(true);
+  const text = formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC' }, 'reopened', { ...OPTS, now: c.clock.now() });
+  expect(text).not.toContain('ยังไม่เคยส่งข้อมูล');
+  c.stop();
+});
+
+test('g4 sensor chain: technician requested on a never-reported incident; it reports then drops again -> no longer "never reported"', async () => {
+  const c = sensorChain();
+  await c.clock.advance(65 * 60000);
+  const [inc] = c.incidents.list({ type: 'sensor_offline' });
+  c.incidents.requestTechnician(inc.id, null, null, { telegram: false });
+  c.reading();
+  await c.clock.advance(60000);
+  await c.clock.advance(5 * 60000);
+  const [again] = c.incidents.list({ type: 'sensor_offline' });
+  expect(again.id).toBe(inc.id);
+  expect(again.detail.neverReported).not.toBe(true);
+  c.stop();
+});
