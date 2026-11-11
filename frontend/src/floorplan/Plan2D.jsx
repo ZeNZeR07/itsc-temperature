@@ -5,7 +5,7 @@ import { sensorFill, sensorValueText } from './sensorLabel.js';
 import { isWallAc, snapToWall, wallBar2d } from './acKind.js';
 import { pixelToMetres } from './coords.js';
 import { gridToDataUrl } from './heatColor.js';
-import { LABEL_PX, LABEL_PX_DESKTOP, labelFontMetres, layoutLabels, nextZoom, pinchZoom, ZOOM_STEPS } from './labelLayout.js';
+import { LABEL_PX, LABEL_PX_DESKTOP, labelBox, labelFontMetres, layoutLabels, nextZoom, pinchZoom, ZOOM_STEPS } from './labelLayout.js';
 
 const AC_SIZE = 0.84;
 const SENSOR_R = 0.25;
@@ -25,7 +25,7 @@ const ticks = (len, step) => Array.from({ length: Math.floor(len / step) + 1 }, 
  * `onSelect`   -> a click on a pin (when not placing) calls onSelect({kind, id}); `selected` highlights one.
  * `showGrid`   -> 1 m grid on the plan plus metre rulers along the top and left edges (editing mode).
  * `marker`     -> {x_m, y_m} of an AC that is being added (its code/name form is open).
- * `noDataReason` -> why the room has no data (e.g. no sensors); replaces the bare "ไม่มีข้อมูล" on AC labels and the heatmap note.
+ * `noDataReason` -> why the room has no data (e.g. no sensors); written once as the heatmap note (AC labels without an estimate are always the short "~ ข้อมูลไม่พอ").
  * Labels are sized in SCREEN pixels (not plan units): the same readable size whatever the room size, image size or zoom;
  *   a label that would overlap another one is hidden (the pin stays; hover title / click / the cards list have the value).
  * `planPx`     -> width of the plan on screen in px (measured from the svg; pass it only to override, e.g. in tests).
@@ -179,23 +179,32 @@ export default function Plan2D({
   const labelOf = {};
   {
     const items = [];
+    // what a label must stay off: every AC box / bar (+ the code beside a wall AC) and every sensor circle — except its own pin
+    const obstacles = [];
     for (const ac of acUnits) {
       const { x, y } = pos('ac', ac.id, ac.x_m, ac.y_m);
-      const text = acEstimateText(ac, noDataReason);
+      const key = `ac-${ac.id}`;
+      const text = acEstimateText(ac);
       if (isWallAc(ac)) {
         const w = wallGeo(ac, x, y);
-        items.push({ key: `ac-${ac.id}`, x: w.arrow.to.x + w.arrow.dx * 1, y: w.estY, text });
+        // below the arrow tip, or above it when something sits there
+        items.push({ key, x: w.arrow.to.x + w.arrow.dx * 1, y: w.estY, text, alt: text, altY: w.estY - font * 2.4 });
+        obstacles.push({ owner: key, x0: w.rect.x, x1: w.rect.x + w.rect.width, y0: w.rect.y, y1: w.rect.y + w.rect.height });
+        obstacles.push({ owner: key, ...labelBox({ x: w.tx, y: w.codeY, text: ac.code }, font) });
       } else {
-        items.push({ key: `ac-${ac.id}`, x, y: y + AC_SIZE / 2 + font * 1.1, text });
+        items.push({ key, x, y: y + AC_SIZE / 2 + font * 1.1, text, alt: text, altY: y - AC_SIZE / 2 - 0.1 });
+        obstacles.push({ owner: key, x0: x - AC_SIZE / 2, x1: x + AC_SIZE / 2, y0: y - AC_SIZE / 2, y1: y + AC_SIZE / 2 });
       }
     }
     for (const s of placedSensors) {
       const { x, y } = pos('sensor', s.sensorId, s.x_m, s.y_m);
+      const key = `sensor-${s.sensorId}`;
       // value only on a phone: the name is in the cards under the plan, and a long label covers the neighbouring AC boxes
       const text = compact ? sensorValueText(s) : `${s.name} ${sensorValueText(s)}`;
-      items.push({ key: `sensor-${s.sensorId}`, x, y: y - SENSOR_R - 0.12, text, alt: sensorValueText(s), altY: y + SENSOR_R + font * 1.1 });
+      items.push({ key, x, y: y - SENSOR_R - 0.12, text, alt: sensorValueText(s), altY: y + SENSOR_R + font * 1.1 });
+      obstacles.push({ owner: key, x0: x - SENSOR_R, x1: x + SENSOR_R, y0: y - SENSOR_R, y1: y + SENSOR_R });
     }
-    for (const [key, it] of layoutLabels(items, font, W)) labelOf[key] = it;
+    for (const [key, it] of layoutLabels(items, font, W, obstacles)) labelOf[key] = it;
   }
   // AC code inside the box: as large as fits (never above the label size)
   const codeFont = (code) => Math.min(font, (AC_SIZE * 0.9) / (Math.max(1, [...code.replace(/\p{M}/gu, '')].length) * 0.55));

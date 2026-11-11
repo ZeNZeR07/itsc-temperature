@@ -29,10 +29,14 @@ export function labelBox({ x, y, text }, font) {
 
 const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
+export const rectsOverlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
 // items: [{key, x, y, text}] in priority order. Returns a Map key → item (with x clamped into [w/2, width − w/2] when
 // `width` is given, so a label near the plan edge is not cut off by the viewBox) for the labels that are drawn: a label
-// that would overlap one already kept falls back to its shorter `alt` text, and is hidden when that overlaps too (its pin still shows; the cards list has the value).
-export function layoutLabels(items, font, width = null) {
+// that would overlap one already kept (or an obstacle) falls back to its shorter `alt` text, and is hidden when that overlaps too (its pin still shows; the cards list has the value).
+// `obstacles`: [{x0, x1, y0, y1, owner?}] boxes (metres) that labels must stay off — the AC boxes and sensor circles; an
+// obstacle with `owner` = an item's key does not block that item (a pin's own label may touch its own pin).
+export function layoutLabels(items, font, width = null, obstacles = []) {
   const kept = [];
   const out = new Map();
   const place = (item, text) => {
@@ -50,7 +54,7 @@ export function layoutLabels(items, font, width = null) {
     const tries = [[item.text, item.y], ...(item.alt != null ? [[item.alt, item.y]] : []), ...(item.alt != null && item.altY != null ? [[item.alt, item.altY]] : [])];
     for (const [text, y] of tries) {
       const { placed, box } = place({ ...item, y }, text);
-      if (kept.some((k) => overlaps(k, box))) continue;
+      if (kept.some((k) => overlaps(k, box)) || obstacles.some((o) => o.owner !== item.key && overlaps(o, box))) continue;
       kept.push(box);
       out.set(item.key, placed);
       break;
@@ -60,8 +64,8 @@ export function layoutLabels(items, font, width = null) {
 }
 
 // Same as layoutLabels but only the keys (no clamping unless `width` is passed).
-export function pickVisibleLabels(items, font, width = null) {
-  return new Set(layoutLabels(items, font, width).keys());
+export function pickVisibleLabels(items, font, width = null, obstacles = []) {
+  return new Set(layoutLabels(items, font, width, obstacles).keys());
 }
 
 // Pinch zoom: keep within the zoom range, 2 decimals.
@@ -82,7 +86,7 @@ export function hideOverlappingRects(rects) {
   const kept = [];
   const hidden = new Set();
   rects.forEach((r, i) => {
-    if (kept.some((k) => k.left < r.right && r.left < k.right && k.top < r.bottom && r.top < k.bottom)) hidden.add(i);
+    if (kept.some((k) => rectsOverlap(k, r))) hidden.add(i);
     else kept.push(r);
   });
   return hidden;

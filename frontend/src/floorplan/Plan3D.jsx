@@ -12,7 +12,7 @@ import { snapToWall, wallAcPlacement3d, isWallAc } from './acKind.js';
 import { createFloorEditor } from './floorEditor.js';
 import { gridToCanvas } from './heatColor.js';
 import { hint3d } from './hint3d.js';
-import { hideOverlappingRects } from './labelLayout.js';
+import { rectsOverlap } from './labelLayout.js';
 import { buildCoWorkingScene } from './scenes/coWorkingScene.js';
 
 // 1) uploaded .glb  2) built-in scene  3) auto-generated from the room size.
@@ -130,17 +130,37 @@ const labelStyle = (draft, sel, compact = false) => ({
   ...(compact ? { fontSize: 11, padding: '0 3px' } : null),
   border: sel ? `2px solid ${SELECT}` : draft ? `1px dashed ${GHOST}` : '1px solid transparent',
 });
-// Sets visibility:hidden on the [data-label3d] elements inside `root` that overlap an earlier one on screen.
+// Keeps the [data-label3d] elements inside `root` from piling up on screen. AC labels first (priority), then sensors; DOM order
+// inside each group. A label that overlaps one already shown switches to its short text (<span data-full> / <span data-short>,
+// e.g. 'AC-T1 ~24.2 °C' → 'AC-T1'); when that still overlaps it gets visibility:hidden (it keeps its box, so it can come back).
 export function hideOverlapping3dLabels(root) {
   if (!root) return;
-  // AC labels first (priority), then sensors; DOM order inside each group
   const all = [...root.querySelectorAll('[data-label3d]')];
   const els = [...all.filter((el) => el.dataset.testid === 'ac-label-3d'), ...all.filter((el) => el.dataset.testid !== 'ac-label-3d')];
-  const hidden = hideOverlappingRects(els.map((el) => el.getBoundingClientRect()));
-  els.forEach((el, i) => {
-    const v = hidden.has(i) ? 'hidden' : '';
+  const kept = [];
+  for (const el of els) {
+    const full = el.querySelector('[data-full]');
+    const short = el.querySelector('[data-short]');
+    const show = (which) => {
+      if (!full || !short) return;
+      const f = which === 'short' ? 'none' : '';
+      const sh = which === 'short' ? '' : 'none';
+      if (full.style.display !== f) full.style.display = f;
+      if (short.style.display !== sh) short.style.display = sh;
+    };
+    show('full');
+    let rect = el.getBoundingClientRect();
+    let ok = !kept.some((k) => rectsOverlap(k, rect));
+    if (!ok && short) {
+      show('short');
+      rect = el.getBoundingClientRect();
+      ok = !kept.some((k) => rectsOverlap(k, rect));
+      if (!ok) show('full');
+    }
+    const v = ok ? '' : 'hidden';
     if (el.style.visibility !== v) el.style.visibility = v;
-  });
+    if (ok) kept.push(rect);
+  }
 }
 
 const DRAFT_TAG = ' (ยังไม่บันทึก)';
@@ -205,15 +225,15 @@ function AcUnits3D({ room, acUnits, drag, selected }) {
 export const shortName = (name) => [...String(name ?? '')].slice(0, 6).join('');
 
 // 'AC-1 ~24.2 °C' — AC units have no sensor, so their value is always an estimate (never a confidence %).
-export function acLabelText(a, noDataReason = null) {
-  return `${a.code} ${acEstimateText(a, noDataReason)}`;
+export function acLabelText(a) {
+  return `${a.code} ${acEstimateText(a)}`;
 }
 
 // drei <Html> re-creates its React root whenever its DOM target changes, and r3f swaps the default target
 // (canvas parent -> events.connected) right after mount. The deferred unmount of the old root then wipes the
 // first label (AC-1 went blank). A fixed portal keeps the target stable so every label mounts exactly once.
 // `compact` (phones): labels are shortened (AC: code, sensor: value) so they do not pile up; the cards list has the rest.
-function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataReason, compact = false }) {
+function Pins({ room, acUnits, sensors, portal, drag, movable, selected, compact = false }) {
   const h = room.height_m ?? 3;
   return (
     <>
@@ -225,7 +245,14 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataR
         return (
           <Html key={`ac-${a.id}`} portal={portal} position={[at ? at.x_m : dragging ? drag.x_m : a.x_m, labelY, at ? at.y_m : dragging ? drag.y_m : a.y_m]} center>
             <div style={labelStyle(a.draft, sel, compact)} data-testid="ac-label-3d" data-label3d="" title={ESTIMATE_NOTE}>
-              {compact ? a.code : acLabelText(a, noDataReason)}
+              {compact ? (
+                a.code
+              ) : (
+                <>
+                  <span data-full="">{acLabelText(a)}</span>
+                  <span data-short="" style={{ display: 'none' }}>{a.code}</span>
+                </>
+              )}
               {a.draft ? DRAFT_TAG : ''}
             </div>
           </Html>
@@ -258,7 +285,14 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, noDataR
               )}
               <Html portal={portal} center position={[0, 0.3, 0]}>
                 <div style={labelStyle(s.draft, sel, compact)} className={out ? 'animate-blink' : undefined} data-testid="sensor-label-3d" data-label3d="">
-                  {compact ? `${shortName(s.name)} ` : `${s.name} `}{sensorValueText(s)}
+                  {compact ? (
+                    `${shortName(s.name)} ${sensorValueText(s)}`
+                  ) : (
+                    <>
+                      <span data-full="">{`${s.name} ${sensorValueText(s)}`}</span>
+                      <span data-short="" style={{ display: 'none' }}>{sensorValueText(s)}</span>
+                    </>
+                  )}
                   {s.draft ? DRAFT_TAG : ''}
                 </div>
               </Html>
@@ -437,15 +471,15 @@ export default function Plan3D({
     editor.setOptions({ room, tool });
   }, [editor, room, tool]);
 
-  // phones: hide a 3D label that overlaps one already shown (AC labels come first in the DOM, so they win).
+  // every screen size: a 3D label that overlaps one already shown is shortened, then hidden (AC labels win over sensor labels).
   // Labels move with the camera, so re-check on a short timer; a hidden one keeps its box (visibility), so it can come back.
   useEffect(() => {
-    if (!compact || !supported) return undefined;
+    if (!supported) return undefined;
     const run = () => hideOverlapping3dLabels(overlayRef.current);
     run();
     const id = setInterval(run, 250);
     return () => clearInterval(id);
-  }, [compact, supported]);
+  }, [supported]);
 
   useEffect(() => {
     if (!supported) onUnsupported?.();
@@ -491,7 +525,7 @@ export default function Plan3D({
           </Suspense>
           <HeatFloor room={room} heatmap={heatmap} tMin={tMin} tMax={tMax} />
           <AcUnits3D room={room} acUnits={acUnits} drag={edit.drag} selected={selected} />
-          <Pins room={room} acUnits={acUnits} sensors={sensors} portal={overlayRef} drag={edit.drag} movable={tool === 'move'} selected={selected} noDataReason={noDataReason} compact={compact} />
+          <Pins room={room} acUnits={acUnits} sensors={sensors} portal={overlayRef} drag={edit.drag} movable={tool === 'move'} selected={selected} compact={compact} />
           <GroundMarker pointer={marker ?? edit.pointer} drag={marker ? null : edit.drag} ac={!!marker || tool === 'place-ac'} room={room} />
           <OrbitControls makeDefault />
           <CameraRig view={view} room={room} nonce={viewNonce} />

@@ -98,7 +98,7 @@ describe.each(['viewer', 'staff'])('%s', (role) => {
     expect(screen.queryByRole('button', { name: 'ลบรูปผัง' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '3D' }));
     await screen.findByTestId('plan3d');
-    expect(screen.queryByLabelText('อัปโหลดโมเดล 3D')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('เลือกโมเดล 3D')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'ลบโมเดล 3D' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('ขนาด')).not.toBeInTheDocument();
   });
@@ -182,7 +182,7 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
   test('the model input accepts .html/.htm/.glb and is shown in 3D', async () => {
     const user = userEvent.setup();
     await open(user, '3d');
-    expect(screen.getByLabelText('อัปโหลดโมเดล 3D')).toHaveAttribute('accept', '.html,.htm,.glb');
+    expect(screen.getByLabelText('เลือกโมเดล 3D')).toHaveAttribute('accept', '.html,.htm,.glb');
   });
 
   test('the file panel is folded under "ตั้งค่าโมเดล" and opens by itself after a pick', async () => {
@@ -191,7 +191,7 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     await open(user, '3d');
     const panel = screen.getByText(/ตั้งค่าโมเดล/).closest('details');
     expect(panel).not.toHaveAttribute('open');
-    pick('อัปโหลดโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'room.glb'));
+    pick('เลือกโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'room.glb'));
     await screen.findByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้');
     await waitFor(() => expect(panel).toHaveAttribute('open'));
   });
@@ -200,7 +200,7 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     converter.glbBounds.mockResolvedValue({ min: { x: -11.94, y: 0, z: -3.155 }, max: { x: 11.94, y: 3, z: 3.155 } });
     const user = userEvent.setup();
     await open(user, '3d');
-    pick('อัปโหลดโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'room.glb'));
+    pick('เลือกโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'room.glb'));
     expect(await screen.findByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้')).toBeInTheDocument();
     expect(posts()).toHaveLength(0);
     expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
@@ -230,7 +230,7 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     await screen.findByLabelText('เลือกศูนย์');
     await user.click(screen.getByRole('button', { name: '3D' }));
     await screen.findByTestId('plan3d');
-    pick('อัปโหลดโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'room.glb'));
+    pick('เลือกโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'room.glb'));
     await screen.findByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้');
     expect(plan3d.room.model3d_path).toBe('draft:1');
     // leaving now warns like any other draft edit
@@ -251,7 +251,7 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     converter.glbBounds.mockResolvedValue({ min: { x: -2, y: 0, z: -1 } });
     const user = userEvent.setup();
     await open(user, '3d');
-    pick('อัปโหลดโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'room.glb'));
+    pick('เลือกโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'room.glb'));
     await screen.findByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้');
     await user.click(screen.getByRole('button', { name: 'ยกเลิกโมเดลที่เลือก' }));
     await waitFor(() => expect(plan3d.room.model3d_path).toBeNull());
@@ -265,7 +265,7 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     const user = userEvent.setup();
     await open(user, '3d');
     const html = new File(['<html><script>const scene = 1</script></html>'], 'ITSC Corner.html', { type: 'text/html' });
-    pick('อัปโหลดโมเดล 3D', html);
+    pick('เลือกโมเดล 3D', html);
     expect(await screen.findByText('กำลังแปลงโมเดล 3D…')).toBeInTheDocument();
     expect(posts()).toHaveLength(0);
     const glbBytes = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0]).buffer;
@@ -286,7 +286,7 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     converter.convertHtmlToGlb.mockRejectedValue(Object.assign(new Error('x'), { thai: 'แปลงไฟล์ไม่สำเร็จ: ไม่พบฉาก 3D' }));
     const user = userEvent.setup();
     await open(user, '3d');
-    pick('อัปโหลดโมเดล 3D', new File(['<p/>'], 'x.html'));
+    pick('เลือกโมเดล 3D', new File(['<p/>'], 'x.html'));
     expect(await screen.findByRole('alert')).toHaveTextContent('แปลงไฟล์ไม่สำเร็จ: ไม่พบฉาก 3D');
     expect(posts()).toHaveLength(0);
     expect(screen.queryByText('กำลังแปลงโมเดล 3D…')).not.toBeInTheDocument();
@@ -297,7 +297,7 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     converter.convertHtmlToGlb.mockResolvedValue({ glb: { byteLength: 30 * 1024 * 1024 + 1 }, bounds: null });
     const user = userEvent.setup();
     await open(user, '3d');
-    pick('อัปโหลดโมเดล 3D', new File(['<p/>'], 'x.html'));
+    pick('เลือกโมเดล 3D', new File(['<p/>'], 'x.html'));
     expect(await screen.findByRole('alert')).toHaveTextContent('โมเดลใหญ่เกิน 30 MB');
     expect(posts()).toHaveLength(0);
     expect(screen.getByText('ไม่มีการเปลี่ยนแปลงที่ยังไม่บันทึก')).toBeInTheDocument();
@@ -306,7 +306,7 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
   test('a wrong file type is refused in the browser', async () => {
     const user = userEvent.setup();
     await open(user, '3d');
-    pick('อัปโหลดโมเดล 3D', new File(['x'], 'model.obj'));
+    pick('เลือกโมเดล 3D', new File(['x'], 'model.obj'));
     expect(await screen.findByRole('alert')).toHaveTextContent('รองรับเฉพาะไฟล์ .html (three.js) หรือ .glb');
     expect(posts()).toHaveLength(0);
   });
@@ -319,7 +319,7 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     converter.glbBounds.mockResolvedValue(null);
     const user = userEvent.setup();
     await open(user, '3d');
-    pick('อัปโหลดโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'm.glb'));
+    pick('เลือกโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'm.glb'));
     await screen.findByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้');
     await saveNow(user);
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
@@ -425,7 +425,7 @@ describe('3D model: replacing, floor and re-aligning', () => {
     converter.glbBounds.mockResolvedValue(BOUNDS);
     const user = userEvent.setup();
     await open(user, '3d');
-    pick('อัปโหลดโมเดล 3D', glb());
+    pick('เลือกโมเดล 3D', glb());
     expect(await screen.findByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้')).toBeInTheDocument();
     await waitFor(() => expect(plan3d.room).toMatchObject({ model3d_offset_x: 2, model3d_offset_y: -0.5, model3d_offset_z: 1 }));
     expect(screen.getByLabelText('ยก/ลดความสูง (ม.)')).toHaveValue(-0.5);
@@ -448,7 +448,7 @@ describe('3D model: replacing, floor and re-aligning', () => {
     await open(user, '3d');
     fireEvent.change(screen.getByLabelText('ขนาด'), { target: { value: '2.5' } });
     await waitFor(() => expect(plan3d.room.model3d_scale).toBe(2.5));
-    pick('อัปโหลดโมเดล 3D', glb());
+    pick('เลือกโมเดล 3D', glb());
     expect(await screen.findByRole('dialog')).toHaveTextContent('ยังไม่บันทึก');
     expect(window.confirm).not.toHaveBeenCalled();
     await answerDialog(user, 'ยกเลิก');
@@ -462,11 +462,11 @@ describe('3D model: replacing, floor and re-aligning', () => {
     room = { ...WITH_MODEL };
     const user = userEvent.setup();
     await open(user, '3d');
-    pick('อัปโหลดโมเดล 3D', glb());
+    pick('เลือกโมเดล 3D', glb());
     expect(await screen.findByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('ขนาด'), { target: { value: '3' } });
-    pick('อัปโหลดโมเดล 3D', glb());
+    pick('เลือกโมเดล 3D', glb());
     await answerDialog(user, 'เปลี่ยนโมเดล');
     await waitFor(() => expect(plan3d.room.model3d_scale).toBe(1));
     expect(posts()).toHaveLength(0);
@@ -477,9 +477,9 @@ describe('3D model: replacing, floor and re-aligning', () => {
     room = { ...WITH_MODEL };
     const user = userEvent.setup();
     await open(user, '3d');
-    pick('อัปโหลดโมเดล 3D', glb());
+    pick('เลือกโมเดล 3D', glb());
     expect(await screen.findByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้')).toBeInTheDocument();
-    pick('อัปโหลดโมเดล 3D', glb());
+    pick('เลือกโมเดล 3D', glb());
     await waitFor(() => expect(plan3d.room.model3d_path).toBe('draft:2'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(posts()).toHaveLength(0);
@@ -492,7 +492,7 @@ describe('3D model: replacing, floor and re-aligning', () => {
     await open(user, '3d');
     fireEvent.change(screen.getByLabelText('ขนาด'), { target: { value: '2.5' } });
     await waitFor(() => expect(plan3d.room.model3d_scale).toBe(2.5));
-    pick('อัปโหลดโมเดล 3D', glb());
+    pick('เลือกโมเดล 3D', glb());
     await answerDialog(user, 'เปลี่ยนโมเดล'); // the old model has an unsaved alignment
     await waitFor(() => expect(plan3d.room.model3d_offset_x).toBe(2));
     expect(plan3d.room.model3d_scale).toBe(1);

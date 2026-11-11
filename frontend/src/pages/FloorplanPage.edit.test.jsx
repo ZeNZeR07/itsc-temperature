@@ -113,6 +113,13 @@ test('admin places a sensor in 3D: step hints, draft message, PATCH like 2D on �
   expect(screen.getByRole('status')).toHaveTextContent('วาง ตัวใหม่ ที่ x 11.94 ม., y 1.61 ม. แล้ว (ยังไม่บันทึก)');
   // ready for the next sensor
   expect(screen.getByText(/ขั้นที่ 1: เลือกเซนเซอร์/)).toBeInTheDocument();
+  // hint, pointer readout and the result message live in ONE fixed-height status bar (no second reserved line → the plan starts higher)
+  const bar = screen.getByTestId('status-bar');
+  expect(bar).toContainElement(screen.getByRole('status'));
+  expect(bar).toContainElement(screen.getByTestId('pointer-readout'));
+  expect(bar.className).toMatch(/\bh-28\b/); // fits 3-4 lines on a phone
+  expect(bar.className).toMatch(/sm:h-11/); // one line on a desktop
+  expect(bar.className).toMatch(/justify-start/);
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
   await saveNow(user);
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());

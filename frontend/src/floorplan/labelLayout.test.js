@@ -36,7 +36,7 @@ test('zoom steps clamp at both ends', () => {
 });
 
 // ---- t8 fix round -----------------------------------------------------------------------------------------
-import { labelBox, layoutLabels, clampZoom, pinchZoom, hideOverlappingRects } from './labelLayout.js';
+import { labelBox, layoutLabels, rectsOverlap, clampZoom, pinchZoom, hideOverlappingRects } from './labelLayout.js';
 
 test('labels near the left/right edge are clamped into [w/2, W − w/2] before the overlap check', () => {
   const font = 0.7;
@@ -94,4 +94,26 @@ test('layoutLabels: a label that does not fit falls back to its shorter `alt` te
   expect(out.get('b')).toMatchObject({ text: 'ปิดใช้', y: 3 }); // short text fits on the same side
   expect(out.get('c')).toMatchObject({ text: '23.0 °C', y: 3.9 }); // only fits below the pin
   expect(layoutLabels([items[0], { ...items[2], altY: undefined }], 0.3).has('c')).toBe(false); // nothing fits: hidden
+});
+
+test('obstacles (AC boxes, sensor circles) block a label; it falls back to alt / the other side / hidden', () => {
+  const box = { x0: 4, x1: 6, y0: 2, y1: 4 };
+  // sits on the obstacle → hidden when there is no alternative
+  expect(layoutLabels([L('a', 5, 3.2, 'AAAA')], 0.5, null, [box]).has('a')).toBe(false);
+  // same label with a free spot on the other side of the pin is moved there
+  const moved = layoutLabels([{ ...L('a', 5, 3.2, 'AAAA'), alt: 'AAAA', altY: 6 }], 0.5, null, [box]);
+  expect(moved.get('a').y).toBe(6);
+  // away from the obstacle: untouched
+  expect(layoutLabels([L('a', 12, 3, 'AAAA')], 0.5, null, [box]).get('a').y).toBe(3);
+});
+
+test('an obstacle does not block the label of its own pin (owner)', () => {
+  const box = { x0: 4, x1: 6, y0: 2, y1: 4, owner: 'a' };
+  expect(layoutLabels([L('a', 5, 3.2, 'AAAA')], 0.5, null, [box]).has('a')).toBe(true);
+  expect(layoutLabels([L('b', 5, 3.2, 'AAAA')], 0.5, null, [box]).has('b')).toBe(false);
+});
+
+test('rectsOverlap: touching edges do not overlap', () => {
+  expect(rectsOverlap({ left: 0, top: 0, right: 10, bottom: 10 }, { left: 10, top: 0, right: 20, bottom: 10 })).toBe(false);
+  expect(rectsOverlap({ left: 0, top: 0, right: 10, bottom: 10 }, { left: 9, top: 9, right: 20, bottom: 20 })).toBe(true);
 });

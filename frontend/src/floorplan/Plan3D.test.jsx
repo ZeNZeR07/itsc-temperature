@@ -36,18 +36,18 @@ test('without WebGL the Thai fallback message is shown and onUnsupported fires',
   expect(onUnsupported).toHaveBeenCalled();
 });
 
-test('3D AC label shows ~estimate (no %), ~ ข้อมูลไม่พอ when too far, ไม่มีข้อมูล without an estimate', async () => {
+test('3D AC label shows ~estimate (no %), and the short ~ ข้อมูลไม่พอ when too far or without an estimate (never ไม่มีข้อมูล)', async () => {
   const { acLabelText } = await import('./Plan3D.jsx');
   expect(acLabelText({ code: 'AC-1', est_temp: 24.24, confidence: 0.62 })).toBe('AC-1 ~24.2 °C');
   expect(acLabelText({ code: 'AC-2', est_temp: 24.24, confidence: 0.1, enough: false })).toBe('AC-2 ~ ข้อมูลไม่พอ');
-  expect(acLabelText({ code: 'AC-3', est_temp: null })).toBe('AC-3 ไม่มีข้อมูล');
+  expect(acLabelText({ code: 'AC-3', est_temp: null })).toBe('AC-3 ~ ข้อมูลไม่พอ');
 });
 
-test('3D AC label shows the no-data reason instead of ไม่มีข้อมูล, but never hides an estimate', async () => {
+test('3D AC label never carries the long no-data reason, and never hides an estimate', async () => {
   const { acLabelText } = await import('./Plan3D.jsx');
   // the long reason is for the cards / detail panel; on the plan itself the label stays short
-  expect(acLabelText({ code: 'AC-3', est_temp: null }, 'ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์')).toBe('AC-3 ~ ข้อมูลไม่พอ');
-  expect(acLabelText({ code: 'AC-1', est_temp: 24.24 }, 'ห้องนี้ยังไม่มีเซนเซอร์')).toBe('AC-1 ~24.2 °C');
+  expect(acLabelText({ code: 'AC-3', est_temp: null })).toBe('AC-3 ~ ข้อมูลไม่พอ');
+  expect(acLabelText({ code: 'AC-1', est_temp: 24.24 })).toBe('AC-1 ~24.2 °C');
 });
 
 // ---- t8 fix round -----------------------------------------------------------------------------------------
@@ -81,4 +81,37 @@ test('overlapping 3D labels are hidden on phones: AC labels win over sensor labe
   hideOverlapping3dLabels(root);
   expect(sensor.style.visibility).toBe('');
   expect(() => hideOverlapping3dLabels(null)).not.toThrow();
+});
+
+test('3D labels with a short form fall back to it before being hidden (desktop: full text → short text → hidden)', async () => {
+  const { hideOverlapping3dLabels } = await import('./Plan3D.jsx');
+  const root = document.createElement('div');
+  // a label with <span data-full> and <span data-short>: its width depends on which one is shown
+  const mk = (testid, cx, top, fullW, shortW) => {
+    const el = document.createElement('div');
+    el.dataset.testid = testid;
+    el.setAttribute('data-label3d', '');
+    const full = document.createElement('span');
+    full.setAttribute('data-full', '');
+    const short = document.createElement('span');
+    short.setAttribute('data-short', '');
+    short.style.display = 'none';
+    el.append(full, short);
+    el.getBoundingClientRect = () => {
+      const w = short.style.display === 'none' ? fullW : shortW;
+      return { left: cx - w / 2, top, right: cx + w / 2, bottom: top + 14 }; // labels are centred on their pin
+    };
+    root.appendChild(el);
+    return { el, full, short };
+  };
+  const a = mk('ac-label-3d', 50, 0, 100, 30); // AC-T1: full 0..100
+  const b = mk('ac-label-3d', 130, 0, 100, 30); // AC-T2: full 80..180 overlaps a, short 115..145 does not
+  const c = mk('ac-label-3d', 30, 0, 100, 30); // AC-T3: short 15..45 still overlaps a → hidden
+  hideOverlapping3dLabels(root);
+  expect(a.full.style.display).toBe('');
+  expect(a.short.style.display).toBe('none');
+  expect(b.full.style.display).toBe('none');
+  expect(b.short.style.display).toBe('');
+  expect(b.el.style.visibility).toBe('');
+  expect(c.el.style.visibility).toBe('hidden');
 });

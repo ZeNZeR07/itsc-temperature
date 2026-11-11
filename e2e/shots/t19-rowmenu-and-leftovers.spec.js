@@ -88,7 +88,7 @@ for (const role of ['admin', 'staff']) {
         await page.getByRole('button', { name: '3D', exact: true }).click();
         const fold = page.getByRole('button', { name: 'แก้ไขผัง', exact: true });
         if (await fold.count()) await fold.click(); // phone: the editor is folded
-        await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles(path.join(FIX, 'itsc-corner-3d.html'));
+        await page.getByLabel('เลือกโมเดล 3D').setInputFiles(path.join(FIX, 'itsc-corner-3d.html'));
         await page.getByText('อัปโหลดโมเดล 3D แล้ว').waitFor({ timeout: 60_000 });
         await page.waitForTimeout(1500);
         await shot(page, 'floorplan-3d-aligned');
@@ -101,7 +101,7 @@ for (const role of ['admin', 'staff']) {
         const asked = [];
         page.removeAllListeners('dialog');
         page.on('dialog', (d) => { asked.push(d.message()); d.dismiss(); });
-        await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles(path.join(FIX, 'itsc-corner-3d.html'));
+        await page.getByLabel('เลือกโมเดล 3D').setInputFiles(path.join(FIX, 'itsc-corner-3d.html'));
         await page.waitForTimeout(500);
         fs.writeFileSync(path.join(OUT, `admin-replace-confirm-text-${w}.txt`), asked.join('\n'));
         page.removeAllListeners('dialog');

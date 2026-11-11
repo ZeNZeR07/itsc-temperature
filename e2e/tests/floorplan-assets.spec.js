@@ -22,7 +22,7 @@ const openSettings = (page, name) => page.locator('summary', { hasText: name }).
 const saveWithConfirm = async (page) => {
   await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
   const dlg = page.getByRole('dialog');
-  await expect(dlg).toContainText('บันทึกการเปลี่ยนแปลงลงระบบ?');
+  await expect(dlg).toContainText(/บันทึก \d+ รายการลงระบบ\?/);
   await dlg.getByRole('button', { name: 'บันทึก', exact: true }).click();
   await expect(dlg).toHaveCount(0);
 };
@@ -74,10 +74,10 @@ test.describe('admin', () => {
   test('a wrong file type as the 3D model gives a clear Thai error', async ({ page }) => {
     await page.goto('/floorplan');
     await page.getByRole('button', { name: '3D', exact: true }).click();
-    await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles({ name: 'model.obj', mimeType: 'text/plain', buffer: Buffer.from('v 0 0 0') });
+    await page.getByLabel('เลือกโมเดล 3D').setInputFiles({ name: 'model.obj', mimeType: 'text/plain', buffer: Buffer.from('v 0 0 0') });
     await expect(page.getByRole('alert')).toHaveText('รองรับเฉพาะไฟล์ .html (three.js) หรือ .glb');
     // a .glb name with other content: it is only a draft until บันทึก, where the server's magic-byte check says no
-    await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles({ name: 'fake.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('not a glb at all') });
+    await page.getByLabel('เลือกโมเดล 3D').setInputFiles({ name: 'fake.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('not a glb at all') });
     await expect(page.getByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้')).toBeVisible();
     expect((await room(page)).model3d_path).toBeNull();
     await saveWithConfirm(page);
@@ -101,7 +101,7 @@ test.describe('admin', () => {
     const canvasTop = (await page.locator('canvas').boundingBox()).y;
     await expect(page.getByRole('group', { name: 'ปรับตำแหน่งโมเดล 3D' })).toHaveCount(0);
 
-    await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles(path.join(FIX, 'itsc-corner-3d.html'));
+    await page.getByLabel('เลือกโมเดล 3D').setInputFiles(path.join(FIX, 'itsc-corner-3d.html'));
     await expect(page.getByText('แปลงไฟล์แล้ว — กด บันทึก เพื่อใช้โมเดลนี้')).toBeVisible({ timeout: 90_000 });
     expect(uploads).toHaveLength(0);
     expect((await room(page)).model3d_path).toBeNull();
@@ -130,7 +130,7 @@ test.describe('admin', () => {
     expect((await room(page)).model3d_path).toBeNull();
 
     // pick again, this time save: ONE multipart request carries the glTF binary and the alignment
-    await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles(path.join(FIX, 'itsc-corner-3d.html'));
+    await page.getByLabel('เลือกโมเดล 3D').setInputFiles(path.join(FIX, 'itsc-corner-3d.html'));
     await expect(page.getByText('แปลงไฟล์แล้ว — กด บันทึก เพื่อใช้โมเดลนี้')).toBeVisible({ timeout: 90_000 });
     await saveWithConfirm(page);
     await expect(page.getByTestId('toast')).toContainText('อัปโหลดโมเดล 3D 1');
@@ -194,7 +194,7 @@ test.describe('admin', () => {
     await stubCdn(page);
     await page.goto('/floorplan');
     await page.getByRole('button', { name: '3D', exact: true }).click();
-    await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles({ name: 'empty.html', mimeType: 'text/html', buffer: Buffer.from('<html><body><p>ไม่มี three.js</p></body></html>') });
+    await page.getByLabel('เลือกโมเดล 3D').setInputFiles({ name: 'empty.html', mimeType: 'text/html', buffer: Buffer.from('<html><body><p>ไม่มี three.js</p></body></html>') });
     await expect(page.getByText('กำลังแปลงโมเดล 3D…')).toBeVisible();
     await expect(page.getByRole('alert')).toContainText('แปลงไฟล์ไม่สำเร็จ: ไม่พบฉาก 3D', { timeout: 30_000 });
     expect((await room(page)).model3d_path).toBeNull();
@@ -212,7 +212,7 @@ test.describe('viewer', () => {
     await expect(page.getByRole('button', { name: 'ลบรูปผัง' })).toHaveCount(0);
     await page.getByRole('button', { name: '3D', exact: true }).click();
     await expect(page.locator('canvas')).toBeVisible();
-    await expect(page.getByLabel('อัปโหลดโมเดล 3D')).toHaveCount(0);
+    await expect(page.getByLabel('เลือกโมเดล 3D')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'ลบโมเดล 3D' })).toHaveCount(0);
   });
 });

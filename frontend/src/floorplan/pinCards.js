@@ -27,7 +27,7 @@ function sensorCard(s) {
 }
 
 function acCard(a, { tMin, tMax, noDataReason }) {
-  const value = acEstimateText(a, noDataReason);
+  const value = acEstimateText(a);
   const none = hasNoEstimate(a);
   const notEnough = !none && a.enough === false;
   let status;

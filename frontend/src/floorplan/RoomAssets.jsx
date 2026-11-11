@@ -185,7 +185,7 @@ export default function RoomAssets({
           <>
             <label className="text-sm">
               <span className="mr-1">เลือกโมเดล 3D (.html three.js / .glb ≤ 30 MB)</span>
-              <input type="file" accept=".html,.htm,.glb" disabled={disabled} onChange={pickModel} aria-label="อัปโหลดโมเดล 3D" />
+              <input type="file" accept=".html,.htm,.glb" disabled={disabled} onChange={pickModel} aria-label="เลือกโมเดล 3D" />
             </label>
             {pendingModel && (
               <button type="button" disabled={disabled} onClick={onModelDiscard} className={btnRow}>

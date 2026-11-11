@@ -11,7 +11,12 @@ const KIND = { ac: 'แอร์', sensor: 'เซนเซอร์' };
  */
 export default function PinCardList({ cards, selectableKinds = [], onSelect, selected = null }) {
   if (cards.length === 0) return <p className="text-sm text-slate-500">ยังไม่มีเซนเซอร์หรือแอร์บนผัง</p>;
+  // the same reason on several cards (e.g. "ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์" on every AC) is written ONCE above the list
+  const reasons = cards.filter((c) => c.reason).map((c) => c.reason);
+  const shared = reasons.length >= 2 && new Set(reasons).size === 1 ? reasons[0] : null;
   return (
+    <div className="space-y-2">
+      {shared && <p data-testid="pin-cards-reason" role="note" className="rounded bg-slate-50 px-3 py-2 text-sm text-slate-700">{shared}</p>}
     <ul aria-label="รายการเซนเซอร์และแอร์" className="grid grid-cols-1 gap-2">
       {cards.map((c) => {
         // one full-width row: name | value (status under the value); a long reason gets its own line below, so it
@@ -35,7 +40,7 @@ export default function PinCardList({ cards, selectableKinds = [], onSelect, sel
                 {c.status && <span className="block text-sm">{c.status}</span>}
               </span>
             </span>
-            {c.reason && <span data-testid="pin-card-reason" className="mt-1 block w-full text-sm text-slate-700">{c.reason}</span>}
+            {c.reason && !shared && <span data-testid="pin-card-reason" className="mt-1 block w-full text-sm text-slate-700">{c.reason}</span>}
           </>
         );
         const cls = `flex w-full flex-col rounded-lg border px-3 py-2 text-left ${TONE[c.tone]} ${
@@ -59,5 +64,6 @@ export default function PinCardList({ cards, selectableKinds = [], onSelect, sel
         );
       })}
     </ul>
+    </div>
   );
 }

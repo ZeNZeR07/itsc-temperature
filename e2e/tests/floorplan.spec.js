@@ -7,7 +7,7 @@ const TOOLBAR = 'เครื่องมือแก้ไขผัง';
 async function saveWithConfirm(page) {
   await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
   const dlg = page.getByRole('dialog');
-  await expect(dlg).toContainText('บันทึกการเปลี่ยนแปลงลงระบบ?');
+  await expect(dlg).toContainText(/บันทึก \d+ รายการลงระบบ\?/);
   const items = await dlg.getByRole('listitem').allTextContents();
   await dlg.getByRole('button', { name: 'บันทึก', exact: true }).click();
   await expect(dlg).toHaveCount(0);

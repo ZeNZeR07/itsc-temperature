@@ -56,3 +56,11 @@ test('an AC card shows its kind line; a sensor card does not', () => {
   expect(ac).toHaveTextContent('ชนิด: ติดผนัง · สูงจากพื้น 2.20 ม.');
   expect(sensor.textContent).not.toContain('ชนิด');
 });
+
+test('the same reason on several cards is written once above the list, not on every card; a single card keeps its own line', () => {
+  const mk = (id) => ({ key: `ac-${id}`, kind: 'ac', id, title: `AC-${id}`, subtitle: null, value: '~ ข้อมูลไม่พอ', status: null, reason: 'ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์', tone: 'off', draft: false, kindText: null });
+  render(<PinCardList cards={[mk(1), mk(2), mk(3)]} />);
+  expect(screen.getByTestId('pin-cards-reason')).toHaveTextContent('ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์');
+  expect(screen.queryAllByTestId('pin-card-reason')).toHaveLength(0);
+  expect(screen.getAllByTestId('pin-card-value').map((v) => v.textContent)).toEqual(['~ ข้อมูลไม่พอ', '~ ข้อมูลไม่พอ', '~ ข้อมูลไม่พอ']);
+});

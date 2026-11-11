@@ -42,9 +42,10 @@ test('sensor pins keep the measured value without ~', () => {
   for (const pin of screen.getAllByTestId('sensor-pin')) expect(pin.textContent).not.toContain('~');
 });
 
-test('AC with no estimate shows ไม่มีข้อมูล, never 0', () => {
+test('AC with no estimate shows the short ~ ข้อมูลไม่พอ (never ไม่มีข้อมูล, never 0)', () => {
   render(<Plan2D room={room} acUnits={[{ ...acUnits[0], est_temp: null, confidence: null }]} sensors={[]} tMin={18} tMax={26} />);
-  expect(screen.getByTestId('ac-pin').textContent).toContain('ไม่มีข้อมูล');
+  expect(screen.getByTestId('ac-pin').textContent).toContain('~ ข้อมูลไม่พอ');
+  expect(screen.getByTestId('ac-pin').textContent).not.toContain('ไม่มีข้อมูล');
   expect(screen.getByTestId('ac-pin').textContent).not.toContain('0.0');
 });
 
@@ -393,4 +394,23 @@ test('a sensor pin always carries its name and value in a hover title, even when
   const s = [{ sensorId: 1, name: 'โต๊ะกลาง', x_m: 3, y_m: 2, temp: 24, online: true, inRange: true }];
   render(<Plan2D room={room} acUnits={[]} sensors={s} tMin={18} tMax={26} />);
   expect(screen.getByTestId('sensor-pin').querySelector('title').textContent).toBe('โต๊ะกลาง: 24.0 °C');
+});
+
+test('a label never sits on top of another pin: a sensor circle on an AC value label moves it above the box, an AC box hides a sensor label', () => {
+  const r = { id: 1, name: 'ห้อง', width_m: 10, depth_m: 6, plan2d_path: null };
+  const ac = { id: 1, code: 'AC-1', x_m: 3, y_m: 3, est_temp: 24.2 };
+  // a sensor standing right under the AC (where the value label goes)
+  const s = { sensorId: 1, name: 'เซนเซอร์', x_m: 3, y_m: 3.6, temp: 24, online: true, inRange: true };
+  render(<Plan2D room={r} acUnits={[ac]} sensors={[s]} tMin={18} tMax={26} planPx={900} />);
+  const acLabel = screen.getAllByTestId('pin-label').find((l) => l.textContent.includes('~24.2'));
+  expect(acLabel).toBeTruthy();
+  expect(Number(acLabel.getAttribute('y'))).toBeLessThan(3 - 0.42 + 0.01); // above the AC box
+  // no label's box covers the AC box or the circle
+  for (const l of screen.getAllByTestId('pin-label')) {
+    if (l === acLabel) continue;
+    const y = Number(l.getAttribute('y'));
+    const x = Number(l.getAttribute('x'));
+    const onBox = Math.abs(x - 3) < 1 && y > 2.58 && y < 3.42 + 0.1;
+    expect(onBox).toBe(false);
+  }
 });

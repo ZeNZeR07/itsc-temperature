@@ -18,7 +18,7 @@ import PinPanel from '../floorplan/PinPanel.jsx';
 import Plan2D from '../floorplan/Plan2D.jsx';
 import RoomAssets from '../floorplan/RoomAssets.jsx';
 import { failureMessage, saveChanges } from '../floorplan/saveDraft.js';
-import { LEAVE_CONFIRM, useUnsavedGuard } from '../floorplan/useUnsavedGuard.js';
+import { useUnsavedGuard } from '../floorplan/useUnsavedGuard.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { NARROW_QUERY, useMediaQuery } from '../hooks/useMediaQuery.js';
 import { btnSecondary } from '../components/buttons.js';
@@ -250,9 +250,14 @@ export default function FloorplanPage() {
     if (!toolsFor(user.role, id).some(([t]) => t === tool)) setTool(null);
   }
 
-  function switchRoom(id) {
+  async function switchRoom(id) {
     if (id === roomId) return;
-    if (dirty && !window.confirm(LEAVE_CONFIRM)) return;
+    if (dirty && !(await confirm({
+      title: `เปลี่ยนห้อง? การแก้ไข ${changes.length} รายการที่ยังไม่บันทึกจะหายไป`,
+      items: changes.map((c) => c.label),
+      confirmLabel: 'เปลี่ยนห้องโดยไม่บันทึก',
+      cancelLabel: 'กลับไปแก้ต่อ',
+    }))) return;
     dispatch({ type: 'reset' });
     setSelected(null);
     setPendingAc(null);
@@ -354,7 +359,7 @@ export default function FloorplanPage() {
   async function saveDraft() {
     if (!dirty || saving) return;
     const summary = summarize(changes);
-    if (!(await confirm({ title: 'บันทึกการเปลี่ยนแปลงลงระบบ?', message: `${changes.length} รายการ`, items: changes.map((c) => c.label), confirmLabel: 'บันทึก', tone: 'primary' }))) return;
+    if (!(await confirm({ title: `บันทึก ${changes.length} รายการลงระบบ?`, items: changes.map((c) => c.label), confirmLabel: 'บันทึก', tone: 'primary' }))) return;
     clearMessages();
     setSaving(true);
     const result = await saveChanges(changes, sendChange);
@@ -428,14 +433,12 @@ export default function FloorplanPage() {
   const hint = toolHint(activeTool, mode, { hasPick: !!pickSensor });
   const inEditor = tools.length > 0 && !!room && showEditor;
   // result / error line: inside the editor card (a reserved line, so it appearing never moves the plan), else above the plan
-  const messages = (
-    <>
-      {error && <p role="alert" className="text-red-600">{error}</p>}
-      {(saving || busy !== null || notice) && !error && !toast && (
-        <p role="status" className="text-green-700">{busy ? busy : busy === '' || saving ? 'กำลังบันทึก...' : notice}</p>
-      )}
-    </>
-  );
+  const resultLine = error
+    ? { role: 'alert', cls: 'text-red-600', text: error }
+    : (saving || busy !== null || notice) && !toast
+      ? { role: 'status', cls: 'text-green-700', text: busy ? busy : busy === '' || saving ? 'กำลังบันทึก...' : notice }
+      : null;
+  const messages = resultLine && <p role={resultLine.role} className={resultLine.cls}>{resultLine.text}</p>;
   const placedIds = new Set(view.sensors.filter((s) => s.x_m != null).map((s) => s.sensorId));
   const showGrid = isAdmin && !!room && (!!activeTool || !!selectedItem || !!pendingAc || !room.plan2d_path);
 
@@ -559,26 +562,27 @@ export default function FloorplanPage() {
             />
           )}
 
-          {/* fixed height: the hint, the pointer readout and the result messages come and go without moving the plan */}
+          {/* ONE fixed-height bar for the hint, the result message and the pointer readout, so none of them moves the plan:
+              one line on a desktop (the message sits after the hint; Esc hint dropped to make room), 4-5 lines on a phone */}
           <div
             data-testid="status-bar"
-            className={`flex h-16 flex-col justify-center gap-0.5 overflow-hidden rounded px-3 text-sm sm:h-11 ${hint ? 'bg-sky-50 text-sky-900' : 'text-slate-500'}`}
+            className={`flex h-28 flex-col justify-start gap-0.5 overflow-hidden rounded px-3 py-1.5 text-sm sm:h-11 sm:justify-center ${hint ? 'bg-sky-50 text-sky-900' : 'text-slate-500'}`}
           >
-            {hint ? (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
-                <span className="font-medium">{hint}</span>
-                <span className="text-sky-700">{ESC_HINT}</span>
-                {pointer && (
-                  <span data-testid="pointer-readout" className="ml-auto font-mono">
-                    x {metres(pointer.x_m)} ม. · y {metres(pointer.y_m)} ม.
-                  </span>
-                )}
-              </div>
-            ) : (
-              <p>เลือกเครื่องมือเพื่อแก้ไขผัง หรือคลิกที่หมุดแอร์/เซนเซอร์เพื่อดูและแก้ตำแหน่งแบบตัวเลข · การแก้ไขจะยังไม่ถูกบันทึกจนกว่าจะกด บันทึก</p>
-            )}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
+              {hint && <span className="font-medium">{hint}</span>}
+              {hint && !messages && <span className="hidden text-sky-700 sm:inline">{ESC_HINT}</span>}
+              {messages ? (
+                <span className="font-medium">{messages}</span>
+              ) : (
+                !hint && <p>เลือกเครื่องมือเพื่อแก้ไขผัง หรือคลิกที่หมุดแอร์/เซนเซอร์เพื่อดูและแก้ตำแหน่งแบบตัวเลข · การแก้ไขจะยังไม่ถูกบันทึกจนกว่าจะกด บันทึก</p>
+              )}
+              {hint && pointer && (
+                <span data-testid="pointer-readout" className="font-mono sm:ml-auto">
+                  x {metres(pointer.x_m)} ม. · y {metres(pointer.y_m)} ม.
+                </span>
+              )}
+            </div>
           </div>
-          <div className="min-h-[1.5rem] text-sm">{messages}</div>
         </div>
       )}
       {confirmDialog}

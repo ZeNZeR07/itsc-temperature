@@ -33,7 +33,7 @@ test('AC card: estimate with ~, never a % figure; range uses tMin/tMax passed in
   const by = Object.fromEntries(cards.map((c) => [c.key, c]));
   expect(by['ac-1']).toMatchObject({ kind: 'ac', id: 1, title: 'AC-1', subtitle: 'แอร์ 1', value: '~24.2 °C', status: 'ในเกณฑ์ (ค่าประมาณ)', tone: 'ok' });
   expect(by['ac-2']).toMatchObject({ value: '~30.1 °C', status: 'นอกเกณฑ์ (ค่าประมาณ)', tone: 'bad' });
-  expect(by['ac-3']).toMatchObject({ value: 'ไม่มีข้อมูล', status: null, tone: 'off' });
+  expect(by['ac-3']).toMatchObject({ value: '~ ข้อมูลไม่พอ', status: null, tone: 'off' });
   expect(by['ac-4']).toMatchObject({ value: '~ ข้อมูลไม่พอ', status: 'ข้อมูลไม่พอ', tone: 'off' });
   for (const c of cards) expect(`${c.value}${c.status}`).not.toMatch(/%/);
   // thresholds come from settings, not hardcoded
@@ -48,7 +48,7 @@ test('an AC without an estimate: the value stays short and the reason is its own
   expect(cards[0].status).toBeNull(); // no second "ไม่มีข้อมูล" under the value
   expect(cards[0].draft).toBe(true);
   const plain = buildPinCards({ acUnits: [acs[2]], sensors: [], tMin: 18, tMax: 26 });
-  expect(plain[0]).toMatchObject({ value: 'ไม่มีข้อมูล', reason: null, status: null });
+  expect(plain[0]).toMatchObject({ value: '~ ข้อมูลไม่พอ', reason: null, status: null });
 });
 
 test('AC cards carry the kind text (ฝังเพดาน by default, ติดผนัง with the height); sensor cards have none', () => {

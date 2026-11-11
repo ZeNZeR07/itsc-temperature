@@ -186,7 +186,8 @@ describe('saving', () => {
     const before = calls.length;
     await user.click(saveBtn());
     // the shared ConfirmDialog lists each change; the browser's confirm is never used
-    expect(dialog()).toHaveTextContent('บันทึกการเปลี่ยนแปลงลงระบบ?');
+    expect(dialog()).toHaveTextContent('บันทึก 2 รายการลงระบบ?');
+    expect(within(dialog()).queryByText('2 รายการ')).not.toBeInTheDocument(); // the count is in the title only, not repeated
     expect(within(dialog()).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['เพิ่มแอร์ AC-2', 'ย้ายเซนเซอร์ โต๊ะกลาง']);
     expect(window.confirm).not.toHaveBeenCalled();
     expect(writes()).toEqual([]); // nothing is sent while the dialog is open
@@ -379,13 +380,17 @@ describe('leaving with unsaved changes', () => {
     const user = userEvent.setup();
     await open2d();
     await moveSensorIn3d(user);
-    window.confirm.mockReturnValueOnce(false);
     await user.selectOptions(screen.getByLabelText('เลือกศูนย์'), '2');
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('ยังไม่บันทึก'));
+    // the shared ConfirmDialog with the list of changes, never window.confirm
+    expect(dialog()).toHaveTextContent('การแก้ไข 1 รายการที่ยังไม่บันทึกจะหายไป');
+    expect(within(dialog()).getAllByRole('listitem').length).toBeGreaterThan(0);
+    await answerDialog(user, 'กลับไปแก้ต่อ');
+    expect(window.confirm).not.toHaveBeenCalled();
     expect(screen.getByLabelText('เลือกศูนย์')).toHaveValue('1');
     expect(saveBtn()).toBeEnabled();
     await user.selectOptions(screen.getByLabelText('เลือกศูนย์'), '2');
-    expect(screen.getByLabelText('เลือกศูนย์')).toHaveValue('2');
+    await answerDialog(user, 'เปลี่ยนห้องโดยไม่บันทึก');
+    await waitFor(() => expect(screen.getByLabelText('เลือกศูนย์')).toHaveValue('2'));
     expect(saveBtn()).toBeDisabled();
   });
 
