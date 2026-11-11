@@ -8,6 +8,7 @@ const MESSAGES = {
   value_forbidden_char: 'ชื่อ/รหัสผ่านมีอักขระที่ใช้ไม่ได้ (เครื่องหมาย ; หรือการขึ้นบรรทัดใหม่) เพราะ Tasmota ใช้ ; คั่นคำสั่ง — ตั้ง Wi-Fi ให้ไม่มีอักขระนี้',
   mqtt_host_required: 'กรุณากรอกที่อยู่ MQTT broker (IP หรือชื่อเครื่อง server)',
   mqtt_host_local: 'ที่อยู่ MQTT ห้ามลงท้ายด้วย .local (Tasmota หาชื่อแบบนี้ไม่เจอ) — ใช้เลข IP ของ server แทน',
+  mqtt_host_loopback: 'บอร์ดต่อ localhost ไม่ได้ — ใส่ IP ของเครื่อง server ที่บอร์ดเข้าถึงได้',
   mqtt_port_invalid: 'พอร์ต MQTT ต้องเป็นตัวเลข 2–32766 (ปกติ 1883)',
   mqtt_password_short: 'รหัสผ่าน MQTT สั้นเกินไป',
   mqtt_topic_invalid: 'Topic ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข _ และ - (ไม่เกิน 64 ตัว ไม่มีช่องว่าง)',

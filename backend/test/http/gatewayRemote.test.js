@@ -56,7 +56,7 @@ test('every remote/install endpoint is admin only (anonymous 401, staff and view
     expect((await call(e, 'staff', method, `/api/gateways/${id}${suffix}`, body)).status, `${method} ${suffix} staff`).toBe(403);
     expect((await call(e, 'viewer', method, `/api/gateways/${id}${suffix}`, body)).status, `${method} ${suffix} viewer`).toBe(403);
   }
-  for (const [method, url, body] of [['get', '/api/gateways/install/info'], ['get', '/api/gateways/install/manifest'], ['put', '/api/gateways/install/defaults', { wifiSsid: 'x' }], ['get', `/api/gateways/${id}/install-status?since=0`]]) {
+  for (const [method, url, body] of [['get', '/api/gateways/install/info'], ['get', '/api/gateways/install/manifest'], ['get', '/api/gateways/install/addresses'], ['put', '/api/gateways/install/defaults', { wifiSsid: 'x' }], ['get', `/api/gateways/${id}/install-status?since=0`]]) {
     expect((await call(e, null, method, url, body)).status, `${url} anon`).toBe(401);
     expect((await call(e, 'staff', method, url, body)).status, `${url} staff`).toBe(403);
     expect((await call(e, 'viewer', method, url, body)).status, `${url} viewer`).toBe(403);
@@ -190,7 +190,7 @@ test('install/defaults remembers WiFi names + MQTT host/port (never a password) 
   const info = await call(e, 'admin', 'get', '/api/gateways/install/info');
   expect(info.body.defaults).toEqual({ wifiSsid: 'ITSC-IoT', wifiSsid2: 'Backup', mqttHost: '10.1.2.3', mqttPort: 1883 });
   expect(auditOf(e, 'settings.gateway_install')[0].detail).toMatchObject({ wifiSsid: 'ITSC-IoT' });
-  for (const bad of [{ password: 'x' }, { wifiSsid: 'a'.repeat(33) }, { mqttPort: 70000 }, { mqttHost: 'x.local' }, { wifiSsid: 'a;b' }]) {
+  for (const bad of [{ password: 'x' }, { wifiSsid: 'a'.repeat(33) }, { mqttPort: 70000 }, { mqttHost: 'x.local' }, { mqttHost: 'localhost' }, { mqttHost: '127.0.0.1' }, { mqttHost: '::1' }, { wifiSsid: 'a;b' }]) {
     expect((await call(e, 'admin', 'put', '/api/gateways/install/defaults', bad)).status, JSON.stringify(bad)).toBe(400);
   }
 });
@@ -253,4 +253,20 @@ test('firmware routes with the files present: public download of the verified pi
     builds: [{ chipFamily: 'ESP32', parts: [{ path: '/api/firmware/a.factory.bin', offset: 0 }] }],
   });
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('install/defaults: a loopback broker saved by an older version is not offered again', async () => {
+  const e = await setup();
+  e.services.settings.setMany({ gateway_mqtt_host: 'localhost' });
+  const info = await call(e, 'admin', 'get', '/api/gateways/install/info');
+  expect(info.body.defaults.mqttHost).toBe('');
+});
+
+test('install/addresses lists the server IPv4 addresses with the interface name (admin only)', async () => {
+  const e = await setup();
+  const r = await call(e, 'admin', 'get', '/api/gateways/install/addresses');
+  expect(r.status).toBe(200);
+  expect(Array.isArray(r.body.addresses)).toBe(true);
+  for (const a of r.body.addresses) expect(a).toEqual({ address: expect.stringMatching(/^\d+\.\d+\.\d+\.\d+$/), interface: expect.any(String) });
+  expect(r.body.addresses.some((a) => a.address.startsWith('127.'))).toBe(false);
 });

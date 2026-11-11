@@ -15,6 +15,7 @@ let calls;
 let info;
 let installStatus;
 let gateways;
+let addresses;
 
 function stubFetch() {
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
@@ -26,6 +27,7 @@ function stubFetch() {
     if (url === '/api/gateways' && method === 'POST') return res(201, { gateway: { id: 7, topic: body.topic, name: body.name ?? body.topic } });
     if (/\/mqtt-password$/.test(url)) return res(200, { username: 'esp32_lab1', password: 'Gw-mqtt-password_123456789', setAt: 1 });
     if (url.startsWith('/api/gateways/7/install-status')) return res(200, installStatus);
+    if (url === '/api/gateways/install/addresses') return res(200, { addresses });
     if (url === '/api/gateways/install/defaults') return res(200, { defaults: {} });
     return res(404, { error: 'not_found' });
   }));
@@ -56,6 +58,7 @@ async function fillForm(user, { topic = 'esp32_lab1', name = 'ห้องแล
 beforeEach(() => {
   calls = [];
   gateways = [];
+  addresses = [];
   info = {
     firmware: { version: '16.0.0', factoryReady: true, otaReady: true },
     defaults: { wifiSsid: '', wifiSsid2: '', mqttHost: '10.1.2.3', mqttPort: 1883 },
@@ -274,4 +277,49 @@ test('the page itself says how to install by hand and how to flash a sensor (no 
   expect(pvvx).toHaveTextContent('Do Activation');
   expect(pvvx).toHaveTextContent('custom');
   expect(screen.queryByText(/docs\/gateway-install\.md/)).toBeNull();
+});
+
+test('broker host: with nothing saved and the page opened on localhost the field is EMPTY (a board cannot reach localhost) and says what to type', async () => {
+  info.defaults.mqttHost = '';
+  setSerial(createFakeTasmotaPort());
+  renderPage();
+  const field = await screen.findByLabelText('MQTT broker (IP หรือชื่อ server)');
+  expect(field).toHaveValue('');
+  expect(field).toHaveAttribute('placeholder', expect.stringContaining('192.168.137.1'));
+});
+
+test('broker host: a remembered "localhost" from an older version is not pre-filled either', async () => {
+  info.defaults.mqttHost = 'localhost';
+  setSerial(createFakeTasmotaPort());
+  renderPage();
+  expect(await screen.findByLabelText('MQTT broker (IP หรือชื่อ server)')).toHaveValue('');
+});
+
+test('broker host: the server own addresses are offered as buttons with the interface name; a click fills the field', async () => {
+  info.defaults.mqttHost = '';
+  addresses = [{ address: '192.168.137.1', interface: 'Local Area Connection* 3' }, { address: '10.42.0.217', interface: 'Ethernet' }];
+  setSerial(createFakeTasmotaPort());
+  const user = userEvent.setup();
+  renderPage();
+  const field = await screen.findByLabelText('MQTT broker (IP หรือชื่อ server)');
+  const suggestions = await screen.findByTestId('broker-suggestions');
+  expect(within(suggestions).getByRole('button', { name: /Ethernet.*10.42.0.217/ })).toBeInTheDocument();
+  await user.click(within(suggestions).getByRole('button', { name: /192.168.137.1/ }));
+  expect(field).toHaveValue('192.168.137.1');
+});
+
+test('broker host: localhost / 127.x / ::1 are refused with a clear message and nothing is sent to the server', async () => {
+  setSerial(createFakeTasmotaPort());
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }));
+  await fillForm(user);
+  for (const bad of ['localhost', '127.0.0.1', '::1']) {
+    const field = screen.getByLabelText('MQTT broker (IP หรือชื่อ server)');
+    await user.clear(field);
+    await user.type(field, bad);
+    await user.click(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }));
+    expect(await screen.findByText('บอร์ดต่อ localhost ไม่ได้ — ใส่ IP ของเครื่อง server ที่บอร์ดเข้าถึงได้'), bad).toBeInTheDocument();
+  }
+  expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
 });

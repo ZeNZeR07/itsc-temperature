@@ -50,6 +50,20 @@ export function backlogLines(commands) {
   return lines;
 }
 
+// The broker address a board is told to connect to. Returns an error code or null. A loopback address (localhost, 127.x, ::1) is
+// refused: it would point the board at itself - the one address a board can never use to reach the server.
+export function validateMqttHost(value) {
+  const host = String(value ?? '').trim();
+  if (!host) return 'mqtt_host_required';
+  if (forbidden(host) || /\s/.test(host)) return 'value_forbidden_char';
+  if (/\.local$/i.test(host)) return 'mqtt_host_local';
+  const bare = host.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '').toLowerCase();
+  if (bare === 'localhost' || bare.endsWith('.localhost')) return 'mqtt_host_loopback';
+  if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(bare) || bare === '0.0.0.0') return 'mqtt_host_loopback';
+  if (/^(0{1,4}:){7}0{0,3}1$/.test(bare) || bare === '::1') return 'mqtt_host_loopback';
+  return null;
+}
+
 // Console lines for a gateway that is set up over USB. wifi = { ssid1, password1, ssid2?, password2? },
 // mqtt = { host, port, user, password, topic }. WiFi first, so the board is on the network when the MQTT settings apply.
 export function buildSetupLines({ wifi, mqtt, friendlyName, telePeriod = TELE_PERIOD.default }) {
@@ -60,9 +74,8 @@ export function buildSetupLines({ wifi, mqtt, friendlyName, telePeriod = TELE_PE
     commands.push(['SSId2', wifi.ssid2], ['Password2', wifi.password2]);
   }
   const host = String(mqtt?.host ?? '').trim();
-  if (!host) need('mqtt_host_required');
-  if (forbidden(host) || /\s/.test(host)) need('value_forbidden_char');
-  if (/\.local$/i.test(host)) need('mqtt_host_local');
+  const hostError = validateMqttHost(host);
+  if (hostError) need(hostError);
   if (!Number.isInteger(mqtt.port) || mqtt.port < 2 || mqtt.port > 32766) need('mqtt_port_invalid');
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(mqtt.topic ?? '') || mqtt.user !== mqtt.topic) need('mqtt_topic_invalid');
   if (typeof mqtt.password !== 'string' || forbidden(mqtt.password)) need('value_forbidden_char');

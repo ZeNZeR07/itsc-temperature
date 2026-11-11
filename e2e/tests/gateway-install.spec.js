@@ -32,14 +32,14 @@ test('USB setup: the page sends WiFi + MQTT settings to the (fake) board, then s
   await page.getByLabel('ชื่อเรียก (ไม่บังคับ)').fill('E2E ติดตั้งผ่าน USB');
   await page.getByLabel('Wi-Fi (SSID สำหรับอุปกรณ์ IoT)').fill('ITSC-IoT-E2E');
   await page.getByLabel('รหัสผ่าน Wi-Fi', { exact: true }).fill(WIFI_PASSWORD);
-  await page.getByLabel('MQTT broker (IP หรือชื่อ server)').fill('127.0.0.1');
+  await page.getByLabel('MQTT broker (IP หรือชื่อ server)').fill('10.77.0.5');
   await page.getByLabel('พอร์ต MQTT').fill('1884');
   await page.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }).click();
 
   // the board has been given what the server made for this gateway
   await page.waitForFunction(() => window.__fakePort.config.MqttPassword && window.__fakePort.written.includes('Restart 1'), null, { timeout: 30_000 });
   const cfg = await page.evaluate(() => window.__fakePort.config);
-  expect(cfg).toMatchObject({ SSId1: 'ITSC-IoT-E2E', Password1: WIFI_PASSWORD, Topic: TOPIC, MqttUser: TOPIC, MqttHost: '127.0.0.1', MqttPort: '1884', TelePeriod: '60', SetOption115: '1' });
+  expect(cfg).toMatchObject({ SSId1: 'ITSC-IoT-E2E', Password1: WIFI_PASSWORD, Topic: TOPIC, MqttUser: TOPIC, MqttHost: '10.77.0.5', MqttPort: '1884', TelePeriod: '60', SetOption115: '1' });
   expect(cfg.MqttPassword).toMatch(/^[A-Za-z0-9_-]{24,}$/);
 
   // meanwhile the "gateway" connects to the real broker with exactly those credentials and reports a sensor
@@ -121,4 +121,32 @@ test('install mode without the firmware on the server explains how to get it (fl
     expect((await page.request.get('/api/gateways/install/manifest')).status()).toBe(200);
   }
   expect((await page.request.get('/api/firmware/tasmota32-bluetooth.bin')).status()).toBe(info.firmware.otaReady ? 200 : 404);
+});
+
+// g2-gateway-incidents part 1: a board can never reach "localhost", so the page must not pre-fill it and must not accept it.
+test('broker host: empty on a localhost page, refuses localhost / 127.x / ::1 before anything is created, remote defaults refuse it too', async ({ page }) => {
+  await page.addInitScript(withFakeSerial('{ bootMs: 60 }'));
+  await page.goto('/admin/gateways/install');
+  await page.getByRole('radio', { name: /ตั้งค่าใหม่ผ่าน USB/ }).click();
+  const host = page.getByLabel('MQTT broker (IP หรือชื่อ server)');
+  // the e2e server remembers the last install's address (10.77.0.5 from the first test), never "localhost"
+  await expect(host).not.toHaveValue(/localhost|127\./);
+  await expect(host).toHaveAttribute('placeholder', /192\.168\.137\.1/);
+
+  await page.getByLabel('Topic ของ gateway').fill('e2e_usb_local');
+  await page.getByLabel('Wi-Fi (SSID สำหรับอุปกรณ์ IoT)').fill('ITSC-IoT-E2E');
+  await page.getByLabel('รหัสผ่าน Wi-Fi', { exact: true }).fill(WIFI_PASSWORD);
+  for (const bad of ['localhost', '127.0.0.1', '::1']) {
+    await host.fill(bad);
+    await page.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }).click();
+    await expect(page.getByText('บอร์ดต่อ localhost ไม่ได้ — ใส่ IP ของเครื่อง server ที่บอร์ดเข้าถึงได้')).toBeVisible();
+  }
+  const gws = (await (await page.request.get('/api/gateways')).json()).gateways;
+  expect(gws.some((g) => g.topic === 'e2e_usb_local')).toBe(false); // nothing was created
+  expect(await page.evaluate(() => window.__fakePort.written.length)).toBe(0); // nothing was sent to the board
+
+  // the same rule on the server (the remembered default used by the install page and the remote settings)
+  expect((await page.request.put('/api/gateways/install/defaults', { data: { mqttHost: 'localhost' } })).status()).toBe(400);
+  const addr = await (await page.request.get('/api/gateways/install/addresses')).json();
+  expect(Array.isArray(addr.addresses)).toBe(true);
 });

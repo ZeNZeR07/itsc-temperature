@@ -1,7 +1,9 @@
+import os from 'node:os';
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../core/http.js';
-import { TELE_PERIOD, validateWifiValue } from '../../../../shared/tasmota.js';
+import { TELE_PERIOD, validateWifiValue, validateMqttHost } from '../../../../shared/tasmota.js';
+import { listServerAddresses } from './addresses.js';
 
 const id = z.coerce.number().int().positive();
 const idParams = z.object({ id });
@@ -19,7 +21,11 @@ const wifiBody = z.strictObject({
   keepOld: z.strictObject({ password: wifiField('password') }).nullable(),
 });
 
-const hostField = z.string().trim().max(253).refine((v) => !/[\s;]/.test(v) && !/\.local$/i.test(v), 'invalid_host');
+// '' = forget the remembered broker; anything else must be an address a board can reach (not .local, not localhost / 127.x / ::1)
+const hostField = z.string().trim().max(253).superRefine((v, ctx) => {
+  const code = v === '' ? null : validateMqttHost(v);
+  if (code) ctx.addIssue({ code: z.ZodIssueCode.custom, message: code });
+});
 const defaultsBody = z.strictObject({
   wifiSsid: z.string().max(32).refine((v) => validateWifiValue('ssid', v || 'x') === null, 'invalid_ssid').optional(),
   wifiSsid2: z.string().max(32).refine((v) => validateWifiValue('ssid', v || 'x') === null, 'invalid_ssid').optional(),
@@ -42,7 +48,7 @@ const BAD_INPUT = new Set([
 
 // Remote gateway settings over MQTT + the helpers of the web install page. Admin only. Every action that changes a gateway is
 // audited (also when it failed), and the audit detail never contains a password.
-export function createGatewayAdminRoutes({ devices, settings, audit, firmware, config, getCmd, clock, requireAuth, requireRole }) {
+export function createGatewayAdminRoutes({ devices, settings, audit, firmware, config, getCmd, clock, requireAuth, requireRole, networkInterfaces = os.networkInterfaces }) {
   const router = Router();
   const admin = [requireAuth, requireRole('admin')];
   const log = (req, action, detail) => audit.write({ userId: req.user.id, ip: req.ip ?? null, action, detail });
@@ -74,6 +80,8 @@ export function createGatewayAdminRoutes({ devices, settings, audit, firmware, c
   function defaults() {
     const out = {};
     for (const [k, key] of Object.entries(SETTING_KEYS)) out[k] = settings.get(key) ?? DEFAULTS[k];
+    // older versions pre-filled (and remembered) "localhost": a board can never use it, so do not offer it again
+    if (validateMqttHost(out.mqttHost) === 'mqtt_host_loopback') out.mqttHost = '';
     return out;
   }
 
@@ -88,6 +96,10 @@ export function createGatewayAdminRoutes({ devices, settings, audit, firmware, c
     settings.setMany(next);
     log(req, 'settings.gateway_install', b); // WiFi names and the broker host only, never a password
     res.json({ defaults: defaults() });
+  });
+  // The addresses a board could use to reach this server (shown as suggestions next to the broker field).
+  router.get('/gateways/install/addresses', ...admin, (req, res) => {
+    res.json({ addresses: listServerAddresses(networkInterfaces()) });
   });
   // esp-web-tools reads this to know what to write: the full factory image at offset 0 (a blank board).
   router.get('/gateways/install/manifest', ...admin, (req, res) => {

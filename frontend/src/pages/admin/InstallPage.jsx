@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { validateWifiValue } from '../../../../shared/tasmota.js';
+import { validateWifiValue, validateMqttHost } from '../../../../shared/tasmota.js';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatMac } from '../../lib/mac.js';
 import { TOPIC_RE, gwLabel } from '../../lib/gateways.js';
 import { detectInstallSupport } from '../../lib/gatewayInstall/capabilities.js';
+import { defaultBrokerHost, BROKER_PLACEHOLDER } from '../../lib/gatewayInstall/brokerHost.js';
 import { runUsbSetup, InstallError } from '../../lib/gatewayInstall/installMachine.js';
 import { runFlash, FlashFailure } from '../../lib/gatewayInstall/flashSession.js';
 import { installErrorMessage, STEP_LABELS, FLASH_STEP_LABELS } from '../../lib/gatewayInstall/messages.js';
@@ -54,10 +55,8 @@ function fieldErrors(f, { needTopic }) {
     const p2 = validateWifiValue('password', f.password2);
     if (p2) e.password2 = installErrorMessage(p2);
   }
-  const host = f.mqttHost.trim();
-  if (!host) e.mqttHost = installErrorMessage('mqtt_host_required');
-  else if (/\.local$/i.test(host)) e.mqttHost = installErrorMessage('mqtt_host_local');
-  else if (/[\s;]/.test(host)) e.mqttHost = installErrorMessage('value_forbidden_char');
+  const hostError = validateMqttHost(f.mqttHost);
+  if (hostError) e.mqttHost = installErrorMessage(hostError);
   const port = Number(f.mqttPort);
   if (!Number.isInteger(port) || port < 2 || port > 32766) e.mqttPort = installErrorMessage('mqtt_port_invalid');
   return e;
@@ -138,6 +137,7 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
   const [mode, setMode] = useState('install'); // 'install' | 'usb'
   const [info, setInfo] = useState(null);
   const [gateways, setGateways] = useState([]);
+  const [addresses, setAddresses] = useState([]); // this server's IPv4 addresses (suggestions for the broker field)
   const [loadError, setLoadError] = useState(null);
   const [f, setF] = useState({
     existing: '', topic: '', name: '', ssid1: '', password1: '', ssid2: '', password2: '', mqttHost: '', mqttPort: '1883',
@@ -164,10 +164,14 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
         setF((s) => ({
           ...s,
           ssid1: i.defaults.wifiSsid, ssid2: i.defaults.wifiSsid2,
-          mqttHost: i.defaults.mqttHost || window.location.hostname, mqttPort: String(i.defaults.mqttPort ?? 1883),
+          mqttHost: defaultBrokerHost({ saved: i.defaults.mqttHost, hostname: window.location.hostname }), mqttPort: String(i.defaults.mqttPort ?? 1883),
         }));
       })
       .catch((err) => !aborted.current && setLoadError(errorMessage(err)));
+    // suggestions only: a failure here must not block the page
+    apiFetch('/api/gateways/install/addresses')
+      .then((r) => !aborted.current && setAddresses(r.addresses ?? []))
+      .catch(() => {});
     return () => { aborted.current = true; };
   }, []);
 
@@ -391,9 +395,23 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
               <Field label="รหัสผ่าน Wi-Fi สำรอง" error={errors.password2}>
                 <input type="password" value={f.password2} onChange={set('password2')} disabled={busy || !f.ssid2.trim()} className={inputClass} autoComplete="new-password" />
               </Field>
-              <Field label="MQTT broker (IP หรือชื่อ server)" error={errors.mqttHost} hint="ที่อยู่ที่ gateway ต่อถึงได้จาก Wi-Fi ข้างบน (ห้ามลงท้าย .local)">
-                <input value={f.mqttHost} onChange={set('mqttHost')} disabled={busy} className={inputClass} autoComplete="off" />
-              </Field>
+              <div>
+                <Field label="MQTT broker (IP หรือชื่อ server)" error={errors.mqttHost} hint="ที่อยู่ที่ gateway ต่อถึงได้จาก Wi-Fi ข้างบน (ห้ามเป็น localhost หรือลงท้าย .local)">
+                  <input value={f.mqttHost} onChange={set('mqttHost')} placeholder={BROKER_PLACEHOLDER} disabled={busy} className={inputClass} autoComplete="off" />
+                </Field>
+                {addresses.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs" data-testid="broker-suggestions">
+                    <span className="text-slate-500">IP ของเครื่อง server นี้:</span>
+                    {addresses.map((a) => (
+                      <button key={`${a.interface}-${a.address}`} type="button" disabled={busy}
+                        onClick={() => setF((s) => ({ ...s, mqttHost: a.address }))}
+                        className={`rounded-full border px-2 py-0.5 hover:bg-sky-50 disabled:opacity-60 ${f.mqttHost.trim() === a.address ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-300 text-slate-700'}`}>
+                        {a.interface} · {a.address}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <Field label="พอร์ต MQTT" error={errors.mqttPort}>
                 <input value={f.mqttPort} onChange={set('mqttPort')} inputMode="numeric" disabled={busy} className={inputClass} />
               </Field>

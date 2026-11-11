@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import {
   TELE_PERIOD, validateWifiValue, backlogLines, buildSetupLines, buildWifiChange, buildMqttCredentialChange,
-  parseStatus, parseTasmotaUptime, validateTelePeriod,
+  parseStatus, parseTasmotaUptime, validateTelePeriod, validateMqttHost,
 } from '../../../shared/tasmota.js';
 
 const wifi = { ssid1: 'ITSC-IoT', password1: 'iot-pass-1234' };
@@ -103,4 +103,22 @@ test('parseStatus reads a Status 0 reply (and tolerates missing parts)', () => {
   expect(parseStatus({ StatusFWR: { Version: '14.0.0' } })).toMatchObject({ version: '14.0.0', ip: null, ssid: null, uptimeS: null });
   expect(parseStatus('garbage')).toBeNull();
   expect(parseStatus({ StatusSTS: { Uptime: '0T00:01:00' } }).uptimeS).toBe(60);
+});
+
+test('validateMqttHost: refuses an empty host, .local, forbidden characters and any loopback address (a board cannot reach localhost)', () => {
+  for (const ok of ['192.168.137.1', '10.42.0.217', 'broker.itsc.example', 'srv-1', '172.16.0.5']) expect(validateMqttHost(ok), ok).toBeNull();
+  expect(validateMqttHost('')).toBe('mqtt_host_required');
+  expect(validateMqttHost('   ')).toBe('mqtt_host_required');
+  expect(validateMqttHost('srv.local')).toBe('mqtt_host_local');
+  expect(validateMqttHost('a;b')).toBe('value_forbidden_char');
+  expect(validateMqttHost('a b')).toBe('value_forbidden_char');
+  for (const bad of ['localhost', 'LOCALHOST', ' localhost ', 'foo.localhost', 'localhost.', '127.0.0.1', '127.1.2.3', '::1', '[::1]', '0.0.0.0', '0:0:0:0:0:0:0:1']) {
+    expect(validateMqttHost(bad), bad).toBe('mqtt_host_loopback');
+  }
+  expect(validateMqttHost('1270.0.0.1')).toBeNull(); // not a 127.x address
+});
+
+test('buildSetupLines refuses a loopback broker host', () => {
+  expect(() => buildSetupLines({ wifi, mqtt: { ...mqtt, host: 'localhost' } })).toThrow('mqtt_host_loopback');
+  expect(() => buildSetupLines({ wifi, mqtt: { ...mqtt, host: '127.0.0.1' } })).toThrow('mqtt_host_loopback');
 });
