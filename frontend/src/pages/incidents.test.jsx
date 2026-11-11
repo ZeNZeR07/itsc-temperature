@@ -62,7 +62,8 @@ beforeEach(() => {
     }
     if (url === '/api/incidents/5' && method === 'GET') return res(200, { incident });
     if (url.endsWith('/request-technician')) {
-      incident = { ...incident, state: 'technician_requested' };
+      // like the server: the timeline event keeps how it was sent
+      incident = { ...incident, state: 'technician_requested', events: [...incident.events, { id: 9, at: Date.UTC(2026, 10, 3, 3, 5), actor_user_id: 2, actor_name: 'ช่างเอ', action: 'technician_requested', note: null, channel: telegramOn ? 'telegram' : 'none' }] };
       return res(200, { incident, notified: { telegram: telegramOn } });
     }
     if (url.endsWith('/resolve')) {
@@ -175,6 +176,14 @@ test('list: the state filter can come from the URL (dashboard link)', async () =
   render(<MemoryRouter initialEntries={['/incidents?state=open']}><IncidentsPage /></MemoryRouter>);
   await waitFor(() => expect(calls.some((c) => c.url.includes('state=open'))).toBe(true));
   expect(screen.getByLabelText('สถานะ')).toHaveValue('open');
+});
+
+test('g2 fix: the dashboard link ?state=active is the default view - an empty list says "ทุกเรื่องปิดแล้ว", not "เปลี่ยนตัวกรอง"', async () => {
+  listBody = { incidents: listBody.incidents.filter((i) => i.state === 'resolved') };
+  render(<MemoryRouter initialEntries={['/incidents?state=active']}><IncidentsPage /></MemoryRouter>);
+  expect(await screen.findByText('ไม่มีเหตุการณ์ที่ยังไม่ปิด')).toBeInTheDocument();
+  expect(screen.getByText(/ทุกเรื่องปิดแล้ว ดูย้อนหลังได้ที่/)).toBeInTheDocument();
+  expect(screen.queryByText(/ลองเปลี่ยนตัวกรอง/)).not.toBeInTheDocument();
 });
 
 test('list: the from filter comes from the URL (dashboard 7-day link) and is sent to the API', async () => {
@@ -653,6 +662,7 @@ test('P8 detail: Telegram is set up - the note before pressing is not shown; the
   expect(await screen.findByRole('status')).toHaveTextContent('บันทึกการแจ้งช่างแล้ว');
   expect(await screen.findByTestId('notify-result')).toHaveTextContent('แจ้งทาง Telegram แล้ว');
   expect(screen.getByTestId('notify-result')).not.toHaveTextContent('ยังไม่ได้ส่ง');
+  expect(screen.getByText('แจ้งช่าง (ส่ง Telegram แล้ว)')).toBeInTheDocument(); // the timeline says it too
   act(() => clearToasts());
 });
 
@@ -673,7 +683,44 @@ test('P8 detail: Telegram is NOT set up - a yellow note before pressing, and the
   expect(result).toHaveTextContent('ยังไม่ได้ส่ง Telegram (ยังไม่ตั้งค่า) — โทรแจ้งช่างเอง');
   expect(result).not.toHaveTextContent('แจ้งทาง Telegram แล้ว');
   expect(screen.queryByTestId('telegram-missing')).not.toBeInTheDocument(); // it is requested now: nothing left to press
+  expect(screen.getByText('แจ้งช่าง (ไม่ได้ส่ง Telegram)')).toBeInTheDocument();
+  // ONE amber box: the result sits inside "ต้องทำอะไรต่อ", not in a second yellow banner above it
+  expect(within(screen.getByTestId('next-step')).getByTestId('notify-result')).toBeInTheDocument();
   act(() => clearToasts());
+});
+
+test('g2 fix: after a reload (or for another staff / a viewer) the result still shows - it comes from the saved timeline event', async () => {
+  incident = { ...base, state: 'technician_requested', events: [...base.events, { id: 9, at: Date.UTC(2026, 10, 3, 3, 5), actor_user_id: 2, actor_name: 'ช่างเอ', action: 'technician_requested', note: null, channel: 'none' }] };
+  authUser = { id: 3, role: 'viewer' };
+  renderDetail();
+  const result = await screen.findByTestId('notify-result');
+  expect(result).toHaveTextContent('ยังไม่ได้ส่ง Telegram (ยังไม่ตั้งค่า) — โทรแจ้งช่างเอง');
+  expect(screen.getByText('แจ้งช่าง (ไม่ได้ส่ง Telegram)')).toBeInTheDocument();
+});
+
+test('g2 fix: an old แจ้งช่าง event without a recorded channel says nothing about Telegram (no guess)', async () => {
+  incident = { ...base, state: 'technician_requested', events: [...base.events, { id: 9, at: Date.UTC(2026, 10, 3, 3, 5), actor_user_id: 2, actor_name: 'ช่างเอ', action: 'technician_requested', note: null, channel: null }] };
+  renderDetail();
+  await screen.findByTestId('next-step');
+  expect(screen.queryByTestId('notify-result')).not.toBeInTheDocument();
+  expect(screen.getByText('แจ้งช่าง', { selector: 'li span' })).toBeInTheDocument();
+});
+
+test('g2 fix: the yellow "ยังไม่ได้ตั้งค่า Telegram" note links an admin to /admin/telegram; staff get no link', async () => {
+  telegramOn = false;
+  authUser = { id: 1, role: 'admin' };
+  const { unmount } = render(
+    <MemoryRouter initialEntries={['/incidents/5']}>
+      <Routes><Route path="/incidents/:id" element={<IncidentDetailPage />} /></Routes>
+    </MemoryRouter>,
+  );
+  const warn = await screen.findByTestId('telegram-missing');
+  expect(within(warn).getByRole('link', { name: 'ตั้งค่า Telegram' })).toHaveAttribute('href', '/admin/telegram');
+  unmount();
+  authUser = { id: 2, role: 'staff' };
+  renderDetail();
+  const warn2 = await screen.findByTestId('telegram-missing');
+  expect(within(warn2).queryByRole('link')).not.toBeInTheDocument();
 });
 
 test('P8 detail: a viewer is never asked about Telegram', async () => {

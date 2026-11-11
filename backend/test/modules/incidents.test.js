@@ -287,3 +287,38 @@ test('g2 P10: state=closed lists auto_resolved + resolved only; state=active the
   expect(svc.list({ state: 'active' })).toHaveLength(0);
   expect(a.id).not.toBe(b.id);
 });
+
+test('g2 fix: an ac_zone incident is still abnormal while ANY of its AC units is active in the engine (rule_state is per ac)', () => {
+  const e = setup();
+  const devices = createDevicesRepo(e.db, { clock: e.clock });
+  const a1 = devices.createAcUnit({ roomId: 1, code: 'AC-1', name: 'แอร์ 1', x_m: 1, y_m: 1 });
+  const a2 = devices.createAcUnit({ roomId: 1, code: 'AC-2', name: 'แอร์ 2', x_m: 2, y_m: 1 });
+  const svc = e.mk();
+  e.sig('trigger', { ruleKey: 'ac_zone_hotter', targetKind: 'ac_zone', targetId: a1.id, detail: { acIds: [a1.id, a2.id], codes: 'AC-1, AC-2' } });
+  const id = svc.list()[0].id;
+  const putState = (acId, active) => e.db.prepare("INSERT INTO rule_state(rule_key, target_kind, target_id, state) VALUES ('ac_zone_hotter','ac',?,?) ON CONFLICT(rule_key, target_kind, target_id) DO UPDATE SET state = excluded.state").run(acId, JSON.stringify({ active }));
+  expect(svc.get(id).stillAbnormal).toBe(false); // engine state not there yet
+  putState(a1.id, false);
+  putState(a2.id, true); // only the second unit of the zone is still hot
+  expect(svc.get(id).stillAbnormal).toBe(true);
+  putState(a2.id, false);
+  expect(svc.get(id).stillAbnormal).toBe(false);
+});
+
+test('g2 fix: แจ้งช่าง without Telegram records channel "none" on the event and queues NO message; with Telegram it records "telegram"', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger');
+  const id = svc.list()[0].id;
+  svc.requestTechnician(id, e.user, 'โทรแล้ว', { telegram: false });
+  expect(e.notes.map((n) => n.kind)).toEqual(['opened']); // no stale "🛠 แจ้งช่าง" message waiting for a later Telegram setup
+  const ev = svc.get(id).events.find((x) => x.action === 'technician_requested');
+  expect(ev).toMatchObject({ note: 'โทรแล้ว', channel: 'none' });
+
+  e.sig('trigger', { ruleKey: 'low_battery' });
+  const id2 = svc.list({ type: 'low_battery' })[0].id;
+  svc.requestTechnician(id2, e.user, undefined, { telegram: true });
+  expect(e.notes.at(-1)).toMatchObject({ incidentId: id2, kind: 'technician_requested' });
+  expect(svc.get(id2).events.find((x) => x.action === 'technician_requested').channel).toBe('telegram');
+  expect(svc.get(id2).events[0].channel).toBeNull(); // other events carry no channel
+});

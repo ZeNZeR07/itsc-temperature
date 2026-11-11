@@ -396,7 +396,7 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
                 <input type="password" value={f.password2} onChange={set('password2')} disabled={busy || !f.ssid2.trim()} className={inputClass} autoComplete="new-password" />
               </Field>
               <div>
-                <Field label="MQTT broker (IP หรือชื่อ server)" error={errors.mqttHost} hint="ที่อยู่ที่ gateway ต่อถึงได้จาก Wi-Fi ข้างบน (ห้ามเป็น localhost หรือลงท้าย .local)">
+                <Field label="MQTT broker (IP หรือชื่อ server)" error={errors.mqttHost} hint={errors.mqttHost ? undefined : 'IP ของเครื่อง server ที่บอร์ดเข้าถึงได้ในเครือข่ายเดียวกับ Wi-Fi ข้างบน'}>
                   <input value={f.mqttHost} onChange={set('mqttHost')} placeholder={BROKER_PLACEHOLDER} disabled={busy} className={inputClass} autoComplete="off" />
                 </Field>
                 {addresses.length > 0 && (
@@ -405,7 +405,8 @@ export default function InstallPage({ pollMs = 3000, waitMs = WAIT_BACKEND_MS, s
                     {addresses.map((a) => (
                       <button key={`${a.interface}-${a.address}`} type="button" disabled={busy}
                         onClick={() => setF((s) => ({ ...s, mqttHost: a.address }))}
-                        className={`rounded-full border px-2 py-0.5 hover:bg-sky-50 disabled:opacity-60 ${f.mqttHost.trim() === a.address ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-300 text-slate-700'}`}>
+                        title={a.virtual ? 'เครือข่ายเสมือน (VPN / เครื่องเสมือน) — บอร์ดมักเข้าไม่ถึง' : undefined}
+                        className={`rounded-full border px-2 py-0.5 hover:bg-sky-50 disabled:opacity-60 ${f.mqttHost.trim() === a.address ? 'border-sky-500 bg-sky-50 text-sky-800' : a.virtual ? 'border-dashed border-slate-300 text-slate-500' : 'border-slate-300 text-slate-700'}`}>
                         {a.interface} · {a.address}
                       </button>
                     ))}

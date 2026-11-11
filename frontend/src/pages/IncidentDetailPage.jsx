@@ -8,7 +8,7 @@ import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { roomLabel } from '../lib/rooms.js';
 import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
-import { ACTION_LABEL, flapCount, formatTriggerValue, lastReopenedAt, incidentValueText, isAcIncident, isOfflineIncident, nextStep, stateLabel, stateTone, stillAbnormalMessage, typeTitle } from '../lib/incidents.js';
+import { TELEGRAM_NOT_SENT, TELEGRAM_SENT, eventLabel, flapCount, formatTriggerValue, lastReopenedAt, incidentValueText, isAcIncident, isOfflineIncident, nextStep, stateLabel, stateTone, stillAbnormalMessage, technicianChannel, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -165,10 +165,6 @@ function AroundChart({ incident }) {
   );
 }
 
-// How the technician was told (P8): the page must not let staff believe a message went out when it did not.
-const TELEGRAM_SENT = 'แจ้งทาง Telegram แล้ว';
-const TELEGRAM_NOT_SENT = 'ยังไม่ได้ส่ง Telegram (ยังไม่ตั้งค่า) — โทรแจ้งช่างเอง';
-
 const DONE_MESSAGE = {
   'request-technician': 'บันทึกการแจ้งช่างแล้ว',
   resolve: 'ปิดเหตุการณ์แล้ว (ซ่อมแล้ว)',
@@ -184,7 +180,6 @@ export default function IncidentDetailPage() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [telegram, setTelegram] = useState(null); // can แจ้งช่าง reach the technician by Telegram? (null = unknown / not asked)
-  const [notifyResult, setNotifyResult] = useState(null); // 'telegram' | 'none' after pressing แจ้งช่าง
   const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(
@@ -217,14 +212,9 @@ export default function IncidentDetailPage() {
       const r = await apiFetch(`/api/incidents/${id}/${path}`, { method: 'POST', body });
       setNote('');
       await load();
-      if (path === 'request-technician') {
-        const sent = r?.notified?.telegram === true;
-        setNotifyResult(sent ? 'telegram' : 'none');
-        setTelegram(sent);
-        toast(DONE_MESSAGE[path]); // how it was sent stays on the page (notify-result), it is too important for a 4-second toast
-      } else {
-        toast(DONE_MESSAGE[path]);
-      }
+      // how it was sent is saved on the timeline event and shown in the "ต้องทำอะไรต่อ" box (too important for a 4-second toast)
+      if (path === 'request-technician') setTelegram(r?.notified?.telegram === true);
+      toast(DONE_MESSAGE[path]);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -268,17 +258,13 @@ export default function IncidentDetailPage() {
   const canRequest = incident.state === 'open';
   const canResolve = incident.state === 'open' || incident.state === 'technician_requested';
   const stillActive = canResolve;
+  const channel = incident.state === 'technician_requested' ? technicianChannel(incident) : null;
 
   return (
     <div className="space-y-4">
       {back}
       <PageHeader title={typeTitle(incident.type)} description={`เหตุการณ์ #${incident.id} · เปิดเมื่อ ${formatAgo(incident.opened_at)}`} />
       {error && <Notice tone="error">{error}</Notice>}
-      {notifyResult && (
-        <div data-testid="notify-result">
-          <Notice tone={notifyResult === 'telegram' ? 'success' : 'warning'}>{notifyResult === 'telegram' ? TELEGRAM_SENT : TELEGRAM_NOT_SENT}</Notice>
-        </div>
-      )}
 
       <section
         data-testid="next-step"
@@ -286,6 +272,11 @@ export default function IncidentDetailPage() {
       >
         <p className="font-semibold">{stillActive ? 'ต้องทำอะไรต่อ' : 'สถานะ'}</p>
         <p>{nextStep(incident.state, user.role)}</p>
+        {channel && (
+          <p data-testid="notify-result" className="mt-1 font-semibold">
+            {channel === 'telegram' ? TELEGRAM_SENT : TELEGRAM_NOT_SENT}
+          </p>
+        )}
       </section>
 
       <section className="bg-white rounded-xl shadow p-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
@@ -337,7 +328,7 @@ export default function IncidentDetailPage() {
           <p className="text-xs text-slate-500">หมายเหตุจะถูกบันทึกไปพร้อมกับปุ่มที่กด หรือกด “เพิ่มหมายเหตุ” เพื่อบันทึกอย่างเดียว</p>
           {canRequest && telegram === false && (
             <div data-testid="telegram-missing">
-              <Notice tone="warning">ยังไม่ได้ตั้งค่า Telegram — ปุ่ม “แจ้งช่าง” จะบันทึกไว้ในระบบเท่านั้น ไม่มีข้อความไปถึงช่าง ต้องโทรแจ้งช่างเอง</Notice>
+              <Notice tone="warning">ยังไม่ได้ตั้งค่า Telegram — ปุ่ม “แจ้งช่าง” จะบันทึกไว้ในระบบเท่านั้น ไม่มีข้อความไปถึงช่าง ต้องโทรแจ้งช่างเอง{user.role === 'admin' && <> · <Link to="/admin/telegram" className="underline font-medium">ตั้งค่า Telegram</Link></>}</Notice>
             </div>
           )}
           <div className="flex flex-wrap gap-2">
@@ -371,7 +362,7 @@ export default function IncidentDetailPage() {
           {(incident.events ?? []).map((e) => (
             <li key={e.id} className="border-l-2 border-slate-300 pl-3">
               <span className="text-slate-500">{formatDateTime(e.at)}</span>{' '}
-              <span className="font-medium">{ACTION_LABEL[e.action] ?? e.action}</span>
+              <span className="font-medium">{eventLabel(e)}</span>
               <span className="text-slate-500"> · {e.actor_name ?? 'ระบบ'}</span>
               {e.note && <p className="text-slate-700">{e.note}</p>}
             </li>

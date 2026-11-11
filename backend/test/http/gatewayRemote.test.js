@@ -267,6 +267,6 @@ test('install/addresses lists the server IPv4 addresses with the interface name 
   const r = await call(e, 'admin', 'get', '/api/gateways/install/addresses');
   expect(r.status).toBe(200);
   expect(Array.isArray(r.body.addresses)).toBe(true);
-  for (const a of r.body.addresses) expect(a).toEqual({ address: expect.stringMatching(/^\d+\.\d+\.\d+\.\d+$/), interface: expect.any(String) });
+  for (const a of r.body.addresses) expect(a).toEqual({ address: expect.stringMatching(/^\d+\.\d+\.\d+\.\d+$/), interface: expect.any(String), virtual: expect.any(Boolean) });
   expect(r.body.addresses.some((a) => a.address.startsWith('127.'))).toBe(false);
 });

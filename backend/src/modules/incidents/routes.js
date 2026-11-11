@@ -66,7 +66,20 @@ export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRo
     });
   }
 
-  action('request-technician', (id, uid, note) => incidents.requestTechnician(id, uid, note), actionBody, () => ({ notified: { telegram: telegramConfigured() } }));
+  // the answer is read once so the saved channel and the reply agree
+  router.post('/:id/request-technician', staffOnly, validate({ params: idParams, body: actionBody }), (req, res) => {
+    const { id } = req.valid.params;
+    const telegram = telegramConfigured();
+    try {
+      incidents.requestTechnician(id, req.user.id, req.valid.body.note, { telegram });
+    } catch (err) {
+      if (err.message === 'not_found') return res.status(404).json({ error: 'not_found' });
+      if (err.message === 'invalid_transition') return res.status(409).json({ error: 'invalid_transition' });
+      throw err;
+    }
+    audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'incidents.request_technician', detail: { id } });
+    res.json({ incident: incidents.get(id), notified: { telegram } });
+  });
   action('resolve', (id, uid, note) => incidents.resolve(id, uid, note), actionBody);
   action('notes', (id, uid, note) => incidents.addNote(id, uid, note), noteBody);
 

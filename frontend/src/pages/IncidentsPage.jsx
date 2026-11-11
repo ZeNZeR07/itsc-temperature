@@ -145,7 +145,7 @@ export default function IncidentsPage() {
   useFallbackPolling(load);
 
   // what to try when the list is empty: the filter that is hiding things, else the closed ones, else "nothing happened yet"
-  const emptyHint = params.has('state') || type ? 'ลองเปลี่ยนตัวกรองเป็น “ทั้งหมด”'
+  const emptyHint = (state !== DEFAULT_STATE && params.has('state')) || type ? 'ลองเปลี่ยนตัวกรองเป็น “ทั้งหมด”'
     : from ? 'ลองล้างตัวกรองช่วงเวลา'
       : roomId ? 'ลองล้างตัวกรองศูนย์'
         : closed.length > 0 ? 'ทุกเรื่องปิดแล้ว ดูย้อนหลังได้ที่ “ปิดแล้ว” ด้านล่าง'

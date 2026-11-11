@@ -1,5 +1,5 @@
 import { formatEstimate, formatTemp } from './format.js';
-import { offlineForText } from '../../../shared/incidentText.js';
+import { ACTION_LABEL, offlineForText } from '../../../shared/incidentText.js';
 
 // Type / state / action wording lives in shared/incidentText.js (also used by Telegram and the PDF report).
 export { TYPE_TITLE, STATE_LABEL, ACTION_LABEL, typeTitle, stateLabel, actionLabel } from '../../../shared/incidentText.js';
@@ -84,6 +84,23 @@ export function stillAbnormalMessage(incident) {
   const what = STILL_ABNORMAL[incident.type] ?? (isAcIncident(incident.type) ? 'แอร์ยังผิดปกติอยู่' : 'ยังผิดปกติอยู่');
   const then = isOfflineIncident(incident.type) ? 'ระบบจะเปิดใหม่ถ้ายังไม่ส่งข้อมูล' : 'ระบบจะเปิดเหตุการณ์ใหม่ถ้ายังผิดปกติในรอบตรวจถัดไป';
   return `${what} ปิดเหตุการณ์ไว้ก่อนไหม? ${then}`;
+}
+
+// How the technician was told, kept on the "แจ้งช่าง" timeline event by the server (channel 'telegram' | 'none') so it survives a
+// reload and every viewer sees it. null = unknown (a request made before the channel was recorded, or not requested at all).
+export const TELEGRAM_SENT = 'แจ้งทาง Telegram แล้ว';
+export const TELEGRAM_NOT_SENT = 'ยังไม่ได้ส่ง Telegram (ยังไม่ตั้งค่า) — โทรแจ้งช่างเอง';
+export function technicianChannel(incident) {
+  const e = [...(incident?.events ?? [])].reverse().find((x) => x.action === 'technician_requested');
+  return e?.channel === 'telegram' || e?.channel === 'none' ? e.channel : null;
+}
+// Timeline wording of one event: "แจ้งช่าง (ไม่ได้ส่ง Telegram)" says at a glance whether somebody still has to phone.
+export function eventLabel(e) {
+  const base = ACTION_LABEL[e.action] ?? e.action;
+  if (e.action !== 'technician_requested') return base;
+  if (e.channel === 'telegram') return `${base} (ส่ง Telegram แล้ว)`;
+  if (e.channel === 'none') return `${base} (ไม่ได้ส่ง Telegram)`;
+  return base;
 }
 
 // Plain-Thai guidance per state, following the state machine in spec §5.4.

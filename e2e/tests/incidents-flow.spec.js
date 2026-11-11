@@ -65,6 +65,11 @@ test('P8 + P9 desktop: warning before แจ้งช่าง when Telegram is 
   await expect(page.getByTestId('state')).toHaveText('แจ้งช่างแล้ว');
   await expect(page.getByTestId('notify-result')).toContainText(configured ? 'แจ้งทาง Telegram แล้ว' : 'ยังไม่ได้ส่ง Telegram (ยังไม่ตั้งค่า) — โทรแจ้งช่างเอง');
 
+  // the answer is saved on the timeline: a reload (or another staff opening the page) still says whether to phone the technician
+  await page.reload();
+  await expect(page.getByTestId('notify-result')).toContainText(configured ? 'แจ้งทาง Telegram แล้ว' : 'โทรแจ้งช่างเอง');
+  await expect(page.getByText(configured ? 'แจ้งช่าง (ส่ง Telegram แล้ว)' : 'แจ้งช่าง (ไม่ได้ส่ง Telegram)')).toBeVisible();
+
   // still abnormal: the dialog comes first; ยกเลิก leaves it as it was
   await page.getByRole('button', { name: 'ซ่อมแล้ว' }).click();
   const dialog = page.getByRole('dialog');
@@ -126,4 +131,22 @@ test.describe('technician on a phone (390 px)', () => {
     await dialog.getByRole('button', { name: 'ยกเลิก' }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
+});
+
+test('P9 desktop: an AC-zone incident asks too while any unit of the zone is still abnormal (the engine keeps one state per AC unit)', async ({ page }) => {
+  const db = openDb(DB);
+  let id;
+  try {
+    const svc = createIncidentsService({ db, bus: createEventBus(), clock: systemClock });
+    svc.onSignal({ ruleKey: 'ac_zone_hotter', targetKind: 'ac_zone', targetId: 9301, signal: 'trigger', value: 27, detail: { acIds: [9301, 9302], codes: 'AC-91, AC-92' } });
+    id = db.prepare("SELECT id FROM incidents WHERE type = 'ac_zone_hotter' AND target_id = 9301 ORDER BY id DESC LIMIT 1").get().id;
+    db.prepare("INSERT OR REPLACE INTO rule_state(rule_key, target_kind, target_id, state) VALUES ('ac_zone_hotter','ac',9302,?)").run(JSON.stringify({ active: true }));
+  } finally {
+    db.close();
+  }
+  await page.goto(`/incidents/${id}`);
+  await page.getByRole('button', { name: 'ซ่อมแล้ว' }).click();
+  await expect(page.getByRole('dialog')).toContainText('แอร์ยังผิดปกติอยู่ ปิดเหตุการณ์ไว้ก่อนไหม?');
+  await page.getByRole('dialog').getByRole('button', { name: 'ยกเลิก' }).click();
+  await expect(page.getByTestId('state')).toHaveText('เปิดอยู่');
 });

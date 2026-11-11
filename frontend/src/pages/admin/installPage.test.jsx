@@ -285,7 +285,8 @@ test('broker host: with nothing saved and the page opened on localhost the field
   renderPage();
   const field = await screen.findByLabelText('MQTT broker (IP หรือชื่อ server)');
   expect(field).toHaveValue('');
-  expect(field).toHaveAttribute('placeholder', expect.stringContaining('192.168.137.1'));
+  expect(field).toHaveAttribute('placeholder', 'เช่น 192.168.137.1'); // short: a long placeholder was cut off on a phone
+  expect(screen.getByText(/IP ของเครื่อง server ที่บอร์ดเข้าถึงได้/)).toBeInTheDocument(); // the explanation lives in the hint
 });
 
 test('broker host: a remembered "localhost" from an older version is not pre-filled either', async () => {
@@ -320,6 +321,20 @@ test('broker host: localhost / 127.x / ::1 are refused with a clear message and 
     await user.type(field, bad);
     await user.click(screen.getByRole('button', { name: 'เลือกพอร์ต USB และตั้งค่า' }));
     expect(await screen.findByText('บอร์ดต่อ localhost ไม่ได้ — ใส่ IP ของเครื่อง server ที่บอร์ดเข้าถึงได้'), bad).toBeInTheDocument();
+    // the error replaces the hint (one line under the field, not three saying the same thing)
+    expect(screen.queryByText(/IP ของเครื่อง server ที่บอร์ดเข้าถึงได้ในเครือข่าย/), bad).not.toBeInTheDocument();
   }
   expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
+});
+
+test('broker host: virtual interfaces (VPN / Hyper-V) stay in the list, last, with a warning tooltip', async () => {
+  info.defaults.mqttHost = '';
+  addresses = [{ address: '192.168.137.1', interface: 'Mobile Hotspot', virtual: false }, { address: '100.78.0.44', interface: 'Tailscale', virtual: true }];
+  setSerial(createFakeTasmotaPort());
+  renderPage();
+  const suggestions = await screen.findByTestId('broker-suggestions');
+  const buttons = within(suggestions).getAllByRole('button');
+  expect(buttons.map((b) => b.textContent)).toEqual(['Mobile Hotspot · 192.168.137.1', 'Tailscale · 100.78.0.44']);
+  expect(buttons[0]).not.toHaveAttribute('title');
+  expect(buttons[1]).toHaveAttribute('title', expect.stringContaining('เข้าไม่ถึง'));
 });

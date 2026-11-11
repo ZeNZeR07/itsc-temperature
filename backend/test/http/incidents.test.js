@@ -228,3 +228,16 @@ test('list accepts state=closed (and rejects unknown states)', async () => {
   expect((await e.get('viewer', '/api/incidents?state=active')).body.incidents).toHaveLength(1);
   expect((await e.get('viewer', '/api/incidents?state=bogus')).status).toBe(400);
 });
+
+test('g2 fix: the timeline event of แจ้งช่าง keeps how it was sent (channel none / telegram) so a reload or another staff still sees it', async () => {
+  const none = await withIncident({});
+  await none.as('staff')(none.request().post(`/api/incidents/${none.id}/request-technician`)).send({});
+  const d1 = await none.as('viewer')(none.request().get(`/api/incidents/${none.id}`));
+  expect(d1.body.incident.events.find((x) => x.action === 'technician_requested').channel).toBe('none');
+
+  const tg = await withIncident({ telegramBotToken: 'T' });
+  tg.services.settings.set('telegram_chat_id', '-100123');
+  await tg.as('staff')(tg.request().post(`/api/incidents/${tg.id}/request-technician`)).send({});
+  const d2 = await tg.as('viewer')(tg.request().get(`/api/incidents/${tg.id}`));
+  expect(d2.body.incident.events.find((x) => x.action === 'technician_requested').channel).toBe('telegram');
+});

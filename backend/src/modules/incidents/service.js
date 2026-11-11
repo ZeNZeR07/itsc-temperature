@@ -32,8 +32,8 @@ export function createIncidentsService({ db, bus, clock }) {
     byId: db.prepare('SELECT * FROM incidents WHERE id = ?'),
     setDetail: db.prepare('UPDATE incidents SET detail = ? WHERE id = ?'),
     setState: db.prepare('UPDATE incidents SET state = ?, closed_at = ? WHERE id = ?'),
-    event: db.prepare('INSERT INTO incident_events(incident_id, at, actor_user_id, action, note) VALUES (?, ?, ?, ?, ?)'),
-    events: db.prepare(`SELECT e.id, e.at, e.actor_user_id, u.display_name AS actor_name, e.action, e.note
+    event: db.prepare('INSERT INTO incident_events(incident_id, at, actor_user_id, action, note, channel) VALUES (?, ?, ?, ?, ?, ?)'),
+    events: db.prepare(`SELECT e.id, e.at, e.actor_user_id, u.display_name AS actor_name, e.action, e.note, e.channel
       FROM incident_events e LEFT JOIN users u ON u.id = e.actor_user_id WHERE e.incident_id = ? ORDER BY e.at, e.id`),
     openForReminder: db.prepare("SELECT * FROM incidents WHERE state = 'open'"),
     rule: db.prepare('SELECT repeat_max, repeat_interval_min FROM alert_rules WHERE rule_key = ?'),
@@ -64,7 +64,7 @@ export function createIncidentsService({ db, bus, clock }) {
   const unsubs = [];
 
   const changed = (id, state) => bus.emit('incident.changed', { id, state });
-  const log = (id, userId, action, note = null) => q.event.run(id, clock.now(), userId, action, note);
+  const log = (id, userId, action, note = null, channel = null) => q.event.run(id, clock.now(), userId, action, note, channel);
 
   // The latest incident of this target when it auto-resolved less than the rule's reopen_within_min ago (never a human-closed one).
   function reopenCandidate(ruleKey, targetKind, targetId, now) {
@@ -144,12 +144,12 @@ export function createIncidentsService({ db, bus, clock }) {
     return row;
   }
 
-  function transition(id, userId, from, to, action, note) {
+  function transition(id, userId, from, to, action, note, channel = null) {
     const row = need(id);
     if (!from.includes(row.state)) throw new Error('invalid_transition');
     db.transaction(() => {
       q.setState.run(to, to === 'resolved' ? clock.now() : null, id);
-      log(id, userId, action, note ?? null);
+      log(id, userId, action, note ?? null, channel);
     })();
     changed(id, to);
     return parseDetail(q.byId.get(id));
@@ -196,13 +196,27 @@ export function createIncidentsService({ db, bus, clock }) {
   // A closed incident is never "still abnormal".
   function stillAbnormal(inc) {
     if (inc.state !== 'open' && inc.state !== 'technician_requested') return false;
-    const row = q.ruleState.get(inc.type, inc.target_kind, inc.target_id);
-    if (!row) return false;
-    try {
-      return JSON.parse(row.state)?.active === true;
-    } catch {
-      return false;
+    const isActive = (kind, id) => {
+      const row = q.ruleState.get(inc.type, kind, id);
+      if (!row) return false;
+      try {
+        return JSON.parse(row.state)?.active === true;
+      } catch {
+        return false;
+      }
+    };
+    if (inc.target_kind === 'ac_zone') {
+      // the engine keeps one state per AC unit (never per zone): the zone is still abnormal while any unit listed in it is
+      let acIds = [inc.target_id];
+      try {
+        const listed = inc.detail ? JSON.parse(inc.detail).acIds : null;
+        if (Array.isArray(listed) && listed.length) acIds = listed;
+      } catch {
+        // keep the first unit only
+      }
+      return acIds.some((id) => isActive('ac', id));
     }
+    return isActive(inc.target_kind, inc.target_id);
   }
 
   function targetInfo(inc) {
@@ -309,10 +323,12 @@ export function createIncidentsService({ db, bus, clock }) {
       return closeIds([...ids].sort((a, b) => a - b), userId, note);
     },
     countActiveForRoom: (roomId) => q.activeOfRoom.all(roomId).length,
-    requestTechnician(id, userId, note) {
-      const r = transition(id, userId, ['open'], 'technician_requested', 'technician_requested', note);
+    // telegram: can the message really be sent (bot token + chat id set)? When not, nothing is queued — it would otherwise go
+    // out by surprise the day Telegram is set up — and the timeline event records channel 'none' so every viewer sees staff must call.
+    requestTechnician(id, userId, note, { telegram = true } = {}) {
+      const r = transition(id, userId, ['open'], 'technician_requested', 'technician_requested', note, telegram ? 'telegram' : 'none');
       // one Telegram message that a human asked for a technician (with the staff note); no reminders follow, no flap throttle
-      bus.emit('incident.notify', { incidentId: id, kind: 'technician_requested', note: note ?? null });
+      if (telegram) bus.emit('incident.notify', { incidentId: id, kind: 'technician_requested', note: note ?? null });
       return r;
     },
     resolve: (id, userId, note) => transition(id, userId, ['open', 'technician_requested'], 'resolved', 'resolved', note),
