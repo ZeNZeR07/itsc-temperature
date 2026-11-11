@@ -45,7 +45,7 @@ test('returns the AC, its position, nearest sensors (closest first) and the esti
   expect(res.body).toMatchObject({ kind: 'cassette', facing_deg: null, mount_height_m: null });
   expect(res.body.roomName).toEqual(expect.any(String));
   expect(res.body.nearestSensors).toEqual([
-    { sensorId: e.sensor.id, name: 'โต๊ะกลาง', distance_m: expect.any(Number), online: true, temp: 24 },
+    { sensorId: e.sensor.id, name: 'โต๊ะกลาง', distance_m: expect.any(Number), online: true, neverReported: false, temp: 24 },
   ]);
   expect(JSON.stringify(res.body)).not.toMatch(/confidence/i);
 });
@@ -115,4 +115,12 @@ test('an AC without incidents has zero counts and an empty list', async () => {
   const e = await setup();
   const res = await e.get('viewer', e.url(e.acs[0].id));
   expect(res.body.incidents).toEqual({ count7d: 0, count30d: 0, latest: [] });
+});
+
+test('g4: a nearby sensor that never reported is flagged neverReported (not just offline)', async () => {
+  const e = await setup();
+  e.online(24);
+  e.db.prepare("INSERT INTO sensors(mac, name, room_id, x_m, y_m, state) VALUES ('nn', 'ใหม่', 1, 1, 3, 'active')").run();
+  const near = (await e.get('viewer', e.url(e.acs[0].id))).body.nearestSensors;
+  expect(near.find((s) => s.name === 'ใหม่')).toMatchObject({ online: false, neverReported: true, temp: null });
 });

@@ -10,7 +10,7 @@ export default function Legend({ tMin, tMax }) {
     <ul aria-label="คำอธิบายสี" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
       <li className="flex items-center gap-1"><span style={dot('#16a34a')} />เซนเซอร์ในเกณฑ์</li>
       <li className="flex items-center gap-1"><span style={dot('#dc2626')} />เซนเซอร์นอกเกณฑ์ (กะพริบ)</li>
-      <li className="flex items-center gap-1"><span style={dot('#94a3b8')} />เซนเซอร์ออฟไลน์ / ปิดใช้</li>
+      <li className="flex items-center gap-1"><span style={dot('#94a3b8')} />เซนเซอร์ออฟไลน์ / ยังไม่เคยส่งข้อมูล / ปิดใช้</li>
       <li className="flex items-center gap-1">
         <span style={{ display: 'inline-block', width: 14, height: 14, background: '#e2e8f0', border: '1px solid #334155', borderRadius: 2 }} />
         แอร์ ({ESTIMATE_NOTE})

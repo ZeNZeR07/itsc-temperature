@@ -51,8 +51,10 @@ export function formatDurationTh(sec) {
 // The only wording for "how long has / had the target been offline", on every surface, in two forms:
 //   still offline -> 'ออฟไลน์มาแล้ว 6 วัน 8 ชม.'     back online / closed -> 'ออฟไลน์นาน 5 นาที'
 // ("มาแล้ว" reads as "and still is", so it is never used for an outage that has ended).
-export const offlineForText = (sec, { ended = false } = {}) => {
+// A sensor that never sent anything (`never`) reads 'ยังไม่เคยส่งข้อมูลมาแล้ว 20 นาที' / 'ยังไม่เคยส่งข้อมูลนาน 4 นาที' instead.
+export const offlineForText = (sec, { ended = false, never = false } = {}) => {
   const d = formatDurationTh(sec);
   if (d === null) return null;
+  if (never) return ended ? `ยังไม่เคยส่งข้อมูลนาน ${d}` : `ยังไม่เคยส่งข้อมูลมาแล้ว ${d}`;
   return ended ? `ออฟไลน์นาน ${d}` : `ออฟไลน์มาแล้ว ${d}`;
 };

@@ -273,3 +273,31 @@ test('long outages read "6 วัน 8 ชม." in Telegram messages (same wordi
   const inc = { id: 9, type: 'sensor_offline', target_kind: 'sensor', target_id: 1, trigger_value: sec, opened_at: OPENED, detail: {} };
   expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC' }, 'opened', OPTS)).toContain('ออฟไลน์มาแล้ว 6 วัน 8 ชม.');
 });
+
+test('g4 sensor chain: a sensor added but not heard yet opens nothing for 60 min; then one "never reported" incident + one message; it reports -> closes', async () => {
+  const c = sensorChain();
+  await c.clock.advance(50 * 60000); // installing: way past after_s (180 s) but inside the grace
+  expect(c.incidents.list({ type: 'sensor_offline' })).toHaveLength(0);
+  expect(c.notifier.queue.pendingCount()).toBe(0);
+  await c.clock.advance(15 * 60000); // 65 min after added_at
+  const incs = c.incidents.list({ type: 'sensor_offline' });
+  expect(incs).toHaveLength(1);
+  expect(incs[0].detail.neverReported).toBe(true);
+  const out = c.drain();
+  expect(out).toHaveLength(1);
+  expect(out[0]).toMatch(/ยังไม่เคยส่งข้อมูลมาแล้ว (1 ชม\.|[56]\d นาที)/);
+  expect(out[0]).not.toContain('ออฟไลน์มาแล้ว');
+  c.reading();
+  await c.clock.advance(60000);
+  expect(c.incidents.list({ type: 'sensor_offline' })[0].state).toBe('auto_resolved');
+  c.stop();
+});
+
+test('g4 sensor chain: the first reading inside the grace means no incident at all', async () => {
+  const c = sensorChain();
+  await c.clock.advance(20 * 60000);
+  c.reading();
+  for (let i = 0; i < 80; i++) { await c.clock.advance(30000); c.reading(); }
+  expect(c.incidents.list({ type: 'sensor_offline' })).toHaveLength(0);
+  c.stop();
+});

@@ -61,7 +61,7 @@ export function createReadingsRepo({ db, settings, clock }) {
       if (s.state === 'disabled') {
         return {
           sensorId: s.id, name: s.name, roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m, addedAt: s.added_at ?? 0,
-          ts: null, temp: null, humidity: null, battery: null, rssi: null, online: false, inRange: null,
+          ts: null, temp: null, humidity: null, battery: null, rssi: null, online: false, neverReported: false, inRange: null,
         };
       }
       const r = q.lastRaw.get(s.id);
@@ -70,6 +70,7 @@ export function createReadingsRepo({ db, settings, clock }) {
         ts: r?.ts ?? null, temp: r?.temp ?? null, humidity: r?.humidity ?? null,
         battery: r?.battery ?? null, rssi: r?.rssi ?? null,
         online: r ? now - r.ts <= offlineMs : false,
+        neverReported: !r, // no reading at all yet (just added / still being installed): shown "ยังไม่เคยส่งข้อมูล", not "ออฟไลน์"
         inRange: r ? r.temp >= tMin && r.temp <= tMax : null,
       };
     });

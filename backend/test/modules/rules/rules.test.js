@@ -91,6 +91,39 @@ test('t21 sensorOffline reports when the silence started', () => {
   expect(c).toMatchObject({ signal: 'clear', detail: { offlineSince: 1000 } });
 });
 
+const MIN = 60000;
+test('g4 sensorOffline: a sensor that never reported waits never_grace_min after added_at (default 60), then triggers "never reported"', () => {
+  const p = { after_s: 180, never_grace_min: 60 };
+  const addedAt = 1_000_000;
+  const r = (now, prev = null, params = p) => sensorOffline(prev, { lastTs: null, now, addedAt }, params);
+  expect(r(addedAt + 10 * MIN).signal).toBeNull(); // long past after_s, still inside the grace
+  expect(r(addedAt + 60 * MIN).signal).toBeNull(); // boundary is not over yet
+  const t = r(addedAt + 61 * MIN);
+  expect(t).toMatchObject({ signal: 'trigger', value: 61 * 60, detail: { offlineSince: addedAt, neverReported: true } });
+  expect(r(addedAt + 70 * MIN, t.state)).toMatchObject({ signal: 'trigger', detail: { offlineSince: addedAt, neverReported: true } });
+  // it finally talks: the incident clears
+  const c = sensorOffline(t.state, { lastTs: addedAt + 80 * MIN, now: addedAt + 80 * MIN + 1000, addedAt }, p);
+  expect(c).toMatchObject({ signal: 'clear', detail: { offlineSince: addedAt } });
+});
+
+test('g4 sensorOffline: never_grace_min comes from the params (missing = 60, 0 = as soon as added_at has passed)', () => {
+  const addedAt = 5_000_000;
+  expect(sensorOffline(null, { lastTs: null, now: addedAt + 30 * MIN, addedAt }, { after_s: 180 }).signal).toBeNull();
+  expect(sensorOffline(null, { lastTs: null, now: addedAt + 30 * MIN, addedAt }, { after_s: 180, never_grace_min: 20 }).signal).toBe('trigger');
+  expect(sensorOffline(null, { lastTs: null, now: addedAt + 1000, addedAt }, { after_s: 180, never_grace_min: 0 }).signal).toBe('trigger');
+});
+
+test('g4 sensorOffline: a sensor that reported before is not affected by the never-reported grace', () => {
+  const p = { after_s: 180, never_grace_min: 60 };
+  const r = sensorOffline(null, { lastTs: 1000, now: 1000 + 200000, addedAt: 1000 - 5 * MIN }, p);
+  expect(r).toMatchObject({ signal: 'trigger', value: 200, detail: { offlineSince: 1000 } });
+  expect(r.detail.neverReported).toBeUndefined();
+});
+
+test('g4 sensorOffline: unknown added_at (old row) = already past the grace', () => {
+  expect(sensorOffline(null, { lastTs: null, now: 9_000_000, addedAt: null }, { after_s: 180, never_grace_min: 60 }).signal).toBe('trigger');
+});
+
 test('lowBattery has hysteresis 20 -> 25', () => {
   const p = { below_pct: 20, clear_pct: 25 };
   expect(run(lowBattery, [90, 19, 22, 24, 25, 30].map((battery) => ({ battery })), p))
@@ -215,6 +248,7 @@ test('minute.closed drives evaluateMinute once started', () => {
   const e = setup();
   const eng = e.mk();
   eng.start();
+  e.addRaw(e.clock.now() - 400000);
   e.bus.emit('minute.closed', { tsMin: e.clock.now() });
   expect(e.signals.some((x) => x.ruleKey === 'sensor_offline')).toBe(true);
   eng.stop();
@@ -243,4 +277,27 @@ test('a gateway the admin added but that never connected is not evaluated for ga
   eng.evaluateMinute(e.clock.now());
   const ids = e.signals.filter((x) => x.targetKind === 'gateway').map((x) => x.detail?.topic);
   expect(ids).not.toContain('gw_new');
+});
+
+test('g4 engine: a sensor added minutes ago with no data opens nothing; after the grace it triggers with neverReported', async () => {
+  const e = setup();
+  const eng = e.mk();
+  const offline = () => e.signals.filter((x) => x.ruleKey === 'sensor_offline');
+  eng.evaluateMinute(e.clock.now());
+  expect(offline()).toHaveLength(0);
+  await e.clock.advance(59 * MIN);
+  eng.evaluateMinute(e.clock.now());
+  expect(offline()).toHaveLength(0);
+  await e.clock.advance(2 * MIN); // 61 min after added_at
+  eng.evaluateMinute(e.clock.now());
+  expect(offline().at(-1)).toMatchObject({ targetId: e.s.id, signal: 'trigger', detail: { neverReported: true, offlineSince: e.s.added_at } });
+});
+
+test('g4 engine: the grace is the sensor_offline rule param never_grace_min', async () => {
+  const e = setup();
+  e.db.prepare("UPDATE alert_rules SET params = json_set(params, '$.never_grace_min', 10) WHERE rule_key = 'sensor_offline'").run();
+  const eng = e.mk();
+  await e.clock.advance(11 * MIN);
+  eng.evaluateMinute(e.clock.now());
+  expect(e.signals.some((x) => x.ruleKey === 'sensor_offline' && x.signal === 'trigger')).toBe(true);
 });

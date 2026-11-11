@@ -18,6 +18,11 @@ import { useCanEdit } from '../../auth/useCanEdit.js';
 const PARAMS = {
   consecutive_min: { label: 'จำนวนนาทีติดต่อกัน', kind: 'int', hint: () => 'นาที', help: 'ต้องนอกเกณฑ์ติดกันเท่านี้จึงแจ้ง และต้องกลับเข้าเกณฑ์ติดกันเท่านี้จึงปิดเอง' },
   after_s: { label: 'ไม่มีข้อมูลเกิน (วินาที)', kind: 'int', hint: (v) => (okSec(v) ? `วินาที (= ${formatDurationExact(Number(v))})` : 'วินาที') },
+  never_grace_min: {
+    label: 'เซนเซอร์ใหม่ที่ยังไม่เคยส่งข้อมูล รอก่อนแจ้ง (นาที)', kind: 'int0', max: 1440,
+    hint: (v) => (num(v) && Number(v) >= 0 ? `นาที (= ${formatDurationExact(Number(v) * 60)})` : 'นาที'),
+    help: 'นับตั้งแต่เพิ่มเซนเซอร์เข้าระบบ ถ้ายังไม่เคยส่งข้อมูลเลยจนเกินเวลานี้จึงเปิดเหตุการณ์และส่ง Telegram (ระหว่างติดตั้งจะไม่แจ้ง) · 0 = แจ้งตามเวลา “ไม่มีข้อมูลเกิน” เหมือนเซนเซอร์อื่น',
+  },
   // flap protection (offline rules): 0 switches the feature off
   grace_s: {
     label: 'ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)', kind: 'int0', max: 3600,
@@ -106,7 +111,7 @@ function summarize(key, p, settings) {
         ? `แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีต่ำกว่า ${Number(settings.temp_min).toFixed(1)} °C หรือสูงกว่า ${Number(settings.temp_max).toFixed(1)} °C ติดต่อกัน ${p.consecutive_min} นาที`
         : `แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีอยู่นอกเกณฑ์ติดต่อกัน ${p.consecutive_min} นาที`;
     case 'sensor_offline':
-      return `แจ้งเมื่อเซนเซอร์ไม่ส่งข้อมูลนานเกิน ${durText(p.after_s)}${flapSentence(p)}`;
+      return `แจ้งเมื่อเซนเซอร์ไม่ส่งข้อมูลนานเกิน ${durText(p.after_s)}${neverSentence(p)}${flapSentence(p)}`;
     case 'gateway_offline':
       return `แจ้งเมื่อ gateway ออฟไลน์ต่อเนื่อง ${durText(p.grace_s)}${flapSentence(p)}`;
     case 'low_battery':
@@ -120,6 +125,11 @@ function summarize(key, p, settings) {
     default:
       return '';
   }
+}
+
+// "เซนเซอร์ที่ยังไม่เคยส่งข้อมูลรอ…" part of the sensor_offline summary (rows from before migration 021 have no such value).
+function neverSentence(p) {
+  return num(p.never_grace_min) ? ` · เซนเซอร์ที่ยังไม่เคยส่งข้อมูลรอ ${p.never_grace_min} นาทีหลังเพิ่ม` : '';
 }
 
 // "หลุดซ้ำ…" part of the offline rules' summary; empty when both features are off.

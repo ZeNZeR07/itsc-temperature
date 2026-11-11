@@ -195,7 +195,7 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       }
       const last = q.lastRaw.get(sensor.id);
       if (rules.offline) {
-        apply('sensor_offline', 'sensor', sensor.id, sensorOffline, { lastTs: last ? last.ts : null, now }, rules.offline.params, ctx, detail);
+        apply('sensor_offline', 'sensor', sensor.id, sensorOffline, { lastTs: last ? last.ts : null, now, addedAt: sensor.added_at }, rules.offline.params, ctx, detail);
       }
       if (rules.battery) {
         const b = q.lastBattery.get(sensor.id);

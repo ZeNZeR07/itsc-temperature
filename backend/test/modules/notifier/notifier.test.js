@@ -296,3 +296,12 @@ test('แจ้งช่าง on an offline incident is queued at once: the fla
   expect(notifier.queue.pendingCount()).toBe(2);
   notifier.stop();
 });
+
+test('g4: a never-reported sensor incident says "ยังไม่เคยส่งข้อมูลมาแล้ว N นาที" in Telegram, not "ออฟไลน์มาแล้ว"', () => {
+  const inc = { id: 30, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 4000, opened_at: OPENED, detail: { offlineSince: OPENED - 3_600_000, neverReported: true } };
+  const opened = formatIncidentMessage(inc, { name: 'โต๊ะใหม่', roomName: 'R' }, 'opened', { baseUrl: 'https://x', now: OPENED });
+  expect(opened).toContain('ยังไม่เคยส่งข้อมูลมาแล้ว');
+  expect(opened).not.toContain('ออฟไลน์มาแล้ว');
+  const reminder = formatIncidentMessage(inc, { name: 'โต๊ะใหม่' }, 'reminder', { baseUrl: 'https://x', now: OPENED + 600_000 });
+  expect(reminder).toContain('ยังไม่เคยส่งข้อมูลมาแล้ว 1 ชม. 10 นาที');
+});

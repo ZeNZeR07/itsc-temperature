@@ -246,3 +246,33 @@ test('t21 rule summary keeps seconds (150 s = 2 นาที 30 วินาท�
   expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่อง - ·');
   expect(card.textContent).not.toMatch(/-5 วินาที|\(= -/);
 });
+
+test('g4: sensor_offline has an editable "ยังไม่เคยส่งข้อมูลได้นาน (นาที)" grace that is saved as never_grace_min and described in the summary', async () => {
+  const user = userEvent.setup();
+  RULES[2] = { ...RULES[2], params: { after_s: 180, reopen_within_min: 10, notify_window_min: 10, never_grace_min: 60 } };
+  render(<RulesPage />);
+  const card = await cardOf('เซนเซอร์หยุดส่งข้อมูล');
+  const field = within(card).getByLabelText('เซนเซอร์ใหม่ที่ยังไม่เคยส่งข้อมูล รอก่อนแจ้ง (นาที)');
+  expect(field).toHaveValue(60);
+  expect(field).toHaveAccessibleDescription(/ตั้งแต่เพิ่มเซนเซอร์/);
+  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('เซนเซอร์ที่ยังไม่เคยส่งข้อมูลรอ 60 นาทีหลังเพิ่ม');
+  await user.clear(field);
+  await user.type(field, '90');
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body.params).toMatchObject({ after_s: 180, never_grace_min: 90 }));
+  RULES[2] = { rule_key: 'sensor_offline', enabled: 1, params: { after_s: 180 }, repeat_max: 0, repeat_interval_min: 30 };
+});
+
+test('g4: never_grace_min must be a whole number 0–1440', async () => {
+  const user = userEvent.setup();
+  RULES[2] = { ...RULES[2], params: { after_s: 180, never_grace_min: 60 } };
+  render(<RulesPage />);
+  const card = await cardOf('เซนเซอร์หยุดส่งข้อมูล');
+  const field = within(card).getByLabelText('เซนเซอร์ใหม่ที่ยังไม่เคยส่งข้อมูล รอก่อนแจ้ง (นาที)');
+  await user.clear(field);
+  await user.type(field, '2000');
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  expect(field).toHaveAccessibleDescription(/ไม่เกิน 1440/);
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  RULES[2] = { rule_key: 'sensor_offline', enabled: 1, params: { after_s: 180 }, repeat_max: 0, repeat_interval_min: 30 };
+});

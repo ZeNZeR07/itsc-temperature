@@ -32,8 +32,8 @@ test('latest: online / inRange flags use settings and sensor_offline.after_s', a
   const r = await get('/api/readings/latest?roomId=1');
   expect(r.status).toBe(200);
   const [a, b] = r.body.sensors;
-  expect(a).toMatchObject({ sensorId: s1, name: 'โต๊ะซ้าย', roomId: 1, temp: 27, online: true, inRange: false, x_m: 6 });
-  expect(b).toMatchObject({ sensorId: s2, temp: 24, online: false, inRange: true });
+  expect(a).toMatchObject({ sensorId: s1, name: 'โต๊ะซ้าย', roomId: 1, temp: 27, online: true, neverReported: false, inRange: false, x_m: 6 });
+  expect(b).toMatchObject({ sensorId: s2, temp: 24, online: false, neverReported: false, inRange: true }); // reported once, now silent: ออฟไลน์, not never-reported
   // changing the threshold changes the result immediately (no caching)
   db.prepare("UPDATE settings SET value = '28' WHERE key = 'temp_max'").run();
   expect((await get('/api/readings/latest')).body.sensors[0].inRange).toBe(true);
@@ -44,7 +44,7 @@ test('latest: online / inRange flags use settings and sensor_offline.after_s', a
 
 test('latest: sensor with no data has null values, not 0', async () => {
   const r = await get('/api/readings/latest');
-  expect(r.body.sensors[0]).toMatchObject({ temp: null, ts: null, online: false, inRange: null });
+  expect(r.body.sensors[0]).toMatchObject({ temp: null, ts: null, online: false, inRange: null, neverReported: true });
 });
 
 test('latest: roomId filter and disabled sensors are excluded', async () => {

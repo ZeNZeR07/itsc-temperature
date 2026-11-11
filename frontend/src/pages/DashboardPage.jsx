@@ -24,12 +24,13 @@ const SIX_HOURS = 6 * 3600 * 1000;
 const WEEK_REFRESH_MS = 5 * 60_000;
 const LOAD_ERROR = 'โหลดข้อมูลไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่';
 // Problems first: out of range, then offline, then normal.
-const RANK = { out: 0, offline: 1, ok: 2 };
+const RANK = { out: 0, offline: 1, never: 2, ok: 3 };
 
 const BAR_STYLE = {
   ok: 'border-green-600 bg-green-50 text-green-900',
   danger: 'border-red-600 bg-red-50 text-red-900',
   offline: 'border-slate-500 bg-slate-200 text-slate-800',
+  never: 'border-slate-300 bg-slate-50 text-slate-700',
   warning: 'border-amber-500 bg-amber-50 text-amber-900',
 };
 
@@ -149,6 +150,7 @@ export default function DashboardPage() {
               battery: r.battery,
               rssi: r.rssi,
               online: true,
+              neverReported: false,
               inRange: settings ? r.temp >= settings.temp_min && r.temp <= settings.temp_max : s.inRange,
             }
           : s,

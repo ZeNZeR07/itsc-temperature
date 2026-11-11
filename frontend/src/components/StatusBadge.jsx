@@ -5,6 +5,8 @@ export const TONE_CLASS = {
   info: 'bg-sky-100 text-sky-800 ring-sky-200',
   offline: 'bg-slate-500 text-white ring-slate-500',
   neutral: 'bg-slate-100 text-slate-700 ring-slate-200',
+  // a sensor that has not sent anything yet (still being installed): lighter than ออฟไลน์, which is a problem
+  never: 'bg-white text-slate-600 ring-slate-300',
 };
 
 // Small coloured pill for states (incident state, sensor status, account status...).

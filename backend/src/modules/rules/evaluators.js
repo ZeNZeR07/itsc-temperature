@@ -20,13 +20,20 @@ export function tempOutOfRange(prev, { avg }, params, ctx) {
 
 // Offline evaluators also return `detail.offlineSince` (ms epoch when the current outage started) so the incident, the Telegram
 // message and the incident page can say how long the device has been offline.
-export function sensorOffline(prev, { lastTs, now }, params) {
+// A sensor that has NEVER reported (lastTs null) is still being installed: it counts as offline only once never_grace_min minutes
+// have passed since `addedAt` (the moment it was added to the system); the incident then says "never reported" (detail.neverReported).
+// An unknown addedAt (old row) counts as long past. A sensor that reported before uses after_s from its last reading as always.
+export function sensorOffline(prev, { lastTs, now, addedAt }, params) {
   const s = { active: false, ...(prev ?? {}) };
-  const silentMs = lastTs === null || lastTs === undefined ? Infinity : now - lastTs;
-  const offline = silentMs > params.after_s * 1000;
+  const never = lastTs === null || lastTs === undefined;
+  const knownAdded = Number.isFinite(addedAt) && addedAt > 0;
+  const silentMs = never ? (knownAdded ? now - addedAt : Infinity) : now - lastTs;
+  const limitMs = never ? (params.never_grace_min ?? 60) * 60000 : params.after_s * 1000;
+  const offline = silentMs > limitMs;
   const value = Number.isFinite(silentMs) ? Math.round(silentMs / 1000) : null;
-  // the silence is continuous by construction (any reading resets lastTs), so after_s is this rule's grace period
-  const detail = { offlineSince: Number.isFinite(silentMs) ? lastTs : (s.since ?? now) };
+  // the silence is continuous by construction (any reading resets lastTs), so after_s / never_grace_min is this rule's grace period
+  const detail = { offlineSince: Number.isFinite(silentMs) ? (never ? addedAt : lastTs) : (s.since ?? now) };
+  if (never) detail.neverReported = true;
   if (offline) {
     s.active = true;
     s.since = detail.offlineSince;

@@ -54,7 +54,7 @@ export function incidentValueText(incident, now = Date.now()) {
   if (!isOfflineIncident(incident.type)) return formatTriggerValue(incident.type, incident.trigger_value);
   const sec = offlineSeconds(incident, now);
   if (sec === null || sec === undefined) return '-';
-  return offlineForText(sec, { ended: isOfflineEnded(incident) }) ?? '-';
+  return offlineForText(sec, { ended: isOfflineEnded(incident), never: incident.detail?.neverReported === true }) ?? '-';
 }
 
 // How many times the target dropped again after its incident had auto-resolved (the incident was re-opened, not duplicated).

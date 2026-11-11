@@ -1,5 +1,6 @@
 import { formatDuration } from './format.js';
 import { sensorStatus } from '../dashboard/SensorCard.jsx';
+import { NEVER_REPORTED } from './sensorStatusText.js';
 
 const DAY = 86_400_000;
 
@@ -18,7 +19,8 @@ export function centreStatus(sensors, now = Date.now(), openIncidents = undefine
   if (list.length === 0) return openIncidents > 0 ? incidentsBar : null;
   const out = list.filter((s) => sensorStatus(s) === 'out').length;
   const offline = list.filter((s) => sensorStatus(s) === 'offline');
-  if (out === 0 && offline.length === 0) {
+  const fresh = list.filter((s) => sensorStatus(s) === 'never'); // just added, nothing heard yet: counted apart, not a fault
+  if (out === 0 && offline.length === 0 && fresh.length === 0) {
     if (openIncidents > 0) return incidentsBar;
     return openIncidents === null ? null : { tone: 'ok', text: 'ศูนย์ปกติ', problems: false };
   }
@@ -33,5 +35,7 @@ export function centreStatus(sensors, now = Date.now(), openIncidents = undefine
       parts.push(stamps.length ? `ข้อมูลเก่า ${staleText(Math.max(0, now - Math.max(...stamps)))}` : 'ยังไม่เคยได้รับข้อมูล');
     }
   }
+  if (fresh.length > 0) parts.push(`${fresh.length} เซนเซอร์${NEVER_REPORTED}`);
+  if (out === 0 && offline.length === 0) return { tone: 'never', text: parts.join(' · '), problems: openIncidents > 0 };
   return { tone: out > 0 ? 'danger' : 'offline', text: parts.join(' · '), problems: true };
 }

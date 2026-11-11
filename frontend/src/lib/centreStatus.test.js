@@ -49,3 +49,12 @@ test('every sensor offline, data a few minutes old → same duration wording as 
 test('sensors that never sent data', () => {
   expect(centreStatus([s({ online: false, ts: null })], NOW).text).toBe('1 เซนเซอร์ออฟไลน์ · ยังไม่เคยได้รับข้อมูล');
 });
+
+test('g4: sensors that never sent data are counted apart from offline ones (light grey, no "ออฟไลน์")', () => {
+  const fresh = (over) => s({ online: false, neverReported: true, ts: null, ...over });
+  expect(centreStatus([s({}), fresh({ sensorId: 2 })], NOW)).toMatchObject({ tone: 'never', text: '1 เซนเซอร์ยังไม่เคยส่งข้อมูล', problems: false });
+  expect(centreStatus([s({}), fresh({ sensorId: 2 })], NOW, 1)).toMatchObject({ tone: 'never', problems: true });
+  const mixed = centreStatus([s({ sensorId: 1, online: false, ts: NOW - 60_000 }), s({}), fresh({ sensorId: 3 })], NOW);
+  expect(mixed).toMatchObject({ tone: 'offline', text: '1 เซนเซอร์ออฟไลน์ · 1 เซนเซอร์ยังไม่เคยส่งข้อมูล', problems: true });
+  expect(centreStatus([fresh({}), fresh({ sensorId: 2 })], NOW).text).toBe('2 เซนเซอร์ยังไม่เคยส่งข้อมูล');
+});

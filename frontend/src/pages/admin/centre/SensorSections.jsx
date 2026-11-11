@@ -4,6 +4,7 @@ import { apiFetch } from '../../../api.js';
 import { errorMessage } from '../../../lib/errors.js';
 import { formatAgo, formatDateTime, formatTemp } from '../../../lib/format.js';
 import { formatMac } from '../../../lib/mac.js';
+import { NEVER_REPORTED } from '../../../lib/sensorStatusText.js';
 import SensorNameLink from '../../../components/SensorNameLink.jsx';
 import { SignalLabel, BatteryLabel } from '../../../components/SensorHealth.jsx';
 import StatusBadge from '../../../components/StatusBadge.jsx';
@@ -56,7 +57,7 @@ async function patchSensor(id, body) {
 
 function Connection({ l, sensor }) {
   if (sensor?.state === 'disabled') return <StatusBadge tone="neutral">ปิดใช้ชั่วคราว</StatusBadge>;
-  if (!l?.ts) return <StatusBadge tone="offline">ไม่มีข้อมูล</StatusBadge>;
+  if (!l?.ts) return <StatusBadge tone="never">{NEVER_REPORTED}</StatusBadge>;
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <StatusBadge tone={l.online ? 'ok' : 'offline'}>{l.online ? 'ออนไลน์' : 'ออฟไลน์'}</StatusBadge>

@@ -33,3 +33,9 @@ test('offlineForText has one wording', () => {
   expect(offlineForText(null, { ended: true })).toBeNull();
   expect(offlineForText(null)).toBeNull();
 });
+
+test('g4 offlineForText: a sensor that never reported has its own wording', () => {
+  expect(offlineForText(3720, { never: true })).toBe('ยังไม่เคยส่งข้อมูลมาแล้ว 1 ชม. 2 นาที');
+  expect(offlineForText(240, { never: true, ended: true })).toBe('ยังไม่เคยส่งข้อมูลนาน 4 นาที');
+  expect(offlineForText(null, { never: true })).toBeNull();
+});

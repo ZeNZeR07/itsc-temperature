@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { NEVER_REPORTED } from '../lib/sensorStatusText.js';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { reasonText } from '../lib/acReason.js';
@@ -75,7 +76,7 @@ export default function AcDetailPanel({ ac, refreshKey = null, onClose }) {
               <ul className="space-y-0.5">
                 {data.nearestSensors.map((s) => (
                   <li key={s.sensorId}>
-                    {s.name} · ห่าง {Number(s.distance_m).toFixed(1)} ม. · {s.online ? formatTemp(s.temp) : 'ออฟไลน์'}
+                    {s.name} · ห่าง {Number(s.distance_m).toFixed(1)} ม. · {s.online ? formatTemp(s.temp) : s.neverReported ? NEVER_REPORTED : 'ออฟไลน์'}
                   </li>
                 ))}
               </ul>

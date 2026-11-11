@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import SensorCard from './SensorCard.jsx';
+import SensorCard, { sensorStatus } from './SensorCard.jsx';
 
 test('an offline card says the big number is the last value before going offline', () => {
   render(<SensorCard sensor={{ sensorId: 1, name: 'x', online: false, temp: 24.8, ts: Date.now() - 30 * 60000 }} />);
@@ -10,4 +10,19 @@ test('an offline card says the big number is the last value before going offline
 test('an online card shows no stale warning', () => {
   render(<SensorCard sensor={{ sensorId: 1, name: 'x', online: true, temp: 24.8, ts: Date.now() }} />);
   expect(screen.queryByText(/ค่าล่าสุดก่อนออฟไลน์/)).not.toBeInTheDocument();
+});
+
+test('g4: a sensor that never sent data gets its own light-grey badge, not ออฟไลน์', () => {
+  render(<SensorCard sensor={{ sensorId: 1, name: 'ใหม่', online: false, neverReported: true, temp: null, ts: null }} />);
+  const badge = screen.getByText('ยังไม่เคยส่งข้อมูล');
+  expect(badge).toHaveAttribute('data-tone', 'never');
+  expect(screen.queryByText('ออฟไลน์')).not.toBeInTheDocument();
+  expect(screen.queryByText(/ค่าล่าสุดก่อนออฟไลน์/)).not.toBeInTheDocument();
+});
+
+test('g4: sensorStatus tells never-reported, offline, out and ok apart', () => {
+  expect(sensorStatus({ online: false, neverReported: true })).toBe('never');
+  expect(sensorStatus({ online: false, neverReported: false, ts: 1 })).toBe('offline');
+  expect(sensorStatus({ online: true, inRange: false })).toBe('out');
+  expect(sensorStatus({ online: true, inRange: true })).toBe('ok');
 });

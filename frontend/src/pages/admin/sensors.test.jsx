@@ -269,3 +269,16 @@ test('list: a sensor in no centre that only has the gateway label is shown by it
   expect(link).toHaveAttribute('href', '/admin/sensors/11');
   expect(within(link.closest('tr')).getByText('MI_C')).toBeInTheDocument();
 });
+
+test('g4: a registered sensor that never sent data shows "ยังไม่เคยส่งข้อมูล" (light grey), not ออฟไลน์; one that went silent stays ออฟไลน์', async () => {
+  overrides['GET /api/readings/latest'] = res(200, { sensors: [
+    { sensorId: 2, temp: 25.1, ts: Date.now() - 3_600_000, online: false, neverReported: false },
+    { sensorId: 3, temp: null, ts: null, online: false, neverReported: true },
+  ] });
+  renderAt('/admin/sensors');
+  const fresh = (await screen.findByText('ห้องสมุด-1')).closest('tr');
+  const badge = await within(fresh).findByText('ยังไม่เคยส่งข้อมูล');
+  expect(badge).toHaveAttribute('data-tone', 'never');
+  expect(within(fresh).queryByText('ออฟไลน์')).not.toBeInTheDocument();
+  expect(within(screen.getByText('โต๊ะกลาง').closest('tr')).getByText('ออฟไลน์')).toBeInTheDocument();
+});

@@ -88,3 +88,16 @@ test('t21: flap-protection params are editable within bounds, audited, and rejec
   expect((await e.patch('admin', 'sensor_offline', { params: { grace_s: 10 } })).status).toBe(400); // sensors: after_s is their grace
   expect((await e.patch('admin', 'sensor_offline', { params: { reopen_within_min: 0, notify_window_min: 0 } })).status).toBe(200);
 });
+
+test('g4: never_grace_min (sensor_offline) is editable 0-1440, audited, rejects nonsense; gateway rule does not have it', async () => {
+  const e = await setup();
+  const ok = await e.patch('admin', 'sensor_offline', { params: { never_grace_min: 90 } });
+  expect(ok.status).toBe(200);
+  expect(ok.body.rule.params.never_grace_min).toBe(90);
+  expect(JSON.stringify(e.services.audit.list({ limit: 5 }).find((a) => a.action === 'rules.update').detail)).toContain('never_grace_min');
+  expect((await e.patch('admin', 'sensor_offline', { params: { never_grace_min: 0 } })).status).toBe(200);
+  expect((await e.patch('admin', 'sensor_offline', { params: { never_grace_min: -1 } })).status).toBe(400);
+  expect((await e.patch('admin', 'sensor_offline', { params: { never_grace_min: 1441 } })).status).toBe(400);
+  expect((await e.patch('admin', 'sensor_offline', { params: { never_grace_min: 1.5 } })).status).toBe(400);
+  expect((await e.patch('admin', 'gateway_offline', { params: { never_grace_min: 10 } })).status).toBe(400);
+});

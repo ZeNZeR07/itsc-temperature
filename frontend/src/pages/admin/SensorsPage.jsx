@@ -18,6 +18,7 @@ import { SignalLabel, BatteryLabel } from '../../components/SensorHealth.jsx';
 import SensorNameLink from '../../components/SensorNameLink.jsx';
 import WipeHistoryOption, { useSensorHistory } from '../../components/WipeHistoryOption.jsx';
 import { sortSensors } from '../../lib/sensorOrder.js';
+import { NEVER_REPORTED } from '../../lib/sensorStatusText.js';
 
 const btn = 'rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50';
 const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
@@ -147,6 +148,7 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
 export function SensorStatus({ sensor, latest }) {
   if (sensor.state === 'disabled') return <StatusBadge tone="neutral">{STATE_LABEL.disabled}</StatusBadge>;
   if (sensor.state === 'unassigned') return <StatusBadge tone="info">ยังไม่ติดตั้ง</StatusBadge>;
+  if (latest?.neverReported) return <StatusBadge tone="never">{NEVER_REPORTED}</StatusBadge>;
   return latest?.online ? <StatusBadge tone="ok">ออนไลน์</StatusBadge> : <StatusBadge tone="offline">ออฟไลน์</StatusBadge>;
 }
 

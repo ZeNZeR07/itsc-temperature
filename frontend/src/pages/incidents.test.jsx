@@ -791,3 +791,17 @@ test.each([
   await user.click(await screen.findByRole('button', { name: 'ซ่อมแล้ว' }));
   expect(await screen.findByRole('dialog')).toHaveTextContent(text);
 });
+
+test('g4 detail page: a never-reported sensor incident says "ยังไม่เคยส่งข้อมูลมาแล้ว N นาที"', async () => {
+  incident = gwIncident({ type: 'sensor_offline', target_kind: 'sensor', target: { name: 'โต๊ะใหม่', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 65 * 60000, neverReported: true } });
+  renderDetail();
+  expect(await screen.findByTestId('offline-duration')).toHaveTextContent('ยังไม่เคยส่งข้อมูลมาแล้ว 1 ชม. 5 นาที');
+  expect(screen.queryByText(/ออฟไลน์มาแล้ว/)).not.toBeInTheDocument();
+});
+
+test('g4 list: a closed never-reported incident reads "ยังไม่เคยส่งข้อมูลนาน …"', async () => {
+  listBody = { incidents: [gwIncident({ type: 'sensor_offline', target_kind: 'sensor', state: 'auto_resolved', closed_at: Date.now(), target: { name: 'โต๊ะใหม่', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 70 * 60000, neverReported: true } }), { ...base, id: 4 }] };
+  render(<MemoryRouter initialEntries={['/incidents?state=all']}><IncidentsPage /></MemoryRouter>);
+  const table = await screen.findByRole('table');
+  expect(await within(table).findByText(/ยังไม่เคยส่งข้อมูลนาน 1 ชม. 10 นาที/)).toBeInTheDocument();
+});

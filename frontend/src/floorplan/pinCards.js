@@ -1,4 +1,5 @@
 import { NO_DATA, formatTemp } from '../lib/format.js';
+import { NEVER_REPORTED } from '../lib/sensorStatusText.js';
 import { acEstimateText, hasNoEstimate } from './acLabel.js';
 import { acKindText } from './acKind.js';
 
@@ -8,6 +9,7 @@ function sensorCard(s) {
   if (s.state === 'disabled') {
     return { key: `sensor-${s.sensorId}`, kind: 'sensor', id: s.sensorId, x_m: s.x_m, title: s.name, subtitle: null, value: 'ปิดใช้', status: 'ปิดใช้', reason: null, tone: 'off', draft: !!s.draft, kindText: null };
   }
+  const never = s.neverReported === true;
   const offline = !s.online;
   const out = !offline && s.inRange === false;
   return {
@@ -17,8 +19,8 @@ function sensorCard(s) {
     x_m: s.x_m,
     title: s.name,
     subtitle: null,
-    value: offline ? 'ออฟไลน์' : formatTemp(s.temp ?? null),
-    status: offline ? 'ออฟไลน์' : out ? 'นอกเกณฑ์' : s.inRange ? 'ในเกณฑ์' : NO_DATA,
+    value: never ? NEVER_REPORTED : offline ? 'ออฟไลน์' : formatTemp(s.temp ?? null),
+    status: never ? NEVER_REPORTED : offline ? 'ออฟไลน์' : out ? 'นอกเกณฑ์' : s.inRange ? 'ในเกณฑ์' : NO_DATA,
     reason: null,
     tone: offline ? 'off' : out ? 'bad' : s.inRange ? 'ok' : 'off',
     draft: !!s.draft,

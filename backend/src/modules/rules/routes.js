@@ -14,7 +14,11 @@ const notifyWindowMin = z.number().int().min(0).max(1440).default(10);
 // One strict schema per seeded rule key; params may be sent partially and are merged with the stored ones.
 export const RULE_PARAMS = {
   temp_out_of_range: z.strictObject({ consecutive_min: posInt }),
-  sensor_offline: z.strictObject({ after_s: posInt, reopen_within_min: reopenMin, notify_window_min: notifyWindowMin }),
+  // never_grace_min: a sensor that has never reported (still being installed) may stay silent this long after it was added
+  // before an incident opens (0 = no grace). The default lets a row from before migration 021 still validate.
+  sensor_offline: z.strictObject({
+    after_s: posInt, reopen_within_min: reopenMin, notify_window_min: notifyWindowMin, never_grace_min: z.number().int().min(0).max(1440).default(60),
+  }),
   gateway_offline: z.strictObject({
     after_s: posInt, grace_s: z.number().int().min(0).max(3600).default(120), reopen_within_min: reopenMin, notify_window_min: notifyWindowMin,
   }),

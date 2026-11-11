@@ -65,3 +65,8 @@ test('a switched-off sensor keeps its place as a grey "ปิดใช้" card 
   const cards = buildPinCards({ acUnits: [], sensors: [{ sensorId: 9, name: 'ซ่อมอยู่', state: 'disabled', x_m: 4, y_m: 3, temp: null, online: false, inRange: null }], tMin: 18, tMax: 26 });
   expect(cards).toEqual([expect.objectContaining({ key: 'sensor-9', value: 'ปิดใช้', status: 'ปิดใช้', tone: 'off' })]);
 });
+
+test('g4: a never-reported sensor says ยังไม่เคยส่งข้อมูล (grey), not ออฟไลน์', () => {
+  const cards = buildPinCards({ acUnits: [], sensors: [{ sensorId: 9, name: 'ใหม่', x_m: 2, y_m: 2, temp: null, online: false, neverReported: true, inRange: null }], tMin: 18, tMax: 26 });
+  expect(cards[0]).toMatchObject({ value: 'ยังไม่เคยส่งข้อมูล', status: 'ยังไม่เคยส่งข้อมูล', tone: 'off' });
+});

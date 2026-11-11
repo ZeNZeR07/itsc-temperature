@@ -504,3 +504,16 @@ test('hours on a phone: one line of text + an edit button until asked', async ()
   await user.click(within(box).getByRole('button', { name: 'แก้ไขเวลาเปิด-ปิด' }));
   expect(await screen.findByLabelText('เวลาเปิดวันจันทร์')).toBeInTheDocument();
 });
+
+test('g4: a centre sensor that never sent data says "ยังไม่เคยส่งข้อมูล" (light grey), not ออฟไลน์', async () => {
+  overrides['GET /api/readings/latest'] = res(200, { sensors: [
+    { sensorId: 2, temp: 25.1, ts: Date.now(), online: true, battery: 15, rssi: -75 },
+    { sensorId: 4, temp: null, ts: null, online: false, neverReported: true, battery: null },
+  ] });
+  renderAt('/admin/rooms/1');
+  await section('เซนเซอร์ของศูนย์');
+  const row = await screen.findByTestId('sensor-row-4');
+  const badge = await within(row).findByText('ยังไม่เคยส่งข้อมูล');
+  expect(badge).toHaveAttribute('data-tone', 'never');
+  expect(within(row).queryByText('ออฟไลน์')).not.toBeInTheDocument();
+});

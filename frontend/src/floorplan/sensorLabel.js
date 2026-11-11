@@ -1,11 +1,13 @@
 import { formatTemp } from '../lib/format.js';
+import { NEVER_REPORTED } from '../lib/sensorStatusText.js';
 
 export const SENSOR_OFF_LABEL = 'ปิดใช้';
 export const SENSOR_GREY = '#94a3b8';
 
-// Value text of a sensor pin on the plans: switched off by an admin ("ปิดใช้", grey, no value), offline, or the temperature.
+// Value text of a sensor pin on the plans: switched off by an admin ("ปิดใช้", grey, no value), never reported, offline, or the temperature.
 export function sensorValueText(s) {
   if (s.state === 'disabled') return SENSOR_OFF_LABEL;
+  if (s.neverReported) return NEVER_REPORTED;
   return s.online ? formatTemp(s.temp ?? null) : 'ออฟไลน์';
 }
 

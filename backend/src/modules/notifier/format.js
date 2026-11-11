@@ -89,7 +89,7 @@ export function formatIncidentMessage(incident, target, kind, { baseUrl, timezon
   if (isOfflineRule(incident.type)) {
     const sec = offlineSeconds(incident, kind, now);
     // nothing measurable yet (grace 0 / opened before t21): leave the line out instead of "0 วินาที"
-    const line = sec != null && Math.round(sec) > 0 ? offlineForText(sec, { ended: kind === 'recovered' }) : null;
+    const line = sec != null && Math.round(sec) > 0 ? offlineForText(sec, { ended: kind === 'recovered', never: incident.detail?.neverReported === true }) : null;
     if (line) lines.push(line);
   } else {
     lines.push(isAcRule(incident.type) ? estimateLine(incident) : `ค่า: ${formatValue(incident)}`);
