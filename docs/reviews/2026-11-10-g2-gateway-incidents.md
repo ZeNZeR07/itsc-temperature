@@ -23,3 +23,19 @@ Review of `7312008..88e5909` (part 1 `aa0e17b`, part 2 `88e5909`) — Opus, 2026
 - ไม่มี (ทุกอย่างทำงาน ไม่มีช่องโหว่ RBAC: `install/addresses` admin only, `notify-channel` staff/admin, viewer 403 — มี test)
 
 Checks: lint ✔ · npm test ✔ (634 + 821 + 25) · build ✔ · E2E 89/89 ✔ · shots spec 7/7 ✔
+
+## Sonnet แก้แล้ว
+ต้องแก้
+1. `stillAbnormal` ของ `ac_zone` → เช็ค `detail.acIds` ว่ามีเครื่องไหนที่ rule_state (`'ac'`, id) เป็น `active` (ไม่มี acIds ใช้ target_id) — test module + E2E (โซนแอร์ที่เครื่องที่ 2 ยังร้อน → ถามก่อน ซ่อมแล้ว)
+2. ผลการแจ้งช่างเก็บถาวร: migration `020_incident_event_channel.sql` เพิ่ม `incident_events.channel` (`telegram` | `none`); route ส่ง `telegram` ที่อ่านครั้งเดียวเข้า `requestTechnician`; ไทม์ไลน์แสดง "แจ้งช่าง (ส่ง Telegram แล้ว)" / "แจ้งช่าง (ไม่ได้ส่ง Telegram)" และกล่อง "ต้องทำอะไรต่อ" แสดงผลจาก event (รีโหลด/คนอื่นเปิดก็เห็น); event เก่าไม่มี channel = ไม่เดา ไม่ขึ้นอะไร — test backend + frontend + E2E (reload)
+3. Telegram ไม่ได้ตั้งค่า → ไม่ emit `incident.notify` ของ `technician_requested` จึงไม่มีข้อความค้างในคิว — test module
+4. `addresses.js`: 192.168.137.x ตั้งชื่อ "Mobile Hotspot"; เรียง hotspot → Wi-Fi → Ethernet/อื่น ๆ → เครือข่ายเสมือน (vEthernet, Tailscale, VirtualBox, VMware, Docker, WSL, 100.64.0.0/10) ไว้ท้ายสุดพร้อมธง `virtual` (หน้า install แสดงกรอบประ + tooltip "บอร์ดมักเข้าไม่ถึง") — test ด้วยรายการจากเครื่องจริง
+5. `?state=active` ถือเป็นค่าเริ่มต้น → ตอนว่างขึ้น "ทุกเรื่องปิดแล้ว ดูย้อนหลังได้ที่ “ปิดแล้ว”" — test
+
+UI
+1. placeholder ช่อง broker = "เช่น 192.168.137.1" (คำอธิบายย้ายไป hint)
+2. ตอนมี error ซ่อน hint ใต้ช่อง broker (เหลือบรรทัดแดงบรรทัดเดียว)
+3. กล่องเหลือง "ยังไม่ได้ตั้งค่า Telegram" — admin เห็นลิงก์ "ตั้งค่า Telegram" → `/admin/telegram` (staff ไม่มีลิงก์) — test
+4. ผลการส่งรวมเข้าไปในกล่อง "ต้องทำอะไรต่อ" กล่องเดียว (ไม่มีกล่องเหลืองซ้อน) — ดูภาพ `G:\ITSC\_runs\shots\g2-gateway-incidents\sonnet\` (staff-desktop-07, staff-phone-07, admin-desktop-06, admin-desktop-install-03, admin-phone-install-01)
+
+Checks: lint ✔ · npm test ✔ (639 + 826 + 25) · build ✔ · E2E 90/90 ✔ · shots spec 7/7 ✔
