@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import mqtt from 'mqtt';
+import { fileURLToPath } from 'node:url';
 import { storageStateFor, BASE_URL } from '../support.js';
+import { openDb } from '../../backend/src/core/db.js';
 
 // g4-sensors UI check (not part of the normal e2e run):
 //   npx playwright test -c e2e/screenshots.config.js g4-sensors
@@ -11,6 +13,7 @@ const BROKER = 'mqtt://127.0.0.1:1884';
 const TOPIC = 'e2e_g4_shots';
 const SIZES = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 const mac = (i) => `a4c138e4b${String(i).padStart(3, '0')}`;
+const DB = path.join(path.dirname(fileURLToPath(import.meta.url)), '../.tmp/itsc.sqlite');
 const LONG = 'เซนเซอร์ HQ2 มุมห้องด้านหลังใกล้ตู้เซิร์ฟเวอร์ชั้นสอง';
 
 test('g4 screenshots', async ({ browser }) => {
@@ -57,7 +60,10 @@ test('g4 screenshots', async ({ browser }) => {
     talking.push(await add('มุมหน้าต่าง', 1, room.id, { x: 3, y: 2 }));
     talking.push(await add('ใกล้ประตู', 2, room.id, { x: 12, y: 3 }));
     talking.push(await add('ชั้นหนังสือ', 3, room.id));
-    await add('เซนเซอร์ใหม่ยังไม่ส่ง', 4, room.id, { x: 9, y: 4 });
+    const never = await add('เซนเซอร์ใหม่ยังไม่ส่ง', 4, room.id, { x: 9, y: 4 });
+    // a second never-reported sensor added 2 h ago: past the 60-min grace, so the live engine opens "ยังไม่เคยส่งข้อมูลมาแล้ว …"
+    const late = await add('ติดตั้งค้าง', 7, room.id);
+    { const db = openDb(DB); try { db.prepare('UPDATE sensors SET added_at = ? WHERE id = ?').run(Date.now() - 2 * 3600_000, late.id); } finally { db.close(); } }
     await add(LONG, 5, room.id);
     await add('ตัวสำรอง', 6, null);
     for (let r = 0; r < 3; r += 1) { for (let i = 0; i < 4; i += 1) await send(mac(i)); await wait(200); }
@@ -75,6 +81,10 @@ test('g4 screenshots', async ({ browser }) => {
 
           await go('/admin/sensors');
           await full(page, `${tag}-sensors-page`);
+          if (role === 'staff') {
+            await go(`/admin/sensors/${never.id}`);
+            await snap(page, `${tag}-sensor-detail-never`);
+          }
           if (role === 'admin') {
             // row menus: first and last row
             const menus = page.locator('button[aria-haspopup="menu"]');
@@ -118,6 +128,29 @@ test('g4 screenshots', async ({ browser }) => {
             await go('/admin/rules');
             await full(page, `${tag}-rules`);
           }
+          await ctx.close();
+        }
+      }
+
+      // the never-reported incident (opened by the live engine within ~1 min): list + detail label
+      let inc = null;
+      for (let i = 0; i < 90 && !inc; i += 1) {
+        const all = (await (await api.get('/api/incidents?limit=200')).json()).incidents ?? [];
+        inc = all.find((x) => x.type === 'sensor_offline' && x.target_kind === 'sensor' && x.target_id === late.id) ?? null;
+        if (!inc) await wait(1000);
+      }
+      expect(inc, 'never-reported incident opened').not.toBeNull();
+      for (const role of ['admin', 'staff']) {
+        for (const [sz, viewport] of Object.entries(SIZES)) {
+          const ctx = await browser.newContext({ storageState: storageStateFor(role), viewport, locale: 'th-TH', baseURL: BASE_URL });
+          const page = await ctx.newPage();
+          await page.goto('/incidents');
+          await page.waitForLoadState('networkidle').catch(() => {});
+          await snap(page, `${role}-${sz}-incidents`);
+          await page.goto(`/incidents/${inc.id}`);
+          await page.waitForLoadState('networkidle').catch(() => {});
+          await expect(page.getByText('ระยะเวลาที่ยังไม่เคยส่งข้อมูล')).toBeVisible();
+          await snap(page, `${role}-${sz}-incident-never`);
           await ctx.close();
         }
       }
