@@ -43,3 +43,13 @@ Checks: lint ✔ · test ✔ (643 + 842 + 25) · build frontend ✔ · E2E 90/90
 
 Checks: lint ✔ · test ✔ (643 + 848 + 25) · build frontend ✔ · E2E 90/90 ✔ · shots 6/6 `G:\ITSC\_runs\shots\g3-floorplan\*.png` (ภาพเก่าของ reviewer อยู่ `before/`; สคริปต์ `g3-floorplan-fix.spec.js`)
 ที่ยังไม่ทำ: ในห้องที่ป้าย AC ซ้อนกันจริง (AC-T2/T3 บนตำแหน่งเดียวกันใน 3D) ป้ายที่สองและสามถูกซ่อน (เหลือรายการค่าในการ์ดแอร์บนมือถือ/แผงรายละเอียด) — เป็นพฤติกรรมที่ตั้งใจ
+
+## ตรวจซ้ำ (Opus)
+ตรวจ bf0e574 ทีละข้อ (ขาด 1–2, ต้องแก้ 1–7, UI 1–3) + ภาพใหม่ `G:\ITSC\_runs\shots\g3-floorplan\recheck\` (admin/staff × 1280×800/390×844, ภาพก่อนแก้รอบนี้อยู่ `recheck\before-fix\`): ป้าย 3D desktop ไม่ซ้อนแล้ว (`admin-d-04`), 2D ป้ายไม่ทับกล่อง/หมุด (`admin-d-03`), แถบสถานะมือถืออ่านได้ครบ (`admin-m-11`), dialog เปลี่ยนห้อง/บันทึกเป็น ConfirmDialog พร้อมรายการ (`13b`, `14`), ไม่มี native dialog, LF ✔
+Opus แก้เอง (5b9b12e "fix(g3-floorplan): final"):
+1. `PinPanel.jsx` แผงแก้แอร์ที่เลือก ยังแสดง "ไม่มีข้อมูล" ตอนไม่มีค่าประมาณ (ต่างจากผัง/การ์ด/แผงรายละเอียด) → ใช้ `acEstimateText` = "~ ข้อมูลไม่พอ" + เทส (`admin-d-05-room2-ac-panel`)
+2. `Plan2D.jsx` ป้ายใต้กล่องแอร์: วรรณยุกต์ "ไม่" ทับขอบกล่อง → เลื่อนลงให้พ้นขอบ (+เส้นตอนเลือก) และวรรณยุกต์ ทั้งใต้แอร์และใต้หมุดเซนเซอร์ + เทส (`zoom-room2-after.png`)
+3. `FloorplanPage.assets.test.jsx` เทส beforeunload พังเป็นครั้งคราวตอนเครื่องโหลดหนัก (ยิงก่อน effect ติดตั้ง guard) → `waitFor`
+หมายเหตุ (ไม่บล็อก ของเดิม): ป้าย 3D มือถือย่อชื่อเซนเซอร์ 6 ตัวอักษร ตัดคำไทยกลางคำ ("เซนเซอ ออฟไลน์")
+Checks: lint ✔ · test ✔ (643 + 850 + 25, frontend ซ้ำ 2 รอบ) · build ✔ · E2E 90/90 ✔ · shots 6/6
+FINAL: OK
