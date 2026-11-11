@@ -266,3 +266,33 @@ test('queue.lastSentAt() is null for an empty queue and ignores unsent rows', ()
   e.queue.enqueue(1, 'pending');
   expect(e.queue.lastSentAt()).toBeNull();
 });
+
+test('แจ้งช่าง message: title, target, the staff note and the link; never a confidence %', () => {
+  const inc = { id: 12, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 600, opened_at: OPENED, detail: null };
+  const text = formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC Corner Co-Working' }, 'technician_requested', { baseUrl: 'https://itsc.example', timezone: 'Asia/Bangkok', note: 'ช่วยเช็คแบตเตอรี่', now: OPENED + 600000 });
+  expect(text.split('\n')[0]).toBe('🛠 แจ้งช่าง: เซนเซอร์หยุดส่งข้อมูล');
+  expect(text).toContain('ศูนย์: ITSC Corner Co-Working');
+  expect(text).toContain('เซนเซอร์: โต๊ะกลาง');
+  expect(text).toContain('หมายเหตุ: ช่วยเช็คแบตเตอรี่');
+  expect(text).toContain('สถานะ: แจ้งช่างแล้ว');
+  expect(text).toContain('เวลา: 3/11/2569 14:15');
+  expect(text).toContain('ดูรายละเอียด: https://itsc.example/incidents/12');
+  expect(text).not.toContain('%');
+  expect(formatIncidentMessage(inc, { name: 'x' }, 'technician_requested', { baseUrl: 'https://x' })).not.toContain('หมายเหตุ');
+});
+
+test('แจ้งช่าง on an offline incident is queued at once: the flap throttle must not hold it back', () => {
+  const e = setup();
+  const bus = createEventBus();
+  const inc = { id: 5, type: 'sensor_offline', target_kind: 'sensor', target_id: 1, trigger_value: 600, opened_at: OPENED, detail: {}, target: { name: 'S1', roomName: 'R' } };
+  e.db.prepare("UPDATE alert_rules SET params = json_set(params, '$.notify_window_min', 10) WHERE rule_key = 'sensor_offline'").run();
+  const notifier = createNotifier({
+    db: e.db, bus, clock: e.clock, settings: e.settings, config: { telegramBotToken: 'T', publicBaseUrl: 'https://x', timezone: 'Asia/Bangkok' },
+    logger: silent, incidents: { get: () => inc }, fetch: e.fetch,
+  });
+  notifier.start();
+  bus.emit('incident.notify', { incidentId: 5, kind: 'opened' });
+  bus.emit('incident.notify', { incidentId: 5, kind: 'technician_requested', note: 'โทรแล้ว' });
+  expect(notifier.queue.pendingCount()).toBe(2);
+  notifier.stop();
+});

@@ -209,7 +209,7 @@ test('week card: 7-day in-range %, incident counts linking to the incidents page
   expect(await within(card).findByText('91.5%')).toBeInTheDocument();
   expect(within(card).queryByRole('note')).not.toBeInTheDocument();
   const link = within(card).getByRole('link', { name: /5/ });
-  expect(link.getAttribute('href')).toBe(`/incidents?roomId=1&from=${NOW - 7 * 86400000}`);
+  expect(link.getAttribute('href')).toBe(`/incidents?roomId=1&from=${NOW - 7 * 86400000}&state=all`);
   expect(card).toHaveTextContent('ยังไม่ปิด 2');
   expect(card).toHaveTextContent('แอร์หน้าห้อง (AC-2)'); // the name first, the code in brackets
   expect(card).not.toHaveTextContent('null');

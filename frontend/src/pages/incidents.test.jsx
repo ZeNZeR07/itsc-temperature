@@ -25,6 +25,9 @@ const res = (status, body) => ({ ok: status < 400, status, json: async () => bod
 const calls = [];
 let incident;
 let listBody;
+let telegramOn;
+const ACTIVE = ['open', 'technician_requested'];
+const CLOSED = ['auto_resolved', 'resolved'];
 
 const base = {
   id: 5, type: 'temp_out_of_range', target_kind: 'sensor', target_id: 1, state: 'open',
@@ -40,6 +43,7 @@ beforeEach(() => {
   calls.length = 0;
   authUser = { id: 2, role: 'staff' };
   incident = { ...base };
+  telegramOn = true;
   listBody = { incidents: [
     { ...base, id: 5, state: 'open' },
     { ...base, id: 4, state: 'technician_requested', target: { name: 'ประตู', roomName: 'ห้อง 1' } },
@@ -49,11 +53,17 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method, body: init.body ? JSON.parse(init.body) : undefined });
-    if (url.startsWith('/api/incidents?') || url === '/api/incidents') return res(200, listBody);
+    if (url === '/api/incidents/notify-channel') return res(200, { telegram: telegramOn });
+    if (url.startsWith('/api/incidents?') || url === '/api/incidents') {
+      // like the server: state=active | closed | <one state> narrows the list, no state = everything
+      const st = new URL(url, 'http://x').searchParams.get('state');
+      const keep = st === 'active' ? ACTIVE : st === 'closed' ? CLOSED : st ? [st] : null;
+      return res(200, { incidents: keep ? listBody.incidents.filter((i) => keep.includes(i.state)) : listBody.incidents });
+    }
     if (url === '/api/incidents/5' && method === 'GET') return res(200, { incident });
     if (url.endsWith('/request-technician')) {
       incident = { ...incident, state: 'technician_requested' };
-      return res(200, { incident });
+      return res(200, { incident, notified: { telegram: telegramOn } });
     }
     if (url.endsWith('/resolve')) {
       incident = { ...incident, state: 'resolved' };
@@ -80,7 +90,7 @@ function renderDetail() {
 }
 
 test('list shows Thai state labels', async () => {
-  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/incidents?state=all']}><IncidentsPage /></MemoryRouter>);
   const table = await screen.findByRole('table');
   await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(5));
   for (const label of ['เปิดอยู่', 'แจ้งช่างแล้ว', 'กลับปกติเอง', 'ซ่อมแล้ว']) {
@@ -99,7 +109,7 @@ test('incidents of a deleted centre keep its name marked "(ลบแล้ว)",
   const gone = { ...base.target, roomName: 'ห้องเก่า', roomArchived: true };
   listBody = { incidents: [{ ...base, id: 5, state: 'resolved', target: gone }] };
   incident = { ...base, state: 'resolved', target: gone };
-  const { unmount } = render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const { unmount } = render(<MemoryRouter initialEntries={['/incidents?state=all']}><IncidentsPage /></MemoryRouter>);
   expect(await screen.findByText('ห้องเก่า (ลบแล้ว)')).toBeInTheDocument();
   unmount();
   renderDetail();
@@ -153,7 +163,7 @@ test('auto_resolved incident has no action buttons even for staff', async () => 
 });
 
 test('list: states are coloured badges and open ones are red', async () => {
-  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/incidents?state=all']}><IncidentsPage /></MemoryRouter>);
   const table = await screen.findByRole('table');
   await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(5));
   expect(within(table).getByText('เปิดอยู่')).toHaveAttribute('data-tone', 'danger');
@@ -195,7 +205,9 @@ test('list: loading state before the first response', () => {
 test('list: empty result explains itself', async () => {
   listBody = { incidents: [] };
   render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
-  expect(await screen.findByText('ไม่มีเหตุการณ์ตามตัวกรองนี้')).toBeInTheDocument();
+  expect(await screen.findByText('ไม่มีเหตุการณ์ที่ยังไม่ปิด')).toBeInTheDocument();
+  expect(screen.getByText('เมื่อระบบตรวจพบความผิดปกติ เหตุการณ์จะแสดงที่นี่')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /ปิดแล้ว/ })).not.toBeInTheDocument(); // nothing closed either
 });
 
 test('list: clearing the from filter drops it from the URL and reloads without it', async () => {
@@ -278,6 +290,7 @@ test('a 409 from the server is shown in Thai', async () => {
   fetch.mockImplementationOnce(async () => res(200, { incident })); // initial GET
   renderDetail();
   await screen.findByText('โต๊ะกลาง');
+  fetch.mockImplementationOnce(async () => res(200, { incident })); // the fresh read before closing (P9)
   fetch.mockImplementationOnce(async () => res(409, { error: 'invalid_transition' }));
   await user.click(screen.getByRole('button', { name: 'ซ่อมแล้ว' }));
   expect(await screen.findByText('ไม่สามารถทำรายการนี้ในสถานะปัจจุบัน')).toBeInTheDocument();
@@ -528,7 +541,7 @@ test('t21 detail page: a sensor offline incident keeps its centre box', async ()
 
 test('t21 list: offline value in Thai minutes, flap count under it', async () => {
   listBody = { incidents: [gwIncident({ state: 'auto_resolved', closed_at: Date.now() }), { ...base, id: 4 }] };
-  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/incidents?state=all']}><IncidentsPage /></MemoryRouter>);
   const table = await screen.findByRole('table');
   await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(3));
   expect(within(table).getByText(/ออฟไลน์นาน 3 นาที/)).toBeInTheDocument(); // the row is closed: the outage is over
@@ -550,7 +563,184 @@ test('t21 list: a gateway card has no empty centre row on phones (hide-mobile), 
   const table = await screen.findByRole('table');
   await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(3));
   const [, gwRow, otherRow] = within(table).getAllByRole('row');
-  expect(gwRow.querySelector('td[data-label="ศูนย์"]')).toHaveClass('hide-mobile');
-  expect(otherRow.querySelector('td[data-label="ศูนย์"]')).not.toHaveClass('hide-mobile');
+  expect(gwRow.querySelector('td[data-cell="centre"]')).toHaveClass('hide-mobile');
+  expect(otherRow.querySelector('td[data-cell="centre"]')).not.toHaveClass('hide-mobile');
   expect(within(gwRow).getByText(/หลุดอีกครั้ง 5 นาทีที่แล้ว/)).toBeInTheDocument();
+});
+
+// ---- g2-gateway-incidents P10: the list starts on "ยังไม่ปิด"; the closed ones wait under a collapsed "ปิดแล้ว (N)" ----
+test('P10 list: starts on "ยังไม่ปิด" - open + แจ้งช่างแล้ว rows only, closed ones are not in the page until opened', async () => {
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const table = await screen.findByRole('table');
+  await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(3)); // header + 2
+  expect(within(table).getByText('เปิดอยู่')).toBeInTheDocument();
+  expect(within(table).getByText('แจ้งช่างแล้ว')).toBeInTheDocument();
+  expect(within(table).queryByText('ซ่อมแล้ว')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('สถานะ')).toHaveValue('active');
+  expect(calls.some((c) => c.url.includes('state=active'))).toBe(true);
+  const toggle = await screen.findByRole('button', { name: /ปิดแล้ว \(2\)/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getAllByRole('table')).toHaveLength(1);
+});
+
+test('P10 list: "ปิดแล้ว (N) ▸" opens the closed incidents (กลับปกติเอง + ซ่อมแล้ว) and closes again', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const toggle = await screen.findByRole('button', { name: /ปิดแล้ว \(2\)/ });
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const tables = screen.getAllByRole('table');
+  expect(tables).toHaveLength(2);
+  expect(within(tables[1]).getByText('กลับปกติเอง')).toBeInTheDocument();
+  expect(within(tables[1]).getByText('ซ่อมแล้ว')).toBeInTheDocument();
+  await user.click(toggle);
+  expect(screen.getAllByRole('table')).toHaveLength(1);
+});
+
+test('P10 list: nothing left open says so, and the closed ones are still one click away', async () => {
+  listBody = { incidents: listBody.incidents.filter((i) => i.state === 'resolved') };
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  expect(await screen.findByText('ไม่มีเหตุการณ์ที่ยังไม่ปิด')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /ปิดแล้ว \(1\)/ })).toBeInTheDocument();
+});
+
+test('P10 list: "ทั้งหมด" shows everything in one table with no collapsed section; a single state does too', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  await screen.findByRole('button', { name: /ปิดแล้ว/ });
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'all');
+  const table = await screen.findByRole('table');
+  await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(5));
+  expect(screen.queryByRole('button', { name: /ปิดแล้ว \(/ })).not.toBeInTheDocument();
+  expect(calls.filter((c) => c.url.startsWith('/api/incidents?')).at(-1).url).not.toContain('state=');
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'resolved');
+  await waitFor(() => expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2));
+  expect(screen.queryByRole('button', { name: /ปิดแล้ว \(/ })).not.toBeInTheDocument();
+});
+
+test('P10 list: the other filters (type, centre, from) apply to the closed ones too', async () => {
+  render(<MemoryRouter initialEntries={['/incidents?roomId=1&from=1800000000000&type=temp_out_of_range']}><IncidentsPage /></MemoryRouter>);
+  await screen.findByRole('button', { name: /ปิดแล้ว/ });
+  const closedCall = calls.find((c) => c.url.includes('state=closed'));
+  expect(closedCall.url).toContain('roomId=1');
+  expect(closedCall.url).toContain('from=1800000000000');
+  expect(closedCall.url).toContain('type=temp_out_of_range');
+});
+
+test('P10 list: each row is a two-line card on a phone: type + target, then centre · time · state (the value column is dropped)', async () => {
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const table = await screen.findByRole('table');
+  expect(table).toHaveClass('incident-cards');
+  const row = within(table).getAllByRole('row')[1];
+  const cells = within(row).getAllByRole('cell');
+  expect(cells.map((c) => c.dataset.cell)).toEqual(['type', 'target', 'centre', 'value', 'time', 'state']);
+  expect(cells.find((c) => c.dataset.cell === 'value')).toHaveClass('hide-mobile');
+});
+
+// ---- g2-gateway-incidents P8: say how แจ้งช่าง was sent ----
+test('P8 detail: Telegram is set up - the note before pressing is not shown; the answer says "แจ้งทาง Telegram แล้ว"', async () => {
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={['/incidents/5']}>
+      <Routes><Route path="/incidents/:id" element={<IncidentDetailPage />} /></Routes>
+      <Toaster />
+    </MemoryRouter>,
+  );
+  await screen.findByRole('button', { name: 'แจ้งช่าง' });
+  await waitFor(() => expect(calls.some((c) => c.url === '/api/incidents/notify-channel')).toBe(true));
+  expect(screen.queryByTestId('telegram-missing')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'แจ้งช่าง' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('บันทึกการแจ้งช่างแล้ว');
+  expect(await screen.findByTestId('notify-result')).toHaveTextContent('แจ้งทาง Telegram แล้ว');
+  expect(screen.getByTestId('notify-result')).not.toHaveTextContent('ยังไม่ได้ส่ง');
+  act(() => clearToasts());
+});
+
+test('P8 detail: Telegram is NOT set up - a yellow note before pressing, and the answer says to phone the technician', async () => {
+  telegramOn = false;
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={['/incidents/5']}>
+      <Routes><Route path="/incidents/:id" element={<IncidentDetailPage />} /></Routes>
+      <Toaster />
+    </MemoryRouter>,
+  );
+  const warn = await screen.findByTestId('telegram-missing');
+  expect(warn).toHaveTextContent('ยังไม่ได้ตั้งค่า Telegram');
+  expect(warn).toHaveTextContent('โทรแจ้งช่างเอง');
+  await user.click(screen.getByRole('button', { name: 'แจ้งช่าง' }));
+  const result = await screen.findByTestId('notify-result');
+  expect(result).toHaveTextContent('ยังไม่ได้ส่ง Telegram (ยังไม่ตั้งค่า) — โทรแจ้งช่างเอง');
+  expect(result).not.toHaveTextContent('แจ้งทาง Telegram แล้ว');
+  expect(screen.queryByTestId('telegram-missing')).not.toBeInTheDocument(); // it is requested now: nothing left to press
+  act(() => clearToasts());
+});
+
+test('P8 detail: a viewer is never asked about Telegram', async () => {
+  authUser = { id: 3, role: 'viewer' };
+  telegramOn = false;
+  renderDetail();
+  await screen.findByText('โต๊ะกลาง');
+  expect(screen.queryByTestId('telegram-missing')).not.toBeInTheDocument();
+  expect(calls.some((c) => c.url === '/api/incidents/notify-channel')).toBe(false);
+});
+
+// ---- g2-gateway-incidents P9: ask before closing something that is still abnormal ----
+const offlineNow = { ...base, type: 'sensor_offline', trigger_value: 600, stillAbnormal: true };
+
+test('P9 detail: ซ่อมแล้ว on a sensor that is still offline asks first (ConfirmDialog); ยกเลิก changes nothing', async () => {
+  incident = offlineNow;
+  const user = userEvent.setup();
+  renderDetail();
+  await user.click(await screen.findByRole('button', { name: 'ซ่อมแล้ว' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog).toHaveTextContent('เซนเซอร์ยังออฟไลน์ ปิดเหตุการณ์ไว้ก่อนไหม? ระบบจะเปิดใหม่ถ้ายังไม่ส่งข้อมูล');
+  await user.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(calls.some((c) => c.url.endsWith('/resolve'))).toBe(false);
+  expect(screen.getByRole('button', { name: 'ซ่อมแล้ว' })).toBeInTheDocument();
+});
+
+test('P9 detail: confirming the question closes the incident with the note', async () => {
+  incident = offlineNow;
+  const user = userEvent.setup();
+  renderDetail();
+  await user.type(await screen.findByLabelText('หมายเหตุ'), 'เปลี่ยนแบตแล้ว');
+  await user.click(screen.getByRole('button', { name: 'ซ่อมแล้ว' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'ปิดเหตุการณ์ไว้ก่อน' }));
+  await waitFor(() => expect(calls.find((c) => c.url.endsWith('/resolve'))?.body).toEqual({ note: 'เปลี่ยนแบตแล้ว' }));
+  expect(await screen.findByText('ซ่อมแล้ว', { selector: '[data-testid="state"]' })).toBeInTheDocument();
+});
+
+test('P9 detail: the answer is checked again when the button is pressed (the sensor may have come back since the page opened)', async () => {
+  incident = offlineNow;
+  const user = userEvent.setup();
+  renderDetail();
+  await screen.findByRole('button', { name: 'ซ่อมแล้ว' });
+  incident = { ...offlineNow, stillAbnormal: false }; // back online meanwhile
+  await user.click(screen.getByRole('button', { name: 'ซ่อมแล้ว' }));
+  await waitFor(() => expect(calls.some((c) => c.url.endsWith('/resolve'))).toBe(true));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('P9 detail: a target that is normal again closes at once, without a question', async () => {
+  incident = { ...base, stillAbnormal: false };
+  const user = userEvent.setup();
+  renderDetail();
+  await user.click(await screen.findByRole('button', { name: 'ซ่อมแล้ว' }));
+  await waitFor(() => expect(calls.some((c) => c.url.endsWith('/resolve'))).toBe(true));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test.each([
+  ['gateway_offline', 'gateway', 'Gateway ยังออฟไลน์ ปิดเหตุการณ์ไว้ก่อนไหม? ระบบจะเปิดใหม่ถ้ายังไม่ส่งข้อมูล'],
+  ['temp_out_of_range', 'sensor', 'อุณหภูมิยังอยู่นอกเกณฑ์ ปิดเหตุการณ์ไว้ก่อนไหม? ระบบจะเปิดเหตุการณ์ใหม่ถ้ายังผิดปกติในรอบตรวจถัดไป'],
+  ['low_battery', 'sensor', 'แบตเตอรี่ยังต่ำอยู่ ปิดเหตุการณ์ไว้ก่อนไหม? ระบบจะเปิดเหตุการณ์ใหม่ถ้ายังผิดปกติในรอบตรวจถัดไป'],
+  ['ac_zone_hotter', 'ac', 'แอร์ยังผิดปกติอยู่ ปิดเหตุการณ์ไว้ก่อนไหม? ระบบจะเปิดเหตุการณ์ใหม่ถ้ายังผิดปกติในรอบตรวจถัดไป'],
+])('P9 detail: the question names the problem for %s', async (type, kind, text) => {
+  incident = { ...base, type, target_kind: kind, stillAbnormal: true, detail: {} };
+  const user = userEvent.setup();
+  renderDetail();
+  await user.click(await screen.findByRole('button', { name: 'ซ่อมแล้ว' }));
+  expect(await screen.findByRole('dialog')).toHaveTextContent(text);
 });

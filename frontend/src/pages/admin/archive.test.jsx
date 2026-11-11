@@ -117,7 +117,7 @@ test('an archived centre opened by URL says it was deleted and offers no delete 
 test('an archived centre page links to its incident history and has no restore button (admin too)', async () => {
   renderAt('/admin/rooms/5');
   const link = await screen.findByRole('link', { name: 'เหตุการณ์ของศูนย์นี้' });
-  expect(link).toHaveAttribute('href', '/incidents?roomId=5');
+  expect(link).toHaveAttribute('href', '/incidents?roomId=5&state=all');
   expect(link.className.split(/\s+/)).toContain('block'); // an inline link gets no margin inside space-y-* and would touch the warning notice
   expect(screen.queryByRole('button', { name: /กู้คืน/ })).not.toBeInTheDocument();
   expect(screen.queryByText(/กู้คืน|ติดต่อผู้ดูแล/)).not.toBeInTheDocument();

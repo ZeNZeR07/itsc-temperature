@@ -35,14 +35,15 @@ export function createNotifier({ db, bus, clock, settings, config, logger, incid
     queue,
     sender,
     start() {
-      unsub = bus.on('incident.notify', ({ incidentId, kind }) => {
+      unsub = bus.on('incident.notify', ({ incidentId, kind, note }) => {
         const incident = incidents.get(incidentId);
         if (!incident) return;
         const text = formatIncidentMessage(incident, incident.target, kind, {
-          baseUrl, timezone: config.timezone, now: clock.now(),
+          baseUrl, timezone: config.timezone, now: clock.now(), note,
         });
-        // reminders keep their own rule settings (repeat_max / repeat_interval_min) and are never merged
-        if (isOfflineRule(incident.type) && kind !== 'reminder') {
+        // reminders keep their own rule settings (repeat_max / repeat_interval_min) and are never merged; a human pressing
+        // แจ้งช่าง is never held back by the flap throttle either
+        if (isOfflineRule(incident.type) && kind !== 'reminder' && kind !== 'technician_requested') {
           throttle.submit(`${incident.type}:${incident.target_kind}:${incident.target_id}`, { kind, text, incidentId }, windowMs(incident.type));
         } else {
           queue.enqueue(incidentId, text);

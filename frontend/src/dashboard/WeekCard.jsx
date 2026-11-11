@@ -5,7 +5,7 @@ import { coverageText, enoughCoverage, notEnoughDataText } from '../../../shared
 // "7 วันล่าสุด" summary for one centre. AC units are only ever listed by code + incident count:
 // they have no sensor of their own, so no temperature or confidence is shown here.
 export default function WeekCard({ week, roomId, error = false }) {
-  const href = week && roomId != null ? `/incidents?roomId=${roomId}&from=${week.from}` : null;
+  const href = week && roomId != null ? `/incidents?roomId=${roomId}&from=${week.from}&state=all` : null;
   const opened = week?.incidentsOpened ?? null;
   // too little data (coverage under the setting, default 50%): "ข้อมูลไม่พอ (ครบ 4%)" is the main text, the in-range % only small beside it
   const enough = week ? enoughCoverage(week.coveragePct, week.coverageMinPct) : true;

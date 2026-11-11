@@ -189,3 +189,42 @@ test('ac-graph: low-confidence estimates are withheld (est null, enough false) a
   expect(JSON.stringify(r.body)).not.toMatch(/confidence|conf"/);
   expect(JSON.stringify(r.body)).not.toMatch(/31/);
 });
+
+// g2-gateway-incidents P8: the answer to แจ้งช่าง says whether a Telegram message was really queued, so the page can tell the staff
+// to phone the technician when it was not.
+async function withIncident(configOver) {
+  const e = await makePipelineApp(configOver);
+  e.services.incidents.onSignal({ ruleKey: 'temp_out_of_range', targetKind: 'sensor', targetId: e.sensor.id, signal: 'trigger', value: 28, detail: {} });
+  const id = e.db.prepare('SELECT id FROM incidents').get().id;
+  return { ...e, id };
+}
+
+test('request-technician says "telegram: false" when Telegram is not set up (nothing is queued for the technician)', async () => {
+  const e = await withIncident({});
+  const r = await e.as('staff')(e.request().post(`/api/incidents/${e.id}/request-technician`)).send({ note: 'โทรแล้ว' });
+  expect(r.status).toBe(200);
+  expect(r.body.notified).toEqual({ telegram: false });
+  expect(r.body.incident.state).toBe('technician_requested');
+  expect((await e.as('staff')(e.request().get('/api/incidents/notify-channel'))).body).toEqual({ telegram: false });
+});
+
+test('request-technician says "telegram: true" when the bot token and chat id are set; notify-channel is staff/admin only', async () => {
+  const e = await withIncident({ telegramBotToken: 'T' });
+  e.services.settings.set('telegram_chat_id', '-100123');
+  expect((await e.as('staff')(e.request().get('/api/incidents/notify-channel'))).body).toEqual({ telegram: true });
+  expect((await e.as('admin')(e.request().get('/api/incidents/notify-channel'))).status).toBe(200);
+  expect((await e.as('viewer')(e.request().get('/api/incidents/notify-channel'))).status).toBe(403);
+  expect((await e.request().get('/api/incidents/notify-channel')).status).toBe(401);
+  const r = await e.as('admin')(e.request().post(`/api/incidents/${e.id}/request-technician`)).send({});
+  expect(r.body.notified).toEqual({ telegram: true });
+  // the other actions do not claim anything about Telegram
+  const done = await e.as('admin')(e.request().post(`/api/incidents/${e.id}/resolve`)).send({});
+  expect(done.body.notified).toBeUndefined();
+});
+
+test('list accepts state=closed (and rejects unknown states)', async () => {
+  const e = await setup();
+  expect((await e.get('viewer', '/api/incidents?state=closed')).body.incidents).toHaveLength(0);
+  expect((await e.get('viewer', '/api/incidents?state=active')).body.incidents).toHaveLength(1);
+  expect((await e.get('viewer', '/api/incidents?state=bogus')).status).toBe(400);
+});

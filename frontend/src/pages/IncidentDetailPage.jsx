@@ -8,13 +8,14 @@ import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { roomLabel } from '../lib/rooms.js';
 import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
-import { ACTION_LABEL, flapCount, formatTriggerValue, lastReopenedAt, incidentValueText, isAcIncident, isOfflineIncident, nextStep, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
+import { ACTION_LABEL, flapCount, formatTriggerValue, lastReopenedAt, incidentValueText, isAcIncident, isOfflineIncident, nextStep, stateLabel, stateTone, stillAbnormalMessage, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import Notice from '../components/Notice.jsx';
 import { toast } from '../components/Toast.jsx';
+import { useConfirm } from '../components/ConfirmDialog.jsx';
 
 const HOUR = 3600 * 1000;
 const REFRESH_MS = 60 * 1000;
@@ -164,6 +165,10 @@ function AroundChart({ incident }) {
   );
 }
 
+// How the technician was told (P8): the page must not let staff believe a message went out when it did not.
+const TELEGRAM_SENT = 'แจ้งทาง Telegram แล้ว';
+const TELEGRAM_NOT_SENT = 'ยังไม่ได้ส่ง Telegram (ยังไม่ตั้งค่า) — โทรแจ้งช่างเอง';
+
 const DONE_MESSAGE = {
   'request-technician': 'บันทึกการแจ้งช่างแล้ว',
   resolve: 'ปิดเหตุการณ์แล้ว (ซ่อมแล้ว)',
@@ -178,6 +183,9 @@ export default function IncidentDetailPage() {
   const [note, setNote] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [telegram, setTelegram] = useState(null); // can แจ้งช่าง reach the technician by Telegram? (null = unknown / not asked)
+  const [notifyResult, setNotifyResult] = useState(null); // 'telegram' | 'none' after pressing แจ้งช่าง
+  const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(
     () =>
@@ -192,20 +200,53 @@ export default function IncidentDetailPage() {
   useSocket('incident:changed', (e) => {
     if (String(e.id) === String(id)) load();
   });
+  // staff/admin only (the endpoint is closed to viewers): is Telegram set up? Asked once, so the warning can come BEFORE the button
+  useEffect(() => {
+    if (!canAct) return undefined;
+    let live = true;
+    apiFetch('/api/incidents/notify-channel')
+      .then((d) => live && setTelegram(Boolean(d?.telegram)))
+      .catch(() => {});
+    return () => { live = false; };
+  }, [canAct]);
 
   async function act(path, body) {
     setError(null);
     setBusy(true);
     try {
-      await apiFetch(`/api/incidents/${id}/${path}`, { method: 'POST', body });
+      const r = await apiFetch(`/api/incidents/${id}/${path}`, { method: 'POST', body });
       setNote('');
       await load();
-      toast(DONE_MESSAGE[path]);
+      if (path === 'request-technician') {
+        const sent = r?.notified?.telegram === true;
+        setNotifyResult(sent ? 'telegram' : 'none');
+        setTelegram(sent);
+        toast(DONE_MESSAGE[path]); // how it was sent stays on the page (notify-result), it is too important for a 4-second toast
+      } else {
+        toast(DONE_MESSAGE[path]);
+      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
+  }
+
+  // "ซ่อมแล้ว" while the target is still abnormal / offline would just open the same incident again: ask first (P9).
+  // The answer is read again right now: the sensor may have come back since this page was opened.
+  async function repaired(body) {
+    let current = incident;
+    try {
+      current = (await apiFetch(`/api/incidents/${id}`)).incident ?? incident;
+      setIncident(current);
+    } catch {
+      // keep what is on screen
+    }
+    if (current?.stillAbnormal) {
+      const ok = await confirm({ title: 'ปิดเหตุการณ์ทั้งที่ยังผิดปกติ?', message: stillAbnormalMessage(current), confirmLabel: 'ปิดเหตุการณ์ไว้ก่อน', tone: 'info' });
+      if (!ok) return;
+    }
+    act('resolve', body);
   }
 
   const back = (
@@ -233,6 +274,11 @@ export default function IncidentDetailPage() {
       {back}
       <PageHeader title={typeTitle(incident.type)} description={`เหตุการณ์ #${incident.id} · เปิดเมื่อ ${formatAgo(incident.opened_at)}`} />
       {error && <Notice tone="error">{error}</Notice>}
+      {notifyResult && (
+        <div data-testid="notify-result">
+          <Notice tone={notifyResult === 'telegram' ? 'success' : 'warning'}>{notifyResult === 'telegram' ? TELEGRAM_SENT : TELEGRAM_NOT_SENT}</Notice>
+        </div>
+      )}
 
       <section
         data-testid="next-step"
@@ -289,6 +335,11 @@ export default function IncidentDetailPage() {
             />
           </label>
           <p className="text-xs text-slate-500">หมายเหตุจะถูกบันทึกไปพร้อมกับปุ่มที่กด หรือกด “เพิ่มหมายเหตุ” เพื่อบันทึกอย่างเดียว</p>
+          {canRequest && telegram === false && (
+            <div data-testid="telegram-missing">
+              <Notice tone="warning">ยังไม่ได้ตั้งค่า Telegram — ปุ่ม “แจ้งช่าง” จะบันทึกไว้ในระบบเท่านั้น ไม่มีข้อความไปถึงช่าง ต้องโทรแจ้งช่างเอง</Notice>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {canRequest && (
               <button type="button" disabled={busy} onClick={() => act('request-technician', noteBody)} className="rounded-md bg-amber-600 text-white px-4 py-1.5 font-medium hover:bg-amber-700 disabled:opacity-50">
@@ -296,7 +347,7 @@ export default function IncidentDetailPage() {
               </button>
             )}
             {canResolve && (
-              <button type="button" disabled={busy} onClick={() => act('resolve', noteBody)} className="rounded-md bg-green-600 text-white px-4 py-1.5 font-medium hover:bg-green-700 disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={() => repaired(noteBody)} className="rounded-md bg-green-600 text-white px-4 py-1.5 font-medium hover:bg-green-700 disabled:opacity-50">
                 ซ่อมแล้ว
               </button>
             )}
@@ -311,6 +362,8 @@ export default function IncidentDetailPage() {
         <h2 className="font-medium mb-2">{hasAcGraph(incident) ? 'กราฟอุณหภูมิแอร์ (ค่าประมาณ) ตั้งแต่ 2 ชั่วโมงก่อนเปิดเหตุการณ์' : 'กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์'}</h2>
         <AroundChart incident={incident} />
       </section>
+
+      {confirmDialog}
 
       <section className="bg-white rounded-xl shadow p-4">
         <h2 className="font-medium mb-2">ไทม์ไลน์</h2>

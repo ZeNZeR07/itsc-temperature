@@ -1,10 +1,10 @@
 import { typeTitle, formatDurationTh, offlineForText } from '../../../../shared/incidentText.js';
 
-const ICONS = { opened: '🔴', reopened: '🔴', reminder: '🔁', recovered: '🟢' };
+const ICONS = { opened: '🔴', reopened: '🔴', reminder: '🔁', recovered: '🟢', technician_requested: '🛠' };
 
 const TARGET_LABELS = { sensor: 'เซนเซอร์', gateway: 'Gateway', ac: 'แอร์', ac_zone: 'โซนแอร์' };
 
-const STATUS = { opened: 'เปิดอยู่', reopened: 'หลุดอีกครั้ง', reminder: 'ยังไม่แก้ไข', recovered: 'กลับสู่ปกติ' };
+const STATUS = { opened: 'เปิดอยู่', reopened: 'หลุดอีกครั้ง', reminder: 'ยังไม่แก้ไข', recovered: 'กลับสู่ปกติ', technician_requested: 'แจ้งช่างแล้ว' };
 
 export function formatThaiDateTime(ms, timezone = 'Asia/Bangkok') {
   const parts = Object.fromEntries(
@@ -72,12 +72,12 @@ export function formatFlapSummary(incident, target, { count, windowMin, online }
 }
 
 // incident: row from incidents service (detail already parsed); target: { name, topic, roomName }.
-export function formatIncidentMessage(incident, target, kind, { baseUrl, timezone = 'Asia/Bangkok', now } = {}) {
+export function formatIncidentMessage(incident, target, kind, { baseUrl, timezone = 'Asia/Bangkok', now, note } = {}) {
   const base = incidentTitle(incident.type);
-  const title = kind === 'recovered' ? `กลับสู่ปกติ: ${base}` : base;
+  const title = kind === 'recovered' ? `กลับสู่ปกติ: ${base}` : kind === 'technician_requested' ? `แจ้งช่าง: ${base}` : base;
   // reopened / reminder = the moment of this message; the incident's own opened_at belongs to the first drop
   const at = kind === 'recovered' ? (incident.closed_at ?? incident.opened_at)
-    : kind === 'reminder' || kind === 'reopened' ? (now ?? incident.opened_at) : incident.opened_at;
+    : kind === 'reminder' || kind === 'reopened' || kind === 'technician_requested' ? (now ?? incident.opened_at) : incident.opened_at;
   const targetName = incident.target_kind === 'ac_zone' && incident.detail?.codes ? incident.detail.codes : (target?.name ?? '-');
   const lines = [`${ICONS[kind] ?? ICONS.opened} ${title}`];
   if (incident.target_kind === 'gateway') {
@@ -94,6 +94,7 @@ export function formatIncidentMessage(incident, target, kind, { baseUrl, timezon
   } else {
     lines.push(isAcRule(incident.type) ? estimateLine(incident) : `ค่า: ${formatValue(incident)}`);
   }
+  if (kind === 'technician_requested' && note) lines.push(`หมายเหตุ: ${note}`);
   lines.push(`สถานะ: ${STATUS[kind] ?? STATUS.opened}`, `เวลา: ${formatThaiDateTime(at, timezone)}`, linkTo(baseUrl, incident));
   return lines.join('\n');
 }

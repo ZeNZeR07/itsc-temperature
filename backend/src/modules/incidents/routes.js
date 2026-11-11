@@ -8,8 +8,8 @@ const noteField = z.string().trim().min(1).max(1000);
 const actionBody = z.preprocess((v) => v ?? {}, z.strictObject({ note: noteField.optional() }));
 const noteBody = z.strictObject({ note: noteField });
 const listQuery = z.object({
-  // 'active' = not closed yet (open + technician_requested) — the same set the dashboard card counts
-  state: z.enum([...STATES, 'active']).optional(),
+  // 'active' = not closed yet (open + technician_requested) — the same set the dashboard card counts; 'closed' = auto_resolved + resolved
+  state: z.enum([...STATES, 'active', 'closed']).optional(),
   type: z.string().min(1).max(64).optional(),
   roomId: z.coerce.number().int().positive().optional(),
   from: z.coerce.number().int().optional(),
@@ -18,13 +18,19 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
 });
 
-export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRole }) {
+// telegramConfigured: () => true when the bot token and the chat id are set (a message for the technician can really be sent)
+export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRole, telegramConfigured = () => false }) {
   const router = Router();
   router.use(requireAuth);
   const staffOnly = requireRole('staff', 'admin');
 
   router.get('/', validate({ query: listQuery }), (req, res) => {
     res.json({ incidents: incidents.list(req.valid.query) });
+  });
+
+  // Can "แจ้งช่าง" reach the technician by Telegram? The detail page warns before the button is pressed when it cannot.
+  router.get('/notify-channel', staffOnly, (req, res) => {
+    res.json({ telegram: telegramConfigured() });
   });
 
   router.get('/:id', validate({ params: idParams }), (req, res) => {
@@ -45,7 +51,7 @@ export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRo
   });
 
   // Runs a service action, mapping its domain errors to HTTP statuses.
-  function action(name, run, bodySchema) {
+  function action(name, run, bodySchema, extra) {
     router.post(`/:id/${name}`, staffOnly, validate({ params: idParams, body: bodySchema }), (req, res) => {
       const { id } = req.valid.params;
       try {
@@ -56,11 +62,11 @@ export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRo
         throw err;
       }
       audit.write({ userId: req.user.id, ip: req.ip ?? null, action: `incidents.${name.replace('-', '_')}`, detail: { id } });
-      res.json({ incident: incidents.get(id) });
+      res.json({ incident: incidents.get(id), ...(extra ? extra() : {}) });
     });
   }
 
-  action('request-technician', (id, uid, note) => incidents.requestTechnician(id, uid, note), actionBody);
+  action('request-technician', (id, uid, note) => incidents.requestTechnician(id, uid, note), actionBody, () => ({ notified: { telegram: telegramConfigured() } }));
   action('resolve', (id, uid, note) => incidents.resolve(id, uid, note), actionBody);
   action('notes', (id, uid, note) => incidents.addNote(id, uid, note), noteBody);
 

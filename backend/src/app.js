@@ -92,7 +92,9 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   api.use('/auth', createAuthRoutes({ auth, requireAuth, config }));
   api.use('/settings', createSettingsRoutes({ settings, audit, requireAuth, requireRole }));
   api.use('/users', createUsersRoutes({ users, sessions, audit, requireAuth, requireRole }));
-  api.use('/incidents', createIncidentsRoutes({ incidents, audit, requireAuth, requireRole }));
+  api.use('/incidents', createIncidentsRoutes({
+    incidents, audit, requireAuth, requireRole, telegramConfigured: () => Boolean(config.telegramBotToken && settings.get('telegram_chat_id')),
+  }));
   api.use('/rules', createRulesRoutes({ db, audit, requireAuth, requireRole }));
   // Mounted on /rooms alongside other agents' room routers; Express falls through on unmatched paths.
   api.use('/rooms', createAnalysisRoutes({ db, devices, settings, clock, requireAuth }));

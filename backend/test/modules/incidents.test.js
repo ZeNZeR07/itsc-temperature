@@ -52,7 +52,8 @@ test('clear does not touch technician_requested; resolve closes it', () => {
   svc.requestTechnician(id, e.user, 'โทรแล้ว');
   e.sig('clear');
   expect(svc.get(id).state).toBe('technician_requested');
-  expect(e.notes.map((n) => n.kind)).toEqual(['opened']);
+  expect(e.notes.map((n) => n.kind)).toEqual(['opened', 'technician_requested']); // pressing แจ้งช่าง sends one message (with the note)
+  expect(e.notes[1]).toEqual({ incidentId: id, kind: 'technician_requested', note: 'โทรแล้ว' });
   svc.resolve(id, e.user);
   expect(svc.get(id).state).toBe('resolved');
   expect(svc.get(id).events.map((x) => x.action)).toEqual(['opened', 'technician_requested', 'resolved']);
@@ -246,7 +247,7 @@ test('t21 a technician_requested offline incident records when the device came b
   const back = svc.get(id);
   expect(back.state).toBe('technician_requested'); // only a human closes it
   expect(back.detail.onlineAt).toBe(e.clock.now());
-  expect(e.notes.map((n) => n.kind)).toEqual(['opened']); // no "recovered" message for a human-owned incident
+  expect(e.notes.map((n) => n.kind)).toEqual(['opened', 'technician_requested']); // no "recovered" message for a human-owned incident
   // it drops again: the stale onlineAt is removed and the new outage start is recorded
   await e.clock.advance(60000);
   const again = e.clock.now() - 1000;
@@ -254,4 +255,35 @@ test('t21 a technician_requested offline incident records when the device came b
   const d = svc.get(id).detail;
   expect(d.onlineAt).toBeUndefined();
   expect(d.offlineSince).toBe(again);
+});
+
+test('g2 P9: get() says whether the target is STILL abnormal (the rule engine state), so the page can ask before "ซ่อมแล้ว"', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger');
+  const id = svc.list()[0].id;
+  const putState = (state) => e.db.prepare("INSERT INTO rule_state(rule_key, target_kind, target_id, state) VALUES ('temp_out_of_range','sensor',?,?) ON CONFLICT(rule_key, target_kind, target_id) DO UPDATE SET state = excluded.state").run(e.s.id, JSON.stringify(state));
+  expect(svc.get(id).stillAbnormal).toBe(false); // no engine state yet
+  putState({ active: true, out: 5, in: 0 });
+  expect(svc.get(id).stillAbnormal).toBe(true);
+  putState({ active: false, out: 0, in: 5 });
+  expect(svc.get(id).stillAbnormal).toBe(false);
+  // a closed incident is never "still abnormal"
+  putState({ active: true });
+  svc.resolve(id, e.user);
+  expect(svc.get(id).stillAbnormal).toBe(false);
+  expect(svc.list()[0].stillAbnormal).toBeUndefined(); // only the detail (one query per incident would slow the list)
+});
+
+test('g2 P10: state=closed lists auto_resolved + resolved only; state=active the rest', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger');
+  e.sig('trigger', { ruleKey: 'low_battery' });
+  e.sig('trigger', { ruleKey: 'low_battery', targetId: e.s.id, signal: 'clear', value: 90 });
+  const [a, b] = svc.list();
+  svc.resolve(svc.list({ type: 'temp_out_of_range' })[0].id, e.user);
+  expect(svc.list({ state: 'closed' }).map((i) => i.state).sort()).toEqual(['auto_resolved', 'resolved']);
+  expect(svc.list({ state: 'active' })).toHaveLength(0);
+  expect(a.id).not.toBe(b.id);
 });

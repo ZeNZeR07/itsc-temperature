@@ -28,7 +28,7 @@ test('a flapping gateway opens no incident and queues no Telegram message', asyn
     const pendingAfter = (await (await page.request.get('/api/notifier/settings')).json()).pending;
     expect(pendingAfter).toBe(pendingBefore);
 
-    await page.goto('/incidents?type=gateway_offline');
+    await page.goto('/incidents?type=gateway_offline&state=all');
     await expect(page.getByRole('heading', { name: 'เหตุการณ์' })).toBeVisible();
     await expect(page.locator('body')).not.toContainText('Gateway หลุดสลับ');
   } finally {

@@ -64,6 +64,59 @@ body {
   .table-stack.sensor-cards tbody tr {
     @apply rounded-lg border border-slate-200 bg-white mb-2 px-3 py-2;
   }
+
+  /* incident list: a two-line card, "type · target" over "centre · time · state" (the value column is on the detail page) */
+  .table-stack.incident-cards tbody tr {
+    @apply flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-slate-200 bg-white mb-2 px-3 py-2;
+  }
+  .table-stack.incident-cards tbody tr::before {
+    content: '';
+    order: 3;
+    flex-basis: 100%;
+    height: 0;
+  }
+  .table-stack.incident-cards td {
+    @apply block w-auto p-0 text-left;
+  }
+  .table-stack.incident-cards td::before {
+    content: none;
+  }
+  .table-stack.incident-cards td.hide-mobile {
+    display: none;
+  }
+  .table-stack.incident-cards td[data-cell='type'] {
+    order: 1;
+    @apply font-semibold;
+  }
+  .table-stack.incident-cards td[data-cell='target'] {
+    order: 2;
+  }
+  .table-stack.incident-cards td[data-cell='target']::before {
+    content: '·';
+    @apply mr-2 text-slate-400;
+  }
+  /* a long centre name is cut (full name in the tooltip) so "centre · time · state" stays on ONE line */
+  .table-stack.incident-cards td[data-cell='centre'] {
+    order: 4;
+    max-width: 40%;
+    @apply truncate text-xs text-slate-600;
+  }
+  .table-stack.incident-cards td[data-cell='time'] {
+    order: 5;
+    @apply text-xs text-slate-600;
+  }
+  .table-stack.incident-cards td[data-cell='time']::before {
+    content: '·';
+    @apply mr-1.5 text-slate-400;
+  }
+  /* a gateway card has no centre: its time starts the line, without a leading dot */
+  .table-stack.incident-cards td[data-cell='centre'].hide-mobile + td[data-cell='value'] + td[data-cell='time']::before {
+    content: none;
+  }
+  .table-stack.incident-cards td[data-cell='state'] {
+    order: 6;
+    @apply ml-auto;
+  }
 }
 
 @keyframes blink {

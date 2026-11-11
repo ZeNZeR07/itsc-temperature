@@ -72,6 +72,20 @@ export function targetName(incident) {
   return incident.target?.name ?? incident.detail?.codes ?? '-';
 }
 
+// The question asked before "ซ่อมแล้ว" when the target is STILL abnormal (incident.stillAbnormal from the server): closing it now
+// would only make the system open the same incident again in the next check.
+const STILL_ABNORMAL = {
+  sensor_offline: 'เซนเซอร์ยังออฟไลน์',
+  gateway_offline: 'Gateway ยังออฟไลน์',
+  temp_out_of_range: 'อุณหภูมิยังอยู่นอกเกณฑ์',
+  low_battery: 'แบตเตอรี่ยังต่ำอยู่',
+};
+export function stillAbnormalMessage(incident) {
+  const what = STILL_ABNORMAL[incident.type] ?? (isAcIncident(incident.type) ? 'แอร์ยังผิดปกติอยู่' : 'ยังผิดปกติอยู่');
+  const then = isOfflineIncident(incident.type) ? 'ระบบจะเปิดใหม่ถ้ายังไม่ส่งข้อมูล' : 'ระบบจะเปิดเหตุการณ์ใหม่ถ้ายังผิดปกติในรอบตรวจถัดไป';
+  return `${what} ปิดเหตุการณ์ไว้ก่อนไหม? ${then}`;
+}
+
 // Plain-Thai guidance per state, following the state machine in spec §5.4.
 const NEXT_STEP = {
   open:

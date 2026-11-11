@@ -50,6 +50,7 @@ export function createIncidentsService({ db, bus, clock }) {
     activeOfAcMember: db.prepare(`SELECT i.id FROM incidents i WHERE i.state IN ${ACTIVE} AND i.target_kind = 'ac_zone' AND json_valid(i.detail)
       AND EXISTS (SELECT 1 FROM json_each(i.detail, '$.acIds') WHERE value = ?) ORDER BY i.id`),
     // target liveness for the reminder loop
+    ruleState: db.prepare('SELECT state FROM rule_state WHERE rule_key = ? AND target_kind = ? AND target_id = ?'),
     sensorLive: db.prepare("SELECT 1 FROM sensors s JOIN rooms r ON r.id = s.room_id WHERE s.id = ? AND s.state = 'active' AND s.deleted_at IS NULL AND r.archived_at IS NULL"),
     acLive: db.prepare('SELECT 1 FROM ac_units a JOIN rooms r ON r.id = a.room_id WHERE a.id = ? AND a.active = 1 AND r.archived_at IS NULL'),
     gatewayLive: db.prepare('SELECT 1 FROM gateways WHERE id = ? AND deleted_at IS NULL'),
@@ -190,6 +191,20 @@ export function createIncidentsService({ db, bus, clock }) {
     return ids;
   }
 
+  // Is the condition that opened this incident still true right now? The rules engine keeps `active` per (rule, target); it only
+  // goes false once the target is normal again (an offline sensor that sends data, a temperature back inside the range ...).
+  // A closed incident is never "still abnormal".
+  function stillAbnormal(inc) {
+    if (inc.state !== 'open' && inc.state !== 'technician_requested') return false;
+    const row = q.ruleState.get(inc.type, inc.target_kind, inc.target_id);
+    if (!row) return false;
+    try {
+      return JSON.parse(row.state)?.active === true;
+    } catch {
+      return false;
+    }
+  }
+
   function targetInfo(inc) {
     const detail = inc.detail ? JSON.parse(inc.detail) : {};
     let t = { name: null, roomId: null, roomName: null, roomArchived: false };
@@ -294,7 +309,12 @@ export function createIncidentsService({ db, bus, clock }) {
       return closeIds([...ids].sort((a, b) => a - b), userId, note);
     },
     countActiveForRoom: (roomId) => q.activeOfRoom.all(roomId).length,
-    requestTechnician: (id, userId, note) => transition(id, userId, ['open'], 'technician_requested', 'technician_requested', note),
+    requestTechnician(id, userId, note) {
+      const r = transition(id, userId, ['open'], 'technician_requested', 'technician_requested', note);
+      // one Telegram message that a human asked for a technician (with the staff note); no reminders follow, no flap throttle
+      bus.emit('incident.notify', { incidentId: id, kind: 'technician_requested', note: note ?? null });
+      return r;
+    },
     resolve: (id, userId, note) => transition(id, userId, ['open', 'technician_requested'], 'resolved', 'resolved', note),
     addNote(id, userId, note) {
       if (typeof note !== 'string' || note.length < 1 || note.length > 1000) throw new Error('invalid_note');
@@ -306,6 +326,7 @@ export function createIncidentsService({ db, bus, clock }) {
       const where = [];
       const args = {};
       if (state === 'active') where.push("i.state IN ('open','technician_requested')");
+      else if (state === 'closed') where.push("i.state IN ('auto_resolved','resolved')");
       else if (state) { where.push('i.state = @state'); args.state = state; }
       if (type) { where.push('i.type = @type'); args.type = type; }
       if (roomId !== undefined) { where.push(`${ROOM_OF} = @roomId`); args.roomId = roomId; }
@@ -320,7 +341,7 @@ export function createIncidentsService({ db, bus, clock }) {
     get(id) {
       const row = q.byId.get(id);
       if (!row) return null;
-      return { ...parseDetail(row), target: targetInfo(row), events: q.events.all(id) };
+      return { ...parseDetail(row), target: targetInfo(row), stillAbnormal: stillAbnormal(row), events: q.events.all(id) };
     },
   };
 }
