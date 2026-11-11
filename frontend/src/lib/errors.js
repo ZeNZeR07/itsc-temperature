@@ -24,6 +24,7 @@ const MESSAGES = {
 
 // Turns an ApiError (or anything thrown) into a Thai message.
 export function errorMessage(err) {
+  if (err?.thai) return err.thai;
   const code = err?.body?.error;
   if (code && MESSAGES[code]) return MESSAGES[code];
   return 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง';

@@ -82,3 +82,16 @@ test('hideOverlappingRects hides later rects that overlap an earlier kept one (3
   expect([...hidden].sort()).toEqual([1, 3]);
   expect(hideOverlappingRects([]).size).toBe(0);
 });
+
+test('layoutLabels: a label that does not fit falls back to its shorter `alt` text, then to the other side of the pin, before it is hidden', () => {
+  const items = [
+    { key: 'a', x: 5, y: 3, text: 'เซนเซอร์ 1 24.0 °C' },
+    { key: 'b', x: 7.2, y: 3, text: 'เซนเซอร์พัก ปิดใช้', alt: 'ปิดใช้', altY: 3.9 },
+    { key: 'c', x: 5.2, y: 3, text: 'เซนเซอร์ 3 23.0 °C', alt: '23.0 °C', altY: 3.9 },
+  ];
+  const out = layoutLabels(items, 0.3);
+  expect(out.get('a').text).toBe('เซนเซอร์ 1 24.0 °C');
+  expect(out.get('b')).toMatchObject({ text: 'ปิดใช้', y: 3 }); // short text fits on the same side
+  expect(out.get('c')).toMatchObject({ text: '23.0 °C', y: 3.9 }); // only fits below the pin
+  expect(layoutLabels([items[0], { ...items[2], altY: undefined }], 0.3).has('c')).toBe(false); // nothing fits: hidden
+});

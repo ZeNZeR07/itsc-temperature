@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, act, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import FloorplanPage from './FloorplanPage.jsx';
+import { answerDialog, dialog, saveNow } from './floorplanTestUtils.js';
 
 let authUser;
 let estimates;
@@ -81,7 +82,7 @@ test('admin places a sensor: after บันทึก, PATCH with x_m = 11.94 an
   const svg = mockRect(container);
   fireEvent.click(svg, { clientX: 477.5, clientY: 126.2 });
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false); // only in the draft so far
-  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  await saveNow(user);
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
   expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({
     url: '/api/sensors/9',
@@ -110,7 +111,7 @@ test('admin places an AC: the form suggests the next code; บันทึก PO
   await user.click(screen.getByRole('button', { name: 'วางแอร์' }));
   fireEvent.click(mockRect(container), { clientX: 100, clientY: 50 });
   await user.keyboard('{Enter}');
-  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  await saveNow(user);
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toBeTruthy());
   const post = calls.find((c) => c.method === 'POST');
   expect(post.url).toBe('/api/rooms/1/ac-units');
@@ -196,7 +197,7 @@ test('admin clicking an AC gets the position editor and the stats side by side',
   expect(await screen.findByTestId('ac-count-30d')).toHaveTextContent('3');
 });
 
-test('a room without sensors says ห้องนี้ยังไม่มีเซนเซอร์ instead of a bare ไม่มีข้อมูล', async () => {
+test('a room without sensors: the plan label is the short ~ ข้อมูลไม่พอ and the reason is shown once (heatmap note)', async () => {
   authUser = { id: 3, role: 'viewer' };
   const base = global.fetch;
   vi.stubGlobal('fetch', vi.fn(async (url, init) => {
@@ -206,8 +207,8 @@ test('a room without sensors says ห้องนี้ยังไม่มี�
   }));
   render(<MemoryRouter><FloorplanPage /></MemoryRouter>);
   const pin = await screen.findByTestId('ac-pin');
-  await waitFor(() => expect(pin.textContent).toContain('ห้องนี้ยังไม่มีเซนเซอร์'));
-  expect(pin.textContent).not.toContain('ไม่มีข้อมูล');
+  await waitFor(() => expect(within(pin).getByTestId('pin-label')).toHaveTextContent(/^~ ข้อมูลไม่พอ$/));
+  expect(screen.getByText('ห้องนี้ยังไม่มีเซนเซอร์')).toBeInTheDocument(); // once: the heatmap note
   expect(screen.queryByText('ไม่มีข้อมูล heatmap')).not.toBeInTheDocument();
 });
 

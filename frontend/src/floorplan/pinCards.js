@@ -1,12 +1,12 @@
 import { NO_DATA, formatTemp } from '../lib/format.js';
-import { acEstimateText } from './acLabel.js';
+import { acEstimateText, hasNoEstimate } from './acLabel.js';
 import { acKindText } from './acKind.js';
 
 // Cards for the phone layout: every sensor (with coordinates) and AC on the plan, sorted left → right.
 // tone: ok | bad | off (drives the colour; the status text always says the same thing in words).
 function sensorCard(s) {
   if (s.state === 'disabled') {
-    return { key: `sensor-${s.sensorId}`, kind: 'sensor', id: s.sensorId, x_m: s.x_m, title: s.name, subtitle: null, value: 'ปิดใช้', status: 'ปิดใช้', tone: 'off', draft: !!s.draft, kindText: null };
+    return { key: `sensor-${s.sensorId}`, kind: 'sensor', id: s.sensorId, x_m: s.x_m, title: s.name, subtitle: null, value: 'ปิดใช้', status: 'ปิดใช้', reason: null, tone: 'off', draft: !!s.draft, kindText: null };
   }
   const offline = !s.online;
   const out = !offline && s.inRange === false;
@@ -19,6 +19,7 @@ function sensorCard(s) {
     subtitle: null,
     value: offline ? 'ออฟไลน์' : formatTemp(s.temp ?? null),
     status: offline ? 'ออฟไลน์' : out ? 'นอกเกณฑ์' : s.inRange ? 'ในเกณฑ์' : NO_DATA,
+    reason: null,
     tone: offline ? 'off' : out ? 'bad' : s.inRange ? 'ok' : 'off',
     draft: !!s.draft,
     kindText: null,
@@ -27,12 +28,12 @@ function sensorCard(s) {
 
 function acCard(a, { tMin, tMax, noDataReason }) {
   const value = acEstimateText(a, noDataReason);
-  const none = a.est_temp === null || a.est_temp === undefined || Number.isNaN(a.est_temp);
+  const none = hasNoEstimate(a);
   const notEnough = !none && a.enough === false;
   let status;
   let tone;
   if (none) {
-    status = NO_DATA;
+    status = null; // the value already says it; a second 'ไม่มีข้อมูล' under it is noise
     tone = 'off';
   } else if (notEnough) {
     status = 'ข้อมูลไม่พอ';
@@ -44,7 +45,9 @@ function acCard(a, { tMin, tMax, noDataReason }) {
     status = 'ในเกณฑ์ (ค่าประมาณ)';
     tone = 'ok';
   }
-  return { key: `ac-${a.id}`, kind: 'ac', id: a.id, x_m: a.x_m, title: a.code, subtitle: a.name ?? null, value, status, tone, draft: !!a.draft, kindText: acKindText(a) };
+  // the long reason is its own field (shown on its own line), so the value column stays narrow
+  const reason = none && noDataReason ? noDataReason : null;
+  return { key: `ac-${a.id}`, kind: 'ac', id: a.id, x_m: a.x_m, title: a.code, subtitle: a.name ?? null, value, status, reason, tone, draft: !!a.draft, kindText: acKindText(a) };
 }
 
 export function buildPinCards({ acUnits = [], sensors = [], tMin, tMax, noDataReason = null }) {

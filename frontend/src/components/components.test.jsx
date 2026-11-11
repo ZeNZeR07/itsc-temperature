@@ -1,5 +1,5 @@
 import { test, expect, vi, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PageHeader from './PageHeader.jsx';
 import StatusBadge from './StatusBadge.jsx';
@@ -115,4 +115,24 @@ test('useConfirm resolves true on confirm and false on cancel / Escape', async (
   await user.keyboard('{Escape}');
   expect(onResult).toHaveBeenLastCalledWith(false);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('useConfirm can list the things about to change (items) inside the dialog', async () => {
+  const user = userEvent.setup();
+  const onResult = vi.fn();
+  function Harness() {
+    const [confirm, dialog] = useConfirm();
+    return (
+      <>
+        <button type="button" onClick={async () => onResult(await confirm({ title: 'บันทึก?', items: ['เพิ่มแอร์ AC-5', 'ย้ายเซนเซอร์ โต๊ะกลาง'], confirmLabel: 'บันทึก', tone: 'primary' }))}>เริ่ม</button>
+        {dialog}
+      </>
+    );
+  }
+  render(<Harness />);
+  await user.click(screen.getByRole('button', { name: 'เริ่ม' }));
+  const list = within(screen.getByRole('dialog', { name: 'บันทึก?' })).getAllByRole('listitem');
+  expect(list.map((li) => li.textContent)).toEqual(['เพิ่มแอร์ AC-5', 'ย้ายเซนเซอร์ โต๊ะกลาง']);
+  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  expect(onResult).toHaveBeenLastCalledWith(true);
 });

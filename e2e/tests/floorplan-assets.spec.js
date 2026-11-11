@@ -18,28 +18,42 @@ async function stubCdn(page) {
   await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
 }
 
+const openSettings = (page, name) => page.locator('summary', { hasText: name }).click();
+const saveWithConfirm = async (page) => {
+  await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('บันทึกการเปลี่ยนแปลงลงระบบ?');
+  await dlg.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+};
+
 const room = async (page) => (await (await page.request.get('/api/rooms/1')).json()).room;
 
 test.describe('admin', () => {
   test.use({ storageState: storageStateFor('admin') });
 
   test('upload a PNG as the 2D plan, then delete it (confirm) — the AC/sensor pins stay', async ({ page }) => {
-    const dialogs = [];
+    const browserDialogs = [];
     page.on('dialog', (d) => {
-      dialogs.push(d.message());
+      browserDialogs.push(d.message());
       d.accept();
     });
     await page.goto('/floorplan');
     await expect(page.getByTestId('ac-pin')).toHaveCount(4);
     await expect(page.getByRole('button', { name: 'ลบรูปผัง' })).toHaveCount(0);
+    await openSettings(page, 'ตั้งค่ารูปผัง'); // the file panel is folded
 
     await page.getByLabel('อัปโหลดรูปผัง').setInputFiles({ name: 'plan.png', mimeType: 'image/png', buffer: PNG_1X1 });
     await expect(page.getByText('อัปโหลดรูปผังแล้ว')).toBeVisible();
     expect((await room(page)).plan2d_path).toMatch(/\.png$/);
 
     await page.getByRole('button', { name: 'ลบรูปผัง' }).click();
+    const dlg = page.getByRole('dialog');
+    await expect(dlg).toContainText('ลบรูปผังนี้?');
+    expect((await room(page)).plan2d_path).toMatch(/\.png$/); // still there while the dialog is open
+    await dlg.getByRole('button', { name: 'ลบรูปผัง' }).click();
     await expect(page.getByText('ลบรูปผังแล้ว')).toBeVisible();
-    expect(dialogs).toEqual(['ลบรูปผังนี้? ตำแหน่งแอร์/เซนเซอร์ยังอยู่']);
+    expect(browserDialogs).toEqual([]); // the shared dialog, never window.confirm
     expect((await room(page)).plan2d_path).toBeNull();
     await expect(page.getByRole('button', { name: 'ลบรูปผัง' })).toHaveCount(0);
     await expect(page.getByTestId('ac-pin')).toHaveCount(4);
@@ -62,17 +76,19 @@ test.describe('admin', () => {
     await page.getByRole('button', { name: '3D', exact: true }).click();
     await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles({ name: 'model.obj', mimeType: 'text/plain', buffer: Buffer.from('v 0 0 0') });
     await expect(page.getByRole('alert')).toHaveText('รองรับเฉพาะไฟล์ .html (three.js) หรือ .glb');
-    // a .glb name with other content: the server's magic-byte check says no
+    // a .glb name with other content: it is only a draft until บันทึก, where the server's magic-byte check says no
     await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles({ name: 'fake.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('not a glb at all') });
-    await expect(page.getByRole('alert')).toHaveText('รองรับเฉพาะไฟล์ .html (three.js) หรือ .glb');
+    await expect(page.getByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้')).toBeVisible();
+    expect((await room(page)).model3d_path).toBeNull();
+    await saveWithConfirm(page);
+    await expect(page.getByRole('alert')).toContainText('รองรับเฉพาะไฟล์ .html (three.js) หรือ .glb');
     expect((await room(page)).model3d_path).toBeNull();
   });
 
-  test('the sample three.js .html is converted in the browser, stored as .glb, shown in 3D and aligned as a draft', async ({ page }) => {
-    test.setTimeout(120_000);
-    page.on('dialog', (d) => d.accept());
+  // g3-floorplan part 1: a model is a draft until บันทึก — the file and its alignment go up together
+  test('3D model: pick the sample .html and do NOT save -> nothing is stored, a reload shows the old state; pick + save -> model at the auto offset', async ({ page }) => {
+    test.setTimeout(180_000);
     await stubCdn(page);
-    // the server must never see the html: every model3d upload has to be a glTF binary
     const uploads = [];
     page.on('request', (req) => {
       if (req.method() === 'POST' && req.url().endsWith('/api/rooms/1/model3d')) uploads.push(req.postDataBuffer());
@@ -81,60 +97,92 @@ test.describe('admin', () => {
     await page.goto('/floorplan');
     await page.getByRole('button', { name: '3D', exact: true }).click();
     await expect(page.locator('canvas')).toBeVisible();
-    const viewLoadsModel = page.waitForResponse((r) => r.url().includes('/api/rooms/1/model3d?v=') && r.status() === 200);
+    // P29: the file / alignment panel is folded away so the 3D view starts higher
+    const canvasTop = (await page.locator('canvas').boundingBox()).y;
+    await expect(page.getByRole('group', { name: 'ปรับตำแหน่งโมเดล 3D' })).toHaveCount(0);
+
     await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles(path.join(FIX, 'itsc-corner-3d.html'));
-    await expect(page.getByText('อัปโหลดโมเดล 3D แล้ว')).toBeVisible({ timeout: 60_000 });
-    await viewLoadsModel; // the 3D view itself fetched the stored model
+    await expect(page.getByText('แปลงไฟล์แล้ว — กด บันทึก เพื่อใช้โมเดลนี้')).toBeVisible({ timeout: 90_000 });
+    expect(uploads).toHaveLength(0);
+    expect((await room(page)).model3d_path).toBeNull();
+    await expect(page.getByText('มีการเปลี่ยนแปลง 1 รายการที่ยังไม่บันทึก')).toBeVisible();
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT });
 
-    expect(uploads).toHaveLength(1);
-    const body = uploads[0].toString('latin1');
-    expect(body).toContain('filename="itsc-corner-3d.glb"');
-    expect(body).toContain('glTF');
-    expect(body).not.toContain('<html');
-    expect(body).not.toContain('<script');
-
-    const r = await room(page);
-    expect(r.model3d_path).toMatch(/\.glb$/);
-    const stored = await page.request.get('/api/rooms/1/model3d');
-    expect(stored.status()).toBe(200);
-    expect(stored.headers()['content-type']).toBe('model/gltf-binary');
-    expect((await stored.body()).subarray(0, 4).toString('latin1')).toBe('glTF');
-
-    // the 3D view loads the model; the AC labels are still drawn on top
-    await expect(page.locator('canvas')).toBeVisible();
-    await expect(page.getByText(/^AC-1\s/)).toBeVisible();
-
-    // alignment starts as a draft: the model's min corner moved to 0,0 (the sample, frame included, is about
-    // 24.18 x 6.61 m and centred on 0, so the offsets are about half of that)
+    // the draft model is shown from the browser's copy: the alignment fields are there and carry the auto offsets
     const group = page.getByRole('group', { name: 'ปรับตำแหน่งโมเดล 3D' });
     await expect(group.getByLabel('ขนาด')).toHaveValue('1');
     const offX = Number(await group.getByLabel('เลื่อน X (ม.)').inputValue());
     const offZ = Number(await group.getByLabel('เลื่อน Y (ม.)').inputValue());
+    // the sample (frame included) is about 24.18 x 6.61 m and centred on 0, so the offsets are about half of that
     expect(offX).toBeGreaterThan(11.9);
     expect(offX).toBeLessThan(12.3);
     expect(offZ).toBeGreaterThan(3.1);
     expect(offZ).toBeLessThan(3.5);
-    await expect(page.getByText('มีการเปลี่ยนแปลง 1 รายการที่ยังไม่บันทึก')).toBeVisible();
-    expect((await room(page)).model3d_offset_x).toBe(0); // not written before บันทึก
 
-    await group.getByLabel('หมุน (องศา)').fill('0');
-    await group.getByLabel('ขนาด').fill('1.5');
-    await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
-    await expect(page.getByTestId('toast')).toContainText('ปรับตำแหน่งโมเดล 3D');
+    // reload WITHOUT saving: the browser warns, and afterwards the room is exactly as before (no misplaced model)
+    page.once('dialog', (d) => d.accept());
+    await page.reload();
+    await page.getByRole('button', { name: '3D', exact: true }).click();
+    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.getByText('ไม่มีการเปลี่ยนแปลงที่ยังไม่บันทึก')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'ปรับตำแหน่งโมเดล 3D' })).toHaveCount(0);
+    expect(uploads).toHaveLength(0);
+    expect((await room(page)).model3d_path).toBeNull();
+
+    // pick again, this time save: ONE multipart request carries the glTF binary and the alignment
+    await page.getByLabel('อัปโหลดโมเดล 3D').setInputFiles(path.join(FIX, 'itsc-corner-3d.html'));
+    await expect(page.getByText('แปลงไฟล์แล้ว — กด บันทึก เพื่อใช้โมเดลนี้')).toBeVisible({ timeout: 90_000 });
+    await saveWithConfirm(page);
+    await expect(page.getByTestId('toast')).toContainText('อัปโหลดโมเดล 3D 1');
+    expect(uploads).toHaveLength(1);
+    const body = uploads[0].toString('latin1');
+    expect(body).toContain('filename="itsc-corner-3d.glb"');
+    expect(body).toContain('name="offset_x"');
+    expect(body).toContain('glTF');
+    expect(body).not.toContain('<html');
+    expect(body).not.toContain('<script');
+
+    // a reload after saving: the model is at the auto offset (never at 0,0,0)
+    await page.reload();
     const saved = await room(page);
-    expect(saved).toMatchObject({ model3d_scale: 1.5, model3d_rotation_y: 0, model3d_offset_x: offX, model3d_offset_z: offZ });
+    expect(saved.model3d_path).toMatch(/\.glb$/);
+    expect(saved.model3d_scale).toBe(1);
+    expect(saved.model3d_offset_x).toBeCloseTo(offX, 3);
+    expect(saved.model3d_offset_z).toBeCloseTo(offZ, 3);
+    expect(saved.model3d_offset_x).toBeGreaterThan(11.9);
+    const stored = await page.request.get('/api/rooms/1/model3d');
+    expect(stored.status()).toBe(200);
+    expect(stored.headers()['content-type']).toBe('model/gltf-binary');
+    expect((await stored.body()).subarray(0, 4).toString('latin1')).toBe('glTF');
+    await page.getByRole('button', { name: '3D', exact: true }).click();
+    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.getByText(/^AC-1\s/)).toBeVisible();
+    await expect(page.getByText('ไม่มีการเปลี่ยนแปลงที่ยังไม่บันทึก')).toBeVisible();
+    void canvasTop;
 
-    // t19: the height field exists, and "align again" recomputes the offsets for the CURRENT scale and rotation (a draft)
-    await expect(group.getByLabel('ยก/ลดความสูง (ม.)')).toBeVisible();
-    await group.getByLabel('หมุน (องศา)').fill('90');
-    await group.getByRole('button', { name: 'จัดให้อยู่มุม 0,0 อีกครั้ง' }).click();
+    // alignment edits of a SAVED model are a draft like before; the height field exists and "align again" recomputes
+    await openSettings(page, 'ตั้งค่าโมเดล');
+    const group2 = page.getByRole('group', { name: 'ปรับตำแหน่งโมเดล 3D' });
+    await group2.getByLabel('หมุน (องศา)').fill('0');
+    await group2.getByLabel('ขนาด').fill('1.5');
+    await saveWithConfirm(page);
+    await expect(page.getByTestId('toast')).toContainText('ปรับตำแหน่งโมเดล 3D');
+    expect(await room(page)).toMatchObject({ model3d_scale: 1.5, model3d_rotation_y: 0 });
+    await expect(group2.getByLabel('ยก/ลดความสูง (ม.)')).toBeVisible();
+    await group2.getByLabel('หมุน (องศา)').fill('90');
+    await group2.getByRole('button', { name: 'จัดให้อยู่มุม 0,0 อีกครั้ง' }).click();
     await expect(page.getByText(/จัดโมเดลให้อยู่มุม 0,0 แล้ว/)).toBeVisible();
-    await expect(group.getByLabel('เลื่อน X (ม.)')).not.toHaveValue(String(offX));
+    await expect(group2.getByLabel('เลื่อน X (ม.)')).not.toHaveValue(String(offX));
     expect((await room(page)).model3d_rotation_y).toBe(0); // still a draft
 
-    // delete: back to the built-in / automatic scene
+    // delete (shared confirm dialog): back to the built-in / automatic scene
+    await page.getByRole('button', { name: 'ยกเลิกการแก้ไขทั้งหมด' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'ยกเลิกการแก้ไข', exact: true }).click();
     await page.getByRole('button', { name: 'ลบโมเดล 3D' }).click();
+    const dlg = page.getByRole('dialog');
+    await expect(dlg).toContainText('ลบโมเดล 3D นี้?');
+    expect((await room(page)).model3d_path).toMatch(/\.glb$/);
+    await dlg.getByRole('button', { name: 'ลบโมเดล 3D' }).click();
     await expect(page.getByText('ลบโมเดล 3D แล้ว')).toBeVisible();
     expect((await room(page)).model3d_path).toBeNull();
     await expect(page.getByRole('group', { name: 'ปรับตำแหน่งโมเดล 3D' })).toHaveCount(0);

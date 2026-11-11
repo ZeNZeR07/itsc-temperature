@@ -39,3 +39,10 @@ test('the Thai failure message names the failed item, the reason and what is lef
     'บันทึกไม่สำเร็จที่รายการ “ย้ายเซนเซอร์ โต๊ะกลาง”: พิกัดอยู่นอกขอบเขตห้อง · บันทึกแล้ว 1 รายการ, ยังไม่บันทึก 2 รายการ (ยังอยู่ในฉบับร่าง)',
   );
 });
+
+test('a model upload change names its file token so the page can send the bytes with the alignment', async () => {
+  const up = { key: 'model:1', kind: 'model', op: 'upload', label: 'อัปโหลดโมเดล 3D m.glb พร้อมตำแหน่ง', method: 'POST', url: '/api/rooms/1/model3d', fileId: 7, fileName: 'm.glb', body: { model3d_scale: 1 } };
+  const request = vi.fn(async () => ({}));
+  await saveChanges([up], request);
+  expect(request.mock.calls).toEqual([['/api/rooms/1/model3d', { method: 'POST', body: { model3d_scale: 1 }, fileId: 7, fileName: 'm.glb' }]]);
+});

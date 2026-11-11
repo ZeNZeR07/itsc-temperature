@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { apiFetch } from '../api.js';
+import { useConfirm } from '../components/ConfirmDialog.jsx';
+import { postRoomFile, uploadErrorMessage } from '../floorplan/assetUploads.js';
 import { sortSensors } from '../lib/sensorOrder.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import AcDetailPanel from '../floorplan/AcDetailPanel.jsx';
@@ -62,6 +64,10 @@ export default function FloorplanPage() {
   const scrollToPanel = useRef(false);
   const autoModel = useRef(null); // { roomId, fields } placement computed for the last uploaded model
   const [pendingAc, setPendingAc] = useState(null);
+  const [confirm, confirmDialog] = useConfirm();
+  // model files picked in this page but not saved yet: token -> { blob, name, bounds, url (blob:) }. The draft only holds the token.
+  const [modelFiles, setModelFiles] = useState({});
+  const fileSeq = useRef(0);
 
   const tools = toolsFor(user.role, mode);
   const isAdmin = toolsFor(user.role, '2d').length > 0;
@@ -137,9 +143,12 @@ export default function FloorplanPage() {
 
   // ---- draft -------------------------------------------------------------------------------------------
   const room = rooms.find((r) => r.id === roomId);
-  const view = useMemo(() => applyDraft(draft.present, { acUnits, sensors, sensorInfo: allSensors, room }), [draft.present, acUnits, sensors, allSensors, room]);
+  const modelUrls = useMemo(() => Object.fromEntries(Object.entries(modelFiles).map(([id, f]) => [id, f.url])), [modelFiles]);
+  const view = useMemo(() => applyDraft(draft.present, { acUnits, sensors, sensorInfo: allSensors, room, modelFiles: modelUrls }), [draft.present, acUnits, sensors, allSensors, room, modelUrls]);
   const changes = useMemo(() => listChanges(draft.present, roomId), [draft.present, roomId]);
   const dirty = changes.length > 0;
+  const modelEntryNow = roomId == null ? null : draft.present.entries[`model:${roomId}`];
+  const pendingModel = modelEntryNow?.file ? modelFiles[modelEntryNow.file.id] ?? null : null;
   useUnsavedGuard(isAdmin && dirty);
   const showEditor = !narrow || editorOpen || dirty || activeTool != null || pendingAc != null || busy !== null;
 
@@ -333,9 +342,9 @@ export default function FloorplanPage() {
     setSelected(null);
   }
 
-  function resetDraft() {
+  async function resetDraft() {
     if (!dirty) return;
-    if (!window.confirm(`ยกเลิกการแก้ไขทั้งหมด ${changes.length} รายการ? ผังจะกลับไปเหมือนที่บันทึกไว้ล่าสุด`)) return;
+    if (!(await confirm({ title: `ยกเลิกการแก้ไขทั้งหมด ${changes.length} รายการ?`, message: 'ผังจะกลับไปเหมือนที่บันทึกไว้ล่าสุด', items: changes.map((c) => c.label), confirmLabel: 'ยกเลิกการแก้ไข', cancelLabel: 'กลับไปแก้ต่อ' }))) return;
     clearMessages();
     dispatch({ type: 'reset' });
     setSelected(null);
@@ -345,10 +354,10 @@ export default function FloorplanPage() {
   async function saveDraft() {
     if (!dirty || saving) return;
     const summary = summarize(changes);
-    if (!window.confirm(`บันทึกการเปลี่ยนแปลงต่อไปนี้ลงระบบ?\n${summary}`)) return;
+    if (!(await confirm({ title: 'บันทึกการเปลี่ยนแปลงลงระบบ?', message: `${changes.length} รายการ`, items: changes.map((c) => c.label), confirmLabel: 'บันทึก', tone: 'primary' }))) return;
     clearMessages();
     setSaving(true);
-    const result = await saveChanges(changes, apiFetch);
+    const result = await saveChanges(changes, sendChange);
     // reload first, then drop the saved items from the draft, so pins do not flash back to old positions
     await Promise.all([loadSensors(), loadAcs(), loadEstimates(), loadRooms()]);
     dispatch({ type: 'committed', keys: result.saved.map((c) => c.key) });
@@ -360,6 +369,27 @@ export default function FloorplanPage() {
       setError(failureMessage(result));
     }
   }
+
+  // JSON changes go through apiFetch; a picked model goes up as multipart: the file AND its alignment in ONE request
+  async function sendChange(url, opts) {
+    if (opts.fileId === undefined) return apiFetch(url, opts);
+    const f = modelFiles[opts.fileId];
+    if (!f) throw Object.assign(new Error('no_file'), { thai: 'ไม่พบไฟล์โมเดลที่เลือกไว้ — เลือกไฟล์อีกครั้ง' });
+    const fields = Object.fromEntries(Object.entries(opts.body).map(([k, v]) => [k.replace(/^model3d_/, ''), v]));
+    try {
+      return await postRoomFile(roomId, 'model3d', f.blob, f.name, fields);
+    } catch (err) {
+      throw Object.assign(err, { thai: uploadErrorMessage('model3d', err) });
+    }
+  }
+
+  // free the browser copies of picked model files once the draft is empty again (saved, cancelled or undone: no redo can reach them)
+  useEffect(() => {
+    if (Object.keys(draft.present.entries).length === 0 && draft.future.length === 0 && Object.keys(modelFiles).length > 0) {
+      for (const f of Object.values(modelFiles)) if (f.url) URL.revokeObjectURL(f.url);
+      setModelFiles({});
+    }
+  }, [draft, modelFiles]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -380,14 +410,32 @@ export default function FloorplanPage() {
     if (!auto) return true;
     return Object.keys(auto).some((k) => e.cur?.[k] !== auto[k]);
   }
-  // a new model replaces the old one: forget alignment edits of the old model, start from the computed placement (one undo step)
-  function onModelFresh(fresh, fields) {
+  // a picked model replaces the old one in the draft (one undo step); the file itself stays here until บันทึก
+  function onModelPick({ blob, name, bounds }, fields) {
+    fileSeq.current += 1;
+    const id = fileSeq.current;
+    const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(blob) : undefined;
+    setModelFiles((m) => ({ ...m, [id]: { id, blob, name, bounds, url } }));
     autoModel.current = { roomId, fields };
-    dispatch({ type: 'replaceModel', roomId, fields, current: fresh });
+    dispatch({ type: 'replaceModel', roomId, fields, current: room, file: { id, name } });
+  }
+  function onModelDiscard() {
+    clearMessages();
+    dispatch({ type: 'dropModel', roomId });
   }
   const onModelGone = () => dispatch({ type: 'dropModel', roomId });
 
   const hint = toolHint(activeTool, mode, { hasPick: !!pickSensor });
+  const inEditor = tools.length > 0 && !!room && showEditor;
+  // result / error line: inside the editor card (a reserved line, so it appearing never moves the plan), else above the plan
+  const messages = (
+    <>
+      {error && <p role="alert" className="text-red-600">{error}</p>}
+      {(saving || busy !== null || notice) && !error && !toast && (
+        <p role="status" className="text-green-700">{busy ? busy : busy === '' || saving ? 'กำลังบันทึก...' : notice}</p>
+      )}
+    </>
+  );
   const placedIds = new Set(view.sensors.filter((s) => s.x_m != null).map((s) => s.sensorId));
   const showGrid = isAdmin && !!room && (!!activeTool || !!selectedItem || !!pendingAc || !room.plan2d_path);
 
@@ -490,10 +538,13 @@ export default function FloorplanPage() {
             onError={setError}
             onNotice={setNotice}
             reloadRooms={loadRooms}
+            confirm={confirm}
             onModelChange={onModelChange}
-            onModelFresh={onModelFresh}
+            onModelPick={onModelPick}
+            onModelDiscard={onModelDiscard}
             onModelGone={onModelGone}
             hasUnsavedModel={modelEdited()}
+            pendingModel={pendingModel}
           />
 
           {pendingAc && (
@@ -508,27 +559,30 @@ export default function FloorplanPage() {
             />
           )}
 
-          {hint ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded bg-sky-50 px-3 py-2 text-sm text-sky-900">
-              <span className="font-medium">{hint}</span>
-              <span className="text-sky-700">{ESC_HINT}</span>
-              {pointer && (
-                <span data-testid="pointer-readout" className="ml-auto font-mono">
-                  x {metres(pointer.x_m)} ม. · y {metres(pointer.y_m)} ม.
-                </span>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-slate-500">
-              เลือกเครื่องมือเพื่อแก้ไขผัง หรือคลิกที่หมุดแอร์/เซนเซอร์เพื่อดูและแก้ตำแหน่งแบบตัวเลข · การแก้ไขจะยังไม่ถูกบันทึกจนกว่าจะกด บันทึก
-            </p>
-          )}
+          {/* fixed height: the hint, the pointer readout and the result messages come and go without moving the plan */}
+          <div
+            data-testid="status-bar"
+            className={`flex h-16 flex-col justify-center gap-0.5 overflow-hidden rounded px-3 text-sm sm:h-11 ${hint ? 'bg-sky-50 text-sky-900' : 'text-slate-500'}`}
+          >
+            {hint ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
+                <span className="font-medium">{hint}</span>
+                <span className="text-sky-700">{ESC_HINT}</span>
+                {pointer && (
+                  <span data-testid="pointer-readout" className="ml-auto font-mono">
+                    x {metres(pointer.x_m)} ม. · y {metres(pointer.y_m)} ม.
+                  </span>
+                )}
+              </div>
+            ) : (
+              <p>เลือกเครื่องมือเพื่อแก้ไขผัง หรือคลิกที่หมุดแอร์/เซนเซอร์เพื่อดูและแก้ตำแหน่งแบบตัวเลข · การแก้ไขจะยังไม่ถูกบันทึกจนกว่าจะกด บันทึก</p>
+            )}
+          </div>
+          <div className="min-h-[1.5rem] text-sm">{messages}</div>
         </div>
       )}
-      {error && <p role="alert" className="text-red-600">{error}</p>}
-      {(saving || busy !== null || notice) && !error && !toast && (
-        <p role="status" className="text-green-700">{busy ? busy : busy === '' || saving ? 'กำลังบันทึก...' : notice}</p>
-      )}
+      {confirmDialog}
+      {!inEditor && messages}
       {toast && (
         <div role="status" data-testid="toast" className="fixed bottom-4 right-4 z-50 rounded-lg bg-green-700 px-4 py-3 text-white shadow-lg">
           {toast}
@@ -537,7 +591,7 @@ export default function FloorplanPage() {
 
       {isAdmin && room && mode === '2d' && !room.plan2d_path && (
         <p role="note" className="rounded border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
-          ห้องนี้ยังไม่มีรูปผัง: อัปโหลดรูปผัง (PNG/JPG) ด้วยปุ่มด้านบน หรือใช้เครื่องมือ <b>วางแอร์</b> คลิกวางบนตารางได้เลย
+          ห้องนี้ยังไม่มีรูปผัง: อัปโหลดรูปผัง (PNG/JPG) ที่ “ตั้งค่ารูปผัง” ด้านบน หรือใช้เครื่องมือ <b>วางแอร์</b> คลิกวางบนตารางได้เลย
           (ตาราง 1 ช่อง = 1 เมตร, ไม้บรรทัดด้านบน/ซ้ายเป็นเมตร) แล้วกด <b>บันทึก</b>
         </p>
       )}

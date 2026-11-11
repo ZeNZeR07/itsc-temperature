@@ -209,12 +209,34 @@ test('a fixed marker shows where the AC being added will go', () => {
   expect(m.querySelector('rect').getAttribute('x')).toBe(String(5 - 0.42));
 });
 
-test('noDataReason replaces the bare ไม่มีข้อมูล on AC labels and the heatmap note', () => {
-  render(<Plan2D room={room} acUnits={[{ ...acUnits[0], est_temp: null, confidence: null }]} sensors={[]} noDataReason="ห้องนี้ยังไม่มีเซนเซอร์" tMin={18} tMax={26} />);
-  expect(screen.getByTestId('ac-pin').textContent).toContain('ห้องนี้ยังไม่มีเซนเซอร์');
-  expect(screen.getByTestId('ac-pin').textContent).not.toContain('ไม่มีข้อมูล');
-  expect(screen.getAllByText('ห้องนี้ยังไม่มีเซนเซอร์').length).toBeGreaterThanOrEqual(2); // AC label + heatmap note
+test('noDataReason: the AC label on the plan is the SHORT "~ ข้อมูลไม่พอ"; the reason is written once, small, as the heatmap note', () => {
+  render(<Plan2D room={room} acUnits={[{ ...acUnits[0], est_temp: null, confidence: null }]} sensors={[]} noDataReason="ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์" tMin={18} tMax={26} />);
+  const label = screen.getByTestId('pin-label').textContent;
+  expect(label).toBe('~ ข้อมูลไม่พอ');
+  expect(screen.getAllByText('ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์')).toHaveLength(1); // the heatmap note only
   expect(screen.queryByText('ไม่มีข้อมูล heatmap')).not.toBeInTheDocument();
+});
+
+test('labels are sized in SCREEN pixels, not plan units: the same label is the same px on a small and a big room', () => {
+  const small = { ...room, width_m: 6, depth_m: 4 };
+  const { unmount } = render(<Plan2D room={small} acUnits={[]} sensors={[{ sensorId: 1, name: 'ก', x_m: 3, y_m: 2, temp: 24, online: true, inRange: true }]} tMin={18} tMax={26} planPx={600} />);
+  const fSmall = Number(screen.getByTestId('pin-label').getAttribute('font-size'));
+  unmount();
+  render(<Plan2D room={room} acUnits={[]} sensors={[{ sensorId: 1, name: 'ก', x_m: 3, y_m: 2, temp: 24, online: true, inRange: true }]} tMin={18} tMax={26} planPx={600} />);
+  const fBig = Number(screen.getByTestId('pin-label').getAttribute('font-size'));
+  // font in metres x pixels per metre = the on-screen size: equal (12 px) whatever the room size
+  expect(fSmall * (600 / small.width_m)).toBeCloseTo(12, 5);
+  expect(fBig * (600 / room.width_m)).toBeCloseTo(12, 5);
+});
+
+test('desktop: overlapping labels are hidden too (pins stay), like on a phone', () => {
+  const crowded = [
+    { id: 1, code: 'AC-1', name: 'แอร์ 1', x_m: 5, y_m: 3, est_temp: 24.2, confidence: 0.6 },
+    { id: 2, code: 'AC-2', name: 'แอร์ 2', x_m: 5.3, y_m: 3, est_temp: 24.4, confidence: 0.6 },
+  ];
+  render(<Plan2D room={room} acUnits={crowded} sensors={[]} tMin={18} tMax={26} planPx={300} />);
+  expect(screen.getAllByTestId('ac-pin')).toHaveLength(2);
+  expect(screen.getAllByTestId('pin-label')).toHaveLength(1);
 });
 
 test('noDataReason never hides a real estimate', () => {
@@ -365,4 +387,10 @@ test('compact: a sensor label is the value only (the name is in the cards), not 
   const label = screen.getByTestId('pin-label');
   expect(label).toHaveTextContent('24.2 °C');
   expect(label.textContent).not.toMatch(/โต๊ะกลาง/);
+});
+
+test('a sensor pin always carries its name and value in a hover title, even when its on-plan label is hidden or shortened', () => {
+  const s = [{ sensorId: 1, name: 'โต๊ะกลาง', x_m: 3, y_m: 2, temp: 24, online: true, inRange: true }];
+  render(<Plan2D room={room} acUnits={[]} sensors={s} tMin={18} tMax={26} />);
+  expect(screen.getByTestId('sensor-pin').querySelector('title').textContent).toBe('โต๊ะกลาง: 24.0 °C');
 });

@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { MemoryRouter } from 'react-router-dom';
 import FloorplanPage from './FloorplanPage.jsx';
+import { answerDialog, dialog, saveNow } from './floorplanTestUtils.js';
 
 let authUser;
 let plan3d;
@@ -89,7 +90,7 @@ const svgOf = (container) => {
   vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(RECT);
   return svg;
 };
-const saveBtn = () => screen.getByRole('button', { name: 'บันทึก' });
+const saveBtn = () => screen.getAllByRole('button', { name: 'บันทึก' })[0];
 const sensorCx = () => screen.getAllByTestId('sensor-pin')[0].querySelector('circle').getAttribute('cx');
 
 async function moveSensorIn3d(user, x_m = 9.5, y_m = 2.25) {
@@ -151,11 +152,14 @@ describe('draft basics', () => {
     const user = userEvent.setup();
     await open2d();
     await moveSensorIn3d(user);
-    window.confirm.mockReturnValueOnce(false);
     await user.click(screen.getByRole('button', { name: 'ยกเลิกการแก้ไขทั้งหมด' }));
+    expect(dialog()).toHaveTextContent('ยกเลิกการแก้ไขทั้งหมด 1 รายการ');
+    expect(window.confirm).not.toHaveBeenCalled(); // the shared dialog, never the browser's
+    await answerDialog(user, 'กลับไปแก้ต่อ');
     expect(saveBtn()).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'ยกเลิกการแก้ไขทั้งหมด' }));
-    expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('ยกเลิกการแก้ไขทั้งหมด 1 รายการ'));
+    expect(within(dialog()).getByRole('listitem')).toHaveTextContent('ย้ายเซนเซอร์');
+    await answerDialog(user, 'ยกเลิกการแก้ไข');
     expect(saveBtn()).toBeDisabled();
     expect(plan3d.sensors[0]).toMatchObject({ x_m: 6, y_m: 3 });
   });
@@ -181,7 +185,12 @@ describe('saving', () => {
     expect(screen.getByText('มีการเปลี่ยนแปลง 2 รายการที่ยังไม่บันทึก')).toBeInTheDocument();
     const before = calls.length;
     await user.click(saveBtn());
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('เพิ่มแอร์ 1, ย้ายเซนเซอร์ 1'));
+    // the shared ConfirmDialog lists each change; the browser's confirm is never used
+    expect(dialog()).toHaveTextContent('บันทึกการเปลี่ยนแปลงลงระบบ?');
+    expect(within(dialog()).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['เพิ่มแอร์ AC-2', 'ย้ายเซนเซอร์ โต๊ะกลาง']);
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(writes()).toEqual([]); // nothing is sent while the dialog is open
+    await answerDialog(user, 'บันทึก');
     expect(await screen.findByRole('status')).toHaveTextContent('บันทึกการเปลี่ยนแปลงแล้ว: เพิ่มแอร์ 1, ย้ายเซนเซอร์ 1');
     expect(writes().map((c) => [c.method, c.url])).toEqual([
       ['POST', '/api/rooms/1/ac-units'],
@@ -198,8 +207,9 @@ describe('saving', () => {
     const user = userEvent.setup();
     await open2d();
     await moveSensorIn3d(user);
-    window.confirm.mockReturnValueOnce(false);
     await user.click(saveBtn());
+    await answerDialog(user, 'ยกเลิก');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(writes()).toEqual([]);
     expect(saveBtn()).toBeEnabled();
   });
@@ -211,7 +221,7 @@ describe('saving', () => {
     await user.click(within(form).getByRole('button', { name: 'เพิ่มแอร์' }));
     await moveSensorIn3d(user);
     failUrl = '/api/sensors/1';
-    await user.click(saveBtn());
+    await saveNow(user);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('บันทึกไม่สำเร็จที่รายการ “ย้ายเซนเซอร์ โต๊ะกลาง”: พิกัดอยู่นอกขอบเขตห้อง');
     expect(alert).toHaveTextContent('บันทึกแล้ว 1 รายการ, ยังไม่บันทึก 1 รายการ');
@@ -220,7 +230,7 @@ describe('saving', () => {
     // fixing the server and saving again sends only the remaining change
     failUrl = null;
     calls.length = 0;
-    await user.click(saveBtn());
+    await saveNow(user);
     await screen.findByRole('status');
     expect(writes().map((c) => [c.method, c.url])).toEqual([['PATCH', '/api/sensors/1']]);
   });
@@ -303,7 +313,8 @@ describe('side panel', () => {
     expect(screen.queryByTestId('ac-pin')).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: 'รายละเอียดที่เลือก' })).not.toBeInTheDocument();
     await user.click(saveBtn());
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('ปิดใช้งานแอร์ 1'));
+    expect(dialog()).toHaveTextContent('ปิดใช้งานแอร์ AC-1');
+    await answerDialog(user, 'บันทึก');
     await screen.findByRole('status');
     expect(writes().map((c) => [c.method, c.url])).toEqual([['DELETE', '/api/ac-units/1']]);
   });
@@ -325,7 +336,7 @@ describe('side panel', () => {
     expect(panel).toHaveTextContent('เซนเซอร์ โต๊ะกลาง');
     await user.click(within(panel).getByRole('button', { name: 'ย้ายออกจากผัง' }));
     expect(screen.queryByTestId('sensor-pin')).not.toBeInTheDocument();
-    await user.click(saveBtn());
+    await saveNow(user);
     await screen.findByRole('status');
     expect(writes()).toEqual([{ method: 'PATCH', url: '/api/sensors/1', body: { x_m: null, y_m: null } }]);
   });

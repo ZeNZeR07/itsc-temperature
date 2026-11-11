@@ -5,6 +5,7 @@ import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import FloorplanPage from './FloorplanPage.jsx';
+import { answerDialog, dialog, saveNow } from './floorplanTestUtils.js';
 
 let authUser;
 let plan3d;
@@ -113,7 +114,7 @@ test('admin places a sensor in 3D: step hints, draft message, PATCH like 2D on �
   // ready for the next sensor
   expect(screen.getByText(/ขั้นที่ 1: เลือกเซนเซอร์/)).toBeInTheDocument();
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
-  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  await saveNow(user);
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
   expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({
     url: '/api/sensors/9',
@@ -138,7 +139,7 @@ test('admin moves a sensor in 3D: PATCH {x_m, y_m} on บันทึก and suc
   expect(plan3d.tool).toBe('move');
   expect(screen.getByText(/ลากแอร์หรือเซนเซอร์ไปยังตำแหน่งใหม่/)).toBeInTheDocument();
   await act(async () => plan3d.onMove({ kind: 'sensor', id: 1, x_m: 9.5, y_m: 2.25 }));
-  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  await saveNow(user);
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
   expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/sensors/1', body: { x_m: 9.5, y_m: 2.25 } });
   expect(await screen.findByRole('status')).toHaveTextContent('บันทึกการเปลี่ยนแปลงแล้ว: ย้ายเซนเซอร์ 1');
@@ -150,7 +151,7 @@ test('a failed save shows the Thai error', async () => {
   await open3d(user);
   await user.click(screen.getByRole('button', { name: 'เลื่อน' }));
   await act(async () => plan3d.onMove({ kind: 'sensor', id: 1, x_m: 9.5, y_m: 2.25 }));
-  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+  await saveNow(user);
   expect(await screen.findByRole('alert')).toHaveTextContent('พิกัดอยู่นอกขอบเขตห้อง');
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });

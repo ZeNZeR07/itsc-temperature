@@ -6,6 +6,18 @@ import { KINDS, createUploadStore } from './uploads.js';
 
 const idParams = z.object({ id: z.coerce.number().int().positive() });
 
+// A 3D model upload may carry its alignment as multipart text fields (same ranges as PATCH /api/rooms/:id), so the
+// model and its placement are stored together or not at all.
+const num = (schema) => z.preprocess((v) => (typeof v === 'string' && v.trim() !== '' ? Number(v) : v), schema).optional();
+const alignFields = z.strictObject({
+  scale: num(z.number().positive().max(1000)),
+  rotation_y: num(z.number().min(-360).max(360)),
+  offset_x: num(z.number().min(-1000).max(1000)),
+  offset_y: num(z.number().min(-1000).max(1000)),
+  offset_z: num(z.number().min(-1000).max(1000)),
+});
+const ALIGN_COUNT = Object.keys(alignFields.shape).length;
+
 export function createFloorplanRoutes({ devices, audit, config, requireAuth, requireRole }) {
   const router = Router();
   const store = createUploadStore(config.dataDir ?? 'data');
@@ -29,7 +41,7 @@ export function createFloorplanRoutes({ devices, audit, config, requireAuth, req
   };
 
   for (const [kind, spec] of Object.entries(KINDS)) {
-    const parser = multer({ storage: multer.memoryStorage(), limits: { fileSize: spec.maxBytes, files: 1, fields: 0 } })
+    const parser = multer({ storage: multer.memoryStorage(), limits: { fileSize: spec.maxBytes, files: 1, fields: kind === 'model3d' ? ALIGN_COUNT + 1 : 0 } })
       .single('file');
     const parse = (req, res, next) => parser(req, res, (err) => {
       if (!err) return next();
@@ -45,11 +57,17 @@ export function createFloorplanRoutes({ devices, audit, config, requireAuth, req
       const room = devices.getRoom(req.valid.params.id);
       const type = req.file ? spec.sniff(req.file.buffer) : null;
       if (!type) return res.status(400).json({ error: 'invalid_file_type' });
+      let align = {};
+      if (kind === 'model3d') {
+        const parsed = alignFields.safeParse(req.body ?? {});
+        if (!parsed.success) return res.status(400).json({ error: 'validation_error', issues: parsed.error.issues });
+        align = Object.fromEntries(Object.entries(parsed.data).map(([k, v]) => [`model3d_${k}`, v]));
+      }
       const name = store.save(req.file.buffer, type.ext);
       const old = room[spec.column];
-      const updated = devices.updateRoom(room.id, { [spec.column]: name });
+      const updated = devices.updateRoom(room.id, { [spec.column]: name, ...align });
       store.remove(old);
-      log(req, `floorplan.${kind}.upload`, { roomId: room.id, bytes: req.file.size, type: type.mime });
+      log(req, `floorplan.${kind}.upload`, { roomId: room.id, bytes: req.file.size, type: type.mime, ...(Object.keys(align).length && { align }) });
       res.json({ room: updated });
     });
 

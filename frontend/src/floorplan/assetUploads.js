@@ -45,9 +45,13 @@ export function checkModelFile(file) {
   return null;
 }
 
-/** POST a file to /api/rooms/:id/<kind>. Throws { status, body } on a non-2xx answer. */
-export async function postRoomFile(roomId, kind, blob, filename) {
+/**
+ * POST a file to /api/rooms/:id/<kind>. Throws { status, body } on a non-2xx answer.
+ * `fields` (model3d only): the alignment, sent as text fields in the same request as the file.
+ */
+export async function postRoomFile(roomId, kind, blob, filename, fields = {}) {
   const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.append(k, String(v));
   fd.append('file', blob, filename);
   const res = await fetch(`/api/rooms/${roomId}/${kind}`, { method: 'POST', body: fd, credentials: 'include' });
   if (!res.ok) {

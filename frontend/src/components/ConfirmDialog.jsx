@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 // Modal confirmation in Thai. Escape / ยกเลิก / clicking the backdrop cancel.
 export function ConfirmDialog({
-  title, message, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', tone = 'danger', busy = false, autoFocusConfirm = true,
+  title, message, items, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', tone = 'danger', busy = false, autoFocusConfirm = true,
   onConfirm, onCancel, children,
 }) {
   const titleId = useId();
@@ -20,6 +20,11 @@ export function ConfirmDialog({
       <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl space-y-3">
         <h2 id={titleId} className="text-lg font-semibold text-slate-900">{title}</h2>
         {message && <p className="text-sm text-slate-600">{message}</p>}
+        {items?.length > 0 && (
+          <ul className="max-h-48 list-disc space-y-0.5 overflow-y-auto rounded bg-slate-50 py-2 pl-7 pr-3 text-sm text-slate-800">
+            {items.map((t, i) => <li key={i}>{t}</li>)}
+          </ul>
+        )}
         {children}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onCancel} className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50">
@@ -59,6 +64,7 @@ export function useConfirm() {
       confirmLabel={req.confirmLabel}
       cancelLabel={req.cancelLabel}
       tone={req.tone}
+      items={req.items}
       onConfirm={() => close(true)}
       onCancel={onCancel}
     />

@@ -14,26 +14,31 @@ export default function PinCardList({ cards, selectableKinds = [], onSelect, sel
   return (
     <ul aria-label="รายการเซนเซอร์และแอร์" className="grid grid-cols-1 gap-2">
       {cards.map((c) => {
+        // one full-width row: name | value (status under the value); a long reason gets its own line below, so it
+        // can never squeeze the name into a column of one word per line
         const body = (
           <>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm text-slate-600">
-                {KIND[c.kind]}
-                {c.draft ? ' · ยังไม่บันทึก' : ''}
+            <span className="flex w-full items-center gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm text-slate-600">
+                  {KIND[c.kind]}
+                  {c.draft ? ' · ยังไม่บันทึก' : ''}
+                </span>
+                <span className="block break-words text-base font-semibold">
+                  {c.title}
+                  {c.subtitle && <span className="ml-1 text-sm font-normal text-slate-600">{c.subtitle}</span>}
+                </span>
+                {c.kindText && <span data-testid="pin-card-kind" className="block text-sm text-slate-600">{c.kindText}</span>}
               </span>
-              <span className="block break-words text-base font-semibold">
-                {c.title}
-                {c.subtitle && <span className="ml-1 text-sm font-normal text-slate-600">{c.subtitle}</span>}
+              <span className="shrink-0 text-right">
+                <span data-testid="pin-card-value" className="block whitespace-nowrap text-lg font-semibold tabular-nums">{c.value}</span>
+                {c.status && <span className="block text-sm">{c.status}</span>}
               </span>
-              {c.kindText && <span data-testid="pin-card-kind" className="block text-sm text-slate-600">{c.kindText}</span>}
             </span>
-            <span className="shrink-0 text-right">
-              <span className="block text-lg font-semibold tabular-nums">{c.value}</span>
-              <span className="block text-sm">{c.status}</span>
-            </span>
+            {c.reason && <span data-testid="pin-card-reason" className="mt-1 block w-full text-sm text-slate-700">{c.reason}</span>}
           </>
         );
-        const cls = `flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left ${TONE[c.tone]} ${
+        const cls = `flex w-full flex-col rounded-lg border px-3 py-2 text-left ${TONE[c.tone]} ${
           selected?.kind === c.kind && selected.id === c.id ? 'ring-2 ring-sky-600' : ''
         } ${c.draft ? 'border-dashed' : ''}`;
         return (

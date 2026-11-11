@@ -3,6 +3,17 @@ import { storageStateFor } from '../support.js';
 
 const TOOLBAR = 'เครื่องมือแก้ไขผัง';
 
+// บันทึก opens the shared confirm dialog (it lists every change); confirm it and return the listed changes
+async function saveWithConfirm(page) {
+  await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('บันทึกการเปลี่ยนแปลงลงระบบ?');
+  const items = await dlg.getByRole('listitem').allTextContents();
+  await dlg.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  return items;
+}
+
 test.describe('admin', () => {
   test.use({ storageState: storageStateFor('admin') });
 
@@ -62,9 +73,10 @@ test.describe('admin', () => {
     const api = async (url) => (await page.request.get(url)).json();
     const acsBefore = (await api('/api/rooms/1/ac-units')).acUnits;
     const sensorBefore = (await api('/api/sensors')).sensors.find((s) => s.name === 'เซนเซอร์ 2');
-    const dialogs = [];
+    await page.setViewportSize({ width: 1280, height: 900 }); // the whole 3D floor must be on screen for the click below
+    const browserDialogs = [];
     page.on('dialog', (d) => {
-      dialogs.push(d.message());
+      browserDialogs.push(d.message());
       d.accept();
     });
 
@@ -114,10 +126,10 @@ test.describe('admin', () => {
     await expect(page.getByText('มีการเปลี่ยนแปลง 1 รายการที่ยังไม่บันทึก')).toBeVisible();
 
     // 4) บันทึก -> confirm with summary -> toast
-    await save.click();
+    const listed = await saveWithConfirm(page);
     await expect(page.getByTestId('toast')).toContainText('บันทึกการเปลี่ยนแปลงแล้ว: เพิ่มแอร์ 1');
-    expect(dialogs.at(-1)).toContain('เพิ่มแอร์ 1');
-    expect(dialogs.at(-1)).not.toContain('เซนเซอร์');
+    expect(listed).toEqual([expect.stringContaining('เพิ่มแอร์')]);
+    expect(browserDialogs).toEqual([]); // the shared dialog, never window.confirm
     await expect(save).toBeDisabled();
 
     const acsAfter = (await api('/api/rooms/1/ac-units')).acUnits;
@@ -152,7 +164,7 @@ test.describe('admin', () => {
     await xInput.fill('3.5');
     await xInput.press('Enter');
     await expect(page.getByText('มีการเปลี่ยนแปลง 1 รายการที่ยังไม่บันทึก')).toBeVisible();
-    await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
+    await saveWithConfirm(page);
     await expect(page.getByTestId('toast')).toContainText('ย้ายแอร์ 1');
     const ac1 = (await (await page.request.get('/api/rooms/1/ac-units')).json()).acUnits.find((a) => a.code === 'AC-1');
     expect(ac1.x_m).toBe(3.5);
@@ -192,7 +204,7 @@ test.describe('admin', () => {
       await expect(page.getByText(/^AC-1\s/)).toBeVisible();
       await page.getByRole('button', { name: '2D', exact: true }).click();
 
-      await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
+      await saveWithConfirm(page);
       await expect(page.getByTestId('toast')).toContainText('บันทึกการเปลี่ยนแปลงแล้ว');
       const saved = await ac1Of();
       expect(saved).toMatchObject({ kind: 'wall', facing_deg: 270, mount_height_m: 2.2 });

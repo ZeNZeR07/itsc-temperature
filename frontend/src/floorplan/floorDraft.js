@@ -6,8 +6,11 @@
 //   AC entry:     { kind: 'ac', id, isNew, orig: {code, name, x_m, y_m, kind, facing_deg, mount_height_m} | null, cur: {same + disabled} }
 //                 (`kind` of the AC: 'cassette' | 'wall' — display only; facing/height are null for a cassette)
 //   sensor entry: { kind: 'sensor', id, name, orig: {x_m, y_m, room_id, state}, cur: {x_m, y_m, place, roomId} }
-//   model entry:  { kind: 'model', id: roomId, orig: {scale, rotation_y, offset_x, offset_y, offset_z}, cur: {same} }
-//                 (alignment of the room's uploaded 3D model; saved with PATCH /api/rooms/:id)
+//   model entry:  { kind: 'model', id: roomId, orig: {scale, rotation_y, offset_x, offset_y, offset_z}, cur: {same},
+//                   file?: { id, name } }
+//                 (alignment of the room's uploaded 3D model; saved with PATCH /api/rooms/:id. `file` = a model file the
+//                 admin picked that has NOT been uploaded: it goes up with บันทึก, in one request together with the alignment.
+//                 The file itself lives outside the reducer; `id` is its token.)
 // New ACs get a temporary id 'new-<n>' until they are saved.
 
 const HISTORY_MAX = 100;
@@ -67,7 +70,7 @@ function sensorDiff(e) {
   return samePos ? null : 'move';
 }
 
-const modelDiff = (e) => (MODEL_FIELDS.some((f) => e.cur[f] !== e.orig[f]) ? 'align' : null);
+const modelDiff = (e) => (e.file ? 'upload' : MODEL_FIELDS.some((f) => e.cur[f] !== e.orig[f]) ? 'align' : null);
 const diffOf = (e) => (e.kind === 'ac' ? acDiff(e) : e.kind === 'model' ? modelDiff(e) : sensorDiff(e));
 
 // Drops entries that no longer differ from the server, so "moved back" means "no change".
@@ -121,7 +124,7 @@ function edit(present, action) {
       const e = modelEntry(entries, action.roomId, action.current);
       if (e) {
         const picked = Object.fromEntries(Object.entries(action.fields).filter(([k]) => MODEL_FIELDS.includes(k)));
-        put({ ...e, cur: { ...e.cur, ...picked } });
+        put({ ...e, cur: { ...e.cur, ...picked }, ...(action.file && { file: { id: action.file.id, name: action.file.name } }) });
       }
       break;
     }
@@ -170,11 +173,16 @@ export function draftReducer(state, action) {
 }
 
 /** The plan as it looks with the draft applied. Pins changed by the draft get `draft: true`. */
-export function applyDraft(present, { acUnits = [], sensors = [], sensorInfo = [], room }) {
+export function applyDraft(present, { acUnits = [], sensors = [], sensorInfo = [], room, modelFiles = {} }) {
   const { entries } = present;
   const m = room ? entries[keyOf('model', room.id)] : null;
+  // a picked-but-unsaved model file is shown from the browser's copy (`modelFiles[token]` = a blob: url)
   const outRoom = m
-    ? { ...room, ...Object.fromEntries(MODEL_FIELDS.map((f) => [`model3d_${f}`, m.cur[f]])) }
+    ? {
+      ...room,
+      ...Object.fromEntries(MODEL_FIELDS.map((f) => [`model3d_${f}`, m.cur[f]])),
+      ...(m.file && { model3d_path: `draft:${m.file.id}`, model3d_url: modelFiles[m.file.id] }),
+    }
     : room;
   const acs = [];
   for (const a of acUnits) {
@@ -215,6 +223,12 @@ export function listChanges(present, roomId) {
     const op = diffOf(e);
     if (!op) continue;
     if (e.kind === 'model') {
+      if (op === 'upload') {
+        // the file and its alignment travel in ONE request, so the server never holds a model without its placement
+        const body = Object.fromEntries(MODEL_FIELDS.map((f) => [`model3d_${f}`, e.cur[f]]));
+        out.push({ key, kind: 'model', op, label: `อัปโหลดโมเดล 3D ${e.file.name} พร้อมตำแหน่ง`, method: 'POST', url: `/api/rooms/${e.id}/model3d`, fileId: e.file.id, fileName: e.file.name, body });
+        continue;
+      }
       const body = Object.fromEntries(MODEL_FIELDS.filter((f) => e.cur[f] !== e.orig[f]).map((f) => [`model3d_${f}`, e.cur[f]]));
       out.push({ key, kind: 'model', op, label: 'ปรับตำแหน่งโมเดล 3D', method: 'PATCH', url: `/api/rooms/${e.id}`, body });
     } else if (e.kind === 'ac') {
@@ -250,6 +264,7 @@ const SUMMARY = [
   ['sensor', 'place', 'วางเซนเซอร์'],
   ['sensor', 'move', 'ย้ายเซนเซอร์'],
   ['sensor', 'unplace', 'เอาเซนเซอร์ออกจากผัง'],
+  ['model', 'upload', 'อัปโหลดโมเดล 3D'],
   ['model', 'align', 'ปรับตำแหน่งโมเดล 3D'],
 ];
 

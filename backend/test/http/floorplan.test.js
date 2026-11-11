@@ -163,3 +163,37 @@ function binary(res, cb) {
   res.on('data', (c) => chunks.push(c));
   res.on('end', () => cb(null, Buffer.concat(chunks)));
 }
+
+// g3-floorplan part 1: the alignment goes up in the SAME request as the model, so a model never exists on the server without it
+test('model3d upload can carry its alignment in the same multipart request (atomic)', async () => {
+  const r = await request(app).post('/api/rooms/1/model3d').set('Cookie', admin)
+    .field('scale', '1.5').field('rotation_y', '90').field('offset_x', '12.09').field('offset_y', '0.15').field('offset_z', '3.305')
+    .attach('file', GLB, 'm.glb');
+  expect(r.status).toBe(200);
+  expect(r.body.room).toMatchObject({ model3d_scale: 1.5, model3d_rotation_y: 90, model3d_offset_x: 12.09, model3d_offset_y: 0.15, model3d_offset_z: 3.305 });
+  expect(r.body.room.model3d_path).toMatch(/\.glb$/);
+  const got = await request(app).get('/api/rooms').set('Cookie', admin);
+  expect(got.body.rooms.find((x) => x.id === 1)).toMatchObject({ model3d_offset_x: 12.09, model3d_scale: 1.5 });
+});
+
+test('model3d upload with an out-of-range alignment is rejected and stores nothing', async () => {
+  const r = await request(app).post('/api/rooms/1/model3d').set('Cookie', admin).field('scale', '0').attach('file', GLB, 'm.glb');
+  expect(r.status).toBe(400);
+  expect(filesInUploads()).toHaveLength(0);
+  const r2 = await request(app).post('/api/rooms/1/model3d').set('Cookie', admin).field('offset_x', 'abc').attach('file', GLB, 'm.glb');
+  expect(r2.status).toBe(400);
+  const r3 = await request(app).post('/api/rooms/1/model3d').set('Cookie', admin).field('bogus', '1').attach('file', GLB, 'm.glb');
+  expect(r3.status).toBe(400);
+  expect(filesInUploads()).toHaveLength(0);
+});
+
+test('model3d upload without alignment fields leaves the stored alignment as it was', async () => {
+  const r = await upload('model3d', GLB, 'm.glb');
+  expect(r.status).toBe(200);
+  expect(r.body.room).toMatchObject({ model3d_scale: 1, model3d_offset_x: 0 });
+});
+
+test('plan2d upload still takes no extra fields', async () => {
+  const r = await request(app).post('/api/rooms/1/plan2d').set('Cookie', admin).field('scale', '2').attach('file', PNG, 'p.png');
+  expect(r.status).toBe(400);
+});

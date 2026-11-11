@@ -1,6 +1,7 @@
 // Phone layout helpers for the 2D plan: label size/overlap and zoom steps.
 
 export const LABEL_PX = 11; // on-screen label size we want on a phone, whatever the zoom
+export const LABEL_PX_DESKTOP = 12;
 export const ZOOM_STEPS = [1, 1.5, 2, 3, 4];
 
 // 0 → clamp at the ends; dir = +1 zoom in, -1 zoom out
@@ -10,10 +11,10 @@ export function nextZoom(zoom, dir) {
   return ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, cur + dir))];
 }
 
-// Font size in plan units (metres) that renders at LABEL_PX on screen: the plan is basePx wide at zoom 1.
-export function labelFontMetres({ roomWidth, basePx, zoom }) {
+// Font size in plan units (metres) that renders at `px` on screen: the plan is basePx wide at zoom 1.
+export function labelFontMetres({ roomWidth, basePx, zoom, px = LABEL_PX }) {
   const pxPerMetre = (basePx * zoom) / roomWidth;
-  return LABEL_PX / pxPerMetre;
+  return px / pxPerMetre;
 }
 
 // Characters that take width: Thai above/below vowels and tone marks (\p{M}) sit on a base letter, so they add none.
@@ -30,21 +31,30 @@ const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a
 
 // items: [{key, x, y, text}] in priority order. Returns a Map key → item (with x clamped into [w/2, width − w/2] when
 // `width` is given, so a label near the plan edge is not cut off by the viewBox) for the labels that are drawn: a label
-// that would overlap one already kept is hidden (its pin still shows; the cards list has the value).
+// that would overlap one already kept falls back to its shorter `alt` text, and is hidden when that overlaps too (its pin still shows; the cards list has the value).
 export function layoutLabels(items, font, width = null) {
   const kept = [];
   const out = new Map();
-  for (const item of items) {
+  const place = (item, text) => {
     let { x } = item;
     if (width != null) {
-      const half = labelWidth(item.text, font) / 2;
+      const half = labelWidth(text, font) / 2;
       x = half * 2 >= width ? width / 2 : Math.min(width - half, Math.max(half, x));
     }
-    const placed = { ...item, x };
-    const box = labelBox(placed, font);
-    if (kept.some((k) => overlaps(k, box))) continue;
-    kept.push(box);
-    out.set(item.key, placed);
+    const placed = { ...item, x, text };
+    return { placed, box: labelBox(placed, font) };
+  };
+  for (const item of items) {
+    // the full text first, then the shorter `alt` (e.g. the value without the sensor name), then nothing
+    // ... and finally the short text on the other side of the pin (`altY`), when the caller gave one
+    const tries = [[item.text, item.y], ...(item.alt != null ? [[item.alt, item.y]] : []), ...(item.alt != null && item.altY != null ? [[item.alt, item.altY]] : [])];
+    for (const [text, y] of tries) {
+      const { placed, box } = place({ ...item, y }, text);
+      if (kept.some((k) => overlaps(k, box))) continue;
+      kept.push(box);
+      out.set(item.key, placed);
+      break;
+    }
   }
   return out;
 }

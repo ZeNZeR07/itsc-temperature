@@ -5,6 +5,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import FloorplanPage from './FloorplanPage.jsx';
+import { answerDialog, dialog, saveNow } from './floorplanTestUtils.js';
 
 let authUser;
 let plan3d;
@@ -94,7 +95,7 @@ describe('editing the kind of an existing AC', () => {
     expect(pin).toHaveAttribute('data-draft', 'true');
     expect(within(panel()).getByLabelText('ความสูงจากพื้น (ม.)')).toHaveValue(2.2);
     expect(writes()).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await saveNow(user);
     // 2.985, 3.155 in a 23.88 x 6.31 room: the nearest wall is the top one (distance 3.155 vs left 2.985 -> left)
     expect(writes()).toEqual([
       expect.objectContaining({ method: 'PATCH', url: '/api/ac-units/1', body: { kind: 'wall', x_m: 0, y_m: 3.16, facing_deg: 0, mount_height_m: 2.2 } }),
@@ -126,7 +127,7 @@ describe('editing the kind of an existing AC', () => {
     expect(writes()).toEqual([]);
     await user.clear(h);
     await user.type(h, '2.6{Enter}');
-    await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await saveNow(user);
     expect(writes().map((c) => [c.method, c.url, c.body])).toEqual([['PATCH', '/api/ac-units/2', { mount_height_m: 2.6 }]]);
   });
 
@@ -137,7 +138,7 @@ describe('editing the kind of an existing AC', () => {
     const y = within(panel()).getByLabelText('y (ม.)');
     await user.clear(y);
     await user.type(y, '4.5{Enter}');
-    await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await saveNow(user);
     expect(writes()[0].body).toEqual({ y_m: 4.5 });
   });
 });
@@ -173,7 +174,7 @@ describe('placing a new AC', () => {
     expect(pins[2].querySelector('[data-testid="ac-icon-wall"]')).not.toBeNull();
     expect(pins[2]).toHaveAttribute('data-draft', 'true');
     expect(writes()).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await saveNow(user);
     expect(writes()).toEqual([
       expect.objectContaining({ method: 'POST', url: '/api/rooms/1/ac-units', body: { code: 'AC-2', name: 'แอร์ 2', x_m: 0, y_m: 2.5, kind: 'wall', facing_deg: 0, mount_height_m: 2.5 } }),
     ]);
@@ -202,7 +203,7 @@ describe('dragging', () => {
     fireEvent.pointerMove(svg, { clientX: 477.5, clientY: 10 });
     fireEvent.pointerUp(svg);
     expect(writes()).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await saveNow(user);
     expect(writes().map((c) => [c.url, c.body])).toEqual([['/api/ac-units/2', { x_m: 11.94, y_m: 0, facing_deg: 90 }]]);
   });
 

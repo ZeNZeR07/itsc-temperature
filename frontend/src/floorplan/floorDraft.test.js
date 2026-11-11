@@ -251,6 +251,47 @@ describe('3D model alignment (draft, saved only on บันทึก)', () => {
     expect(draftReducer(undone, { type: 'redo' }).present).toBe(d.present);
   });
 
+  describe('a newly chosen model file is part of the draft (g3-floorplan: nothing reaches the server before บันทึก)', () => {
+    const FIELDS = { scale: 1, rotation_y: 0, offset_x: 3, offset_y: -1, offset_z: 2 };
+    const pick = (room = ROOM) => ({ type: 'replaceModel', roomId: 1, fields: FIELDS, current: room, file: { id: 7, name: 'room.glb' } });
+
+    test('listChanges gives ONE upload request carrying the file token and the whole alignment', () => {
+      const d = run(pick());
+      const [c] = changesOf(d);
+      expect(changesOf(d)).toHaveLength(1);
+      expect(c).toMatchObject({ kind: 'model', op: 'upload', method: 'POST', url: '/api/rooms/1/model3d', fileId: 7, fileName: 'room.glb' });
+      expect(c.label).toBe('อัปโหลดโมเดล 3D room.glb พร้อมตำแหน่ง');
+      expect(c.body).toEqual({ model3d_scale: 1, model3d_rotation_y: 0, model3d_offset_x: 3, model3d_offset_y: -1, model3d_offset_z: 2 });
+      expect(summarize(changesOf(d))).toBe('อัปโหลดโมเดล 3D 1');
+    });
+
+    test('it stays dirty even when the alignment equals the old one (the file itself is the change)', () => {
+      const d = run({ ...pick(), fields: { scale: 1, rotation_y: 0, offset_x: 0, offset_y: 0, offset_z: 0 } });
+      expect(changesOf(d)).toHaveLength(1);
+    });
+
+    test('the view shows a draft path (and the blob url given for it) until the draft is saved', () => {
+      const d = run(pick());
+      const v = applyDraft(d.present, { room: ROOM, modelFiles: { 7: 'blob:abc' } }).room;
+      expect(v).toMatchObject({ model3d_path: 'draft:7', model3d_url: 'blob:abc', model3d_offset_x: 3 });
+      expect(ROOM.model3d_path).toBe('m.glb');
+      expect(applyDraft(d.present, { room: ROOM }).room.model3d_url).toBeUndefined();
+    });
+
+    test('later alignment edits keep the file; undo drops the whole pick in one step', () => {
+      const d = run(pick(), align({ scale: 2 }));
+      expect(changesOf(d)[0]).toMatchObject({ op: 'upload', fileId: 7, body: expect.objectContaining({ model3d_scale: 2 }) });
+      const back = draftReducer(draftReducer(d, { type: 'undo' }), { type: 'undo' });
+      expect(changesOf(back)).toHaveLength(0);
+    });
+
+    test('a pick works for a room that had no model at all', () => {
+      const bare = { id: 1, model3d_path: null };
+      const d = run(pick(bare));
+      expect(changesOf(d)[0]).toMatchObject({ op: 'upload', fileId: 7 });
+    });
+  });
+
   test('replaceModel with no earlier edit is still one undo step; with no fresh room it just drops', () => {
     const d = draftReducer(initialDraft(), { type: 'replaceModel', roomId: 1, fields: { offset_x: 1 }, current: ROOM });
     expect(d.past).toHaveLength(1);

@@ -8,7 +8,8 @@ export async function saveChanges(changes, request) {
   const saved = [];
   for (const c of changes) {
     try {
-      await request(c.url, { method: c.method, body: c.body });
+      // a model upload also names its file (the page keeps the bytes); everything else is a plain JSON request
+      await request(c.url, { method: c.method, body: c.body, ...(c.fileId !== undefined && { fileId: c.fileId, fileName: c.fileName }) });
       saved.push(c);
     } catch (error) {
       return { ok: false, saved, failed: c, error, remaining: changes.slice(saved.length) };

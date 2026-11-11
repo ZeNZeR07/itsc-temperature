@@ -1,5 +1,5 @@
-import { test, expect, describe } from 'vitest';
-import { checkModelFile, checkPlanFile, uploadErrorMessage } from './assetUploads.js';
+import { test, expect, describe, vi } from 'vitest';
+import { checkModelFile, checkPlanFile, postRoomFile, uploadErrorMessage } from './assetUploads.js';
 
 const MB = 1024 * 1024;
 const file = (name, type, size) => ({ name, type, size });
@@ -49,5 +49,18 @@ describe('checkModelFile', () => {
   test('rejects other types and files over 30 MB', () => {
     expect(checkModelFile(file('m.txt', 'text/plain', 10))).toBe('รองรับเฉพาะไฟล์ .html (three.js) หรือ .glb');
     expect(checkModelFile(file('m.glb', '', 30 * MB + 1))).toBe('โมเดลใหญ่เกิน 30 MB');
+  });
+});
+
+describe('postRoomFile', () => {
+  test('sends the alignment fields before the file in the same multipart body', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ room: {} }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await postRoomFile(1, 'model3d', new Blob(['glTF']), 'm.glb', { scale: 1.5, offset_x: 2 });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/rooms/1/model3d');
+    expect([...init.body.keys()]).toEqual(['scale', 'offset_x', 'file']);
+    expect(init.body.get('scale')).toBe('1.5');
+    vi.unstubAllGlobals();
   });
 });

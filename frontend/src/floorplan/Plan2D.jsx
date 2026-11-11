@@ -5,11 +5,10 @@ import { sensorFill, sensorValueText } from './sensorLabel.js';
 import { isWallAc, snapToWall, wallBar2d } from './acKind.js';
 import { pixelToMetres } from './coords.js';
 import { gridToDataUrl } from './heatColor.js';
-import { labelFontMetres, layoutLabels, nextZoom, pinchZoom, ZOOM_STEPS } from './labelLayout.js';
+import { LABEL_PX, LABEL_PX_DESKTOP, labelFontMetres, layoutLabels, nextZoom, pinchZoom, ZOOM_STEPS } from './labelLayout.js';
 
 const AC_SIZE = 0.84;
 const SENSOR_R = 0.25;
-const FONT = 0.34;
 const GHOST = '#d946ef'; // same placement-marker colour as the 3D view
 const SELECT = '#0284c7';
 const DASH = '0.16 0.1'; // outline of pins that are only in the draft (not saved yet)
@@ -27,8 +26,11 @@ const ticks = (len, step) => Array.from({ length: Math.floor(len / step) + 1 }, 
  * `showGrid`   -> 1 m grid on the plan plus metre rulers along the top and left edges (editing mode).
  * `marker`     -> {x_m, y_m} of an AC that is being added (its code/name form is open).
  * `noDataReason` -> why the room has no data (e.g. no sensors); replaces the bare "ไม่มีข้อมูล" on AC labels and the heatmap note.
- * `compact`    -> phone layout: zoom +/- controls (the plan scrolls when zoomed), labels at a constant readable size
- *                 and any label that would overlap another is hidden (the cards list under the plan has every value).
+ * Labels are sized in SCREEN pixels (not plan units): the same readable size whatever the room size, image size or zoom;
+ *   a label that would overlap another one is hidden (the pin stays; hover title / click / the cards list have the value).
+ * `planPx`     -> width of the plan on screen in px (measured from the svg; pass it only to override, e.g. in tests).
+ * `compact`    -> phone layout: zoom +/- controls (the plan scrolls when zoomed), a sensor label is the value only (the name
+ *                 is in the cards list under the plan).
  * AC `kind`: 'cassette' (default) = square; 'wall' = thin bar flush with the wall + an airflow arrow (facing_deg). A wall AC being
  *   dragged snaps to the nearest wall, and onMove then also carries facing_deg.
  * Pins with `draft: true` (changed but not saved) get a dashed outline.
@@ -36,7 +38,7 @@ const ticks = (len, step) => Array.from({ length: Math.floor(len / step) + 1 }, 
 export default function Plan2D({
   room, acUnits = [], sensors = [], heatmap = null, tMin, tMax, planUrl = null,
   editable = false, draggable = false, onPlace, onMove, onPointer, onSelect, selected = null,
-  showGrid = false, marker = null, noDataReason = null, compact = false,
+  showGrid = false, marker = null, noDataReason = null, compact = false, planPx = null,
 }) {
   const svgRef = useRef(null);
   const [drag, setDrag] = useState(null);
@@ -58,6 +60,22 @@ export default function Plan2D({
     ro.observe(el);
     return () => ro.disconnect();
   }, [compact]);
+
+  // width of the svg on screen: labels are sized from it (also for desktop, where a small plan image is stretched wide)
+  const [measured, setMeasured] = useState(null);
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setMeasured(w);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const heatUrl = useMemo(() => gridToDataUrl(heatmap, tMin, tMax), [heatmap, tMin, tMax]);
 
@@ -133,6 +151,11 @@ export default function Plan2D({
   }
   const isSel = (kind, id) => selected?.kind === kind && selected.id === id;
 
+  const W = room.width_m;
+  const D = room.depth_m;
+  const shownPx = planPx ?? measured ?? (compact ? basePx * zoom : 900);
+  const font = labelFontMetres({ roomWidth: W, basePx: shownPx, zoom: 1, px: compact ? LABEL_PX : LABEL_PX_DESKTOP });
+
   const dragging = (kind, id) => activeDrag?.kind === kind && activeDrag.id === id;
   const pos = (kind, id, x, y) => (dragging(kind, id) ? { x: activeDrag.x_m, y: activeDrag.y_m } : { x, y });
   // wall AC: bar + arrow geometry and where its code / estimate text goes (beside the arrow tip, inside the room)
@@ -143,21 +166,18 @@ export default function Plan2D({
     const side = dx !== 0;
     const anchor = side ? (dx > 0 ? 'start' : 'end') : 'middle';
     const tx = side ? to.x + dx * 0.1 : to.x;
-    const codeY = side ? y - 0.05 : dy > 0 ? to.y + FONT + 0.05 : to.y - FONT * 2.2 - 0.1;
-    const estY = side ? y + FONT * 1.1 - 0.05 : dy > 0 ? codeY + FONT * 1.1 : to.y - 0.1;
+    const codeY = side ? y - 0.05 : dy > 0 ? to.y + font + 0.05 : to.y - font * 2.2 - 0.1;
+    const estY = side ? y + font * 1.1 - 0.05 : dy > 0 ? codeY + font * 1.1 : to.y - 0.1;
     return { ...g, anchor, tx, codeY, estY };
   };
   const noHeat = !heatmap || !heatmap.values?.some((v) => v != null);
 
-  const W = room.width_m;
-  const D = room.depth_m;
 
-  // compact: value label per pin (ACs first, so a sensor label yields to an AC label), minus the overlapping ones.
+  // value label per pin (ACs first, so a sensor label yields to an AC label), minus the overlapping ones.
   // An AC's code is always drawn inside its box, so a hidden value label never leaves an anonymous box.
-  const font = compact ? labelFontMetres({ roomWidth: W, basePx, zoom }) : FONT;
   const placedSensors = sensors.filter((s) => s.x_m != null && s.y_m != null);
   const labelOf = {};
-  if (compact) {
+  {
     const items = [];
     for (const ac of acUnits) {
       const { x, y } = pos('ac', ac.id, ac.x_m, ac.y_m);
@@ -172,13 +192,13 @@ export default function Plan2D({
     for (const s of placedSensors) {
       const { x, y } = pos('sensor', s.sensorId, s.x_m, s.y_m);
       // value only on a phone: the name is in the cards under the plan, and a long label covers the neighbouring AC boxes
-      const text = sensorValueText(s);
-      items.push({ key: `sensor-${s.sensorId}`, x, y: y - SENSOR_R - 0.12, text });
+      const text = compact ? sensorValueText(s) : `${s.name} ${sensorValueText(s)}`;
+      items.push({ key: `sensor-${s.sensorId}`, x, y: y - SENSOR_R - 0.12, text, alt: sensorValueText(s), altY: y + SENSOR_R + font * 1.1 });
     }
     for (const [key, it] of layoutLabels(items, font, W)) labelOf[key] = it;
   }
   // AC code inside the box: as large as fits (never above the label size)
-  const codeFont = (code) => Math.min(compact ? font : FONT, (AC_SIZE * 0.9) / (Math.max(1, [...code.replace(/\p{M}/gu, '')].length) * 0.55));
+  const codeFont = (code) => Math.min(font, (AC_SIZE * 0.9) / (Math.max(1, [...code.replace(/\p{M}/gu, '')].length) * 0.55));
 
   const svg = (
     <svg
@@ -258,22 +278,11 @@ export default function Plan2D({
                 strokeDasharray={ac.draft ? DASH : undefined}
               />
             )}
-            {compact ? (
-              <>
-                <text data-testid="ac-code" x={wall ? wall.tx : x} y={wall ? wall.codeY : y + codeFont(ac.code) / 3} fontSize={codeFont(ac.code)} textAnchor={wall ? wall.anchor : 'middle'} fill="#0f172a" fontWeight="bold">{ac.code}</text>
-                {labelOf[`ac-${ac.id}`] && (
-                <text data-testid="pin-label" x={labelOf[`ac-${ac.id}`].x} y={labelOf[`ac-${ac.id}`].y} fontSize={font} textAnchor="middle" fill="#0f172a" fontWeight="bold" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
-                  {labelOf[`ac-${ac.id}`].text}
-                </text>
-                )}
-              </>
-            ) : (
-              <>
-                <text x={wall ? wall.tx : x} y={wall ? wall.codeY : y + FONT / 3} fontSize={FONT} textAnchor={wall ? wall.anchor : 'middle'} fill="#0f172a" fontWeight="bold">{ac.code}</text>
-                <text x={wall ? wall.tx : x} y={wall ? wall.estY : y + AC_SIZE / 2 + FONT * 1.1} fontSize={FONT} textAnchor={wall ? wall.anchor : 'middle'} fill="#0f172a">
-                  {acEstimateText(ac, noDataReason)}
-                </text>
-              </>
+            <text data-testid="ac-code" x={wall ? wall.tx : x} y={wall ? wall.codeY : y + codeFont(ac.code) / 3} fontSize={codeFont(ac.code)} textAnchor={wall ? wall.anchor : 'middle'} fill="#0f172a" fontWeight="bold">{ac.code}</text>
+            {labelOf[`ac-${ac.id}`] && (
+              <text data-testid="pin-label" x={labelOf[`ac-${ac.id}`].x} y={labelOf[`ac-${ac.id}`].y} fontSize={font} textAnchor="middle" fill="#0f172a" fontWeight="bold" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
+                {labelOf[`ac-${ac.id}`].text}
+              </text>
             )}
           </g>
         );
@@ -294,6 +303,7 @@ export default function Plan2D({
               onClick={onPinClick('sensor', s.sensorId)}
               className={draggable ? 'cursor-move' : onSelect && !editable ? 'cursor-pointer' : ''}
             >
+              <title>{`${s.name}: ${sensorValueText(s)}`}</title>
               <circle
                 cx={x} cy={y} r={SENSOR_R} fill={fill}
                 stroke={isSel('sensor', s.sensorId) ? SELECT : s.draft ? GHOST : '#fff'}
@@ -301,15 +311,9 @@ export default function Plan2D({
                 strokeDasharray={s.draft ? DASH : undefined}
                 className={out ? 'animate-blink' : undefined}
               />
-              {compact ? (
-                labelOf[`sensor-${s.sensorId}`] && (
-                  <text data-testid="pin-label" x={labelOf[`sensor-${s.sensorId}`].x} y={y - SENSOR_R - 0.12} fontSize={font} textAnchor="middle" fill="#0f172a" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
-                    {labelOf[`sensor-${s.sensorId}`].text}
-                  </text>
-                )
-              ) : (
-                <text x={x} y={y - SENSOR_R - 0.12} fontSize={FONT} textAnchor="middle" fill="#0f172a">
-                  {s.name} {sensorValueText(s)}
+              {labelOf[`sensor-${s.sensorId}`] && (
+                <text data-testid="pin-label" x={labelOf[`sensor-${s.sensorId}`].x} y={labelOf[`sensor-${s.sensorId}`].y} fontSize={font} textAnchor="middle" fill="#0f172a" stroke="#f8fafc" strokeWidth={font * 0.25} paintOrder="stroke">
+                  {labelOf[`sensor-${s.sensorId}`].text}
                 </text>
               )}
             </g>

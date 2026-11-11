@@ -45,7 +45,8 @@ test('3D AC label shows ~estimate (no %), ~ ข้อมูลไม่พอ wh
 
 test('3D AC label shows the no-data reason instead of ไม่มีข้อมูล, but never hides an estimate', async () => {
   const { acLabelText } = await import('./Plan3D.jsx');
-  expect(acLabelText({ code: 'AC-3', est_temp: null }, 'ห้องนี้ยังไม่มีเซนเซอร์')).toBe('AC-3 ห้องนี้ยังไม่มีเซนเซอร์');
+  // the long reason is for the cards / detail panel; on the plan itself the label stays short
+  expect(acLabelText({ code: 'AC-3', est_temp: null }, 'ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์')).toBe('AC-3 ~ ข้อมูลไม่พอ');
   expect(acLabelText({ code: 'AC-1', est_temp: 24.24 }, 'ห้องนี้ยังไม่มีเซนเซอร์')).toBe('AC-1 ~24.2 °C');
 });
 

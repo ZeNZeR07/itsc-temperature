@@ -35,6 +35,17 @@ test('empty list shows a Thai note', () => {
   expect(screen.getByText('ยังไม่มีเซนเซอร์หรือแอร์บนผัง')).toBeInTheDocument();
 });
 
+test('a card with a reason shows it on its own full-width line below the name | value row', () => {
+  const c = [{ key: 'ac-1', kind: 'ac', id: 1, title: 'AC-1', subtitle: 'แอร์ 1', value: '~ ข้อมูลไม่พอ', status: null, reason: 'ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์', tone: 'off', draft: false, kindText: null }];
+  render(<PinCardList cards={c} />);
+  const card = screen.getByTestId('pin-card');
+  expect(card).toHaveTextContent('~ ข้อมูลไม่พอ');
+  const reason = within(card).getByTestId('pin-card-reason');
+  expect(reason).toHaveTextContent('ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์');
+  // the value column does not carry the long text, so it cannot squeeze the name
+  expect(within(card).getByTestId('pin-card-value')).not.toHaveTextContent('ไม่มีเซนเซอร์');
+});
+
 test('an AC card shows its kind line; a sensor card does not', () => {
   const cards = [
     { key: 'ac-5', kind: 'ac', id: 5, title: 'AC-W', subtitle: null, value: '~24.2 °C', status: 'ในเกณฑ์ (ค่าประมาณ)', tone: 'ok', draft: false, kindText: 'ชนิด: ติดผนัง · สูงจากพื้น 2.20 ม.' },
