@@ -39,3 +39,10 @@ UI
 4. ผลการส่งรวมเข้าไปในกล่อง "ต้องทำอะไรต่อ" กล่องเดียว (ไม่มีกล่องเหลืองซ้อน) — ดูภาพ `G:\ITSC\_runs\shots\g2-gateway-incidents\sonnet\` (staff-desktop-07, staff-phone-07, admin-desktop-06, admin-desktop-install-03, admin-phone-install-01)
 
 Checks: lint ✔ · npm test ✔ (639 + 826 + 25) · build ✔ · E2E 90/90 ✔ · shots spec 7/7 ✔
+
+## ตรวจซ้ำ (Opus)
+- ต้องแก้ 1–5 ตรวจโค้ดแล้วแก้จริงทุกข้อ: ac_zone เช็ค `detail.acIds` (E2E ถามก่อน ซ่อมแล้ว) · channel เก็บใน `incident_events` (migration 020) รีโหลด/viewer ก็เห็น · ไม่ตั้ง Telegram = ไม่ enqueue · addresses บนเครื่องจริงได้ `Wi-Fi 2` ก่อน, Tailscale/vEthernet ท้ายสุด `virtual` · `?state=active` ตอนว่างขึ้น "ทุกเรื่องปิดแล้ว"
+- UI 1–4 ตรวจภาพใหม่ `G:\ITSC\_runs\shots\g2-gateway-incidents\final\` แล้ว: placeholder สั้นไม่โดนตัด (phone), error แดงบรรทัดเดียวแทน hint, admin มีลิงก์ "ตั้งค่า Telegram", ผลการส่งอยู่ในกล่อง "ต้องทำอะไรต่อ" กล่องเดียว, ชิป Tailscale เป็นกรอบประท้ายสุด, viewer เห็น "แจ้งช่าง (ไม่ได้ส่ง Telegram)" ในไทม์ไลน์
+- เพิ่มใน shots spec: ชิป virtual + ภาพ viewer เปิดเหตุการณ์ที่ staff แจ้งช่างโดยไม่มี Telegram (ไม่แก้โค้ดแอป)
+- Checks: lint ✔ · npm test ✔ (639 + 826 + 25) · build ✔ · E2E 90/90 ✔ · shots spec 7/7 ✔
+FINAL: OK

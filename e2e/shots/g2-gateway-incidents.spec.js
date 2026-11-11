@@ -111,7 +111,12 @@ for (const [who, sizes] of [['admin', ['desktop', 'phone']], ['staff', ['desktop
         await page.goto(`/incidents/${ids.dialog}`);
         await expect(page.getByTestId('state')).toBeVisible();
         await shot('06-detail-gateway-open');
-        if (who === 'viewer') return;
+        if (who === 'viewer') {
+          // a แจ้งช่าง made by staff without Telegram: a viewer still sees that somebody must phone (saved on the timeline event)
+          const req = (() => { const db = openDb(DB); try { return db.prepare("SELECT incident_id FROM incident_events WHERE action = 'technician_requested' AND channel = 'none' ORDER BY id DESC LIMIT 1").get()?.incident_id; } finally { db.close(); } })();
+          if (req) { await page.goto(`/incidents/${req}`); await expect(page.getByTestId('notify-result')).toBeVisible(); await shot('07-detail-requested-by-staff'); }
+          return;
+        }
         if (who === 'staff') {
           await page.getByRole('button', { name: 'แจ้งช่าง' }).click();
           await expect(page.getByTestId('notify-result')).toBeVisible();
@@ -141,7 +146,7 @@ for (const size of ['desktop', 'phone']) {
       const shot = async (name, full = true) => page.screenshot({ path: shotPath(`admin-${size}-install-${name}`), fullPage: full });
       // the e2e server's own addresses depend on the machine: fix what the page is offered so the picture is stable
       await page.route('**/api/gateways/install/addresses', (route) => route.fulfill({
-        json: { addresses: [{ address: '192.168.137.1', interface: 'Mobile Hotspot' }, { address: '10.42.0.217', interface: 'Ethernet' }] },
+        json: { addresses: [{ address: '192.168.137.1', interface: 'Mobile Hotspot', virtual: false }, { address: '10.42.0.217', interface: 'Ethernet', virtual: false }, { address: '100.78.0.44', interface: 'Tailscale', virtual: true }] },
       }));
       await page.route('**/api/gateways/install/info', async (route) => {
         const res = await route.fetch();
