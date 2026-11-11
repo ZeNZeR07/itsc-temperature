@@ -65,7 +65,10 @@ test('lists sensors across centres with formatted MAC, centre, calibration state
   expect(within(row).getByText('Co-Working')).toBeInTheDocument();
   expect(within(row).getByText('ออนไลน์')).toBeInTheDocument();
   expect(within(row).getByText('offset -0.30 °C')).toBeInTheDocument();
-  expect(within(screen.getByText('ห้องสมุด-1').closest('tr')).getByText('ยังไม่สอบเทียบ')).toBeInTheDocument();
+  // not calibrated: no "ยังไม่สอบเทียบ" repeated on every row, just a dash
+  const lib = screen.getByText('ห้องสมุด-1').closest('tr');
+  expect(within(lib).queryByText('ยังไม่สอบเทียบ')).not.toBeInTheDocument();
+  expect(within(lib).getByTestId('calibration-cell')).toHaveTextContent('-');
   await user.selectOptions(screen.getByLabelText('กรองตามศูนย์'), '2');
   expect(screen.queryByText('โต๊ะกลาง')).not.toBeInTheDocument();
   expect(screen.getByText('ห้องสมุด-1')).toBeInTheDocument();
@@ -281,4 +284,47 @@ test('g4: a registered sensor that never sent data shows "ยังไม่เ�
   expect(badge).toHaveAttribute('data-tone', 'never');
   expect(within(fresh).queryByText('ออฟไลน์')).not.toBeInTheDocument();
   expect(within(screen.getByText('โต๊ะกลาง').closest('tr')).getByText('ออฟไลน์')).toBeInTheDocument();
+});
+
+test('g4 P6: after adding a sensor the centre field is back to "-- ยังไม่ระบุศูนย์ --" (it used to keep the previous centre)', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors');
+  const form = await screen.findByRole('form', { name: 'เพิ่มเซนเซอร์' });
+  await user.type(within(form).getByLabelText('ชื่อเซนเซอร์'), 'หน้าต่าง');
+  await user.type(within(form).getByLabelText('MAC'), 'a4c138112233');
+  await user.selectOptions(within(form).getByLabelText('ศูนย์'), '2');
+  await user.click(within(form).getByRole('button', { name: 'บันทึกเซนเซอร์' }));
+  // the success message names the centre the sensor went to
+  expect(await screen.findByRole('status')).toHaveTextContent('เพิ่ม “หน้าต่าง” (a4:c1:38:11:22:33) ในศูนย์ ห้องสมุด แล้ว');
+  await user.click(screen.getByRole('button', { name: 'ข้ามไปก่อน (สอบเทียบภายหลังได้)' }));
+  const again = screen.getByRole('form', { name: 'เพิ่มเซนเซอร์' });
+  expect(within(again).getByLabelText('ศูนย์')).toHaveValue('');
+  expect(within(again).getByLabelText('ศูนย์')).toHaveDisplayValue('-- ยังไม่ระบุศูนย์ --');
+});
+
+test('g4 P6/P22: a sensor added without a centre says so; no doubled words ("เพิ่มเซนเซอร์ เซนเซอร์ ...")', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors');
+  const form = await screen.findByRole('form', { name: 'เพิ่มเซนเซอร์' });
+  await user.type(within(form).getByLabelText('ชื่อเซนเซอร์'), 'เซนเซอร์ HQ2 A');
+  await user.type(within(form).getByLabelText('MAC'), 'a4c138112233');
+  await user.click(within(form).getByRole('button', { name: 'บันทึกเซนเซอร์' }));
+  const msg = await screen.findByRole('status');
+  expect(msg).toHaveTextContent('เพิ่ม “เซนเซอร์ HQ2 A” (a4:c1:38:11:22:33) แล้ว · ยังไม่ระบุศูนย์');
+  expect(msg.textContent).not.toMatch(/เพิ่ม\s*เซนเซอร์ เซนเซอร์/);
+});
+
+test('g4 P16: on phones the sensor card keeps the MAC and the centre (only the calibration column is dropped)', async () => {
+  renderAt('/admin/sensors');
+  const row = (await screen.findByText('โต๊ะกลาง')).closest('tr');
+  expect(row.querySelector('[data-label="MAC"]')).not.toHaveClass('hide-mobile');
+  expect(row.querySelector('[data-label="ศูนย์"]')).not.toHaveClass('hide-mobile');
+  expect(row.querySelector('[data-label="สอบเทียบ"]')).toHaveClass('hide-mobile');
+});
+
+test('g4 P16: the order stays the order they were added (no sorting by name or centre)', async () => {
+  renderAt('/admin/sensors');
+  await screen.findByText('โต๊ะกลาง');
+  const names = screen.getAllByTestId(/^sensor-row-/).map((r) => r.querySelector('td a')?.textContent);
+  expect(names).toEqual(['โต๊ะกลาง', 'ห้องสมุด-1', 'ตัวสำรอง', 'ตรงเป๊ะ', 'ปิดไว้']);
 });

@@ -329,3 +329,15 @@ test('week card: refreshes every 5 minutes, not every minute like the summary', 
     vi.useRealTimers();
   }
 });
+
+test('g4 pie: a centre whose only "missing" sensors are brand new (never reported) is not "มีเซนเซอร์ออฟไลน์"', async () => {
+  sensors = sensors.slice(0, 2).concat([{ sensorId: 3, name: 'ตัวใหม่', roomId: 1, state: 'active', x_m: 18, y_m: 3, ts: null, temp: null, humidity: null, battery: null, rssi: null, online: false, neverReported: true, inRange: null }]);
+  render(<DashboardPage />);
+  await screen.findByRole('heading', { name: 'ตัวใหม่' });
+  expect(screen.queryByText(/มีเซนเซอร์ออฟไลน์/)).not.toBeInTheDocument();
+});
+
+test('g4 pie: a really offline sensor still shows the incomplete-data note', async () => {
+  render(<DashboardPage />);
+  expect(await screen.findByText(/มีเซนเซอร์ออฟไลน์/)).toBeInTheDocument();
+});

@@ -47,6 +47,13 @@ test('latest: sensor with no data has null values, not 0', async () => {
   expect(r.body.sensors[0]).toMatchObject({ temp: null, ts: null, online: false, inRange: null, neverReported: true });
 });
 
+test('latest: a sensor whose raw rows were purged but has 1-minute history is offline, not "never reported"', async () => {
+  db.prepare('INSERT INTO readings_1m(ts_min, sensor_id, avg, min, max, samples) VALUES (?,?,?,?,?,1)').run(NOW - 40 * 24 * HOUR, s1, 24, 24, 24);
+  const r = await get('/api/readings/latest?roomId=1');
+  const a = r.body.sensors.find((x) => x.sensorId === s1);
+  expect(a).toMatchObject({ temp: null, online: false, neverReported: false });
+});
+
 test('latest: roomId filter and disabled sensors are excluded', async () => {
   addSensor(db, { mac: 'cc', roomId: null, state: 'unassigned', x: null, y: null });
   addSensor(db, { mac: 'dd', state: 'disabled' });

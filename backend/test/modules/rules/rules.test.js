@@ -301,3 +301,28 @@ test('g4 engine: the grace is the sensor_offline rule param never_grace_min', as
   eng.evaluateMinute(e.clock.now());
   expect(e.signals.some((x) => x.ruleKey === 'sensor_offline' && x.signal === 'trigger')).toBe(true);
 });
+
+test('g4 engine: raw data purged after 30 days does not turn a sensor back into "never reported" (readings_1m / sensor_gateways still prove it reported)', async () => {
+  const e = setup();
+  const eng = e.mk();
+  const offline = () => e.signals.filter((x) => x.ruleKey === 'sensor_offline');
+  const base = e.clock.now();
+  e.addMinute(base - 40 * 86400000, 24); // only the 1-minute history is left
+  await e.clock.advance(2 * MIN);
+  eng.evaluateMinute(e.clock.now());
+  expect(offline().at(-1)).toMatchObject({ targetId: e.s.id, signal: 'trigger' });
+  expect(offline().at(-1).detail.neverReported).toBeUndefined();
+  expect(offline().at(-1).detail.offlineSince).toBe(base - 40 * 86400000);
+});
+
+test('g4 engine: a gateway link (sensor_gateways.last_seen) alone also counts as "has reported"', async () => {
+  const e = setup();
+  const eng = e.mk();
+  const base = e.clock.now();
+  e.db.prepare('INSERT OR REPLACE INTO sensor_gateways(sensor_id, gateway_id, rssi, last_seen) VALUES (?,?,?,?)').run(e.s.id, e.gw.id, -60, base - 40 * 86400000);
+  await e.clock.advance(2 * MIN);
+  eng.evaluateMinute(e.clock.now());
+  const last = e.signals.filter((x) => x.ruleKey === 'sensor_offline').at(-1);
+  expect(last).toMatchObject({ targetId: e.s.id, signal: 'trigger' });
+  expect(last.detail.neverReported).toBeUndefined();
+});

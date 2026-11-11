@@ -115,7 +115,7 @@ test('t22 screenshots', async ({ browser, request }) => {
         await page.getByRole('button', { name: /เพิ่มเข้าระบบ a4:c1:38:e2:2b:00/ }).click();
         await page.getByLabel(/ล้างประวัติเดิมของเซนเซอร์นี้/).check();
         await page.getByRole('button', { name: 'บันทึกเซนเซอร์' }).click();
-        await expect(page.getByText(/เพิ่มเซนเซอร์ .* แล้ว/).first()).toBeVisible();
+        await expect(page.getByText(/เพิ่ม “.*” .*แล้ว/).first()).toBeVisible();
         await snap(page, `${tag}-readd-success`);
         await go('/admin/rooms/1');
         await page.getByRole('button', { name: /เพิ่มเข้าศูนย์นี้ a4:c1:38:e2:2b:f0/ }).click();

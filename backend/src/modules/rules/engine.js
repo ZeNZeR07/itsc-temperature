@@ -12,6 +12,8 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       ON CONFLICT(rule_key, target_kind, target_id) DO UPDATE SET state = excluded.state`),
     minuteAvg: db.prepare('SELECT avg FROM readings_1m WHERE sensor_id = ? AND ts_min = ?'),
     lastRaw: db.prepare('SELECT ts, battery FROM readings_raw WHERE sensor_id = ? ORDER BY ts DESC LIMIT 1'),
+    // raw rows are purged after 30 days: the 1-minute history / the gateway link still prove that the sensor has reported once
+    lastEver: db.prepare('SELECT MAX(ts) AS ts FROM (SELECT ts_min AS ts FROM readings_1m WHERE sensor_id = @id UNION ALL SELECT last_seen AS ts FROM sensor_gateways WHERE sensor_id = @id)'),
     lastBattery: db.prepare('SELECT battery FROM readings_raw WHERE sensor_id = ? AND battery IS NOT NULL ORDER BY ts DESC LIMIT 1'),
     gateway: db.prepare('SELECT * FROM gateways WHERE id = ?'),
   };
@@ -195,7 +197,7 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       }
       const last = q.lastRaw.get(sensor.id);
       if (rules.offline) {
-        apply('sensor_offline', 'sensor', sensor.id, sensorOffline, { lastTs: last ? last.ts : null, now, addedAt: sensor.added_at }, rules.offline.params, ctx, detail);
+        apply('sensor_offline', 'sensor', sensor.id, sensorOffline, { lastTs: last ? last.ts : (q.lastEver.get({ id: sensor.id })?.ts ?? null), now, addedAt: sensor.added_at }, rules.offline.params, ctx, detail);
       }
       if (rules.battery) {
         const b = q.lastBattery.get(sensor.id);

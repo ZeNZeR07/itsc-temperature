@@ -77,7 +77,7 @@ export default function PinPanel({ kind, item, room, existingCodes = [], onUpdat
     <aside aria-label="รายละเอียดที่เลือก" className="w-full lg:w-72 shrink-0 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
       <div className="flex items-start justify-between gap-2">
         <h2 className="font-semibold">
-          {isAc ? `แอร์ ${item.code}` : `เซนเซอร์ ${item.name}`}
+          {isAc ? `แอร์ ${item.code}` : item.name}
           {item.draft && <span className="ml-2 rounded border border-dashed border-fuchsia-500 px-1 text-xs font-normal text-fuchsia-700">ยังไม่บันทึก</span>}
         </h2>
         <button type="button" onClick={onClose} aria-label="ปิดรายละเอียด" className="rounded border px-2 text-sm">ปิด</button>

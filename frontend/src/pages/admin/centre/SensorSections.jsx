@@ -57,7 +57,11 @@ async function patchSensor(id, body) {
 
 function Connection({ l, sensor }) {
   if (sensor?.state === 'disabled') return <StatusBadge tone="neutral">ปิดใช้ชั่วคราว</StatusBadge>;
-  if (!l?.ts) return <StatusBadge tone="never">{NEVER_REPORTED}</StatusBadge>;
+  if (!l || l.neverReported) {
+    // same word as /admin/sensors: a sensor no centre has installed yet is "ยังไม่ติดตั้ง", whatever the gateway heard
+    return sensor?.state === 'unassigned' ? <StatusBadge tone="info">ยังไม่ติดตั้ง</StatusBadge> : <StatusBadge tone="never">{NEVER_REPORTED}</StatusBadge>;
+  }
+  if (!l.ts) return <StatusBadge tone="offline">ออฟไลน์</StatusBadge>; // raw rows purged: it did report once
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <StatusBadge tone={l.online ? 'ok' : 'offline'}>{l.online ? 'ออนไลน์' : 'ออฟไลน์'}</StatusBadge>
@@ -101,7 +105,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
         <table className="data-table table-stack sensor-cards">
           <thead>
             <tr>
-              <th>ชื่อ</th><th className="hide-mobile">MAC</th><th>สถานะ</th><th>ค่าล่าสุด</th><th>แบตเตอรี่</th><th>สัญญาณ</th><th className="hide-mobile">สอบเทียบ</th><th><span className="sr-only">การจัดการ</span></th>
+              <th>ชื่อ</th><th>MAC</th><th>สถานะ</th><th>ค่าล่าสุด</th><th>แบตเตอรี่</th><th>สัญญาณ</th><th className="hide-mobile">สอบเทียบ</th><th><span className="sr-only">การจัดการ</span></th>
             </tr>
           </thead>
           <tbody>
@@ -117,7 +121,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                       {notPlaced && <span className="text-xs text-amber-700">ยังไม่วางบนผัง</span>}
                     </div>
                   </td>
-                  <td data-label="MAC" className="font-mono whitespace-nowrap hide-mobile">{formatMac(s.mac)}</td>
+                  <td data-label="MAC" className="font-mono text-xs sm:text-sm whitespace-nowrap">{formatMac(s.mac)}</td>
                   <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
                   <td data-label="ค่าล่าสุด" className="whitespace-nowrap">
                     {off || l?.temp == null ? '-' : <span>{formatTemp(l.temp)} <span className="text-xs text-slate-500" title={formatDateTime(l.ts)}>{formatAgo(l.ts)}</span></span>}
@@ -197,9 +201,9 @@ function AddToCentreButton({ sensor, onClick }) {
 }
 
 // พบเซนเซอร์ใหม่: name it and add it to this centre (roomId + state active), then place it on the plan.
-export function NewSensors({ room, sensors, latest, onChanged }) {
+// `added` / `setAdded` are lifted to the page so the next-step box stays when the list becomes empty (the last new sensor was just added).
+export function NewSensors({ room, sensors, latest, onChanged, added, setAdded }) {
   const [adding, setAdding] = useState(null);
-  const [added, setAdded] = useState(null);
   const canEdit = useCanEdit();
 
   if (sensors === null) return <LoadingState />;
@@ -208,7 +212,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
       {added && (
         <Notice tone="success">
           <div role="status" className="space-y-2">
-            <p className="font-medium">{`เพิ่ม “${added.name}” เข้า${room.name}แล้ว`}</p>
+            <p className="font-medium">{`เพิ่ม “${added.name}” ในศูนย์ ${room.name} แล้ว`}</p>
             <p>ขั้นต่อไป: วางตำแหน่งเซนเซอร์บนผังห้อง เพื่อให้แผนที่ความร้อนและการวิเคราะห์แอร์ใช้ค่าจากเซนเซอร์นี้ได้</p>
             <div className="flex flex-wrap gap-2">
               <Link to={`/floorplan?roomId=${room.id}&placeSensor=${added.id}`} className="rounded-md bg-sky-600 text-white px-3 py-1 font-medium hover:bg-sky-700">วางบนผังตอนนี้</Link>
@@ -218,9 +222,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
           </div>
         </Notice>
       )}
-      {sensors.length === 0 ? (
-        <p className="text-sm text-slate-500">ไม่มีเซนเซอร์ใหม่ — เมื่อเปิดเซนเซอร์ตัวใหม่ใกล้ gateway ระบบจะแสดง MAC ที่นี่ภายในไม่กี่นาที</p>
-      ) : (
+      {sensors.length === 0 ? null : (
         <ul className="space-y-2">
           {sensors.map((s) => {
             const l = latest[s.id];
@@ -244,8 +246,7 @@ export function NewSensors({ room, sensors, latest, onChanged }) {
                     onCancel={() => setAdding(null)}
                     onDone={async (name) => {
                       setAdding(null);
-                      setAdded({ id: s.id, name });
-                      toast(`เพิ่ม “${name}” เข้าศูนย์แล้ว`);
+                      setAdded({ id: s.id, name }); // the green box below stays on screen: no extra toast
                       await onChanged();
                     }}
                   />
@@ -291,7 +292,7 @@ export function IgnoredSensors({ room, sensors, latest, onChanged }) {
               onCancel={() => setAdding(null)}
               onDone={async (name) => {
                 setAdding(null);
-                toast(`เพิ่ม “${name}” เข้าศูนย์แล้ว`);
+                toast(`เพิ่ม “${name}” ในศูนย์ ${room.name} แล้ว`);
                 await onChanged();
               }}
             />

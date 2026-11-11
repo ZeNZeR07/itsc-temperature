@@ -395,7 +395,7 @@ test('new sensors: เพิ่มเข้าศูนย์นี้ sets name
   await waitFor(() => expect(patches()[0]).toEqual({
     url: '/api/sensors/1', method: 'PATCH', body: { name: 'หน้าประตู', roomId: 1, state: 'active' },
   }));
-  const prompt = await within(sec).findByText('เพิ่ม “หน้าประตู” เข้าITSC Corner Co-Workingแล้ว');
+  const prompt = await within(sec).findByText('เพิ่ม “หน้าประตู” ในศูนย์ ITSC Corner Co-Working แล้ว');
   const box = prompt.closest('[role="status"]');
   expect(within(box).getByRole('link', { name: 'สอบเทียบ (ไม่บังคับ)' })).toHaveAttribute('href', '/admin/sensors/1?tab=calibration');
   await user.click(within(box).getByRole('link', { name: 'วางบนผังตอนนี้' }));
@@ -516,4 +516,45 @@ test('g4: a centre sensor that never sent data says "ยังไม่เคย
   const badge = await within(row).findByText('ยังไม่เคยส่งข้อมูล');
   expect(badge).toHaveAttribute('data-tone', 'never');
   expect(within(row).queryByText('ออฟไลน์')).not.toBeInTheDocument();
+});
+
+test('g4 P17: with no new and no switched-off sensors the two empty boxes become one line', async () => {
+  overrides['GET /api/sensors?state=unassigned'] = res(200, { sensors: [] });
+  overrides['GET /api/sensors?state=disabled'] = res(200, { sensors: [MINE[1]] }); // only this centre's own switched-off sensor
+  renderAt('/admin/rooms/1');
+  await section('เซนเซอร์ของศูนย์');
+  expect(await screen.findByText(/^ไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้ — เมื่อเปิดเซนเซอร์ตัวใหม่ใกล้ gateway/)).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'พบเซนเซอร์ใหม่', level: 2 })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'เซนเซอร์ที่ปิดใช้', level: 2 })).not.toBeInTheDocument();
+});
+
+test('g4 P17: only the non-empty one of the two sections stays', async () => {
+  overrides['GET /api/sensors?state=disabled'] = res(200, { sensors: [] });
+  renderAt('/admin/rooms/1');
+  expect(await section('พบเซนเซอร์ใหม่')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'เซนเซอร์ที่ปิดใช้', level: 2 })).not.toBeInTheDocument();
+  expect(screen.queryByText(/^ไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้/)).not.toBeInTheDocument();
+});
+
+test('g4 P17: the "เข้าศูนย์แล้ว" next-step box survives the list becoming empty after the last new sensor was added', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/rooms/1');
+  const sec = await section('พบเซนเซอร์ใหม่');
+  overrides['GET /api/sensors?state=unassigned'] = res(200, { sensors: [] });
+  overrides['GET /api/sensors?state=disabled'] = res(200, { sensors: [] });
+  await user.click(await within(sec).findByRole('button', { name: 'เพิ่มเข้าศูนย์นี้ a4:c1:38:41:67:e1' }));
+  await user.click(within(sec).getByRole('button', { name: 'เพิ่มเข้าITSC Corner Co-Working' }));
+  expect(await screen.findByText(/เพิ่ม “.*” ในศูนย์ ITSC Corner Co-Working แล้ว/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'วางบนผังตอนนี้' })).toBeInTheDocument();
+});
+
+test('g4: a never-reported sensor that no centre has installed says "ยังไม่ติดตั้ง" here too (same word as /admin/sensors), not "ยังไม่เคยส่งข้อมูล"', async () => {
+  overrides['GET /api/readings/latest'] = res(200, { sensors: [
+    { sensorId: 1, temp: null, ts: null, online: false, neverReported: true, battery: null },
+    { sensorId: 2, temp: 25.1, ts: Date.now(), online: true, battery: 15, rssi: -75 },
+  ] });
+  renderAt('/admin/rooms/1');
+  const sec = await section('พบเซนเซอร์ใหม่');
+  await within(sec.closest('section')).findByText('ยังไม่ติดตั้ง');
+  expect(within(sec.closest('section')).queryByText('ยังไม่เคยส่งข้อมูล')).not.toBeInTheDocument();
 });

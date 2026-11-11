@@ -36,6 +36,7 @@ export default function CentrePage() {
   const [room, setRoom] = useState(null);
   const [error, setError] = useState(null);
   const sensors = useCentreSensors(roomId);
+  const [justAdded, setJustAdded] = useState(null); // { id, name } of the sensor just added to this centre (its next-step box)
   const canEdit = useCanEdit();
 
   const load = useCallback(
@@ -72,6 +73,8 @@ export default function CentrePage() {
   }
 
   const unassigned = sensors.unassigned ?? [];
+  const noNew = sensors.unassigned !== null && unassigned.length === 0 && !justAdded;
+  const noIgnored = sensors.ignored !== null && sensors.ignored.length === 0;
 
   // A deleted (archived) centre stays reachable by URL for its history, but is read-only here (it cannot be restored).
   if (room.archived_at != null) {
@@ -116,22 +119,31 @@ export default function CentrePage() {
         <CentreSensors room={room} sensors={sensors.mine} latest={sensors.latest} onChanged={sensors.reload} />
       </Section>
 
-      <Section
-        id="new-sensors"
-        title="พบเซนเซอร์ใหม่"
-        description={`เซนเซอร์ที่ gateway พบแต่ยังไม่อยู่ในศูนย์ใด${canEdit ? ' — เพิ่มเข้าศูนย์นี้ ถ้าเป็นของห้องอื่นให้ปิดใช้ชั่วคราว' : ''}`}
-        tone={unassigned.length ? 'attention' : undefined}
-      >
-        <NewSensors room={room} sensors={sensors.unassigned} latest={sensors.latest} onChanged={sensors.reload} />
-      </Section>
+      {/* nothing new and nothing switched off: one line instead of two empty boxes */}
+      {noNew && noIgnored && (
+        <p id="new-sensors" className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-500">{canEdit ? 'ไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้ — เมื่อเปิดเซนเซอร์ตัวใหม่ใกล้ gateway ระบบจะแสดง MAC ที่นี่ภายในไม่กี่นาที' : 'ไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้'}</p>
+      )}
 
-      <Section
-        id="ignored-sensors"
-        title="เซนเซอร์ที่ปิดใช้"
-        description={`เซนเซอร์ที่ปิดใช้ชั่วคราวและไม่อยู่ในศูนย์ใด (เช่น ของห้องอื่นที่ gateway รับสัญญาณได้)${canEdit ? ' — เพิ่มเข้าศูนย์นี้ หรือเปิดใช้เพื่อกลับไปเป็นเซนเซอร์ใหม่' : ''}`}
-      >
-        <IgnoredSensors room={room} sensors={sensors.ignored} latest={sensors.latest} onChanged={sensors.reload} />
-      </Section>
+      {!noNew && (
+        <Section
+          id="new-sensors"
+          title="พบเซนเซอร์ใหม่"
+          description={`เซนเซอร์ที่ gateway พบแต่ยังไม่อยู่ในศูนย์ใด${canEdit ? ' — เพิ่มเข้าศูนย์นี้ ถ้าเป็นของห้องอื่นให้ปิดใช้ชั่วคราว' : ''}`}
+          tone={unassigned.length ? 'attention' : undefined}
+        >
+          <NewSensors room={room} sensors={sensors.unassigned} latest={sensors.latest} onChanged={sensors.reload} added={justAdded} setAdded={setJustAdded} />
+        </Section>
+      )}
+
+      {sensors.ignored !== null && sensors.ignored.length > 0 && (
+        <Section
+          id="ignored-sensors"
+          title="เซนเซอร์ที่ปิดใช้"
+          description={`เซนเซอร์ที่ปิดใช้ชั่วคราวและไม่อยู่ในศูนย์ใด (เช่น ของห้องอื่นที่ gateway รับสัญญาณได้)${canEdit ? ' — เพิ่มเข้าศูนย์นี้ หรือเปิดใช้เพื่อกลับไปเป็นเซนเซอร์ใหม่' : ''}`}
+        >
+          <IgnoredSensors room={room} sensors={sensors.ignored} latest={sensors.latest} onChanged={sensors.reload} />
+        </Section>
+      )}
 
       {canEdit && (
         <section aria-labelledby="centre-danger-title" id="centre-danger" className="rounded-xl border border-red-200 bg-red-50/40 p-4 space-y-3">

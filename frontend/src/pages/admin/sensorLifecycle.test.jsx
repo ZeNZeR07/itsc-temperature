@@ -164,6 +164,25 @@ test('delete: only on the detail page, in the danger zone; the confirm button st
   await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/sensors'));
 });
 
+test('g4 P17: the delete dialog lists the 2 main effects; the rest is behind a "รายละเอียด" toggle', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors/2');
+  const zone = await screen.findByRole('region', { name: 'ลบเซนเซอร์' });
+  await user.click(within(zone).getByRole('button', { name: 'ลบเซนเซอร์ โต๊ะกลาง' }));
+  const dlg = screen.getByRole('dialog');
+  const more = within(dlg).getByText('รายละเอียด').closest('details');
+  const main = within(dlg).getAllByRole('listitem').filter((li) => !more.contains(li));
+  expect(main).toHaveLength(2);
+  expect(main[0]).toHaveTextContent('หายไปจากศูนย์ ผังห้อง และทุกรายการ');
+  expect(main[0]).toHaveTextContent('เหตุการณ์ที่ยังเปิดอยู่จะถูกปิดอัตโนมัติ');
+  expect(main[1]).toHaveTextContent('ประวัติและเหตุการณ์เก่ายังเก็บไว้ในรายงาน');
+  expect(more).not.toHaveAttribute('open');
+  await user.click(within(dlg).getByText('รายละเอียด'));
+  expect(more).toHaveAttribute('open');
+  expect(more).toHaveTextContent('ถ้า gateway ยังได้ยินเซนเซอร์นี้');
+  expect(more).toHaveTextContent('ล้างประวัติเดิม');
+});
+
 test('a discovered MAC (heard by the gateway): MAC links to the detail page, can be added or switched off (neighbour wording), but has no delete button', async () => {
   const user = userEvent.setup();
   renderAt('/admin/sensors');

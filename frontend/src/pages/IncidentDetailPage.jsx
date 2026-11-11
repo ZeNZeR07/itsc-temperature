@@ -292,7 +292,7 @@ export default function IncidentDetailPage() {
         {incident.target_kind !== 'gateway' && <div><p className="text-slate-500">ศูนย์</p><p>{roomLabel(incident.target)}</p></div>}
         {isOfflineIncident(incident.type) ? (
           <div>
-            <p className="text-slate-500">ระยะเวลาที่ออฟไลน์</p>
+            <p className="text-slate-500">{incident.detail?.neverReported === true ? 'ระยะเวลาที่ยังไม่เคยส่งข้อมูล' : 'ระยะเวลาที่ออฟไลน์'}</p>
             <p className="font-medium" data-testid="offline-duration">{incidentValueText(incident)}</p>
           </div>
         ) : (

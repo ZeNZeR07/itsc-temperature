@@ -334,7 +334,7 @@ describe('side panel', () => {
     await open2d();
     await user.click(screen.getAllByTestId('sensor-pin')[0]);
     const panel = screen.getByRole('complementary', { name: 'รายละเอียดที่เลือก' });
-    expect(panel).toHaveTextContent('เซนเซอร์ โต๊ะกลาง');
+    expect(panel).toHaveTextContent('โต๊ะกลาง');
     await user.click(within(panel).getByRole('button', { name: 'ย้ายออกจากผัง' }));
     expect(screen.queryByTestId('sensor-pin')).not.toBeInTheDocument();
     await saveNow(user);
@@ -349,7 +349,7 @@ describe('side panel', () => {
     await screen.findByTestId('plan3d');
     expect(plan3d.selectable).toBe(true);
     await act(async () => plan3d.onSelect({ kind: 'sensor', id: 1 }));
-    expect(screen.getByRole('complementary', { name: 'รายละเอียดที่เลือก' })).toHaveTextContent('เซนเซอร์ โต๊ะกลาง');
+    expect(screen.getByRole('complementary', { name: 'รายละเอียดที่เลือก' })).toHaveTextContent('โต๊ะกลาง');
     expect(plan3d.selected).toEqual({ kind: 'sensor', id: 1 });
   });
 

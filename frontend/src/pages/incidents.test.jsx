@@ -797,6 +797,8 @@ test('g4 detail page: a never-reported sensor incident says "ยังไม่�
   renderDetail();
   expect(await screen.findByTestId('offline-duration')).toHaveTextContent('ยังไม่เคยส่งข้อมูลมาแล้ว 1 ชม. 5 นาที');
   expect(screen.queryByText(/ออฟไลน์มาแล้ว/)).not.toBeInTheDocument();
+  expect(screen.getByText('ระยะเวลาที่ยังไม่เคยส่งข้อมูล')).toBeInTheDocument(); // the label does not say ออฟไลน์ above a never-reported text
+  expect(screen.queryByText('ระยะเวลาที่ออฟไลน์')).not.toBeInTheDocument();
 });
 
 test('g4 list: a closed never-reported incident reads "ยังไม่เคยส่งข้อมูลนาน …"', async () => {

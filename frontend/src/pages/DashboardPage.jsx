@@ -249,7 +249,7 @@ export default function DashboardPage() {
         <KpiCard
           label="เซนเซอร์ออนไลน์"
           value={summary ? `${summary.onlineSensors}/${summary.totalSensors}` : NO_DATA}
-          tone={summary && summary.onlineSensors < summary.totalSensors ? 'danger' : 'neutral'}
+          tone={list.some((x) => sensorStatus(x) === 'offline') ? 'danger' : 'neutral'}
         />
         <KpiCard
           label="เหตุการณ์ที่ยังไม่ปิด"
@@ -283,7 +283,7 @@ export default function DashboardPage() {
         </section>
         <section className="bg-white rounded-xl shadow p-4">
           <h2 className="font-medium mb-2">สัดส่วนเวลาที่อยู่ในเกณฑ์ (24 ชั่วโมง)</h2>
-          <RangePie pct={summary?.inRangePct24h ?? null} incomplete={!!summary && summary.onlineSensors < summary.totalSensors} coveragePct={summary?.coveragePct24h ?? null} minPct={summary?.coverageMinPct} />
+          <RangePie pct={summary?.inRangePct24h ?? null} incomplete={!!summary && list.some((x) => sensorStatus(x) === 'offline')} coveragePct={summary?.coveragePct24h ?? null} minPct={summary?.coverageMinPct} />
         </section>
       </div>
 

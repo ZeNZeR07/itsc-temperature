@@ -10,7 +10,6 @@ import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import Field, { inputClass } from '../../components/Field.jsx';
-import { toast } from '../../components/Toast.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 import { SensorSwitchButton } from './SensorLifecycle.jsx';
 import SensorRowActions from './SensorRowActions.jsx';
@@ -75,7 +74,6 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
         d = await apiFetch(`/api/sensors/${err.body.sensorId}`, { method: 'PATCH', body: patch });
       }
       setAdded(d.sensor);
-      toast(`เพิ่มเซนเซอร์ ${d.sensor.name} แล้ว`);
       onAdded?.(d.sensor);
     } catch (err) {
       if (err.status === 409 && err.body?.state === 'disabled') {
@@ -89,17 +87,21 @@ export function AddSensorForm({ rooms, sensors = [], prefill = null, initialRoom
     }
   }
 
+  // every new sensor starts from a clean form: the centre too (it used to keep the previous one, so the next sensor went to the wrong centre)
   function reset() {
     setAdded(null);
     setName('');
     setMac('');
+    setRoomId('');
     setTouched(false);
   }
+
+  const addedCentre = added?.room_id != null ? (rooms.find((r) => r.id === added.room_id)?.name ?? `ศูนย์ ${added.room_id}`) : null;
 
   if (added) {
     return (
       <section aria-label="สอบเทียบตอนนี้หรือไม่" className="bg-white rounded-xl shadow p-4 space-y-3">
-        <Notice tone="success"><span role="status">{`เพิ่ม ${added.name} (${formatMac(added.mac)}) แล้ว`}</span></Notice>
+        <Notice tone="success"><span role="status">{`เพิ่ม “${added.name}” (${formatMac(added.mac)}) ${addedCentre ? `ในศูนย์ ${addedCentre} แล้ว` : 'แล้ว · ยังไม่ระบุศูนย์'}`}</span></Notice>
         <h2 className="font-medium">สอบเทียบตอนนี้หรือไม่?</h2>
         <p className="text-sm text-slate-600">
           ไม่บังคับ — เซนเซอร์ใช้งานได้ทันทีด้วย offset = 0 และกลับมาสอบเทียบภายหลังได้ที่หน้ารายละเอียดเซนเซอร์
@@ -153,7 +155,8 @@ export function SensorStatus({ sensor, latest }) {
 }
 
 export function calibrationText(s) {
-  return s.calibrated_at != null ? `offset ${Number(s.offset_c ?? 0).toFixed(2)} °C` : <span className="text-slate-500">ยังไม่สอบเทียบ</span>;
+  // only a calibrated sensor says anything; "ยังไม่สอบเทียบ" on every row was noise
+  return s.calibrated_at != null ? `offset ${Number(s.offset_c ?? 0).toFixed(2)} °C` : <span className="text-slate-400">-</span>;
 }
 
 export default function SensorsPage() {
@@ -238,7 +241,7 @@ export default function SensorsPage() {
               <div className="overflow-x-auto"><table className="data-table table-stack sensor-cards">
                 <thead>
                   <tr>
-                    <th>ชื่อ</th><th className="hide-mobile">MAC</th><th className="hide-mobile">ศูนย์</th><th>สถานะ</th><th>ค่าล่าสุด</th><th>แบตเตอรี่</th><th>สัญญาณ</th><th className="hide-mobile">สอบเทียบ</th><th><span className="sr-only">การจัดการ</span></th>
+                    <th>ชื่อ</th><th>MAC</th><th>ศูนย์</th><th>สถานะ</th><th>ค่าล่าสุด</th><th>แบตเตอรี่</th><th>สัญญาณ</th><th className="hide-mobile">สอบเทียบ</th><th><span className="sr-only">การจัดการ</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -248,13 +251,13 @@ export default function SensorsPage() {
                     return (
                       <tr key={s.id} data-testid={`sensor-row-${s.id}`}>
                         <td data-label="ชื่อ"><SensorNameLink sensor={s} truncate /></td>
-                        <td data-label="MAC" className="font-mono whitespace-nowrap hide-mobile">{formatMac(s.mac)}</td>
-                        <td data-label="ศูนย์" className="hide-mobile"><span className="block max-w-[11rem] truncate" title={centre}>{centre}</span></td>
+                        <td data-label="MAC" className="font-mono text-xs sm:text-sm whitespace-nowrap">{formatMac(s.mac)}</td>
+                        <td data-label="ศูนย์"><span className="block max-w-[11rem] truncate" title={centre}>{centre}</span></td>
                         <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
                         <td data-label="ค่าล่าสุด" className="whitespace-nowrap">{l?.temp != null ? <span>{formatTemp(l.temp)} <span className="text-xs text-slate-500">{formatAgo(l.ts)}</span></span> : '-'}</td>
                         <td data-label="แบตเตอรี่" className="whitespace-nowrap"><BatteryLabel value={l?.battery} /></td>
                         <td data-label="สัญญาณ" className="whitespace-nowrap"><SignalLabel rssi={l?.rssi} /></td>
-                        <td data-label="สอบเทียบ" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>
+                        <td data-label="สอบเทียบ" data-testid="calibration-cell" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>
                         <td data-label="" className="sm:text-right"><SensorRowActions sensor={s} canEdit={canEdit} onChanged={load} /></td>
                       </tr>
                     );

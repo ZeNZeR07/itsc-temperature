@@ -252,9 +252,9 @@ test('g4: sensor_offline has an editable "ยังไม่เคยส่ง�
   RULES[2] = { ...RULES[2], params: { after_s: 180, reopen_within_min: 10, notify_window_min: 10, never_grace_min: 60 } };
   render(<RulesPage />);
   const card = await cardOf('เซนเซอร์หยุดส่งข้อมูล');
-  const field = within(card).getByLabelText('เซนเซอร์ใหม่ที่ยังไม่เคยส่งข้อมูล รอก่อนแจ้ง (นาที)');
+  const field = within(card).getByLabelText('รอเซนเซอร์ใหม่ (นาที)');
   expect(field).toHaveValue(60);
-  expect(field).toHaveAccessibleDescription(/ตั้งแต่เพิ่มเซนเซอร์/);
+  expect(field).toHaveAccessibleDescription(/นับตั้งแต่เพิ่มเข้าระบบ/);
   expect(within(card).getByTestId('rule-summary')).toHaveTextContent('เซนเซอร์ที่ยังไม่เคยส่งข้อมูลรอ 60 นาทีหลังเพิ่ม');
   await user.clear(field);
   await user.type(field, '90');
@@ -268,7 +268,7 @@ test('g4: never_grace_min must be a whole number 0–1440', async () => {
   RULES[2] = { ...RULES[2], params: { after_s: 180, never_grace_min: 60 } };
   render(<RulesPage />);
   const card = await cardOf('เซนเซอร์หยุดส่งข้อมูล');
-  const field = within(card).getByLabelText('เซนเซอร์ใหม่ที่ยังไม่เคยส่งข้อมูล รอก่อนแจ้ง (นาที)');
+  const field = within(card).getByLabelText('รอเซนเซอร์ใหม่ (นาที)');
   await user.clear(field);
   await user.type(field, '2000');
   await user.click(within(card).getByRole('button', { name: 'บันทึก' }));

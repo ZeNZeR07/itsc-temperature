@@ -14,6 +14,8 @@ export function createReadingsRepo({ db, settings, clock }) {
     sensors: db.prepare('SELECT * FROM sensors WHERE deleted_at IS NULL ORDER BY COALESCE(added_at, 0), id'),
     sensorsByRoom: db.prepare('SELECT * FROM sensors WHERE room_id = ? AND deleted_at IS NULL ORDER BY COALESCE(added_at, 0), id'),
     lastRaw: db.prepare('SELECT ts, temp, humidity, battery, rssi FROM readings_raw WHERE sensor_id = ? ORDER BY ts DESC LIMIT 1'),
+    // raw rows are purged after 30 days: the 1-minute history / the gateway link still prove that the sensor has reported once
+    everReported: db.prepare('SELECT EXISTS (SELECT 1 FROM readings_1m WHERE sensor_id = @id) OR EXISTS (SELECT 1 FROM sensor_gateways WHERE sensor_id = @id) AS yes'),
     rule: db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?'),
     raw: db.prepare('SELECT ts, temp FROM readings_raw WHERE sensor_id = ? AND ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT ?'),
     m1: db.prepare('SELECT ts_min AS ts, avg, min, max, samples FROM readings_1m WHERE sensor_id = ? AND ts_min >= ? AND ts_min <= ? ORDER BY ts_min DESC LIMIT ?'),
@@ -70,7 +72,7 @@ export function createReadingsRepo({ db, settings, clock }) {
         ts: r?.ts ?? null, temp: r?.temp ?? null, humidity: r?.humidity ?? null,
         battery: r?.battery ?? null, rssi: r?.rssi ?? null,
         online: r ? now - r.ts <= offlineMs : false,
-        neverReported: !r, // no reading at all yet (just added / still being installed): shown "ยังไม่เคยส่งข้อมูล", not "ออฟไลน์"
+        neverReported: !r && !q.everReported.get({ id: s.id }).yes, // no reading at all yet (just added / still being installed): shown "ยังไม่เคยส่งข้อมูล", not "ออฟไลน์"
         inRange: r ? r.temp >= tMin && r.temp <= tMax : null,
       };
     });

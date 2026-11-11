@@ -26,3 +26,9 @@ test('g4: sensorStatus tells never-reported, offline, out and ok apart', () => {
   expect(sensorStatus({ online: true, inRange: false })).toBe('out');
   expect(sensorStatus({ online: true, inRange: true })).toBe('ok');
 });
+
+test('g4: a never-reported card is just the name, the badge and one waiting line (no empty temperature / humidity / battery)', () => {
+  render(<SensorCard sensor={{ sensorId: 1, name: 'ใหม่', online: false, neverReported: true, temp: null, ts: null }} />);
+  expect(screen.getByText('รอข้อมูลชุดแรกจากเซนเซอร์')).toBeInTheDocument();
+  expect(screen.queryByText(/ความชื้น/)).not.toBeInTheDocument();
+});
