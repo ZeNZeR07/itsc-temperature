@@ -24,6 +24,12 @@ test('AC panel: too far from sensors shows ~ ข้อมูลไม่พอ',
   expect(screen.getByTestId('ac-estimate')).toHaveTextContent('~ ข้อมูลไม่พอ');
 });
 
+test('AC panel: no estimate at all shows the same short ~ ข้อมูลไม่พอ as the plan (never ไม่มีข้อมูล)', () => {
+  panel('ac', { id: 1, code: 'AC-1', name: 'แอร์ 1', x_m: 3, y_m: 3, est_temp: null });
+  expect(screen.getByTestId('ac-estimate')).toHaveTextContent('~ ข้อมูลไม่พอ');
+  expect(screen.getByTestId('ac-estimate')).not.toHaveTextContent('ไม่มีข้อมูล');
+});
+
 test('sensor panel shows the measured value without ~ and points to จัดการ > เซนเซอร์ for renaming', () => {
   panel('sensor', { sensorId: 7, name: 'โต๊ะกลาง', x_m: 3, y_m: 3, temp: 24.24 });
   expect(screen.queryByTestId('ac-estimate')).not.toBeInTheDocument();

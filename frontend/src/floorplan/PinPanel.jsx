@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ESTIMATE_NOTE, formatEstimate, formatTemp } from '../lib/format.js';
+import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
+import { acEstimateText } from './acLabel.js';
 import { round2 } from './coords.js';
 import { validateAcFields } from './AcPlaceForm.jsx';
 import { AC_KIND_OPTIONS, isWallAc, validateMountHeight } from './acKind.js';
@@ -86,7 +87,7 @@ export default function PinPanel({ kind, item, room, existingCodes = [], onUpdat
           {!item.draft && (
             <div className="text-sm">
               <p>
-                อุณหภูมิที่แอร์ (ค่าประมาณ): <span data-testid="ac-estimate" className="font-medium">{formatEstimate(item.est_temp, item.enough)}</span>
+                อุณหภูมิที่แอร์ (ค่าประมาณ): <span data-testid="ac-estimate" className="font-medium">{acEstimateText(item)}</span>
               </p>
               <p className="text-xs text-slate-500">{ESTIMATE_NOTE}</p>
             </div>

@@ -414,3 +414,13 @@ test('a label never sits on top of another pin: a sensor circle on an AC value l
     expect(onBox).toBe(false);
   }
 });
+
+test('a value label under an AC box clears the box border, Thai tone marks included (no "ไม่" mark touching the border)', () => {
+  const r = { id: 1, name: 'ห้อง', width_m: 10, depth_m: 6, plan2d_path: null };
+  render(<Plan2D room={r} acUnits={[{ id: 1, code: 'AC-1', x_m: 5, y_m: 3, est_temp: null }]} sensors={[]} tMin={18} tMax={26} planPx={1200} />);
+  const label = screen.getByTestId('pin-label');
+  const font = Number(label.getAttribute('font-size'));
+  const baseline = Number(label.getAttribute('y'));
+  // Thai tone marks reach ~1.3 font above the baseline; the box border (selected: 0.12 wide) reaches 0.42 + 0.06 below the centre
+  expect(baseline - font * 1.3).toBeGreaterThanOrEqual(3 + 0.42 + 0.06 - 1e-9);
+});

@@ -233,10 +233,12 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     pick('เลือกโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'room.glb'));
     await screen.findByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้');
     expect(plan3d.room.model3d_path).toBe('draft:1');
-    // leaving now warns like any other draft edit
-    const ev = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(ev);
-    expect(ev.defaultPrevented).toBe(true);
+    // leaving now warns like any other draft edit (the guard is armed in an effect, so wait for it, not just for the render)
+    await waitFor(() => {
+      const ev = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(true);
+    });
     first.unmount();
     // "reload": a fresh page loads the server state
     expect(posts()).toHaveLength(0);

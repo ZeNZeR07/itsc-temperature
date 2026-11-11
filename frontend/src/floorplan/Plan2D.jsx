@@ -192,7 +192,8 @@ export default function Plan2D({
         obstacles.push({ owner: key, x0: w.rect.x, x1: w.rect.x + w.rect.width, y0: w.rect.y, y1: w.rect.y + w.rect.height });
         obstacles.push({ owner: key, ...labelBox({ x: w.tx, y: w.codeY, text: ac.code }, font) });
       } else {
-        items.push({ key, x, y: y + AC_SIZE / 2 + font * 1.1, text, alt: text, altY: y - AC_SIZE / 2 - 0.1 });
+        // below the box: clear of the (selected) border and of Thai tone marks, which reach ~1.3 font above the baseline
+        items.push({ key, x, y: y + AC_SIZE / 2 + 0.06 + font * 1.3, text, alt: text, altY: y - AC_SIZE / 2 - 0.1 });
         obstacles.push({ owner: key, x0: x - AC_SIZE / 2, x1: x + AC_SIZE / 2, y0: y - AC_SIZE / 2, y1: y + AC_SIZE / 2 });
       }
     }
@@ -201,7 +202,7 @@ export default function Plan2D({
       const key = `sensor-${s.sensorId}`;
       // value only on a phone: the name is in the cards under the plan, and a long label covers the neighbouring AC boxes
       const text = compact ? sensorValueText(s) : `${s.name} ${sensorValueText(s)}`;
-      items.push({ key, x, y: y - SENSOR_R - 0.12, text, alt: sensorValueText(s), altY: y + SENSOR_R + font * 1.1 });
+      items.push({ key, x, y: y - SENSOR_R - 0.12, text, alt: sensorValueText(s), altY: y + SENSOR_R + 0.05 + font * 1.3 });
       obstacles.push({ owner: key, x0: x - SENSOR_R, x1: x + SENSOR_R, y0: y - SENSOR_R, y1: y + SENSOR_R });
     }
     for (const [key, it] of layoutLabels(items, font, W, obstacles)) labelOf[key] = it;
