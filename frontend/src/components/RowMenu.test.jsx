@@ -226,3 +226,40 @@ test('items share one highlight colour, only on hover or keyboard focus (focus-v
   expect(cls).toMatch(/focus-visible:bg-slate-100/);
   expect(cls).not.toMatch(/(^|\s)focus:bg-/);
 });
+
+test('g4b: a button too close to the left edge anchors the popup to the button\'s left edge (not clamped over the row\'s labels)', async () => {
+  // phone card with its buttons at the left: right-aligned would start at x < 0
+  mockLayout({ button: { top: 100, bottom: 130, left: 130, right: 160, width: 30, height: 30 }, popup: { w: 160, h: 80 }, vw: 390, vh: 844 });
+  const user = userEvent.setup();
+  setup();
+  await user.click(screen.getByRole('button', { name: 'เมนูเพิ่มเติม A' }));
+  const menu = screen.getByRole('menu');
+  expect(parseFloat(menu.style.left)).toBe(130); // opens from the button, to the right and below it
+  expect(parseFloat(menu.style.top)).toBe(134);
+});
+
+test('g4b: a button at the right edge of a phone card opens the popup under it, right edges aligned, inside the viewport', async () => {
+  mockLayout({ button: { top: 700, bottom: 730, left: 320, right: 350, width: 30, height: 30 }, popup: { w: 160, h: 80 }, vw: 390, vh: 844 });
+  const user = userEvent.setup();
+  setup();
+  await user.click(screen.getByRole('button', { name: 'เมนูเพิ่มเติม A' }));
+  const menu = screen.getByRole('menu');
+  expect(parseFloat(menu.style.left) + 160).toBe(350); // right edge = button's right edge
+  expect(menu.dataset.placement).toBe('bottom');
+});
+
+test('g4b: placeMenu keeps the popup inside the viewport on every side (first / last row, phone / desktop)', async () => {
+  const { placeMenu } = await import('./RowMenu.jsx');
+  for (const view of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+    for (const btn of [
+      { top: 10, bottom: 40, left: 10, right: 40 }, { top: 10, bottom: 40, left: view.width - 40, right: view.width - 10 },
+      { top: view.height - 40, bottom: view.height - 10, left: 10, right: 40 }, { top: view.height - 40, bottom: view.height - 10, left: view.width - 40, right: view.width - 10 },
+    ]) {
+      const p = placeMenu(btn, { width: 160, height: 110 }, view);
+      expect(p.left).toBeGreaterThanOrEqual(4);
+      expect(p.left + 160).toBeLessThanOrEqual(view.width - 4);
+      expect(p.top).toBeGreaterThanOrEqual(4);
+      expect(p.top + 110).toBeLessThanOrEqual(view.height - 4);
+    }
+  }
+});

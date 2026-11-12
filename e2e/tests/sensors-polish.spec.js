@@ -50,3 +50,39 @@ test('desktop: the table keeps its value columns (a "-" stays in a cell, never d
   const fresh = page.getByRole('row').filter({ hasText: 'E2E แถวเดสก์ท็อป' });
   for (const l of ['ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ']) await expect(fresh.locator(`td[data-label="${l}"]`)).toHaveText('-');
 });
+
+for (const [label, viewport] of [['mobile 390x844', { width: 390, height: 844 }], ['desktop 1280x800', { width: 1280, height: 800 }]]) {
+  test.describe(`row menu ${label}`, () => {
+    test.use({ viewport });
+
+    test('the ⋯ menu of the first and last row is anchored to its button and fully inside the viewport', async ({ page }) => {
+      await page.goto('/admin/sensors');
+      const rows = page.locator('table.sensor-cards tbody tr');
+      await expect(rows.first()).toBeVisible();
+      for (const which of ['first', 'last']) {
+        const row = which === 'first' ? rows.first() : rows.last();
+        await row.scrollIntoViewIfNeeded();
+        const button = row.getByRole('button', { name: /^เมนูเพิ่มเติม/ });
+        await button.scrollIntoViewIfNeeded();
+        await button.click();
+        const menu = page.getByRole('menu');
+        await expect(menu).toBeVisible();
+        const b = await button.boundingBox();
+        const m = await menu.boundingBox();
+        expect(m.x).toBeGreaterThanOrEqual(0);
+        expect(m.y).toBeGreaterThanOrEqual(0);
+        expect(m.x + m.width).toBeLessThanOrEqual(viewport.width);
+        expect(m.y + m.height).toBeLessThanOrEqual(viewport.height);
+        // right edges aligned with the button, directly below it or directly above it
+        expect(Math.abs(m.x + m.width - (b.x + b.width))).toBeLessThanOrEqual(1.5);
+        const below = Math.abs(m.y - (b.y + b.height));
+        const above = Math.abs(m.y + m.height - b.y);
+        expect(Math.min(below, above)).toBeLessThanOrEqual(8);
+        await page.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+      }
+      // no scrollbar inside the table wrapper, no sideways page scroll
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    });
+  });
+}

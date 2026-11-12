@@ -7,7 +7,8 @@ const item = 'block w-full px-3 py-1.5 text-left text-sm hover:bg-slate-100 focu
 const GAP = 4; // px between the button and the popup
 const MARGIN = 4; // px kept free at the viewport edges
 
-// Pure placement maths (exported for tests): the popup is `position: fixed`, right-aligned with the button, opens downward and
+// Pure placement maths (exported for tests): the popup is `position: fixed`, right-aligned with the button (left-aligned when
+// there is no room on the left), opens downward and
 // flips upward when there is not enough room below; if neither side fits it takes the larger side and scrolls inside itself.
 export function placeMenu(btn, size, view) {
   const spaceBelow = view.height - btn.bottom - GAP - MARGIN;
@@ -16,7 +17,11 @@ export function placeMenu(btn, size, view) {
   const room = placement === 'bottom' ? spaceBelow : spaceAbove;
   const height = Math.min(size.height, Math.max(room, 0));
   const top = placement === 'bottom' ? btn.bottom + GAP : Math.max(MARGIN, btn.top - GAP - height);
-  const left = Math.max(MARGIN, Math.min(btn.right - size.width, view.width - size.width - MARGIN));
+  // right edges aligned; a button too close to the left edge (phone card with its buttons at the left) would push the popup
+  // off-screen and the clamp would drag it over the row's labels, so there it opens from the button's left edge instead
+  const rightAligned = btn.right - size.width;
+  const anchorLeft = rightAligned >= MARGIN ? rightAligned : btn.left;
+  const left = Math.max(MARGIN, Math.min(anchorLeft, view.width - size.width - MARGIN));
   return { placement, top, left, maxHeight: size.height > room ? Math.max(room, 0) : null };
 }
 
