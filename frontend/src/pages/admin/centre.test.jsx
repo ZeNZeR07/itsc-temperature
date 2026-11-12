@@ -558,3 +558,12 @@ test('g4: a never-reported sensor that no centre has installed says "ยัง�
   await within(sec.closest('section')).findByText('ยังไม่ติดตั้ง');
   expect(within(sec.closest('section')).queryByText('ยังไม่เคยส่งข้อมูล')).not.toBeInTheDocument();
 });
+
+test('g4b mobile cards (centre page): cells without data are cell-empty, cells with data are not', async () => {
+  renderAt('/admin/rooms/1');
+  await section('เซนเซอร์ของศูนย์');
+  const cell = (id, label) => screen.getByTestId(`sensor-row-${id}`).querySelector(`td[data-label="${label}"]`);
+  for (const l of ['ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ']) expect(cell(2, l)).not.toHaveClass('cell-empty');
+  for (const l of ['ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ']) expect(cell(3, l)).toHaveClass('cell-empty'); // switched off
+  for (const l of ['ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ']) expect(cell(4, l)).toHaveClass('cell-empty'); // never reported
+});

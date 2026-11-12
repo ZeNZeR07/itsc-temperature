@@ -6,7 +6,6 @@ import { formatAgo, formatDateTime, formatTemp } from '../../../lib/format.js';
 import { formatMac } from '../../../lib/mac.js';
 import { NEVER_REPORTED } from '../../../lib/sensorStatusText.js';
 import SensorNameLink from '../../../components/SensorNameLink.jsx';
-import { SignalLabel, BatteryLabel } from '../../../components/SensorHealth.jsx';
 import StatusBadge from '../../../components/StatusBadge.jsx';
 import LoadingState from '../../../components/LoadingState.jsx';
 import EmptyState from '../../../components/EmptyState.jsx';
@@ -18,6 +17,7 @@ import { useCanEdit } from '../../../auth/useCanEdit.js';
 import { SensorSwitchButton } from '../SensorLifecycle.jsx';
 import SensorRowActions from '../SensorRowActions.jsx';
 import { SensorStatus, calibrationText } from '../SensorsPage.jsx';
+import SensorMetricCells from '../SensorMetricCells.jsx';
 import WipeHistoryOption, { useSensorHistory } from '../../../components/WipeHistoryOption.jsx';
 import { sortSensors } from '../../../lib/sensorOrder.js';
 
@@ -111,7 +111,6 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
           <tbody>
             {sensors.map((s) => {
               const l = latest[s.id];
-              const off = s.state === 'disabled';
               const notPlaced = s.state === 'active' && (s.x_m == null || s.y_m == null);
               return (
                 <tr key={s.id} data-testid={`sensor-row-${s.id}`}>
@@ -123,11 +122,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                   </td>
                   <td data-label="MAC" className="font-mono text-xs sm:text-sm whitespace-nowrap">{formatMac(s.mac)}</td>
                   <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
-                  <td data-label="ค่าล่าสุด" className="whitespace-nowrap">
-                    {off || l?.temp == null ? '-' : <span>{formatTemp(l.temp)} <span className="text-xs text-slate-500" title={formatDateTime(l.ts)}>{formatAgo(l.ts)}</span></span>}
-                  </td>
-                  <td data-label="แบตเตอรี่" className="whitespace-nowrap">{off ? '-' : <BatteryLabel value={l?.battery} />}</td>
-                  <td data-label="สัญญาณ" className="whitespace-nowrap">{off ? '-' : <SignalLabel rssi={l?.rssi} />}</td>
+                  <SensorMetricCells sensor={s} latest={l} />
                   <td data-label="สอบเทียบ" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>
                   <td data-label="" className="sm:text-right">
                     <SensorRowActions sensor={s} canEdit={canEdit} onMoveOut={() => moveOut(s)} onChanged={onChanged} />

@@ -62,7 +62,20 @@ body {
     content: none;
   }
   .table-stack.sensor-cards tbody tr {
-    @apply rounded-lg border border-slate-200 bg-white mb-2 px-3 py-2;
+    @apply flex flex-wrap items-center gap-x-3 rounded-lg border border-slate-200 bg-white mb-2 px-3 py-2;
+  }
+  /* a value cell with nothing to show ("-") is left out of the card: never-reported / switched-off / unassigned sensors
+     keep only name, MAC, centre, status and the actions */
+  .table-stack .cell-empty {
+    display: none;
+  }
+  /* the value cells that are present (latest value, battery, signal) share one line, each with its small label in front */
+  .table-stack.sensor-cards td.metric {
+    @apply w-auto justify-start gap-1;
+  }
+  /* the actions sit at the card's right edge (the ⋯ menu then opens from there, inside the card) */
+  .table-stack.sensor-cards td:last-child {
+    @apply justify-end;
   }
 
   /* incident list: a two-line card, "type · target" over "centre · time · state" (the value column is on the detail page) */

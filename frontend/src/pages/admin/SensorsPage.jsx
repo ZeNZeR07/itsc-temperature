@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
-import { formatAgo, formatTemp } from '../../lib/format.js';
+import { formatTemp } from '../../lib/format.js';
 import { formatMac, macError, normalizeMac } from '../../lib/mac.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -13,7 +13,7 @@ import Field, { inputClass } from '../../components/Field.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 import { SensorSwitchButton } from './SensorLifecycle.jsx';
 import SensorRowActions from './SensorRowActions.jsx';
-import { SignalLabel, BatteryLabel } from '../../components/SensorHealth.jsx';
+import SensorMetricCells from './SensorMetricCells.jsx';
 import SensorNameLink from '../../components/SensorNameLink.jsx';
 import WipeHistoryOption, { useSensorHistory } from '../../components/WipeHistoryOption.jsx';
 import { sortSensors } from '../../lib/sensorOrder.js';
@@ -254,9 +254,7 @@ export default function SensorsPage() {
                         <td data-label="MAC" className="font-mono text-xs sm:text-sm whitespace-nowrap">{formatMac(s.mac)}</td>
                         <td data-label="ศูนย์"><span className="block max-w-[11rem] truncate" title={centre}>{centre}</span></td>
                         <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
-                        <td data-label="ค่าล่าสุด" className="whitespace-nowrap">{l?.temp != null ? <span>{formatTemp(l.temp)} <span className="text-xs text-slate-500">{formatAgo(l.ts)}</span></span> : '-'}</td>
-                        <td data-label="แบตเตอรี่" className="whitespace-nowrap"><BatteryLabel value={l?.battery} /></td>
-                        <td data-label="สัญญาณ" className="whitespace-nowrap"><SignalLabel rssi={l?.rssi} /></td>
+                        <SensorMetricCells sensor={s} latest={l} />
                         <td data-label="สอบเทียบ" data-testid="calibration-cell" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>
                         <td data-label="" className="sm:text-right"><SensorRowActions sensor={s} canEdit={canEdit} onChanged={load} /></td>
                       </tr>

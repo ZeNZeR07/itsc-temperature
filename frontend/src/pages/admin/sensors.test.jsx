@@ -328,3 +328,34 @@ test('g4 P16: the order stays the order they were added (no sorting by name or c
   const names = screen.getAllByTestId(/^sensor-row-/).map((r) => r.querySelector('td a')?.textContent);
   expect(names).toEqual(['โต๊ะกลาง', 'ห้องสมุด-1', 'ตัวสำรอง', 'ตรงเป๊ะ', 'ปิดไว้']);
 });
+
+const cell = (row, label) => row.querySelector(`td[data-label="${label}"]`);
+
+test('g4b mobile cards: value cells without data are marked cell-empty (hidden on phones); cells with data are not', async () => {
+  renderAt('/admin/sensors');
+  const full = (await screen.findByText('โต๊ะกลาง')).closest('tr');
+  for (const l of ['ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ']) expect(cell(full, l)).not.toHaveClass('cell-empty');
+  const none = screen.getByText('ห้องสมุด-1').closest('tr'); // no reading at all
+  for (const l of ['ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ']) {
+    expect(cell(none, l)).toHaveClass('cell-empty');
+    expect(cell(none, l)).toHaveTextContent('-'); // the desktop table keeps its dash
+  }
+  for (const l of ['ชื่อ', 'MAC', 'ศูนย์', 'สถานะ']) expect(cell(none, l)).not.toHaveClass('cell-empty'); // identity + status always stay
+  expect(cell(none, '')).not.toHaveClass('cell-empty'); // the actions stay
+});
+
+test('g4b mobile cards: a sensor with only a temperature hides just the missing battery / signal', async () => {
+  overrides['GET /api/readings/latest'] = res(200, { sensors: [{ sensorId: 2, temp: 25.1, ts: Date.now(), online: true, battery: null, rssi: null }] });
+  renderAt('/admin/sensors');
+  const row = (await screen.findByText('โต๊ะกลาง')).closest('tr');
+  await screen.findByText(/25\.1/);
+  expect(cell(row, 'ค่าล่าสุด')).not.toHaveClass('cell-empty');
+  expect(cell(row, 'แบตเตอรี่')).toHaveClass('cell-empty');
+  expect(cell(row, 'สัญญาณ')).toHaveClass('cell-empty');
+});
+
+test('g4b mobile cards: a switched-off sensor shows no value cells', async () => {
+  renderAt('/admin/sensors');
+  const row = (await screen.findByText('ปิดไว้')).closest('tr');
+  for (const l of ['ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ']) expect(cell(row, l)).toHaveClass('cell-empty');
+});
