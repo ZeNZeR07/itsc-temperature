@@ -22,3 +22,20 @@ VERDICT: NEEDS_FIXES
 - ไม่มี (ไม่พบส่วนที่ใช้งานไม่ได้ / ช่องโหว่ RBAC: CSV ยังผ่าน requireAuth เดิม, download ใช้ cookie เดิม)
 
 Checks: lint ✅ · npm test ✅ (666 + 935 + 25) · build ✅ · E2E ✅ 102/102
+
+## Sonnet แก้แล้ว
+ต้องแก้
+1. CSV วันที่ `2570-01-15` → ใช้ ค.ศ. ISO `2027-01-15` (spreadsheet แปลงเป็นวันที่จริงและแสดงตาม locale — เครื่องไทยเห็น พ.ศ.) · test ใน `reports.test.js` ตรงรูปแบบใหม่ (routes.js `bangkokParts`)
+2. ชื่อไฟล์ CSV/PDF → `ประวัติ-<ศูนย์>-2569-11-11_2569-11-12.csv` / `สรุป-<ศูนย์>-…pdf` ผ่าน `filename*=UTF-8''` พร้อม `filename=` ASCII สำรอง (`history-<วันที่>.csv`, `summary-<id>-<วันที่>.pdf`); ตัดอักขระต้องห้ามของ Windows · test ฝั่ง backend + `download.test.js` + E2E (`small-ui.spec.js`) ตรวจชื่อที่ดาวน์โหลดจริง
+3. `<summary>` “ขั้นสูง” ซ่อน marker ของเบราว์เซอร์ (`list-none [&::-webkit-details-marker]:hidden`) เหลือลูกศรเดียว · test
+4. สรุปกฎ gateway เมื่อพิมพ์ค่าผิด → ใช้ค่าที่บันทึกล่าสุดในประโยค (ทั้ง params และ repeat) ไม่แสดง “-” อีก · แก้ test t21 และเพิ่ม assertion
+5. ปุ่มบันทึกแบบเดียวทั้งแอป = แบบหน้าศูนย์: อยู่ที่เดิมเสมอ เป็นปุ่มรองเมื่อไม่มีการแก้ไข เป็นปุ่มหลัก + “มีการแก้ไขที่ยังไม่บันทึก” เมื่อแก้ (การ์ดกฎทุกใบ + การ์ดเกณฑ์อุณหภูมิ) · แก้ test (rulesTelegram, readOnly, thresholds) และ E2E (small-ui, flap-protection). หมายเหตุ: `SensorDetailPage` ยังเป็นปุ่ม disabled-จนกว่าจะแก้ (มี tooltip) ไม่ได้แตะ
+
+UI
+1. `/incidents?from=<ms>` ที่ไม่ใช่ต้นวัน → ช่องวันที่ว่าง เหลือบรรทัด “ตั้งแต่ … เวลา” อย่างเดียว; ถ้าเป็นต้นวัน (Bangkok) ช่องวันที่แสดงและไม่มีบรรทัดซ้ำ · 2 test
+2. `/admin/rooms` เมื่อฟอร์มเพิ่มศูนย์เปิด ซ่อนปุ่ม “ปิดฟอร์ม” เหลือ “ยกเลิก” ปุ่มเดียว · test
+3. ปุ่มส่งออกใน /history มี `min-w-[9rem] text-center` (9rem ไม่ล้นการ์ดบนมือถือ 390px) — E2E วัดแล้วว่าความกว้างปุ่มและตำแหน่ง x ของปุ่ม PDF ไม่ขยับตอน “กำลังเตรียมไฟล์…” · test
+
+ภาพหน้าจอ: `G:\ITSC\_runs\shots\g5-dates-small-ui\fix-*.png` (สคริปต์ `e2e/shots/g5-dates-small-ui-fix.spec.js`, admin+staff, 1280×800 / 390×844)
+
+Checks: lint ✅ · npm test ✅ (666 + 940 + 25) · build ✅ · E2E ✅ 102/102
