@@ -1,0 +1,24 @@
+VERDICT: NEEDS_FIXES
+
+# Review g4b-sensors-polish (Opus) — fe529a5..3fc1428 (4 commits)
+All 4 items are done and work: one helper `typeTitle(type, detail)` (web detail + list + AC panel + Telegram), chart card hidden, phone cards without "-" rows and with value + battery + signal on one line, สอบเทียบ column only when a listed sensor is calibrated (it also follows the centre filter), ⋯ menu right-aligned to its button on the first and last card.
+
+## ขาด
+- (none)
+
+## ต้องแก้
+1. `frontend/src/pages/IncidentDetailPage.jsx:352` — the chart card is hidden whenever `detail.neverReported`, even after the sensor started reporting. In my run, incident #2 auto-closed at 08:28 on the first reading, which falls inside the 2-hour window, and the page still had no chart. The task says to hide it "when there is no data". Fix: hide it only when the window has no points (let `AroundChart` report empty, or show one short line). Add a test for a closed never-reported incident that has readings.
+2. `backend/src/modules/reports/pdf.js:70` (+ `reports/routes.js:47` qInc) — the PDF report's incident table still calls `typeTitle(i.type)`, so it says "เซนเซอร์หยุดส่งข้อมูล" for a never-reported sensor. Fix: select `i.detail`, parse it, call `typeTitle(i.type, detail)`, and add a test.
+3. `backend/src/modules/notifier/format.js:77` — the recovered Telegram title "กลับสู่ปกติ: เซนเซอร์ยังไม่เคยส่งข้อมูล" contradicts itself, because the sensor has just sent data. For `neverReported` + `recovered`, use something like "เซนเซอร์เริ่มส่งข้อมูลแล้ว". Update the g4b notifier test.
+
+## UI (ภาพหน้าจอ) — `G:\ITSC\_runs\shots\g4b-sensors-polish\review\` (admin + staff, 1280x800 + 390x844, 17 sensors)
+Pages checked: /admin/sensors (no-cal + cal, ⋯ on first/last card, admin + staff), /admin/rooms/:id (same), sensor detail (never-reported), /incidents (open + closed), incident detail (never-reported, open + closed), dashboard, /floorplan.
+1. `admin-phone-incident-never-open.png` / `staff-phone-…` — the label "ระยะเวลาที่ยังไม่เคยส่งข้อมูล" wraps to 2 lines. Its value repeats "ยังไม่เคยส่งข้อมูลมาแล้ว 2 ชม. 1 นาที", and the heading says the same thing again, so the phrase appears 3 times on one screen. Use the label "ระยะเวลา" on the detail page.
+2. `admin-phone-nocal-sensor-detail-never.png` — the same never-reported sensor shows แบตเตอรี่ "-", สัญญาณ "-" and "ค่าชดเชย (offset) 0.00 °C" on its detail page, while the list hides empty values and shows offset only when calibrated. "0.00 °C" reads as calibrated with a zero offset. Hide the empty battery and signal rows, and show "ยังไม่สอบเทียบ" (or "-") when `calibrated_at` is null.
+3. `crop-admin-phone-sensors-top.png` — a never-reported card is still 5 lines (name / MAC / ศูนย์ / สถานะ / buttons). To make it shorter, put the status badge on the name line, right-aligned. This is optional polish under "aim for shorter cards".
+- OK: menus on the first/last card stay inside the viewport and are anchored to ⋯ (`*-menu-first/last.png`). Near the bottom of the screen they flip upward as expected. No horizontal scroll. Desktop with calibration shows "offset -0.30 °C" only on the calibrated row.
+
+## Opus แก้แล้ว
+- Nothing: no check failed and no broken feature or RBAC hole.
+
+Checks: lint ✔ · test ✔ (663 + 889 + 25) · build ✔ · E2E 96/96 ✔
