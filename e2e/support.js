@@ -16,3 +16,15 @@ export const ACCOUNTS = {
 
 export const storageStateFor = (role) => path.join(STATE_DIR, `${role}.json`);
 export const seededIncidentId = () => JSON.parse(fs.readFileSync(path.join(HERE, '.tmp', 'seed.json'), 'utf8')).incidentId;
+
+const THAI_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+
+// Picks a date in the app's Thai date picker (field label -> month + B.E. year selectors -> day button). ymd = 'YYYY-MM-DD' (C.E.).
+export async function pickThaiDate(page, label, ymd) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  await page.getByLabel(label, { exact: true }).click();
+  const dlg = page.getByRole('dialog', { name: 'เลือกวันที่' });
+  await dlg.getByLabel('ปี พ.ศ.', { exact: true }).selectOption(String(y + 543));
+  await dlg.getByLabel('เดือน', { exact: true }).selectOption(String(m));
+  await dlg.getByRole('button', { name: `${d} ${THAI_MONTHS[m - 1]} ${y + 543}`, exact: true }).click();
+}

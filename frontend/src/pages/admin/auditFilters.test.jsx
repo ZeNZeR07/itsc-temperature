@@ -2,6 +2,7 @@ import { test, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AuditPage, { actionLabel } from './AuditPage.jsx';
+import { pickDate } from '../../test-utils/pickDate.js';
 
 vi.mock('../../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 1, displayName: 'Admin', role: 'admin' } }) }));
 
@@ -75,8 +76,8 @@ test('user dropdown filters by user_id', async () => {
 test('date range sends from/to as Asia/Bangkok day boundaries (inclusive end of day)', async () => {
   const user = userEvent.setup();
   render(<AuditPage />);
-  await user.type(await screen.findByLabelText('ตั้งแต่วันที่'), '2026-11-02');
-  await user.type(screen.getByLabelText('ถึงวันที่'), '2026-11-03');
+  await pickDate('ตั้งแต่วันที่', '2026-11-02', user);
+  await pickDate('ถึงวันที่', '2026-11-03', user);
   await waitFor(() => expect(lastAudit().get('to')).not.toBeNull());
   expect(Number(lastAudit().get('from'))).toBe(Date.parse('2026-11-02T00:00:00+07:00'));
   expect(Number(lastAudit().get('to'))).toBe(Date.parse('2026-11-03T23:59:59.999+07:00'));
@@ -85,8 +86,8 @@ test('date range sends from/to as Asia/Bangkok day boundaries (inclusive end of 
 test('an end date before the start date shows a message and is not sent to the server', async () => {
   const user = userEvent.setup();
   render(<AuditPage />);
-  await user.type(await screen.findByLabelText('ตั้งแต่วันที่'), '2026-11-05');
-  await user.type(screen.getByLabelText('ถึงวันที่'), '2026-11-01');
+  await pickDate('ตั้งแต่วันที่', '2026-11-05', user);
+  await pickDate('ถึงวันที่', '2026-11-01', user);
   expect(await screen.findByText('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น')).toBeInTheDocument();
   expect(auditCalls().some((c) => params(c).get('to') !== null)).toBe(false);
 });
@@ -158,8 +159,8 @@ test('an invalid date range clears the table instead of showing stale rows', asy
   const user = userEvent.setup();
   render(<AuditPage />);
   expect(await screen.findByRole('table')).toBeInTheDocument();
-  await user.type(screen.getByLabelText('ตั้งแต่วันที่'), '2026-11-05');
-  await user.type(screen.getByLabelText('ถึงวันที่'), '2026-11-01');
+  await pickDate('ตั้งแต่วันที่', '2026-11-05', user);
+  await pickDate('ถึงวันที่', '2026-11-01', user);
   expect(await screen.findByText('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น')).toBeInTheDocument();
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
   expect(screen.getByText('ตัวกรองไม่ถูกต้อง')).toBeInTheDocument();

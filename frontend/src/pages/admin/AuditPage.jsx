@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
-import { formatDate, formatDateTime } from '../../lib/format.js';
+import { formatDateTime } from '../../lib/format.js';
+import { dayEndMs, dayStartMs } from '../../lib/thaiDate.js';
+import ThaiDatePicker from '../../components/ThaiDatePicker.jsx';
 import { formatMac } from '../../lib/mac.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
@@ -110,8 +112,6 @@ export function formatDetail(detail) {
 }
 
 // Date inputs are Asia/Bangkok calendar days: from = start of that day, to = last millisecond of that day.
-const dayStart = (d) => Date.parse(`${d}T00:00:00+07:00`);
-const dayEnd = (d) => Date.parse(`${d}T23:59:59.999+07:00`);
 
 export default function AuditPage() {
   const [rows, setRows] = useState(null);
@@ -149,8 +149,8 @@ export default function AuditPage() {
       if (before !== undefined) q.set('before', String(before));
       if (action) q.set('action', action);
       if (userId) q.set('user_id', userId);
-      if (fromDate) q.set('from', String(dayStart(fromDate)));
-      if (toDate) q.set('to', String(dayEnd(toDate)));
+      if (fromDate) q.set('from', String(dayStartMs(fromDate)));
+      if (toDate) q.set('to', String(dayEndMs(toDate)));
       const d = await apiFetch(`/api/audit?${q}`);
       if (mine !== seq.current) return;
       const got = d.entries ?? [];
@@ -202,11 +202,11 @@ export default function AuditPage() {
               ))}
             </select>
           </Field>
-          <Field label="ตั้งแต่วันที่" hint={fromDate ? `พ.ศ. ${formatDate(fromDate)}` : undefined}>
-            <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputClass} />
+          <Field label="ตั้งแต่วันที่">
+            <ThaiDatePicker value={fromDate} onChange={setFromDate} clearable />
           </Field>
-          <Field label="ถึงวันที่" error={dateError} hint={toDate ? `พ.ศ. ${formatDate(toDate)}` : undefined}>
-            <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputClass} />
+          <Field label="ถึงวันที่" error={dateError}>
+            <ThaiDatePicker value={toDate} onChange={setToDate} clearable />
           </Field>
           {filtered && (
             <button type="button" onClick={clearFilters} className={`mt-6 ${btnSecondary}`}>

@@ -6,9 +6,11 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { pickRoomId } from '../lib/rooms.js';
-import { formatDate, formatDateTime, formatDayTime, formatTemp } from '../lib/format.js';
+import { formatDateTime, formatDayTime, formatTemp } from '../lib/format.js';
+import { addDaysYmd, dayEndMs, dayStartMs, formatThaiDate, todayYmd } from '../lib/thaiDate.js';
 import PageHeader from '../components/PageHeader.jsx';
-import Field, { inputClass } from '../components/Field.jsx';
+import Field from '../components/Field.jsx';
+import ThaiDatePicker from '../components/ThaiDatePicker.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -20,15 +22,12 @@ const DAY_MS = 24 * 3600 * 1000;
 const MAX_PDF_DAYS = 92;
 const FROM_AFTER_TO = 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด';
 
-const bkkDate = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(ms); // YYYY-MM-DD
 const QUICK_RANGES = [
   { label: 'วันนี้', fromDays: 0, toDays: 0 },
   { label: 'เมื่อวาน', fromDays: 1, toDays: 1 },
   { label: '7 วัน', fromDays: 6, toDays: 0 },
   { label: '30 วัน', fromDays: 29, toDays: 0 },
 ];
-const startOf = (d) => Date.parse(`${d}T00:00:00+07:00`);
-const endOf = (d) => Date.parse(`${d}T23:59:59.999+07:00`);
 
 export default function HistoryPage() {
   const { user } = useAuth();
@@ -39,8 +38,8 @@ export default function HistoryPage() {
   const [sensors, setSensors] = useState([]);
   const [roomId, setRoomId] = useState('');
   const [selected, setSelected] = useState([]);
-  const [fromDate, setFromDate] = useState(() => bkkDate(Date.now() - DAY_MS));
-  const [toDate, setToDate] = useState(() => bkkDate(Date.now()));
+  const [fromDate, setFromDate] = useState(() => addDaysYmd(todayYmd(), -1));
+  const [toDate, setToDate] = useState(() => todayYmd());
   const [status, setStatus] = useState('all');
   const [series, setSeries] = useState([]);
   const [truncated, setTruncated] = useState(false);
@@ -73,8 +72,8 @@ export default function HistoryPage() {
   );
   // No explicit selection means "every sensor in the room".
   const sensorIds = selected.length ? selected : roomSensors.map((s) => s.id);
-  const from = startOf(fromDate);
-  const to = endOf(toDate);
+  const from = dayStartMs(fromDate);
+  const to = dayEndMs(toDate);
   const idsKey = sensorIds.join(',');
   const dateError = Number.isNaN(from) || Number.isNaN(to) ? 'กรุณาเลือกวันที่ให้ครบ' : from > to ? FROM_AFTER_TO : null;
   const days = dateError ? 0 : Math.round((to - from) / DAY_MS);
@@ -134,13 +133,13 @@ export default function HistoryPage() {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const shown = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const applyQuickRange = ({ fromDays, toDays }) => {
-    const now = Date.now();
-    setFromDate(bkkDate(now - fromDays * DAY_MS));
-    setToDate(bkkDate(now - toDays * DAY_MS));
+    const today = todayYmd();
+    setFromDate(addDaysYmd(today, -fromDays));
+    setToDate(addDaysYmd(today, -toDays));
   };
   const isActiveRange = ({ fromDays, toDays }) => {
-    const now = Date.now();
-    return fromDate === bkkDate(now - fromDays * DAY_MS) && toDate === bkkDate(now - toDays * DAY_MS);
+    const today = todayYmd();
+    return fromDate === addDaysYmd(today, -fromDays) && toDate === addDaysYmd(today, -toDays);
   };
   const toggle = (id) => setSelected((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
@@ -157,11 +156,11 @@ export default function HistoryPage() {
 
       <section className="bg-white rounded-xl shadow p-4 space-y-3">
         <div className="flex flex-wrap items-start gap-3">
-          <Field label="วันที่เริ่ม" error={dateError === FROM_AFTER_TO ? dateError : null} hint={fromDate ? `พ.ศ. ${formatDate(fromDate)}` : undefined}>
-            <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputClass} />
+          <Field label="วันที่เริ่ม" error={dateError === FROM_AFTER_TO ? dateError : null} >
+            <ThaiDatePicker value={fromDate} onChange={setFromDate} />
           </Field>
-          <Field label="วันที่สิ้นสุด" error={dateError && dateError !== FROM_AFTER_TO ? dateError : null} hint={toDate ? `พ.ศ. ${formatDate(toDate)}` : undefined}>
-            <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputClass} />
+          <Field label="วันที่สิ้นสุด" error={dateError && dateError !== FROM_AFTER_TO ? dateError : null} >
+            <ThaiDatePicker value={toDate} onChange={setToDate} />
           </Field>
           <label className="text-sm font-medium text-slate-700">ศูนย์
             <select value={roomId} onChange={(e) => { setRoomId(e.target.value); setSelected([]); }} className={`mt-1 font-normal ${input}`}>
@@ -213,7 +212,7 @@ export default function HistoryPage() {
           })}
         </div>
         {!dateError && (
-          <p className="text-sm text-slate-600">{`ช่วงที่เลือก: ${formatDate(fromDate)} – ${formatDate(toDate)} (${days} วัน)`}</p>
+          <p className="text-sm text-slate-600">{`ช่วงที่เลือก: ${formatThaiDate(fromDate)} – ${formatThaiDate(toDate)} (${days} วัน)`}</p>
         )}
         <fieldset className="flex flex-wrap gap-3 text-sm">
           <legend className="text-slate-500 mb-1">เซนเซอร์ (ไม่เลือก = ทั้งหมดในศูนย์)</legend>

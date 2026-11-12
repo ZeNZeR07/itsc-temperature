@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import IncidentsPage from './IncidentsPage.jsx';
 import IncidentDetailPage from './IncidentDetailPage.jsx';
 import { Toaster, clearToasts } from '../components/Toast.jsx';
+import { pickDate } from '../test-utils/pickDate.js';
 
 let authUser;
 const handlers = {};
@@ -191,7 +192,38 @@ test('g2 fix: the dashboard link ?state=active is the default view - an empty li
 test('list: the from filter comes from the URL (dashboard 7-day link) and is sent to the API', async () => {
   render(<MemoryRouter initialEntries={['/incidents?roomId=1&from=1800000000000']}><IncidentsPage /></MemoryRouter>);
   await waitFor(() => expect(calls.some((c) => c.url.includes('from=1800000000000') && c.url.includes('roomId=1'))).toBe(true));
-  expect(await screen.findByText(/ตั้งแต่/)).toBeInTheDocument();
+  expect(await screen.findByText(/แสดงเฉพาะเหตุการณ์ตั้งแต่/)).toBeInTheDocument();
+});
+
+test('g5 list: date filters are Thai pickers that send Asia/Bangkok day boundaries and can be cleared', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  await screen.findByRole('table');
+  expect(document.querySelector('input[type="date"]')).toBeNull();
+  expect(screen.getByLabelText('ตั้งแต่วันที่')).toHaveTextContent('เลือกวันที่');
+  await pickDate('ตั้งแต่วันที่', '2026-11-02', user);
+  await pickDate('ถึงวันที่', '2026-11-03', user);
+  expect(screen.getByLabelText('ตั้งแต่วันที่')).toHaveTextContent('2 พ.ย. 2569');
+  await waitFor(() => {
+    const u = new URL(calls.filter((c) => c.url.includes('/api/incidents')).at(-1).url, 'http://x').searchParams;
+    expect(Number(u.get('from'))).toBe(Date.parse('2026-11-02T00:00:00+07:00'));
+    expect(Number(u.get('to'))).toBe(Date.parse('2026-11-03T23:59:59.999+07:00'));
+  });
+  calls.length = 0;
+  await user.click(screen.getByLabelText('ถึงวันที่'));
+  await user.click(screen.getByRole('button', { name: 'ล้าง' }));
+  await waitFor(() => expect(calls.some((c) => c.url.includes('/api/incidents') && !c.url.includes('to='))).toBe(true));
+  expect(screen.getByLabelText('ถึงวันที่')).toHaveTextContent('เลือกวันที่');
+});
+
+test('g5 list: an end date before the start date is explained and not sent', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  await screen.findByRole('table');
+  await pickDate('ตั้งแต่วันที่', '2026-11-05', user);
+  await pickDate('ถึงวันที่', '2026-11-01', user);
+  expect(await screen.findByText('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น')).toBeInTheDocument();
+  expect(calls.every((c) => !c.url.includes('to=')) ).toBe(true);
 });
 
 test('list: a garbage from value is ignored', async () => {
@@ -224,13 +256,13 @@ test('list: empty result explains itself', async () => {
 test('list: clearing the from filter drops it from the URL and reloads without it', async () => {
   const user = userEvent.setup();
   render(<MemoryRouter initialEntries={['/incidents?roomId=1&from=1800000000000']}><IncidentsPage /></MemoryRouter>);
-  await screen.findByText(/ตั้งแต่/);
+  await screen.findByText(/แสดงเฉพาะเหตุการณ์ตั้งแต่/);
   calls.length = 0;
   await user.click(screen.getByRole('button', { name: 'ล้างตัวกรองช่วงเวลา' }));
   await waitFor(() => expect(calls.some((c) => c.url.includes('/api/incidents') && !c.url.includes('from='))).toBe(true));
   expect(calls.every((c) => !c.url.includes('from='))).toBe(true);
   expect(calls.some((c) => c.url.includes('roomId=1'))).toBe(true);
-  expect(screen.queryByText(/ตั้งแต่/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/แสดงเฉพาะเหตุการณ์ตั้งแต่/)).not.toBeInTheDocument();
 });
 
 test('list: a centre filter from the URL (archived centre link) is named on the page and can be cleared', async () => {

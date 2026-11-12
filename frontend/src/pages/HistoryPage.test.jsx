@@ -2,6 +2,7 @@ import { test, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HistoryPage from './HistoryPage.jsx';
+import { pickDate, dateValue } from '../test-utils/pickDate.js';
 
 let authUser;
 vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: authUser }) }));
@@ -71,24 +72,47 @@ test('start date after end date shows a Thai error next to the field and does no
   render(<HistoryPage />);
   await screen.findByText('หน้า 1/3');
   const before = calls.filter((u) => u.startsWith('/api/readings/history')).length;
-  fireEvent.change(screen.getByLabelText('วันที่เริ่ม'), { target: { value: '2099-01-02' } });
-  fireEvent.change(screen.getByLabelText('วันที่สิ้นสุด'), { target: { value: '2099-01-01' } });
+  await pickDate('วันที่เริ่ม', '2027-01-02');
+  await pickDate('วันที่สิ้นสุด', '2027-01-01');
   expect(await screen.findByText('วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด')).toBeInTheDocument();
   expect(screen.getByLabelText('วันที่เริ่ม')).toHaveAttribute('aria-invalid', 'true');
   expect(calls.filter((u) => u.startsWith('/api/readings/history')).length).toBe(before);
 });
 
+test('date fields are Thai pickers: "9 พ.ย. 2569", not the browser mm/dd/yyyy input', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-09T05:00:00Z'));
+  try {
+    render(<HistoryPage />);
+    expect(screen.getByLabelText('วันที่สิ้นสุด')).toHaveTextContent('9 พ.ย. 2569');
+    expect(screen.getByLabelText('วันที่เริ่ม')).toHaveTextContent('8 พ.ย. 2569');
+    expect(document.querySelector('input[type="date"]')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('history is queried with Asia/Bangkok day boundaries of the picked dates', async () => {
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  await pickDate('วันที่เริ่ม', '2026-11-01');
+  await pickDate('วันที่สิ้นสุด', '2026-11-03');
+  const q = new URL(calls.filter((u) => u.startsWith('/api/readings/history')).at(-1), 'http://x').searchParams;
+  expect(Number(q.get('from'))).toBe(Date.parse('2026-10-31T17:00:00Z'));
+  expect(Number(q.get('to'))).toBe(Date.parse('2026-11-03T16:59:59.999Z'));
+});
+
 test('the selected range is repeated in Thai (Buddhist year)', async () => {
   render(<HistoryPage />);
-  fireEvent.change(screen.getByLabelText('วันที่เริ่ม'), { target: { value: '2026-11-01' } });
-  fireEvent.change(screen.getByLabelText('วันที่สิ้นสุด'), { target: { value: '2026-11-03' } });
-  expect(await screen.findByText('ช่วงที่เลือก: 1/11/2569 – 3/11/2569 (3 วัน)')).toBeInTheDocument();
+  await pickDate('วันที่เริ่ม', '2026-11-01');
+  await pickDate('วันที่สิ้นสุด', '2026-11-03');
+  expect(await screen.findByText('ช่วงที่เลือก: 1 พ.ย. 2569 – 3 พ.ย. 2569 (3 วัน)')).toBeInTheDocument();
 });
 
 test('PDF over 92 days is disabled with the reason instead of disappearing', async () => {
   render(<HistoryPage />);
-  fireEvent.change(screen.getByLabelText('วันที่เริ่ม'), { target: { value: '2026-01-01' } });
-  fireEvent.change(screen.getByLabelText('วันที่สิ้นสุด'), { target: { value: '2026-06-01' } });
+  await pickDate('วันที่เริ่ม', '2026-01-01');
+  await pickDate('วันที่สิ้นสุด', '2026-06-01');
   expect(await screen.findByRole('button', { name: 'ส่งออก PDF' })).toBeDisabled();
   expect(screen.getByText('PDF ส่งออกได้ครั้งละไม่เกิน 92 วัน')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'ส่งออก PDF' })).not.toBeInTheDocument();
@@ -141,16 +165,15 @@ test('quick range buttons set the two date fields (Asia/Bangkok)', async () => {
   try {
     const user = userEvent.setup();
     render(<HistoryPage />);
-    const from = screen.getByLabelText('วันที่เริ่ม');
-    const to = screen.getByLabelText('วันที่สิ้นสุด');
+    const dates = () => [dateValue('วันที่เริ่ม'), dateValue('วันที่สิ้นสุด')];
     await user.click(screen.getByRole('button', { name: 'วันนี้' }));
-    expect([from.value, to.value]).toEqual(['2026-11-08', '2026-11-08']);
+    expect(dates()).toEqual(['2026-11-08', '2026-11-08']);
     await user.click(screen.getByRole('button', { name: 'เมื่อวาน' }));
-    expect([from.value, to.value]).toEqual(['2026-11-07', '2026-11-07']);
+    expect(dates()).toEqual(['2026-11-07', '2026-11-07']);
     await user.click(screen.getByRole('button', { name: '7 วัน' }));
-    expect([from.value, to.value]).toEqual(['2026-11-02', '2026-11-08']);
+    expect(dates()).toEqual(['2026-11-02', '2026-11-08']);
     await user.click(screen.getByRole('button', { name: '30 วัน' }));
-    expect([from.value, to.value]).toEqual(['2026-10-10', '2026-11-08']);
+    expect(dates()).toEqual(['2026-10-10', '2026-11-08']);
   } finally {
     vi.useRealTimers();
   }
@@ -241,7 +264,7 @@ test('the quick range matching the current dates is marked pressed', async () =>
     await user.click(screen.getByRole('button', { name: '7 วัน' }));
     expect(screen.getByRole('button', { name: '7 วัน' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '30 วัน' })).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.change(screen.getByLabelText('วันที่เริ่ม'), { target: { value: '2026-11-01' } });
+    await pickDate('วันที่เริ่ม', '2026-11-01', user);
     expect(screen.getByRole('button', { name: '7 วัน' })).toHaveAttribute('aria-pressed', 'false');
   } finally {
     vi.useRealTimers();

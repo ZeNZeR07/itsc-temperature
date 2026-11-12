@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { storageStateFor } from '../support.js';
+import { pickThaiDate, storageStateFor } from '../support.js';
 
 test.use({ storageState: storageStateFor('admin') });
 test.describe.configure({ mode: 'serial' });
@@ -53,8 +53,8 @@ test('audit log shows the threshold change and the action filter narrows the tab
 test('audit log: an end date before the start date shows a message instead of stale rows', async ({ page }) => {
   await page.goto('/admin/audit');
   await expect(page.getByRole('table')).toBeVisible();
-  await page.getByLabel('ตั้งแต่วันที่').fill('2026-11-05');
-  await page.getByLabel('ถึงวันที่').fill('2026-11-01');
+  await pickThaiDate(page, 'ตั้งแต่วันที่', '2026-11-05');
+  await pickThaiDate(page, 'ถึงวันที่', '2026-11-01');
   await expect(page.getByText('ตัวกรองไม่ถูกต้อง')).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
 });

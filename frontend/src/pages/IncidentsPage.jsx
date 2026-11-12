@@ -4,8 +4,11 @@ import { apiFetch } from '../api.js';
 import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime } from '../lib/format.js';
 import { roomLabel } from '../lib/rooms.js';
+import { bkkYmd, dayEndMs, dayStartMs } from '../lib/thaiDate.js';
 import { STATE_LABEL, TYPE_TITLE, flapCount, incidentValueText, isAcIncident, lastReopenedAt, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
+import Field from '../components/Field.jsx';
+import ThaiDatePicker from '../components/ThaiDatePicker.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import LoadingState from '../components/LoadingState.jsx';
@@ -85,6 +88,12 @@ export default function IncidentsPage() {
   const roomId = /^\d+$/.test(params.get('roomId') ?? '') ? params.get('roomId') : '';
   // only opened-from filter: the dashboard's 7-day card links with from=<ms>
   const from = /^\d{1,15}$/.test(params.get('from') ?? '') ? params.get('from') : '';
+  const to = /^\d{1,15}$/.test(params.get('to') ?? '') ? params.get('to') : '';
+  // the pickers show Asia/Bangkok calendar days; a from= that is not a day start (dashboard link) keeps its own "ตั้งแต่ เวลา" line
+  const fromDay = from ? bkkYmd(Number(from)) : '';
+  const toDay = to ? bkkYmd(Number(to)) : '';
+  const fromIsDayStart = from !== '' && dayStartMs(fromDay) === Number(from);
+  const dateError = from && to && Number(to) < Number(from) ? 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น' : null;
   const [incidents, setIncidents] = useState(null);
   const [closed, setClosed] = useState([]); // only loaded while the view is "ยังไม่ปิด"
   const [showClosed, setShowClosed] = useState(false);
@@ -116,6 +125,13 @@ export default function IncidentsPage() {
     setParams(next, { replace: true });
   };
 
+  const setDateFilter = (key, edge) => (ymd) => {
+    const next = new URLSearchParams(params);
+    if (ymd) next.set(key, String(edge(ymd)));
+    else next.delete(key);
+    setParams(next, { replace: true });
+  };
+
   const load = useCallback(() => {
     const query = (st) => {
       const q = new URLSearchParams({ limit: String(LIMIT) });
@@ -123,6 +139,7 @@ export default function IncidentsPage() {
       if (type) q.set('type', type);
       if (roomId) q.set('roomId', roomId);
       if (from) q.set('from', from);
+      if (to && !dateError) q.set('to', to);
       return `/api/incidents?${q}`;
     };
     const main = apiFetch(query(state === 'all' ? '' : state)).then((d) => d.incidents ?? []);
@@ -134,7 +151,7 @@ export default function IncidentsPage() {
         setError(null);
       })
       .catch(() => setError('โหลดรายการเหตุการณ์ไม่สำเร็จ'));
-  }, [state, grouped, type, roomId, from]);
+  }, [state, grouped, type, roomId, from, to, dateError]);
 
   useEffect(() => {
     setError(null);
@@ -146,7 +163,7 @@ export default function IncidentsPage() {
 
   // what to try when the list is empty: the filter that is hiding things, else the closed ones, else "nothing happened yet"
   const emptyHint = (state !== DEFAULT_STATE && params.has('state')) || type ? 'ลองเปลี่ยนตัวกรองเป็น “ทั้งหมด”'
-    : from ? 'ลองล้างตัวกรองช่วงเวลา'
+    : from || to ? 'ลองล้างตัวกรองช่วงเวลา'
       : roomId ? 'ลองล้างตัวกรองศูนย์'
         : closed.length > 0 ? 'ทุกเรื่องปิดแล้ว ดูย้อนหลังได้ที่ “ปิดแล้ว” ด้านล่าง'
           : 'เมื่อระบบตรวจพบความผิดปกติ เหตุการณ์จะแสดงที่นี่';
@@ -175,6 +192,12 @@ export default function IncidentsPage() {
             ))}
           </select>
         </label>
+        <Field label="ตั้งแต่วันที่">
+          <ThaiDatePicker value={fromDay} onChange={setDateFilter('from', dayStartMs)} clearable />
+        </Field>
+        <Field label="ถึงวันที่" error={dateError}>
+          <ThaiDatePicker value={toDay} onChange={setDateFilter('to', dayEndMs)} clearable />
+        </Field>
       </div>
       {roomId && (
         <p className="text-sm text-slate-600">
@@ -184,7 +207,7 @@ export default function IncidentsPage() {
           </button>
         </p>
       )}
-      {from && (
+      {from && !fromIsDayStart && (
         <p className="text-sm text-slate-600">
           แสดงเฉพาะเหตุการณ์ตั้งแต่ {formatDateTime(Number(from))}{' '}
           <button type="button" className="text-sky-700 underline" onClick={clearParam('from')}>
