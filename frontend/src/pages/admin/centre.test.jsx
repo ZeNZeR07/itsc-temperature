@@ -567,3 +567,19 @@ test('g4b mobile cards (centre page): cells without data are cell-empty, cells w
   for (const l of ['ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ']) expect(cell(3, l)).toHaveClass('cell-empty'); // switched off
   for (const l of ['ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ']) expect(cell(4, l)).toHaveClass('cell-empty'); // never reported
 });
+
+test('g4b centre sensors: no สอบเทียบ column unless one of the centre sensors is calibrated', async () => {
+  renderAt('/admin/rooms/1');
+  const sec = await section('เซนเซอร์ของศูนย์');
+  await within(sec).findByTestId('sensor-row-2');
+  expect(within(sec).queryByRole('columnheader', { name: 'สอบเทียบ' })).not.toBeInTheDocument();
+});
+
+test('g4b centre sensors: a calibrated sensor brings the column back with its offset', async () => {
+  overrides['GET /api/sensors?roomId=1'] = res(200, { sensors: [{ ...MINE[0], offset_c: -0.3, calibrated_at: 1_700_000_000_000 }, MINE[2]] });
+  renderAt('/admin/rooms/1');
+  const sec = await section('เซนเซอร์ของศูนย์');
+  const row = await within(sec).findByTestId('sensor-row-2');
+  expect(within(sec).getByRole('columnheader', { name: 'สอบเทียบ' })).toBeInTheDocument();
+  expect(within(row).getByText('offset -0.30 °C')).toBeInTheDocument();
+});

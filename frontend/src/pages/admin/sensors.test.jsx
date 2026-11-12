@@ -359,3 +359,31 @@ test('g4b mobile cards: a switched-off sensor shows no value cells', async () =>
   const row = (await screen.findByText('ปิดไว้')).closest('tr');
   for (const l of ['ค่าล่าสุด', 'แบตเตอรี่', 'สัญญาณ']) expect(cell(row, l)).toHaveClass('cell-empty');
 });
+
+test('g4b list: the สอบเทียบ column is not rendered when no listed sensor is calibrated', async () => {
+  overrides['GET /api/sensors'] = res(200, { sensors: [S3, SPARE, S8] });
+  renderAt('/admin/sensors');
+  await screen.findByText('ห้องสมุด-1');
+  const table = screen.getByRole('table');
+  expect(within(table).queryByRole('columnheader', { name: 'สอบเทียบ' })).not.toBeInTheDocument();
+  expect(within(table).queryByTestId('calibration-cell')).not.toBeInTheDocument();
+  expect(within(table).getAllByRole('columnheader')).toHaveLength(8); // ชื่อ MAC ศูนย์ สถานะ ค่าล่าสุด แบตเตอรี่ สัญญาณ + actions
+});
+
+test('g4b list: with one calibrated sensor the column shows, uncalibrated rows "-", calibrated rows keep offset', async () => {
+  overrides['GET /api/sensors'] = res(200, { sensors: [S2, S3] });
+  renderAt('/admin/sensors');
+  await screen.findByText('โต๊ะกลาง');
+  expect(within(screen.getByRole('table')).getByRole('columnheader', { name: 'สอบเทียบ' })).toBeInTheDocument();
+  const cells = screen.getAllByTestId('calibration-cell').map((c) => c.textContent);
+  expect(cells).toEqual(['offset -0.30 °C', '-']);
+});
+
+test('g4b list: the column follows the centre filter (only listed sensors count)', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors');
+  await screen.findByText('โต๊ะกลาง');
+  expect(screen.getByRole('columnheader', { name: 'สอบเทียบ' })).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('กรองตามศูนย์'), '2'); // only ห้องสมุด-1, not calibrated
+  expect(screen.queryByRole('columnheader', { name: 'สอบเทียบ' })).not.toBeInTheDocument();
+});

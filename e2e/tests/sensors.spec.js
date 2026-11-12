@@ -17,7 +17,7 @@ test('admin adds a sensor by name + MAC + centre, skips calibration, then finds 
   const row = page.getByRole('row').filter({ hasText: 'E2E หน้าต่าง' });
   await expect(row).toContainText('a4:c1:38:e2:e2:01');
   await expect(row).not.toContainText('ยังไม่สอบเทียบ'); // an uncalibrated row shows just "-"
-  await expect(row.locator('td[data-label="สอบเทียบ"]')).toHaveText('-');
+  await expect(page.getByRole('columnheader', { name: 'สอบเทียบ' })).toHaveCount(0); // nothing calibrated in the list: no column of dashes
 
   await row.getByRole('link', { name: 'E2E หน้าต่าง', exact: true }).click();
   await page.getByRole('tab', { name: 'ข้อมูลดิบ' }).click();

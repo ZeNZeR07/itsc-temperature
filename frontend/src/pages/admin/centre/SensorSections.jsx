@@ -16,7 +16,7 @@ import { toast } from '../../../components/Toast.jsx';
 import { useCanEdit } from '../../../auth/useCanEdit.js';
 import { SensorSwitchButton } from '../SensorLifecycle.jsx';
 import SensorRowActions from '../SensorRowActions.jsx';
-import { SensorStatus, calibrationText } from '../SensorsPage.jsx';
+import { SensorStatus, calibrationText, hasCalibratedSensor } from '../SensorsPage.jsx';
 import SensorMetricCells from '../SensorMetricCells.jsx';
 import WipeHistoryOption, { useSensorHistory } from '../../../components/WipeHistoryOption.jsx';
 import { sortSensors } from '../../../lib/sensorOrder.js';
@@ -94,6 +94,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
   }
 
   if (sensors === null) return <LoadingState />;
+  const showCalibration = hasCalibratedSensor(sensors);
   return (
     <div className="space-y-2">
       {error && <Notice tone="error">{error}</Notice>}
@@ -105,7 +106,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
         <table className="data-table table-stack sensor-cards">
           <thead>
             <tr>
-              <th>ชื่อ</th><th>MAC</th><th>สถานะ</th><th>ค่าล่าสุด</th><th>แบตเตอรี่</th><th>สัญญาณ</th><th className="hide-mobile">สอบเทียบ</th><th><span className="sr-only">การจัดการ</span></th>
+              <th>ชื่อ</th><th>MAC</th><th>สถานะ</th><th>ค่าล่าสุด</th><th>แบตเตอรี่</th><th>สัญญาณ</th>{showCalibration && <th className="hide-mobile">สอบเทียบ</th>}<th><span className="sr-only">การจัดการ</span></th>
             </tr>
           </thead>
           <tbody>
@@ -123,7 +124,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                   <td data-label="MAC" className="font-mono text-xs sm:text-sm whitespace-nowrap">{formatMac(s.mac)}</td>
                   <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
                   <SensorMetricCells sensor={s} latest={l} />
-                  <td data-label="สอบเทียบ" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>
+                  {showCalibration && <td data-label="สอบเทียบ" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>}
                   <td data-label="" className="sm:text-right">
                     <SensorRowActions sensor={s} canEdit={canEdit} onMoveOut={() => moveOut(s)} onChanged={onChanged} />
                   </td>

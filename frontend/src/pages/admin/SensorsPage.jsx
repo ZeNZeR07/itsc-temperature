@@ -154,6 +154,9 @@ export function SensorStatus({ sensor, latest }) {
   return latest?.online ? <StatusBadge tone="ok">ออนไลน์</StatusBadge> : <StatusBadge tone="offline">ออฟไลน์</StatusBadge>;
 }
 
+// The สอบเทียบ column exists only when at least one listed sensor is calibrated (a column of "-" is noise).
+export const hasCalibratedSensor = (sensors) => sensors.some((s) => s.calibrated_at != null);
+
 export function calibrationText(s) {
   // only a calibrated sensor says anything; "ยังไม่สอบเทียบ" on every row was noise
   return s.calibrated_at != null ? `offset ${Number(s.offset_c ?? 0).toFixed(2)} °C` : <span className="text-slate-400">-</span>;
@@ -189,6 +192,8 @@ export default function SensorsPage() {
     if (roomFilter === 'none') return s.room_id == null;
     return String(s.room_id) === roomFilter;
   });
+
+  const showCalibration = hasCalibratedSensor(listed);
 
   function addDiscovered(s) {
     setPrefill((p) => ({ mac: formatMac(s.mac), name: s.name ?? '', n: (p?.n ?? 0) + 1 }));
@@ -241,7 +246,7 @@ export default function SensorsPage() {
               <div className="overflow-x-auto"><table className="data-table table-stack sensor-cards">
                 <thead>
                   <tr>
-                    <th>ชื่อ</th><th>MAC</th><th>ศูนย์</th><th>สถานะ</th><th>ค่าล่าสุด</th><th>แบตเตอรี่</th><th>สัญญาณ</th><th className="hide-mobile">สอบเทียบ</th><th><span className="sr-only">การจัดการ</span></th>
+                    <th>ชื่อ</th><th>MAC</th><th>ศูนย์</th><th>สถานะ</th><th>ค่าล่าสุด</th><th>แบตเตอรี่</th><th>สัญญาณ</th>{showCalibration && <th className="hide-mobile">สอบเทียบ</th>}<th><span className="sr-only">การจัดการ</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -255,7 +260,7 @@ export default function SensorsPage() {
                         <td data-label="ศูนย์"><span className="block max-w-[11rem] truncate" title={centre}>{centre}</span></td>
                         <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
                         <SensorMetricCells sensor={s} latest={l} />
-                        <td data-label="สอบเทียบ" data-testid="calibration-cell" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>
+                        {showCalibration && <td data-label="สอบเทียบ" data-testid="calibration-cell" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>}
                         <td data-label="" className="sm:text-right"><SensorRowActions sensor={s} canEdit={canEdit} onChanged={load} /></td>
                       </tr>
                     );
