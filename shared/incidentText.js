@@ -28,7 +28,9 @@ export const ACTION_LABEL = {
   note: 'หมายเหตุ',
 };
 
-export const typeTitle = (t) => TYPE_TITLE[t] ?? t;
+// A sensor that never sent anything is not "stopped sending": its incident has its own title (pass the incident's `detail`).
+export const NEVER_REPORTED_TITLE = 'เซนเซอร์ยังไม่เคยส่งข้อมูล';
+export const typeTitle = (t, detail) => (t === 'sensor_offline' && detail?.neverReported === true ? NEVER_REPORTED_TITLE : TYPE_TITLE[t] ?? t);
 export const stateLabel = (s) => STATE_LABEL[s] ?? s;
 export const actionLabel = (a) => ACTION_LABEL[a] ?? a;
 

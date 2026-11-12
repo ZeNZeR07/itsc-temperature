@@ -39,3 +39,11 @@ test('g4 offlineForText: a sensor that never reported has its own wording', () =
   expect(offlineForText(240, { never: true, ended: true })).toBe('ยังไม่เคยส่งข้อมูลนาน 4 นาที');
   expect(offlineForText(null, { never: true })).toBeNull();
 });
+
+test('g4b: a never-reported sensor incident has its own title (one helper for web + Telegram)', () => {
+  expect(typeTitle('sensor_offline', { neverReported: true })).toBe('เซนเซอร์ยังไม่เคยส่งข้อมูล');
+  expect(typeTitle('sensor_offline', { neverReported: false })).toBe('เซนเซอร์หยุดส่งข้อมูล');
+  expect(typeTitle('sensor_offline', {})).toBe('เซนเซอร์หยุดส่งข้อมูล');
+  expect(typeTitle('sensor_offline')).toBe('เซนเซอร์หยุดส่งข้อมูล');
+  expect(typeTitle('gateway_offline', { neverReported: true })).toBe('Gateway ออฟไลน์'); // only sensors can be "never reported"
+});

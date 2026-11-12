@@ -807,3 +807,29 @@ test('g4 list: a closed never-reported incident reads "ยังไม่เค�
   const table = await screen.findByRole('table');
   expect(await within(table).findByText(/ยังไม่เคยส่งข้อมูลนาน 1 ชม. 10 นาที/)).toBeInTheDocument();
 });
+
+const neverIncident = (over = {}) => gwIncident({ type: 'sensor_offline', target_kind: 'sensor', target: { name: 'โต๊ะใหม่', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 65 * 60000, neverReported: true }, ...over });
+
+test('g4b detail: a never-reported sensor incident is titled "เซนเซอร์ยังไม่เคยส่งข้อมูล" and has no empty chart card', async () => {
+  incident = neverIncident();
+  renderDetail();
+  expect(await screen.findByRole('heading', { level: 1, name: 'เซนเซอร์ยังไม่เคยส่งข้อมูล' })).toBeInTheDocument();
+  expect(screen.queryByText('เซนเซอร์หยุดส่งข้อมูล')).not.toBeInTheDocument();
+  expect(screen.queryByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).not.toBeInTheDocument();
+  expect(screen.queryByText('ไม่มีข้อมูลอุณหภูมิในช่วงนี้')).not.toBeInTheDocument();
+  expect(calls.some((c) => c.url.startsWith('/api/readings/history'))).toBe(false); // nothing to chart: no request either
+});
+
+test('g4b detail: a sensor that has reported keeps the old title and its chart', async () => {
+  incident = neverIncident({ detail: { offlineSince: Date.now() - 65 * 60000 } });
+  renderDetail();
+  expect(await screen.findByRole('heading', { level: 1, name: 'เซนเซอร์หยุดส่งข้อมูล' })).toBeInTheDocument();
+  expect(screen.getByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).toBeInTheDocument();
+});
+
+test('g4b list: the row of a never-reported sensor incident has the never-reported title', async () => {
+  listBody = { incidents: [neverIncident(), { ...base, id: 4 }] };
+  render(<MemoryRouter initialEntries={['/incidents?state=all']}><IncidentsPage /></MemoryRouter>);
+  const table = await screen.findByRole('table');
+  expect(await within(table).findByRole('link', { name: 'เซนเซอร์ยังไม่เคยส่งข้อมูล' })).toBeInTheDocument();
+});

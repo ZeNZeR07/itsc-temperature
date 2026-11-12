@@ -28,7 +28,7 @@ function IncidentTable({ rows }) {
         {rows.map((i) => (
           <tr key={i.id} className={i.state === 'open' ? 'bg-red-50/50' : undefined}>
             <td data-cell="type">
-              <Link className="font-medium text-sky-700 underline" to={`/incidents/${i.id}`}>{typeTitle(i.type)}</Link>
+              <Link className="font-medium text-sky-700 underline" to={`/incidents/${i.id}`}>{typeTitle(i.type, i.detail)}</Link>
             </td>
             <td data-cell="target"><TargetLink incident={i} /></td>
             {/* a gateway belongs to no centre: no empty "ศูนย์ -" on the phone card */}

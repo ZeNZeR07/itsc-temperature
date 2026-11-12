@@ -263,7 +263,7 @@ export default function IncidentDetailPage() {
   return (
     <div className="space-y-4">
       {back}
-      <PageHeader title={typeTitle(incident.type)} description={`เหตุการณ์ #${incident.id} · เปิดเมื่อ ${formatAgo(incident.opened_at)}`} />
+      <PageHeader title={typeTitle(incident.type, incident.detail)} description={`เหตุการณ์ #${incident.id} · เปิดเมื่อ ${formatAgo(incident.opened_at)}`} />
       {error && <Notice tone="error">{error}</Notice>}
 
       <section
@@ -349,10 +349,13 @@ export default function IncidentDetailPage() {
         </section>
       )}
 
+      {/* a sensor that never reported has nothing to chart: no empty chart card */}
+      {incident.detail?.neverReported !== true && (
       <section className="bg-white rounded-xl shadow p-4">
         <h2 className="font-medium mb-2">{hasAcGraph(incident) ? 'กราฟอุณหภูมิแอร์ (ค่าประมาณ) ตั้งแต่ 2 ชั่วโมงก่อนเปิดเหตุการณ์' : 'กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์'}</h2>
         <AroundChart incident={incident} />
       </section>
+      )}
 
       {confirmDialog}
 

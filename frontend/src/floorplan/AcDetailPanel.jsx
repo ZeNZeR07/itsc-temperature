@@ -95,7 +95,7 @@ export default function AcDetailPanel({ ac, refreshKey = null, onClose }) {
               <ul className="space-y-0.5">
                 {data.incidents.latest.map((i) => (
                   <li key={i.id}>
-                    <Link to={`/incidents/${i.id}`} className="text-sky-700 underline">#{i.id} {typeTitle(i.type)}</Link>
+                    <Link to={`/incidents/${i.id}`} className="text-sky-700 underline">#{i.id} {typeTitle(i.type, i.detail)}</Link>
                     <span className="text-slate-600"> · {stateLabel(i.state)} · {formatDateTime(i.opened_at)}</span>
                   </li>
                 ))}

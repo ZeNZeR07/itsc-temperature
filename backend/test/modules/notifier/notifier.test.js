@@ -305,3 +305,12 @@ test('g4: a never-reported sensor incident says "ยังไม่เคยส�
   const reminder = formatIncidentMessage(inc, { name: 'โต๊ะใหม่' }, 'reminder', { baseUrl: 'https://x', now: OPENED + 600_000 });
   expect(reminder).toContain('ยังไม่เคยส่งข้อมูลมาแล้ว 1 ชม. 10 นาที');
 });
+
+test('g4b: the Telegram title of a never-reported sensor incident says "เซนเซอร์ยังไม่เคยส่งข้อมูล"', () => {
+  const inc = { id: 31, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 4000, opened_at: OPENED, detail: { offlineSince: OPENED - 3_600_000, neverReported: true } };
+  const first = (kind) => formatIncidentMessage(inc, { name: 'โต๊ะใหม่', roomName: 'R' }, kind, { baseUrl: 'https://x', now: OPENED }).split('\n')[0];
+  expect(first('opened')).toBe('🔴 เซนเซอร์ยังไม่เคยส่งข้อมูล');
+  expect(first('technician_requested')).toContain('แจ้งช่าง: เซนเซอร์ยังไม่เคยส่งข้อมูล');
+  expect(first('recovered')).toContain('กลับสู่ปกติ: เซนเซอร์ยังไม่เคยส่งข้อมูล');
+  expect(formatIncidentMessage({ ...inc, detail: { offlineSince: OPENED } }, { name: 'x' }, 'opened', { baseUrl: 'https://x', now: OPENED })).toContain('เซนเซอร์หยุดส่งข้อมูล');
+});
