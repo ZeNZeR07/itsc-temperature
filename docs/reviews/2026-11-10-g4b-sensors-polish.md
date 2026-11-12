@@ -33,3 +33,12 @@ Checks: lint ✔ · test ✔ (663 + 889 + 25) · build ✔ · E2E 96/96 ✔
 - ภาพหน้าจอ: `G:\ITSC\_runs\shots\g4b-sensors-polish\fix\` (สคริปต์ `e2e/shots/g4b-sensors-polish.spec.js` เพิ่มหน้า sensor detail และ incident ที่ปิดแล้วพร้อมกราฟ)
 
 Checks: lint ✔ · test ✔ (665 + 893 + 25) · build ✔ · E2E 96/96 ✔
+
+## ตรวจซ้ำ (Opus)
+- ต้องแก้ 1–3 แก้จริง: กราฟซ่อนเฉพาะ never-reported ที่ไม่มีจุดข้อมูล (ปิดแล้วมีข้อมูล → กราฟกลับมา), PDF ใช้ `typeTitle(type, detail)`, Telegram recovered = "เซนเซอร์เริ่มส่งข้อมูลแล้ว" — โค้ด + เทสตรวจแล้ว
+- UI 1–3 แก้จริง: ป้าย "ระยะเวลา", หน้ารายละเอียดเซนเซอร์ไม่มีแถว "-" และแสดง "ยังไม่สอบเทียบ", ป้ายสถานะอยู่บรรทัดชื่อ (การ์ด never-reported 4 บรรทัด)
+- Opus แก้เพิ่ม (`fix(g4b-sensors-polish): final`): การ์ดมือถือแสดงแบตเป็น "88%" เปล่า ๆ ข้างอุณหภูมิ อ่านเหมือนความชื้น → ใส่ "แบต 88%" (ตรงกับการ์ดหน้าภาพรวม) + เทส E2E
+- ภาพหน้าจอ `G:\ITSC\_runs\shots\g4b-sensors-polish\recheck\` และ `recheck-after\` (admin/staff/viewer, 1280x800 + 390x844): ⋯ บนการ์ดแรก/สุดท้ายชิดขวาของปุ่ม อยู่ในจอ, ไม่มี scroll แนวนอน, คอลัมน์สอบเทียบมีเฉพาะเมื่อมีตัวที่สอบเทียบ, incident never-reported ไม่มีการ์ดกราฟว่าง
+- หมายเหตุ (ไม่ใช่ของงานนี้): `incidents.test.jsx` ถูก normalize CRLF→LF ตาม .gitattributes; การ์ดแอร์บนมือถือของ staff ยาว (6 แถว/ตัว)
+- Checks: lint ✔ · test ✔ (665 + 893 + 25) · build ✔ · E2E 96/96 ✔
+FINAL: OK
