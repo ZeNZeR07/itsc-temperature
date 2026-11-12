@@ -32,6 +32,10 @@ test.describe('mobile 390x844', () => {
     // latest value + battery + signal share one line (same vertical position, or at most two lines on a narrow phone)
     const tops = await live.locator('td.metric').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     expect(new Set(tops).size).toBeLessThanOrEqual(2);
+    // a bare "88%" next to the temperature reads as humidity: the battery keeps a short label on the phone card
+    const before = (l) => live.locator(`td[data-label="${l}"]`).evaluate((e) => getComputedStyle(e, '::before').content);
+    expect(await before('แบตเตอรี่')).toBe('"แบต"');
+    expect(await before('ค่าล่าสุด')).toBe('none');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 

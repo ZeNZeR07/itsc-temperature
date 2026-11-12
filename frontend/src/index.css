@@ -69,13 +69,18 @@ body {
   .table-stack .cell-empty {
     display: none;
   }
-  /* the value cells that are present (latest value, battery, signal) share one line; the values explain themselves
-     ("24.0 °C เมื่อสักครู่", "88%", "● ดี (-66 dBm)") so their labels are left out of the phone card */
+  /* the value cells that are present (latest value, battery, signal) share one line; the temperature and the signal explain
+     themselves ("24.0 °C เมื่อสักครู่", "● ดี (-66 dBm)") so their labels are left out of the phone card — the battery keeps a
+     short "แบต" (a bare "88%" next to a temperature reads as humidity) */
   .table-stack.sensor-cards td.metric {
     @apply w-auto justify-start gap-1 py-0.5;
   }
   .table-stack.sensor-cards td.metric::before {
     content: none;
+  }
+  .table-stack.sensor-cards td.metric[data-label='แบตเตอรี่']::before {
+    content: 'แบต';
+    @apply font-normal;
   }
   /* the status badge sits on the title line, right-aligned (a never-reported card is name+status / MAC / centre / actions) */
   .table-stack.sensor-cards td:first-child {
