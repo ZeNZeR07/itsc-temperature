@@ -115,6 +115,37 @@ test('g4b screenshots', async ({ browser }) => {
           await ctx.close();
         }
       }
+      // B2) the never-reported sensor's own detail page (no "-" rows, offset "ยังไม่สอบเทียบ")
+      for (const role of ['admin', 'staff']) {
+        for (const [sz, viewport] of Object.entries(SIZES)) {
+          const { ctx, page, go } = await pageFor(role, viewport);
+          await go(`/admin/sensors/${late.id}`);
+          await full(page, `${role}-${sz}-sensor-detail-never`);
+          await go(`/admin/sensors/${talking[0].id}`);
+          await full(page, `${role}-${sz}-sensor-detail-reporting`);
+          await ctx.close();
+        }
+      }
+      // B3) the sensor starts reporting: the incident auto-closes, its 2-hour window now holds readings -> the chart card is back
+      {
+        const keep = setInterval(() => { send(mac(7)).catch(() => {}); }, 1000);
+        let closed = null;
+        for (let i = 0; i < 90 && !closed; i += 1) {
+          const d = (await (await api.get(`/api/incidents/${inc.id}`)).json()).incident;
+          if (d && d.closed_at) closed = d; else await wait(1000);
+        }
+        clearInterval(keep);
+        expect(closed, 'never-reported incident closed after the first reading').not.toBeNull();
+        for (const role of ['admin', 'staff']) {
+          for (const [sz, viewport] of Object.entries(SIZES)) {
+            const { ctx, page, go } = await pageFor(role, viewport);
+            await go(`/incidents/${inc.id}`);
+            await expect(page.getByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).toBeVisible();
+            await full(page, `${role}-${sz}-incident-never-closed-with-chart`);
+            await ctx.close();
+          }
+        }
+      }
       // a normal (has reported) sensor incident keeps the chart card: use the dashboard/floorplan only for the status badges
       for (const role of ['admin', 'staff']) {
         for (const [sz, viewport] of Object.entries(SIZES)) {

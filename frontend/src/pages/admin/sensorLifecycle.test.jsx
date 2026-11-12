@@ -146,6 +146,21 @@ test('detail page shows the offset label in Thai', async () => {
   expect(await screen.findByText('ค่าชดเชย (offset)')).toBeInTheDocument();
 });
 
+test.each(['admin', 'staff'])('g4b-fix detail (%s): no battery/signal rows without values; offset reads "ยังไม่สอบเทียบ" until calibrated, then the figure', async (r) => {
+  role = r;
+  const { unmount } = renderAt('/admin/sensors/2');
+  await screen.findByText('ค่าชดเชย (offset)');
+  expect(screen.queryByText('แบตเตอรี่')).not.toBeInTheDocument();
+  expect(screen.queryByText('สัญญาณ')).not.toBeInTheDocument();
+  expect(screen.getByText('ยังไม่สอบเทียบ')).toBeInTheDocument();
+  expect(screen.queryByText('0.00 °C')).not.toBeInTheDocument();
+  unmount();
+  sensors = [{ ...ACTIVE, offset_c: -0.3, calibrated_at: Date.now() }];
+  renderAt('/admin/sensors/2');
+  expect(await screen.findByText('-0.30 °C')).toBeInTheDocument();
+  expect(screen.queryByText('ยังไม่สอบเทียบ')).not.toBeInTheDocument();
+});
+
 test('delete: only on the detail page, in the danger zone; the confirm button stays disabled until the exact name is typed', async () => {
   const user = userEvent.setup();
   renderAt('/admin/sensors/2');

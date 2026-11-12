@@ -38,6 +38,21 @@ function headerDescription(sensor, rooms) {
   return label ? `ป้ายจาก gateway ${label} · ${centre}` : centre;
 }
 
+// Battery / signal rows only when there is a value (a never-reported or disabled sensor has none: no rows of "-", same as the lists);
+// the offset says "ยังไม่สอบเทียบ" until the sensor is calibrated ("0.00 °C" would read as calibrated with a zero offset).
+function HealthFacts({ sensor, latest }) {
+  const live = sensor.state !== 'disabled';
+  const battery = live ? latest?.battery : null;
+  const rssi = live ? latest?.rssi : null;
+  return (
+    <>
+      {battery != null && <div><dt className="text-slate-500">แบตเตอรี่</dt><dd><BatteryLabel value={battery} /></dd></div>}
+      {rssi != null && <div><dt className="text-slate-500">สัญญาณ</dt><dd><SignalLabel rssi={rssi} /></dd></div>}
+      <div><dt className="text-slate-500">ค่าชดเชย (offset)</dt><dd>{sensor.calibrated_at != null ? `${n2(sensor.offset_c ?? 0)} °C` : <span className="text-slate-500">ยังไม่สอบเทียบ</span>}</dd></div>
+    </>
+  );
+}
+
 // Staff view: the same facts as plain text, nothing to edit.
 function InfoReadOnly({ sensor, rooms, latest }) {
   return (
@@ -47,9 +62,7 @@ function InfoReadOnly({ sensor, rooms, latest }) {
         <div><dt className="text-slate-500">MAC</dt><dd className="font-mono">{formatMac(sensor.mac)}</dd></div>
         <div><dt className="text-slate-500">ศูนย์</dt><dd>{rooms.find((r) => r.id === sensor.room_id)?.name ?? 'ยังไม่ระบุศูนย์'}</dd></div>
         <div><dt className="text-slate-500">สถานะ</dt><dd><SensorStatus sensor={sensor} latest={latest} /></dd></div>
-        <div><dt className="text-slate-500">แบตเตอรี่</dt><dd><BatteryLabel value={sensor.state === 'disabled' ? null : latest?.battery} /></dd></div>
-        <div><dt className="text-slate-500">สัญญาณ</dt><dd><SignalLabel rssi={sensor.state === 'disabled' ? null : latest?.rssi} /></dd></div>
-        <div><dt className="text-slate-500">ค่าชดเชย (offset)</dt><dd>{`${n2(sensor.offset_c ?? 0)} °C`}</dd></div>
+        <HealthFacts sensor={sensor} latest={latest} />
         <div><dt className="text-slate-500">ตำแหน่งบนผัง</dt><dd>{sensor.x_m != null ? `x ${n2(sensor.x_m)} · y ${n2(sensor.y_m)} m` : 'ยังไม่วาง'}</dd></div>
       </dl>
       <p className="text-xs text-slate-500">ดูได้อย่างเดียว — การแก้ไขทำได้เฉพาะผู้ดูแลระบบ</p>
@@ -134,9 +147,7 @@ function InfoTab({ sensor, rooms, latest, onSaved, onChanged, onDeleted }) {
       <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
         <div><dt className="text-slate-500">MAC</dt><dd className="font-mono">{formatMac(sensor.mac)}</dd></div>
         <div><dt className="text-slate-500">สถานะ</dt><dd><SensorStatus sensor={sensor} latest={latest} /></dd></div>
-        <div><dt className="text-slate-500">แบตเตอรี่</dt><dd><BatteryLabel value={sensor.state === 'disabled' ? null : latest?.battery} /></dd></div>
-        <div><dt className="text-slate-500">สัญญาณ</dt><dd><SignalLabel rssi={sensor.state === 'disabled' ? null : latest?.rssi} /></dd></div>
-        <div><dt className="text-slate-500">ค่าชดเชย (offset)</dt><dd>{`${n2(sensor.offset_c ?? 0)} °C`}</dd></div>
+        <HealthFacts sensor={sensor} latest={latest} />
         <div><dt className="text-slate-500">ตำแหน่งบนผัง</dt><dd>{sensor.x_m != null ? `x ${n2(sensor.x_m)} · y ${n2(sensor.y_m)} m` : 'ยังไม่วาง'}</dd></div>
       </dl>
       <div className="grid gap-3 sm:grid-cols-2">

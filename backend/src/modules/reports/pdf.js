@@ -67,7 +67,7 @@ export async function buildSummaryPdf({ room, from, to, tempMin, tempMax, perSen
 
       { text: 'เหตุการณ์ในช่วงนี้', fontSize: 13, bold: true },
       table(['#', 'ประเภท', 'เป้าหมาย', 'สถานะ', 'เกิดเมื่อ', 'ปิดเมื่อ'],
-        incidents.map((i) => [String(i.id), typeTitle(i.type), i.target ?? '-', stateLabel(i.state),
+        incidents.map((i) => [String(i.id), typeTitle(i.type, i.detail), i.target ?? '-', stateLabel(i.state),
           thDateTime(i.opened_at, timezone), i.closed_at ? thDateTime(i.closed_at, timezone) : '-']),
         ['auto', 'auto', '*', 'auto', 'auto', 'auto']),
     ],

@@ -78,3 +78,10 @@ test('incident table uses the Thai type and state labels, never raw codes', asyn
   expect(text).not.toContain('temp_out_of_range');
   expect(text).not.toContain('หายเอง');
 });
+
+test('g4b-fix: the incident table titles a never-reported sensor "ยังไม่เคยส่งข้อมูล", others keep "หยุดส่งข้อมูล"', async () => {
+  const mk = (id, detail) => ({ id, type: 'sensor_offline', target: 'เซนเซอร์ 1', state: 'open', opened_at: Date.UTC(2026, 9, 2), closed_at: null, detail });
+  const { text } = await extractText(await buildSummaryPdf({ ...input, incidents: [mk(8, { neverReported: true }), mk(9, { offlineSince: 1 })] }));
+  expect(text).toContain('เซนเซอร์ยังไม่เคยส่งข้อมูล');
+  expect(text).toContain('เซนเซอร์หยุดส่งข้อมูล');
+});

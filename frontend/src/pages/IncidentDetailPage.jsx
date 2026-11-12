@@ -141,13 +141,20 @@ function AroundChart({ incident }) {
       .catch(() => setPoints([]));
   }, [isSensor, incident.target_id, incident.opened_at]);
 
-  if (hasAcGraph(incident)) {
-    return <AcIncidentChart incident={incident} />;
-  }
-  if (!isSensor) return <p className="text-slate-500">ไม่มีกราฟสำหรับเป้าหมายประเภทนี้</p>;
-  if (points === null) return <LoadingState />;
-  if (points.length === 0) return <p className="text-slate-500">ไม่มีข้อมูลอุณหภูมิในช่วงนี้</p>;
-  return (
+  const title = hasAcGraph(incident) ? 'กราฟอุณหภูมิแอร์ (ค่าประมาณ) ตั้งแต่ 2 ชั่วโมงก่อนเปิดเหตุการณ์' : 'กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์';
+  const card = (body) => (
+    <section className="bg-white rounded-xl shadow p-4">
+      <h2 className="font-medium mb-2">{title}</h2>
+      {body}
+    </section>
+  );
+  if (hasAcGraph(incident)) return card(<AcIncidentChart incident={incident} />);
+  if (!isSensor) return card(<p className="text-slate-500">ไม่มีกราฟสำหรับเป้าหมายประเภทนี้</p>);
+  if (points === null) return card(<LoadingState />);
+  // a never-reported sensor with nothing in the window: no empty chart card (once it has reported, the window may hold data and the chart shows)
+  if (points.length === 0 && incident.detail?.neverReported === true) return null;
+  if (points.length === 0) return card(<p className="text-slate-500">ไม่มีข้อมูลอุณหภูมิในช่วงนี้</p>);
+  return card(
     <div style={{ width: '100%', height: 240 }}>
       <ResponsiveContainer>
         <LineChart data={points}>
@@ -161,7 +168,7 @@ function AroundChart({ incident }) {
           <Line dataKey="avg" name="อุณหภูมิ" stroke="#0284c7" dot={false} />
         </LineChart>
       </ResponsiveContainer>
-    </div>
+    </div>,
   );
 }
 
@@ -292,7 +299,7 @@ export default function IncidentDetailPage() {
         {incident.target_kind !== 'gateway' && <div><p className="text-slate-500">ศูนย์</p><p>{roomLabel(incident.target)}</p></div>}
         {isOfflineIncident(incident.type) ? (
           <div>
-            <p className="text-slate-500">{incident.detail?.neverReported === true ? 'ระยะเวลาที่ยังไม่เคยส่งข้อมูล' : 'ระยะเวลาที่ออฟไลน์'}</p>
+            <p className="text-slate-500">{incident.detail?.neverReported === true ? 'ระยะเวลา' : 'ระยะเวลาที่ออฟไลน์'}</p>
             <p className="font-medium" data-testid="offline-duration">{incidentValueText(incident)}</p>
           </div>
         ) : (
@@ -349,13 +356,7 @@ export default function IncidentDetailPage() {
         </section>
       )}
 
-      {/* a sensor that never reported has nothing to chart: no empty chart card */}
-      {incident.detail?.neverReported !== true && (
-      <section className="bg-white rounded-xl shadow p-4">
-        <h2 className="font-medium mb-2">{hasAcGraph(incident) ? 'กราฟอุณหภูมิแอร์ (ค่าประมาณ) ตั้งแต่ 2 ชั่วโมงก่อนเปิดเหตุการณ์' : 'กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์'}</h2>
-        <AroundChart incident={incident} />
-      </section>
-      )}
+      <AroundChart incident={incident} />
 
       {confirmDialog}
 

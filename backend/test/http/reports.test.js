@@ -85,6 +85,19 @@ test('summary.pdf: a few minutes of data in 30 days reads <1% coverage (ข้�
   expect(text).not.toMatch(/ครบ 0%/);
 });
 
+test('g4b-fix summary.pdf: an incident of a never-reported sensor is titled "ยังไม่เคยส่งข้อมูล" (detail is read from the DB)', async () => {
+  db.prepare('INSERT INTO incidents(type, target_kind, target_id, state, opened_at, detail) VALUES (?,?,?,?,?,?)')
+    .run('sensor_offline', 'sensor', s1, 'open', NOW - 2 * HOUR, JSON.stringify({ neverReported: true, offlineSince: NOW - 3 * HOUR }));
+  const r = await request(app).get(pdfUrl(1)).set('Cookie', staff).buffer(true).parse(binary);
+  expect(r.status).toBe(200);
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await getDocument({ data: new Uint8Array(r.body), useSystemFonts: false }).promise;
+  let text = '';
+  for (let i = 1; i <= doc.numPages; i++) text += (await (await doc.getPage(i)).getTextContent()).items.map((it) => it.str).join('') + ' ';
+  expect(text).toContain('เซนเซอร์ยังไม่เคยส่งข้อมูล');
+  expect(text).not.toContain('เซนเซอร์หยุดส่งข้อมูล');
+});
+
 test('sensorIds outside the requested room are skipped', async () => {
   const other = addSensor(db, { mac: 'zz', roomId: null, state: 'unassigned', x: null, y: null });
   addRaw(db, other, NOW - 500, 30);

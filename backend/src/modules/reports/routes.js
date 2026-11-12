@@ -31,6 +31,8 @@ const MAX_PDF_RANGE_MS = 92 * DAY;
 const pdfQuery = z.object({ roomId: z.coerce.number().int().positive(), from: ms, to: ms })
   .refine((q) => q.to > q.from, 'invalid_range')
   .refine((q) => q.to - q.from <= MAX_PDF_RANGE_MS, 'range_too_large');
+// incidents.detail is JSON text: the title helper needs it parsed (a never-reported sensor reads "ยังไม่เคยส่งข้อมูล", not "หยุดส่งข้อมูล")
+const parseDetail = (t) => { try { return t ? JSON.parse(t) : null; } catch { return null; } };
 const round1 = (v) => Math.round(v * 10) / 10;
 const round2 = (v) => Math.round(v * 100) / 100; // coverage keeps 2 decimals: 3 minutes of 7 days is 0.03%, not "0.0"
 
@@ -44,7 +46,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY day ORDER BY day`);
   // `@archived` = 1: the centre was deleted, so its (unassigned) sensors no longer point at it — match the centre
   // recorded in the incident detail when it opened.
-  const qInc = db.prepare(`SELECT i.id, i.type, i.state, i.opened_at, i.closed_at,
+  const qInc = db.prepare(`SELECT i.id, i.type, i.state, i.opened_at, i.closed_at, i.detail,
       COALESCE(CASE WHEN s.deleted_at IS NOT NULL THEN s.name || ' (ลบแล้ว)' ELSE s.name END, a.name) AS target
     FROM incidents i
     LEFT JOIN sensors s ON i.target_kind = 'sensor' AND s.id = i.target_id
@@ -83,7 +85,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
       for (const d of qDaily.all({ id: s.id, from, to: end })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: label, avg: round1(d.avg), min: d.min, max: d.max });
     }
     daily.sort((a, b) => a.date.localeCompare(b.date) || a.sensorId - b.sensorId);
-    const incidents = qInc.all({ from, to, room: roomId, archived: archived ? 1 : 0 });
+    const incidents = qInc.all({ from, to, room: roomId, archived: archived ? 1 : 0 }).map((i) => ({ ...i, detail: parseDetail(i.detail) }));
     const buf = await buildSummaryPdf({ room, from, to, tempMin, tempMax, coverageMinPct: settings.get('coverage_min_pct'), perSensor, daily, incidents, generatedBy: req.user.username ?? String(req.user.id), timezone, now: clock.now() });
     audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'reports.export', detail: { kind: 'summary.pdf', roomId, from, to, sensors: perSensor.length, incidents: incidents.length } });
     res.set('Content-Type', 'application/pdf');

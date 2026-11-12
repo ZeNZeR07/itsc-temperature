@@ -26,6 +26,7 @@ const calls = [];
 let incident;
 let listBody;
 let telegramOn;
+let historyPoints = []; // readings returned for the incident chart window
 const ACTIVE = ['open', 'technician_requested'];
 const CLOSED = ['auto_resolved', 'resolved'];
 
@@ -39,6 +40,7 @@ const base = {
 };
 
 beforeEach(() => {
+  historyPoints = [];
   clearToasts();
   calls.length = 0;
   authUser = { id: 2, role: 'staff' };
@@ -71,7 +73,7 @@ beforeEach(() => {
       return res(200, { incident });
     }
     if (url.endsWith('/notes')) return res(201, { ok: true });
-    if (url.startsWith('/api/readings/history')) return res(200, { bucket: 'raw', series: [] });
+    if (url.startsWith('/api/readings/history')) return res(200, { bucket: 'raw', series: [{ sensorId: 1, points: historyPoints }] });
     if (url === '/api/settings/public') return res(200, { temp_min: 18, temp_max: 26 });
     if (url === '/api/rooms/7') return res(200, { room: { id: 7, name: 'ศูนย์เก่า', archived_at: 1800000000000 } });
     if (url === '/api/rooms/1') return res(200, { room: { id: 1, name: 'ห้อง 1', archived_at: null } });
@@ -797,8 +799,8 @@ test('g4 detail page: a never-reported sensor incident says "ยังไม่�
   renderDetail();
   expect(await screen.findByTestId('offline-duration')).toHaveTextContent('ยังไม่เคยส่งข้อมูลมาแล้ว 1 ชม. 5 นาที');
   expect(screen.queryByText(/ออฟไลน์มาแล้ว/)).not.toBeInTheDocument();
-  expect(screen.getByText('ระยะเวลาที่ยังไม่เคยส่งข้อมูล')).toBeInTheDocument(); // the label does not say ออฟไลน์ above a never-reported text
-  expect(screen.queryByText('ระยะเวลาที่ออฟไลน์')).not.toBeInTheDocument();
+  expect(screen.getByText('ระยะเวลา')).toBeInTheDocument(); // short label: the value already says "ยังไม่เคยส่งข้อมูลมาแล้ว" (no 3x repetition, no wrap)
+  expect(screen.queryByText('ระยะเวลาที่ออฟไลน์')).not.toBeInTheDocument(); // and never "ออฟไลน์" above a never-reported text
 });
 
 test('g4 list: a closed never-reported incident reads "ยังไม่เคยส่งข้อมูลนาน …"', async () => {
@@ -817,7 +819,23 @@ test('g4b detail: a never-reported sensor incident is titled "เซนเซอ
   expect(screen.queryByText('เซนเซอร์หยุดส่งข้อมูล')).not.toBeInTheDocument();
   expect(screen.queryByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).not.toBeInTheDocument();
   expect(screen.queryByText('ไม่มีข้อมูลอุณหภูมิในช่วงนี้')).not.toBeInTheDocument();
-  expect(calls.some((c) => c.url.startsWith('/api/readings/history'))).toBe(false); // nothing to chart: no request either
+});
+
+test('g4b-fix detail: a closed never-reported incident whose window has readings (it started reporting) keeps its chart', async () => {
+  historyPoints = [{ ts: Date.now() - 1000, avg: 24.1 }];
+  incident = neverIncident({ state: 'auto_resolved', closed_at: Date.now() });
+  renderDetail();
+  expect(await screen.findByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'เซนเซอร์ยังไม่เคยส่งข้อมูล' })).toBeInTheDocument();
+});
+
+test('g4b-fix detail: an open never-reported incident with no readings in the window has no chart card at all', async () => {
+  historyPoints = [];
+  incident = neverIncident();
+  renderDetail();
+  await screen.findByRole('heading', { level: 1, name: 'เซนเซอร์ยังไม่เคยส่งข้อมูล' });
+  await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/readings/history'))).toBe(true));
+  await waitFor(() => expect(screen.queryByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).not.toBeInTheDocument());
 });
 
 test('g4b detail: a sensor that has reported keeps the old title and its chart', async () => {

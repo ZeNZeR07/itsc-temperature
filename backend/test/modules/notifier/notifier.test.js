@@ -311,6 +311,8 @@ test('g4b: the Telegram title of a never-reported sensor incident says "เซ�
   const first = (kind) => formatIncidentMessage(inc, { name: 'โต๊ะใหม่', roomName: 'R' }, kind, { baseUrl: 'https://x', now: OPENED }).split('\n')[0];
   expect(first('opened')).toBe('🔴 เซนเซอร์ยังไม่เคยส่งข้อมูล');
   expect(first('technician_requested')).toContain('แจ้งช่าง: เซนเซอร์ยังไม่เคยส่งข้อมูล');
-  expect(first('recovered')).toContain('กลับสู่ปกติ: เซนเซอร์ยังไม่เคยส่งข้อมูล');
+  expect(first('recovered')).toContain('เซนเซอร์เริ่มส่งข้อมูลแล้ว'); // it has just reported: not "กลับสู่ปกติ: ยังไม่เคยส่งข้อมูล"
+  expect(first('recovered')).not.toContain('ยังไม่เคยส่งข้อมูล');
+  expect(formatIncidentMessage({ ...inc, detail: { offlineSince: OPENED } }, { name: 'x' }, 'recovered', { baseUrl: 'https://x', now: OPENED }).split('\n')[0]).toContain('กลับสู่ปกติ: เซนเซอร์หยุดส่งข้อมูล'); // an ordinary outage keeps the old wording
   expect(formatIncidentMessage({ ...inc, detail: { offlineSince: OPENED } }, { name: 'x' }, 'opened', { baseUrl: 'https://x', now: OPENED })).toContain('เซนเซอร์หยุดส่งข้อมูล');
 });

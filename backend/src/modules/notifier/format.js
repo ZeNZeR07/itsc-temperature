@@ -74,7 +74,9 @@ export function formatFlapSummary(incident, target, { count, windowMin, online }
 // incident: row from incidents service (detail already parsed); target: { name, topic, roomName }.
 export function formatIncidentMessage(incident, target, kind, { baseUrl, timezone = 'Asia/Bangkok', now, note } = {}) {
   const base = incidentTitle(incident.type, incident.detail);
-  const title = kind === 'recovered' ? `กลับสู่ปกติ: ${base}` : kind === 'technician_requested' ? `แจ้งช่าง: ${base}` : base;
+  // "กลับสู่ปกติ: เซนเซอร์ยังไม่เคยส่งข้อมูล" would contradict itself: the sensor has just sent data
+  const neverRecovered = kind === 'recovered' && incident.type === 'sensor_offline' && incident.detail?.neverReported === true;
+  const title = neverRecovered ? 'เซนเซอร์เริ่มส่งข้อมูลแล้ว' : kind === 'recovered' ? `กลับสู่ปกติ: ${base}` : kind === 'technician_requested' ? `แจ้งช่าง: ${base}` : base;
   // reopened / reminder = the moment of this message; the incident's own opened_at belongs to the first drop
   const at = kind === 'recovered' ? (incident.closed_at ?? incident.opened_at)
     : kind === 'reminder' || kind === 'reopened' || kind === 'technician_requested' ? (now ?? incident.opened_at) : incident.opened_at;
