@@ -25,12 +25,29 @@ const COLUMNS = [
   { key: 'max', header: 'สูงสุด (°C)' },
 ];
 
-// Asia/Bangkok wall clock of an instant: date '2570-01-15' (Buddhist year) and time '14:59' ('14:59:59' for raw readings).
+const p2 = (n) => String(n).padStart(2, '0');
+// Asia/Bangkok wall clock of an instant: date '2027-01-15' and time '14:59' ('14:59:59' for raw readings).
+// The CSV date stays ISO in the Gregorian year on purpose: a spreadsheet reads it as a real date and shows it in the
+// user's own locale (พ.ศ. on a Thai machine). A Buddhist year in ISO shape would be read as C.E. 2570.
 function bangkokParts(ms, withSeconds) {
   const d = new Date(ms + 7 * 3600_000);
-  const p2 = (n) => String(n).padStart(2, '0');
   const time = `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}${withSeconds ? `:${p2(d.getUTCSeconds())}` : ''}`;
-  return { date: `${d.getUTCFullYear() + 543}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`, time };
+  return { date: `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`, time };
+}
+
+// Bangkok calendar date of an instant in พ.ศ., for file names: '2569-11-11'.
+function beDate(ms) {
+  const d = new Date(ms + 7 * 3600_000);
+  return `${d.getUTCFullYear() + 543}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`;
+}
+
+// Content-Disposition with an ASCII fallback (filename=) and the readable Thai name (filename*=UTF-8'').
+// `title` is the Thai prefix, `part` the centre name; characters Windows forbids in file names are dropped.
+function attachment({ asciiName, title, part, from, to, ext }) {
+  const clean = String(part ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const dates = `${beDate(from)}_${beDate(to)}`;
+  const thai = `${[title, clean].filter(Boolean).join('-')}-${dates}.${ext}`;
+  return `attachment; filename="${asciiName}-${dates}.${ext}"; filename*=UTF-8''${encodeURIComponent(thai)}`;
 }
 
 const DAY = 24 * 3600_000;
@@ -96,7 +113,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     const buf = await buildSummaryPdf({ room, from, to, tempMin, tempMax, coverageMinPct: settings.get('coverage_min_pct'), perSensor, daily, incidents, generatedBy: req.user.username ?? String(req.user.id), timezone, now: clock.now() });
     audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'reports.export', detail: { kind: 'summary.pdf', roomId, from, to, sensors: perSensor.length, incidents: incidents.length } });
     res.set('Content-Type', 'application/pdf');
-    res.set('Content-Disposition', `attachment; filename="summary-${roomId}-${from}-${to}.pdf"`);
+    res.set('Content-Disposition', attachment({ asciiName: `summary-${roomId}`, title: 'สรุป', part: found.name, from, to, ext: 'pdf' }));
     res.send(buf);
   });
 
@@ -131,7 +148,8 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
       detail: { kind: 'readings.csv', roomId: roomId ?? null, sensorIds, from, to, bucket: data.bucket, rows: rows.length },
     });
     res.set('Content-Type', 'text/csv; charset=utf-8');
-    res.set('Content-Disposition', `attachment; filename="readings-${from}-${to}.csv"`);
+    const roomPart = roomId !== undefined ? devices.getRoom(roomId)?.name : sensorIds.length === 1 ? known.get(sensorIds[0]).name : 'หลายเซนเซอร์';
+    res.set('Content-Disposition', attachment({ asciiName: 'history', title: 'ประวัติ', part: roomPart, from, to, ext: 'csv' }));
     res.send(toCsv(rows, COLUMNS));
   });
 

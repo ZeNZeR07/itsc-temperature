@@ -55,5 +55,6 @@ test('the rules page lets an admin edit the flap-protection values of the gatewa
   // put the default back for the other specs
   await card.getByLabel('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)').fill('120');
   await card.getByRole('button', { name: 'บันทึก' }).click();
-  await expect(card.getByRole('button', { name: 'บันทึก' })).toHaveCount(0); // saved: no unsaved edits left
+  await expect(card.getByText('มีการแก้ไขที่ยังไม่บันทึก')).toHaveCount(0); // saved: no unsaved edits left
+  await expect(card.getByRole('button', { name: 'บันทึก' })).not.toHaveClass(/bg-sky-600/);
 });

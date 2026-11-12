@@ -88,15 +88,22 @@ test('centre list shows each centre with size, weekly hours and sensor counts, l
   expect(screen.getByText(/มีเซนเซอร์ใหม่ 1 ตัวที่ยังไม่ผูกกับศูนย์ใด/)).toBeInTheDocument();
 });
 
-test('g5 P27: while the add form is open the toggle is the quiet ปิดฟอร์ม (secondary) and the submit is the primary one', async () => {
+test('review fix: while the add form is open there is ONE way to close it ("ยกเลิก") — the header button is hidden', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/rooms');
+  await user.click(await screen.findByRole('button', { name: 'เพิ่มศูนย์ใหม่' }));
+  expect(screen.queryByRole('button', { name: 'ปิดฟอร์ม' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'เพิ่มศูนย์ใหม่' })).not.toBeInTheDocument();
+  await user.click(within(screen.getByRole('form', { name: 'เพิ่มศูนย์ใหม่' })).getByRole('button', { name: 'ยกเลิก' }));
+  expect(screen.getByRole('button', { name: 'เพิ่มศูนย์ใหม่' })).toBeInTheDocument();
+});
+
+test('g5 P27 (superseded): while the add form is open the submit is the primary one', async () => {
   const user = userEvent.setup();
   renderAt('/admin/rooms');
   const open = await screen.findByRole('button', { name: 'เพิ่มศูนย์ใหม่' });
   expect(open.className).toMatch(/bg-sky-600/);
   await user.click(open);
-  const close = screen.getByRole('button', { name: 'ปิดฟอร์ม' });
-  expect(close.className).not.toMatch(/bg-sky-600/);
-  expect(close.className).toMatch(/border-slate-300/);
   const submit = within(screen.getByRole('form', { name: 'เพิ่มศูนย์ใหม่' })).getByRole('button', { name: 'เพิ่มศูนย์' });
   expect(submit.className).toMatch(/bg-sky-600/);
 });

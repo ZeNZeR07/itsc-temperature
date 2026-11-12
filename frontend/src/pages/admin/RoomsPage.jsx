@@ -42,10 +42,9 @@ export default function RoomsPage() {
       <PageHeader
         title="ตั้งค่าศูนย์"
         description={canEdit ? 'เลือกศูนย์เพื่อตั้งค่าข้อมูลศูนย์ เวลาเปิด-ปิด แอร์ และเซนเซอร์ของศูนย์นั้น' : 'เลือกศูนย์เพื่อดูข้อมูลศูนย์ เวลาเปิด-ปิด แอร์ และเซนเซอร์ (ดูได้อย่างเดียว)'}
-        actions={canEdit ? (
-          <button type="button" onClick={() => setAdding((a) => !a)} className={adding ? btnSecondary : btnPrimary}>
-            {adding ? 'ปิดฟอร์ม' : 'เพิ่มศูนย์ใหม่'}
-          </button>
+        actions={canEdit && !adding ? (
+          // while the form is open its own "ยกเลิก" is the only way to close it (no second button doing the same)
+          <button type="button" onClick={() => setAdding(true)} className={btnPrimary}>เพิ่มศูนย์ใหม่</button>
         ) : null}
       />
       {error && <Notice tone="error" onRetry={load}>{error}</Notice>}

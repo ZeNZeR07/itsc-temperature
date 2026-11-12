@@ -309,7 +309,11 @@ test('g5 P19: the export button says "กำลังเตรียมไฟล
   render(<HistoryPage />);
   const csv = await screen.findByRole('link', { name: 'ส่งออก CSV' });
   await user.click(csv);
-  expect(await screen.findByRole('link', { name: 'กำลังเตรียมไฟล์…' })).toHaveAttribute('aria-busy', 'true');
+  const busy = await screen.findByRole('link', { name: 'กำลังเตรียมไฟล์…' });
+  expect(busy).toHaveAttribute('aria-busy', 'true');
+  // review fix: the longer busy label must not widen the button (the PDF button next to it would move)
+  expect(busy.className).toMatch(/min-w-\[/);
+  expect(screen.getByRole('link', { name: 'ส่งออก PDF' }).className).toMatch(/min-w-\[/);
   expect(screen.getByRole('link', { name: 'ส่งออก PDF' })).toHaveAttribute('aria-disabled', 'true');
   release();
   expect(await screen.findByRole('link', { name: 'ส่งออก CSV' })).not.toHaveAttribute('aria-busy');

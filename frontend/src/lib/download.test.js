@@ -5,6 +5,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 test('filenameFrom reads Content-Disposition (plain and RFC 5987) and falls back', () => {
   expect(filenameFrom('attachment; filename="readings-1-2.csv"', 'x.csv')).toBe('readings-1-2.csv');
+  // the server sends an ASCII fallback plus the readable Thai name in filename*
+  const thai = 'ประวัติ-ITSC Corner-2569-11-11_2569-11-12.csv';
+  expect(filenameFrom(`attachment; filename="history-2569-11-11_2569-11-12.csv"; filename*=UTF-8''${encodeURIComponent(thai)}`, 'x.csv')).toBe(thai);
   expect(filenameFrom("attachment; filename*=UTF-8''%E0%B8%A3%E0%B8%B2%E0%B8%A2%E0%B8%87%E0%B8%B2%E0%B8%99.pdf", 'x.pdf')).toBe('รายงาน.pdf');
   expect(filenameFrom(null, 'fallback.csv')).toBe('fallback.csv');
 });

@@ -31,11 +31,17 @@ test('staff exports CSV with headers, sanitised cells, filename and audit', asyn
   const r = await request(app).get(url()).set('Cookie', staff);
   expect(r.status).toBe(200);
   expect(r.headers['content-type']).toMatch(/text\/csv/);
-  expect(r.headers['content-disposition']).toBe(`attachment; filename="readings-${NOW - HOUR}-${NOW}.csv"`);
+  // readable name (centre + Bangkok dates, พ.ศ.), UTF-8 filename* plus an ASCII fallback; never raw milliseconds
+  const room = db.prepare('SELECT name FROM rooms WHERE id = 1').get().name;
+  const wanted = `ประวัติ-${room}-2570-01-15_2570-01-15.csv`;
+  expect(r.headers['content-disposition']).toBe(`attachment; filename="history-2570-01-15_2570-01-15.csv"; filename*=UTF-8''${encodeURIComponent(wanted)}`);
+  expect(r.headers['content-disposition']).not.toMatch(/\d{10,}/);
   const lines = r.text.split('\r\n');
-  // g5 P19: Thai headers; date (พ.ศ.) and time in separate columns; the centre is named; no English / ISO / ids
+  // g5 P19: Thai headers; date and time in separate columns; the centre is named; no English / ids.
+  // The date is ISO in the Gregorian year (2027-01-15): a spreadsheet turns it into a real date and shows it in the user's
+  // locale (พ.ศ. on a Thai machine). A Buddhist year in ISO shape (2570-01-15) would be read as C.E. 2570.
   expect(lines[0]).toBe('﻿วันที่,เวลา,ศูนย์,เซนเซอร์,เฉลี่ย (°C),ต่ำสุด (°C),สูงสุด (°C)');
-  expect(lines[1]).toMatch(/^2570-01-15,14:59:59,[^,]+,"'=HYPERLINK\(""x""\)",24\.5,24\.5,24\.5$/);
+  expect(lines[1]).toMatch(/^2027-01-15,14:59:59,[^,]+,"'=HYPERLINK\(""x""\)",24\.5,24\.5,24\.5$/);
   expect(lines[1]).not.toMatch(/\+07:00|T14/);
   const a = db.prepare("SELECT detail FROM audit_log WHERE action = 'reports.export'").all();
   expect(a).toHaveLength(1);
@@ -47,10 +53,10 @@ test('g5 P19: the centre column carries the room name; minute buckets show HH:mm
   const r = await request(app).get(url()).set('Cookie', staff);
   expect(r.text.split('\r\n')[1].split(',')[2]).toBe(room.includes(',') ? `"${room}"` : room);
   const raw = await request(app).get(url('&bucket=raw')).set('Cookie', staff);
-  expect(raw.text.split('\r\n')[1]).toMatch(/^2570-01-15,14:59:59,/);
+  expect(raw.text.split('\r\n')[1]).toMatch(/^2027-01-15,14:59:59,/);
   addMinute(db, s1, NOW - 60_000, 24.5); // 14:59 Bangkok
   const minute = await request(app).get(url('&bucket=1m')).set('Cookie', staff);
-  expect(minute.text.split('\r\n')[1]).toMatch(/^2570-01-15,14:59,/);
+  expect(minute.text.split('\r\n')[1]).toMatch(/^2027-01-15,14:59,/);
 });
 
 test('requires roomId or sensorIds; range limits are reused', async () => {
@@ -77,7 +83,8 @@ test('summary.pdf: staff gets a PDF and an audit entry', async () => {
   const r = await request(app).get(pdfUrl(92)).set('Cookie', staff).buffer(true).parse(binary);
   expect(r.status).toBe(200);
   expect(r.headers['content-type']).toMatch(/application\/pdf/);
-  expect(r.headers['content-disposition']).toMatch(/attachment; filename="summary-1-/);
+  expect(r.headers['content-disposition']).toMatch(/attachment; filename="summary-1-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.pdf"; filename\*=UTF-8''/);
+  expect(decodeURIComponent(r.headers['content-disposition'].split("filename*=UTF-8''")[1])).toMatch(/^สรุป-.+-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.pdf$/);
   expect(r.body.subarray(0, 4).toString()).toBe('%PDF');
   const a = db.prepare("SELECT detail FROM audit_log WHERE action = 'reports.export'").all();
   expect(a).toHaveLength(1);

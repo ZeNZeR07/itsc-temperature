@@ -244,8 +244,34 @@ test('t21 rule summary keeps seconds (150 s = 2 นาที 30 วินาท�
   expect(card.textContent).toContain('(= 2 นาที 30 วินาที)');
   await user.clear(grace);
   await user.type(grace, '-5');
-  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่องอีก - (กลับมาก่อนก็ไม่แจ้ง) ·');
+  // review fix: a typed-in invalid value never leaks into the sentence ("เกิน - แล้ว…"): it keeps describing the saved value
+  const summary = within(card).getByTestId('rule-summary');
+  expect(summary).toHaveTextContent('ออฟไลน์ต่อเนื่องอีก 2 นาที (กลับมาก่อนก็ไม่แจ้ง)');
+  expect(summary.textContent).not.toMatch(/ - |-5/);
+  await user.clear(within(card).getByLabelText('ไม่มีข้อมูลเกิน (วินาที)'));
+  expect(summary.textContent).not.toMatch(/ - /);
+  expect(summary).toHaveTextContent('ไม่ส่งข้อมูลเกิน 3 นาที');
   expect(card.textContent).not.toMatch(/-5 วินาที|\(= -/);
+});
+
+test('review fix: the "ขั้นสูง ▸" summary hides the browser marker so only one arrow shows', async () => {
+  overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
+  render(<RulesPage />);
+  const card = await cardOf('Gateway ออฟไลน์');
+  const sum = within(card).getByTestId('rule-advanced').querySelector('summary');
+  expect(sum.className).toMatch(/list-none/);
+  expect(sum.className).toMatch(/webkit-details-marker/);
+  expect(sum.textContent.match(/[▶▸▾]/g)).toHaveLength(1);
+});
+
+test('review fix: every rule card keeps its save button in place — secondary when nothing changed, primary once edited', async () => {
+  const user = userEvent.setup();
+  render(<RulesPage />);
+  const card = await cardOf('อุณหภูมินอกเกณฑ์');
+  expect(within(card).getByRole('button', { name: 'บันทึก' }).className).not.toMatch(/bg-sky-600/);
+  await user.type(within(card).getByLabelText('จำนวนนาทีติดต่อกัน'), '0');
+  expect(within(card).getByRole('button', { name: 'บันทึก' }).className).toMatch(/bg-sky-600/);
+  expect(within(card).getByText('มีการแก้ไขที่ยังไม่บันทึก')).toBeInTheDocument();
 });
 
 test('g4: sensor_offline has an editable "ยังไม่เคยส่งข้อมูลได้นาน (นาที)" grace that is saved as never_grace_min and described in the summary', async () => {
@@ -279,18 +305,20 @@ test('g4: never_grace_min must be a whole number 0–1440', async () => {
 });
 
 // ---- g5 P21 ----
-test('g5 P21: no rule card has a save button until it is edited, then only that card shows one (result = toast)', async () => {
+test('g5 P21: one save button per card (same place as on the centre page); only the edited card has the primary one (result = toast)', async () => {
   const user = userEvent.setup();
   render(<><RulesPage /><Toaster /></>);
   const card = await cardOf('อุณหภูมินอกเกณฑ์');
-  expect(screen.queryAllByRole('button', { name: /^บันทึก/ })).toHaveLength(0);
+  const primary = () => screen.getAllByRole('button', { name: /^บันทึก/ }).filter((b) => /bg-sky-600/.test(b.className));
+  expect(within(card).getAllByRole('button', { name: /^บันทึก/ })).toHaveLength(1);
+  expect(primary()).toHaveLength(0);
   await user.type(within(card).getByLabelText('จำนวนนาทีติดต่อกัน'), '0');
-  expect(screen.getAllByRole('button', { name: /^บันทึก/ })).toHaveLength(1);
-  expect(within(card).getByRole('button', { name: 'บันทึก' })).toBeInTheDocument();
+  expect(primary()).toHaveLength(1);
+  expect(within(card).getByRole('button', { name: 'บันทึก' })).toBe(primary()[0]);
   await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
   expect(await screen.findByText('บันทึกกฎ “อุณหภูมินอกเกณฑ์” แล้ว')).toBeInTheDocument();
-  // saved: the button goes away again and no second "บันทึกแล้ว" message sits next to it
-  await waitFor(() => expect(screen.queryAllByRole('button', { name: /^บันทึก/ })).toHaveLength(0));
+  // saved: the button turns quiet again (same place) and no second "บันทึกแล้ว" message sits next to it
+  await waitFor(() => expect(primary()).toHaveLength(0));
   expect(within(card).queryByText('บันทึกแล้ว')).not.toBeInTheDocument();
 });
 

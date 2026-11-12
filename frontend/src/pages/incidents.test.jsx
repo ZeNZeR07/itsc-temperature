@@ -195,6 +195,20 @@ test('list: the from filter comes from the URL (dashboard 7-day link) and is sen
   expect(await screen.findByText(/แสดงเฉพาะเหตุการณ์ตั้งแต่/)).toBeInTheDocument();
 });
 
+test('review fix: a from= that is not a day start shows only the "ตั้งแต่ … เวลา" line; the picker stays empty (one filter, one reading)', async () => {
+  render(<MemoryRouter initialEntries={['/incidents?from=1800000000000']}><IncidentsPage /></MemoryRouter>);
+  await screen.findByText(/แสดงเฉพาะเหตุการณ์ตั้งแต่/);
+  expect(screen.getByLabelText('ตั้งแต่วันที่')).toHaveTextContent('เลือกวันที่');
+});
+
+test('review fix: a from= that IS a Bangkok day start fills the picker and shows no extra line', async () => {
+  // 2026-11-05 00:00 Asia/Bangkok
+  const start = Date.UTC(2026, 10, 4, 17, 0, 0);
+  render(<MemoryRouter initialEntries={[`/incidents?from=${start}`]}><IncidentsPage /></MemoryRouter>);
+  await waitFor(() => expect(screen.getByLabelText('ตั้งแต่วันที่')).toHaveTextContent('5 พ.ย. 2569'));
+  expect(screen.queryByText(/แสดงเฉพาะเหตุการณ์ตั้งแต่/)).not.toBeInTheDocument();
+});
+
 test('g5 list: date filters are Thai pickers that send Asia/Bangkok day boundaries and can be cleared', async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><IncidentsPage /></MemoryRouter>);

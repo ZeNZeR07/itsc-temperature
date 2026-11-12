@@ -89,10 +89,11 @@ export default function IncidentsPage() {
   // only opened-from filter: the dashboard's 7-day card links with from=<ms>
   const from = /^\d{1,15}$/.test(params.get('from') ?? '') ? params.get('from') : '';
   const to = /^\d{1,15}$/.test(params.get('to') ?? '') ? params.get('to') : '';
-  // the pickers show Asia/Bangkok calendar days; a from= that is not a day start (dashboard link) keeps its own "ตั้งแต่ เวลา" line
-  const fromDay = from ? bkkYmd(Number(from)) : '';
+  // the pickers show Asia/Bangkok calendar days. A from= that is not a day start (dashboard link) is shown ONLY as its own
+  // "ตั้งแต่ <วันที่ เวลา>" line and the picker stays empty, so one filter never reads two ways
+  const fromIsDayStart = from !== '' && dayStartMs(bkkYmd(Number(from))) === Number(from);
+  const fromDay = fromIsDayStart ? bkkYmd(Number(from)) : '';
   const toDay = to ? bkkYmd(Number(to)) : '';
-  const fromIsDayStart = from !== '' && dayStartMs(fromDay) === Number(from);
   const dateError = from && to && Number(to) < Number(from) ? 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น' : null;
   const [incidents, setIncidents] = useState(null);
   const [closed, setClosed] = useState([]); // only loaded while the view is "ยังไม่ปิด"

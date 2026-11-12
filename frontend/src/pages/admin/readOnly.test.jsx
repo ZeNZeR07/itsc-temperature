@@ -180,13 +180,13 @@ test('staff: rules page shows rules with disabled inputs and no save button', as
 test('admin still edits rules', async () => {
   role = 'admin';
   renderAt('/admin/rules');
-  // g5 P21: a rule card has no save button until it is edited; admin can edit (inputs enabled), staff cannot
+  // same save-button pattern as the centre page: always there for admin (secondary), primary once edited; staff cannot edit
   const card = (await screen.findAllByTestId('rule-card'))[0];
-  expect(within(card).queryByRole('button', { name: 'บันทึก' })).not.toBeInTheDocument();
+  expect(within(card).getByRole('button', { name: 'บันทึก' }).className).not.toMatch(/bg-sky-600/);
   const input = within(card).getAllByRole('spinbutton')[0];
   expect(input).toBeEnabled();
   await userEvent.setup().type(input, '1');
-  expect(within(card).getByRole('button', { name: 'บันทึก' })).toBeInTheDocument();
+  expect(within(card).getByRole('button', { name: 'บันทึก' }).className).toMatch(/bg-sky-600/);
 });
 
 test('staff: audit log shows user names from the entries and never asks for the users list (admin only)', async () => {

@@ -4,7 +4,7 @@ import { errorMessage } from '../../lib/errors.js';
 import { typeTitle } from '../../lib/incidents.js';
 import { usePublicSettings } from '../../hooks/usePublicSettings.js';
 import { formatDurationExact, formatRange } from '../../lib/format.js';
-import { btnPrimary } from '../../components/buttons.js';
+import { btnPrimary, btnSecondary } from '../../components/buttons.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -176,6 +176,11 @@ function RuleCard({ rule, settings }) {
   const [busy, setBusy] = useState(false);
   const [advOpen, setAdvOpen] = useState(false);
   const title = typeTitle(rule.rule_key);
+  // the one-line summary follows what is typed, but a value that fails validation (-5, empty) keeps the saved one: never "เกิน - แล้ว…"
+  const shown = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, checkValue(PARAMS[k]?.kind ?? 'pos', v, PARAMS[k]?.max) ? saved0.params[k] : v]));
+  const shownRepeat = validate({}, repeatMax, repeatInterval);
+  const shownMax = shownRepeat.repeat_max ? saved0.repeatMax : repeatMax;
+  const shownInterval = shownRepeat.repeat_interval_min ? saved0.repeatInterval : repeatInterval;
 
   const dirty =
     repeatMax !== saved0.repeatMax ||
@@ -250,7 +255,7 @@ function RuleCard({ rule, settings }) {
         <div className="min-w-0">
           <h2 className="font-medium">{title}</h2>
           <p data-testid="rule-summary" className="text-sm text-slate-600">
-            {summarize(rule.rule_key, params, settings)} · {repeatSentence(repeatMax, repeatInterval)}
+            {summarize(rule.rule_key, shown, settings)} · {repeatSentence(shownMax, shownInterval)}
           </p>
         </div>
         <label className={`flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'}`}>
@@ -269,17 +274,17 @@ function RuleCard({ rule, settings }) {
       </div>
       {advancedKeys.length > 0 && (
         <details open={advOpen} onToggle={(e) => setAdvOpen(e.currentTarget.open)} data-testid="rule-advanced" className="border-t border-slate-100 pt-2">
-          <summary className="cursor-pointer select-none text-sm font-medium text-slate-700">
+          <summary className="cursor-pointer select-none list-none text-sm font-medium text-slate-700 [&::-webkit-details-marker]:hidden">
             ขั้นสูง <span aria-hidden="true">{advOpen ? '▾' : '▸'}</span>
           </summary>
           <div className="mt-2 flex flex-wrap gap-4">{advancedKeys.map(paramField)}</div>
         </details>
       )}
-      {/* a save button per card is clutter: it appears only on the card being edited (the result is a toast) */}
-      {canEdit && dirty && (
+      {/* same pattern as the centre page: the button never moves; secondary while nothing changed, primary once edited (the result is a toast) */}
+      {canEdit && (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" disabled={busy} className={btnPrimary}>บันทึก</button>
-          <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>
+          <button type="submit" disabled={busy} className={dirty ? btnPrimary : btnSecondary}>บันทึก</button>
+          {dirty && <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>}
         </div>
       )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
@@ -367,10 +372,10 @@ function ThresholdsCard({ settings, onSaved }) {
           <input type="number" step="any" disabled={!canEdit || !loaded} value={covV} onChange={(e) => setCovV(e.target.value)} className={field} />
         </Field>
       </div>
-      {canEdit && dirty && (
+      {canEdit && (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" disabled={busy || !loaded} className={btnPrimary}>บันทึกเกณฑ์อุณหภูมิ</button>
-          <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>
+          <button type="submit" disabled={busy || !loaded} className={dirty ? btnPrimary : btnSecondary}>บันทึกเกณฑ์อุณหภูมิ</button>
+          {dirty && <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>}
         </div>
       )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

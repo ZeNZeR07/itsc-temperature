@@ -46,10 +46,10 @@ test('thresholds card shows the current range from the server in editable inputs
   render(<RulesPage />);
   const c = await card();
   expect(within(c).getByLabelText(MAX)).toHaveValue(26);
-  // g5 P21: no save button until something is edited
-  expect(within(c).queryByRole('button', { name: SAVE })).not.toBeInTheDocument();
+  // same pattern as the centre page: the button is always there, quiet until something is edited
+  expect(within(c).getByRole('button', { name: SAVE }).className).not.toMatch(/bg-sky-600/);
   await userEvent.setup().type(within(c).getByLabelText(MAX), '1');
-  expect(within(c).getByRole('button', { name: SAVE })).toBeInTheDocument();
+  expect(within(c).getByRole('button', { name: SAVE }).className).toMatch(/bg-sky-600/);
 });
 
 test('saving the thresholds PUTs numbers, toasts, and the rule summary uses the new range', async () => {

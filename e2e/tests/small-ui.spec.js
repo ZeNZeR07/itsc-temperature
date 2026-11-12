@@ -7,7 +7,8 @@ test.use({ storageState: storageStateFor('admin') });
 test('history: CSV export downloads a file with Thai headers', async ({ page }) => {
   await page.goto('/history');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'ส่งออก CSV' }).click()]);
-  expect(download.suggestedFilename()).toMatch(/\.csv$/);
+  // readable Thai name with the centre and the Bangkok dates (พ.ศ.), never raw milliseconds
+  expect(download.suggestedFilename()).toMatch(/^ประวัติ-.+-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv$/);
   const text = fs.readFileSync(await download.path(), 'utf8');
   expect(text.split('\r\n')[0]).toBe('﻿วันที่,เวลา,ศูนย์,เซนเซอร์,เฉลี่ย (°C),ต่ำสุด (°C),สูงสุด (°C)');
 });
@@ -19,9 +20,13 @@ test('centre page: one save button per card and the closed days say how to set a
   await expect(page.locator('#centre-hours')).toContainText('ติ๊ก ‘เปิด’ เพื่อกำหนดเวลา');
 });
 
-test('rules: no save button until a rule is edited; the extra timers sit under ขั้นสูง', async ({ page }) => {
+test('rules: one quiet save button per card until a rule is edited; the extra timers sit under ขั้นสูง', async ({ page }) => {
   await page.goto('/admin/rules');
-  await expect(page.getByRole('button', { name: /^บันทึก/ })).toHaveCount(0);
+  const card = page.getByTestId('rule-card').first();
+  await expect(card.getByRole('button', { name: 'บันทึก' })).toHaveCount(1);
+  await expect(card.getByRole('button', { name: 'บันทึก' })).not.toHaveClass(/bg-sky-600/);
+  await card.getByRole('spinbutton').first().fill('7');
+  await expect(card.getByRole('button', { name: 'บันทึก' })).toHaveClass(/bg-sky-600/);
   await expect(page.getByTestId('rule-advanced').first()).not.toHaveAttribute('open', '');
 });
 

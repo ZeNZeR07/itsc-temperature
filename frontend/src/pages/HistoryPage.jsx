@@ -177,7 +177,7 @@ export default function HistoryPage() {
   );
 
   const input = 'block rounded-md border border-slate-300 bg-white px-2 py-1.5';
-  const exportBtn = 'rounded-md border border-slate-300 px-3 py-1.5';
+  const exportBtn = 'inline-block min-w-[9rem] rounded-md border border-slate-300 px-3 py-1.5 text-center'; // wide enough for "กำลังเตรียมไฟล์…" so the neighbour does not move
   return (
     <div className="space-y-4">
       <PageHeader title="ประวัติ" description="ดูค่าย้อนหลังตามช่วงวันที่ ศูนย์ และเซนเซอร์" />
