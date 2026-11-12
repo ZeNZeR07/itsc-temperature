@@ -22,3 +22,14 @@ Pages checked: /admin/sensors (no-cal + cal, ⋯ on first/last card, admin + sta
 - Nothing: no check failed and no broken feature or RBAC hole.
 
 Checks: lint ✔ · test ✔ (663 + 889 + 25) · build ✔ · E2E 96/96 ✔
+
+## Sonnet แก้แล้ว
+- ต้องแก้ 1 (กราฟหาย): `AroundChart` ถือการ์ด+หัวข้อเอง ซ่อนการ์ดเฉพาะเมื่อ never-reported และ window ไม่มีจุดข้อมูล; incident ที่ปิดแล้วและมีข้อมูลในช่วง 2 ชม. แสดงกราฟ (เทสใหม่ 2 ข้อใน `incidents.test.jsx`)
+- ต้องแก้ 2 (PDF): `reports/routes.js` select `i.detail` แล้ว parse, `pdf.js` เรียก `typeTitle(i.type, i.detail)` (เทส unit + http)
+- ต้องแก้ 3 (Telegram recovered): never-reported + recovered ใช้หัวข้อ "เซนเซอร์เริ่มส่งข้อมูลแล้ว"; outage ปกติยังเป็น "กลับสู่ปกติ: เซนเซอร์หยุดส่งข้อมูล" (เทสใน `notifier.test.js`)
+- UI 1: ป้าย "ระยะเวลาที่ยังไม่เคยส่งข้อมูล" → "ระยะเวลา" (ไม่ขึ้น 2 บรรทัด ไม่พูดซ้ำ 3 ครั้ง)
+- UI 2: หน้ารายละเอียดเซนเซอร์ (admin + staff) ซ่อนแถวแบตเตอรี่/สัญญาณเมื่อไม่มีค่า และแสดง "ยังไม่สอบเทียบ" เมื่อ `calibrated_at` เป็น null (เทส admin/staff ใน `sensorLifecycle.test.jsx`)
+- UI 3 (ตัวเลือก): การ์ดมือถือ — ป้ายสถานะอยู่บรรทัดเดียวกับชื่อ ชิดขวา (`index.css`) การ์ด never-reported เหลือ 4 บรรทัด
+- ภาพหน้าจอ: `G:\ITSC\_runs\shots\g4b-sensors-polish\fix\` (สคริปต์ `e2e/shots/g4b-sensors-polish.spec.js` เพิ่มหน้า sensor detail และ incident ที่ปิดแล้วพร้อมกราฟ)
+
+Checks: lint ✔ · test ✔ (665 + 893 + 25) · build ✔ · E2E 96/96 ✔
