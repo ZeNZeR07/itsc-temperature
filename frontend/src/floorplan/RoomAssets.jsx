@@ -164,7 +164,7 @@ export default function RoomAssets({
   const title = mode === '3d' ? 'ตั้งค่าโมเดล' : 'ตั้งค่ารูปผัง';
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="border-t border-slate-100 pt-2">
-      <summary className="cursor-pointer select-none text-sm font-medium text-slate-700">
+      <summary className="cursor-pointer select-none list-none text-sm font-medium text-slate-700 [&::-webkit-details-marker]:hidden">
         {title} <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         {mode === '3d' && pendingModel && <span className="ml-2 font-normal text-fuchsia-800">· มีโมเดลใหม่ที่ยังไม่บันทึก</span>}
       </summary>

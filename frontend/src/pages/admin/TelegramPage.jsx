@@ -6,6 +6,7 @@ import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
 import Field, { inputClass } from '../../components/Field.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
+import { btnPrimary, btnSecondary } from '../../components/buttons.js';
 
 // Same rule as the API (notifier/routes.js): numeric id (groups are negative) or @channelname; empty clears it.
 const CHAT_ID_RE = /^(-?\d{1,20}|@[A-Za-z0-9_]{5,64})$/;
@@ -105,7 +106,8 @@ export default function TelegramPage() {
             <input value={chatId} onChange={(e) => setChatId(e.target.value)} placeholder="-1001234567890" className={inputClass} />
           </Field>
           <div className="flex flex-wrap gap-2 sm:pt-6">
-            <button type="submit" className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700">บันทึก</button>
+            {/* same pattern as the centre / rules / sensor pages: secondary while nothing changed, primary once edited */}
+            <button type="submit" className={unsaved ? btnPrimary : btnSecondary}>บันทึก</button>
             <button
               type="button"
               onClick={sendTest}

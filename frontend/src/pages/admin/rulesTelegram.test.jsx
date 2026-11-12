@@ -146,6 +146,16 @@ test('TelegramPage shows token status, pending count and saves chat id', async (
   expect(calls.find((c) => c.method === 'PUT').body).toEqual({ chatId: '-100999' });
 });
 
+test('g5 final: TelegramPage save button follows the app-wide pattern (secondary until the Chat ID is edited, then primary)', async () => {
+  const user = userEvent.setup();
+  render(<TelegramPage />);
+  const input = await screen.findByLabelText('Chat ID');
+  await waitFor(() => expect(input).toHaveValue('-100123'));
+  expect(screen.getByRole('button', { name: 'บันทึก' }).className).not.toMatch(/bg-sky-600/);
+  await user.type(input, '9');
+  expect(screen.getByRole('button', { name: 'บันทึก' }).className).toMatch(/bg-sky-600/);
+});
+
 test('TelegramPage validates the chat id in Thai under the field and explains where to find it', async () => {
   const user = userEvent.setup();
   render(<TelegramPage />);

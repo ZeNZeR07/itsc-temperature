@@ -203,6 +203,22 @@ test('renaming only keeps the floor-plan position', async () => {
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: 'ใหม่', roomId: 1, state: 'active' }));
 });
 
+test('detail save button follows the app-wide pattern: always in place (secondary), primary + "ยังไม่บันทึก" once edited', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/sensors/2');
+  const name = await screen.findByLabelText('ชื่อเซนเซอร์');
+  const save = screen.getByRole('button', { name: 'บันทึก' });
+  expect(save).toBeEnabled();
+  expect(save.className).not.toMatch(/bg-sky-600/);
+  expect(screen.queryByText('มีการแก้ไขที่ยังไม่บันทึก')).not.toBeInTheDocument();
+  // nothing changed: no request, the toast says so
+  await user.click(save);
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  await user.type(name, 'x');
+  expect(screen.getByRole('button', { name: 'บันทึก' }).className).toMatch(/bg-sky-600/);
+  expect(screen.getByText('มีการแก้ไขที่ยังไม่บันทึก')).toBeInTheDocument();
+});
+
 test('calibration tab warns and blocks start while the sensor has sent no data yet', async () => {
   renderAt('/admin/sensors/3?tab=calibration');
   expect(await screen.findByText(/ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้/)).toBeInTheDocument();

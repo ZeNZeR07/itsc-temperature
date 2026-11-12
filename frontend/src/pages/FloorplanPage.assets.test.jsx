@@ -196,6 +196,14 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     expect(screen.getByTestId('picked-file-name')).toHaveTextContent('room.glb');
   });
 
+  test('g5 final: the "ตั้งค่ารูปผัง ▸" summary hides the browser marker so only one arrow shows (same as rules "ขั้นสูง")', async () => {
+    const user = userEvent.setup();
+    await open(user);
+    const sum = screen.getByText('ตั้งค่ารูปผัง').closest('summary');
+    expect(sum.className).toMatch(/list-none/);
+    expect(sum.className).toMatch(/webkit-details-marker/);
+  });
+
   test('the file panel is folded under "ตั้งค่าโมเดล" and opens by itself after a pick', async () => {
     converter.glbBounds.mockResolvedValue({ min: { x: 0, z: 0 }, max: { x: 1, z: 1 } });
     const user = userEvent.setup();

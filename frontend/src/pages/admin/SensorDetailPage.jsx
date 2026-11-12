@@ -16,6 +16,7 @@ import { toast } from '../../components/Toast.jsx';
 import { Wizard, Compare } from '../CalibrationPage.jsx';
 import { SensorStatus } from './SensorsPage.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
+import { btnPrimary, btnSecondary } from '../../components/buttons.js';
 import { SensorSwitchSection, SensorDangerZone } from './SensorLifecycle.jsx';
 import { placeHref, placeLabel } from './SensorRowActions.jsx';
 import { SignalLabel, BatteryLabel } from '../../components/SensorHealth.jsx';
@@ -26,7 +27,6 @@ const TABS = [
   { id: 'calibration', label: 'สอบเทียบ' },
 ];
 const SESSION_LABEL = { open: 'กำลังทำ', applied: 'นำไปใช้แล้ว', discarded: 'ยกเลิก' };
-const btn = 'rounded-md bg-sky-600 text-white px-3 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50';
 const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
 const n2 = (v) => (v == null ? '-' : Number(v).toFixed(2));
 
@@ -132,6 +132,7 @@ function InfoTab({ sensor, rooms, latest, onSaved, onChanged, onDeleted }) {
   function save(e) {
     e.preventDefault();
     if (!name.trim()) return setError('กรุณาตั้งชื่อเซนเซอร์');
+    if (!dirty) return toast('ไม่มีการแก้ไขที่ต้องบันทึก');
     const body = { name: name.trim(), roomId: roomId ? Number(roomId) : null };
     if (sensor.state !== 'disabled') body.state = roomId ? 'active' : 'unassigned';
     const moved = roomId !== (sensor.room_id != null ? String(sensor.room_id) : '');
@@ -159,9 +160,11 @@ function InfoTab({ sensor, rooms, latest, onSaved, onChanged, onDeleted }) {
           </select>
         </Field>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" className={btn} disabled={!dirty || busy} title={dirty ? undefined : 'ยังไม่ได้แก้ไขอะไร'}>บันทึก</button>
+      <div className="flex flex-wrap items-center gap-2">
+        {/* same pattern as the centre and rules pages: the button never moves; secondary while nothing changed, primary once edited */}
+        <button type="submit" className={dirty ? btnPrimary : btnSecondary} disabled={busy}>บันทึก</button>
         {sensor.room_id != null && <Link to={placeHref(sensor)} className={btnGhost}>{placeLabel(sensor)}</Link>}
+        {dirty && <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>}
       </div>
     </form>
     {/* outside the form so Enter in the delete confirmation never submits the rename form */}
