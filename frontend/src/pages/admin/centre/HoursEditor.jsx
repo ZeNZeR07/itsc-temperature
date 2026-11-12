@@ -22,6 +22,8 @@ function TimeSelect({ value, ...rest }) {
 }
 
 // 7-row weekly table (Monday..Sunday): เปิด/ปิด switch + open/close time per day. Controlled: rows + onChange.
+export const CLOSED_DAY_HINT = 'ติ๊ก ‘เปิด’ เพื่อกำหนดเวลา';
+
 export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', readOnly = false }) {
   const update = (weekday, patch) => onChange(rows.map((r) => (r.weekday === weekday ? { ...r, ...patch } : r)));
   const openCount = rows.filter((r) => r.open).length;
@@ -82,6 +84,7 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', re
                     aria-label={`เวลาเปิดวัน${day}`}
                     value={r.open_time}
                     disabled={!r.open || readOnly}
+                    title={r.open ? undefined : CLOSED_DAY_HINT}
                     onChange={(e) => update(r.weekday, { open_time: e.target.value })}
                     aria-invalid={err ? 'true' : undefined}
                     aria-describedby={errId}
@@ -93,6 +96,7 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', re
                     aria-label={`เวลาปิดวัน${day}`}
                     value={r.close_time}
                     disabled={!r.open || readOnly}
+                    title={r.open ? undefined : CLOSED_DAY_HINT}
                     onChange={(e) => update(r.weekday, { close_time: e.target.value })}
                     aria-invalid={err ? 'true' : undefined}
                     aria-describedby={errId}
@@ -114,8 +118,9 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', re
           {`ใช้เวลาของวัน${WEEKDAYS.find((d) => d.weekday === firstOpen.weekday).name}กับทุกวันทำการ`}
         </button>
       )}
+      {openCount < rows.length && openCount > 0 && <p className="text-xs text-slate-500">วันที่ปิดไม่มีเวลาเปิด-ปิด · {CLOSED_DAY_HINT}</p>}
       {openCount === 0 && (
-        <p className="text-xs font-medium text-amber-800">ศูนย์ปิดทุกวัน — กฎแจ้งเตือนแอร์ที่ใช้เวลาเปิดทำการจะไม่ทำงาน</p>
+        <p className="text-xs font-medium text-amber-800">ศูนย์ปิดทุกวัน — กฎแจ้งเตือนแอร์ที่ใช้เวลาเปิดทำการจะไม่ทำงาน · {CLOSED_DAY_HINT}</p>
       )}
       <HoursNote />
     </div>
@@ -138,7 +143,6 @@ export default function HoursEditor({ room, onSaved }) {
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState(null);
   const dirty = JSON.stringify(fromRows(rows)) !== saved;
   const canEdit = useCanEdit();
   const mobile = useMediaQuery(NARROW_QUERY);
@@ -146,14 +150,12 @@ export default function HoursEditor({ room, onSaved }) {
 
   function change(next) {
     setRows(next);
-    setStatus(null);
     if (Object.keys(errors).length) setErrors(validateRows(next));
   }
 
   async function save(e) {
     e.preventDefault();
     setError(null);
-    setStatus(null);
     const errs = validateRows(rows);
     setErrors(errs);
     if (Object.keys(errs).length) return;
@@ -163,7 +165,6 @@ export default function HoursEditor({ room, onSaved }) {
       const hours = out?.room?.hours ?? fromRows(rows);
       setRows(toRows(hours));
       setSaved(JSON.stringify(hours));
-      setStatus('บันทึกเวลาเปิด-ปิดแล้ว');
       toast('บันทึกเวลาเปิด-ปิดแล้ว');
       onSaved?.(out?.room);
     } catch (err) {
@@ -189,11 +190,10 @@ export default function HoursEditor({ room, onSaved }) {
     <form noValidate onSubmit={save} className="space-y-3" aria-label="เวลาเปิด-ปิดแต่ละวัน">
       <HoursTable rows={rows} onChange={change} errors={errors} idPrefix={`room-${room.id}-hours`} readOnly={!canEdit} />
       {canEdit && <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className={btnPrimary}>
+        <button type="submit" disabled={busy} className={dirty ? btnPrimary : btnSecondary}>
           บันทึกเวลาเปิด-ปิด
         </button>
-        {dirty && !status && <span className="text-xs text-amber-800">มีการแก้ไขที่ยังไม่ได้บันทึก</span>}
-        {status && <span role="status" className="text-sm text-green-700">{status}</span>}
+        {dirty && <span className="text-xs text-amber-800">มีการแก้ไขที่ยังไม่ได้บันทึก</span>}
       </div>}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     </form>

@@ -73,6 +73,7 @@ test('a 400 from PATCH is shown in the card', async () => {
   overrides['PATCH /api/rules/temp_out_of_range'] = res(400, { error: 'validation_error' });
   render(<RulesPage />);
   const card = (await screen.findByText('อุณหภูมินอกเกณฑ์')).closest('[data-testid="rule-card"]');
+  await user.type(within(card).getByLabelText('จำนวนนาทีติดต่อกัน'), '0');
   await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
   expect(await within(card).findByText('ข้อมูลที่กรอกไม่ถูกต้อง')).toBeInTheDocument();
 });
@@ -213,7 +214,7 @@ test('t21 the gateway rule has grace / re-open / Telegram-window fields, validat
   overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
   render(<RulesPage />);
   const card = await cardOf('Gateway ออฟไลน์');
-  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('แจ้งเมื่อ gateway ออฟไลน์ต่อเนื่อง 2 นาที · หลุดซ้ำใน 10 นาที = เหตุการณ์เดิม · Telegram ≤1/10 นาที');
+  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่องอีก 2 นาที (กลับมาก่อนก็ไม่แจ้ง) — รวมประมาณ 5 นาที ก่อนแจ้ง · หลุดซ้ำใน 10 นาที = เหตุการณ์เดิม · Telegram ≤1/10 นาที');
   const grace = within(card).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
   expect(grace).toHaveValue(120);
   await user.clear(grace);
@@ -239,11 +240,11 @@ test('t21 rule summary keeps seconds (150 s = 2 นาที 30 วินาท�
   const grace = within(card).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
   await user.clear(grace);
   await user.type(grace, '150');
-  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่อง 2 นาที 30 วินาที');
+  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่องอีก 2 นาที 30 วินาที');
   expect(card.textContent).toContain('(= 2 นาที 30 วินาที)');
   await user.clear(grace);
   await user.type(grace, '-5');
-  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่อง - ·');
+  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่องอีก - (กลับมาก่อนก็ไม่แจ้ง) ·');
   expect(card.textContent).not.toMatch(/-5 วินาที|\(= -/);
 });
 
@@ -275,4 +276,49 @@ test('g4: never_grace_min must be a whole number 0–1440', async () => {
   expect(field).toHaveAccessibleDescription(/ไม่เกิน 1440/);
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
   RULES[2] = { rule_key: 'sensor_offline', enabled: 1, params: { after_s: 180 }, repeat_max: 0, repeat_interval_min: 30 };
+});
+
+// ---- g5 P21 ----
+test('g5 P21: no rule card has a save button until it is edited, then only that card shows one (result = toast)', async () => {
+  const user = userEvent.setup();
+  render(<><RulesPage /><Toaster /></>);
+  const card = await cardOf('อุณหภูมินอกเกณฑ์');
+  expect(screen.queryAllByRole('button', { name: /^บันทึก/ })).toHaveLength(0);
+  await user.type(within(card).getByLabelText('จำนวนนาทีติดต่อกัน'), '0');
+  expect(screen.getAllByRole('button', { name: /^บันทึก/ })).toHaveLength(1);
+  expect(within(card).getByRole('button', { name: 'บันทึก' })).toBeInTheDocument();
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  expect(await screen.findByText('บันทึกกฎ “อุณหภูมินอกเกณฑ์” แล้ว')).toBeInTheDocument();
+  // saved: the button goes away again and no second "บันทึกแล้ว" message sits next to it
+  await waitFor(() => expect(screen.queryAllByRole('button', { name: /^บันทึก/ })).toHaveLength(0));
+  expect(within(card).queryByText('บันทึกแล้ว')).not.toBeInTheDocument();
+});
+
+test('g5 P21: the gateway rule keeps after_s in front and folds the timing extras under "ขั้นสูง ▸" (closed until asked or an error)', async () => {
+  const user = userEvent.setup();
+  overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
+  render(<RulesPage />);
+  const card = await cardOf('Gateway ออฟไลน์');
+  const adv = within(card).getByTestId('rule-advanced');
+  expect(adv).not.toHaveAttribute('open');
+  expect(within(adv).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)')).toBeInTheDocument();
+  expect(within(adv).getByLabelText('หลุดซ้ำภายใน (นาที)')).toBeInTheDocument();
+  expect(within(adv).getByLabelText('จำกัด Telegram ต่อเป้าหมาย (นาที)')).toBeInTheDocument();
+  // the main threshold and the repeat settings stay outside
+  expect(adv.contains(within(card).getByLabelText('ไม่มีข้อมูลเกิน (วินาที)'))).toBe(false);
+  expect(adv.contains(within(card).getByLabelText('จำนวนครั้งที่แจ้งซ้ำ'))).toBe(false);
+  // an invalid advanced value opens the section so the error is never hidden
+  const grace = within(card).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
+  await user.clear(grace);
+  await user.type(grace, '-5');
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  expect(adv).toHaveAttribute('open');
+});
+
+test('g5 P21: the two gateway timers are explained in ONE line of the summary (silent → counted offline, then stays offline → notified)', async () => {
+  overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
+  render(<RulesPage />);
+  const card = await cardOf('Gateway ออฟไลน์');
+  const summary = within(card).getByTestId('rule-summary');
+  expect(summary).toHaveTextContent('แจ้งเมื่อ gateway ไม่ส่งข้อมูลเกิน 3 นาที แล้วยังออฟไลน์ต่อเนื่องอีก 2 นาที (กลับมาก่อนก็ไม่แจ้ง) — รวมประมาณ 5 นาที ก่อนแจ้ง');
 });

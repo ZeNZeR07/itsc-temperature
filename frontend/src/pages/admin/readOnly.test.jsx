@@ -1,5 +1,6 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import SensorsPage from './SensorsPage.jsx';
 import SensorDetailPage from './SensorDetailPage.jsx';
@@ -179,7 +180,13 @@ test('staff: rules page shows rules with disabled inputs and no save button', as
 test('admin still edits rules', async () => {
   role = 'admin';
   renderAt('/admin/rules');
-  expect((await screen.findAllByRole('button', { name: 'บันทึก' })).length).toBe(2);
+  // g5 P21: a rule card has no save button until it is edited; admin can edit (inputs enabled), staff cannot
+  const card = (await screen.findAllByTestId('rule-card'))[0];
+  expect(within(card).queryByRole('button', { name: 'บันทึก' })).not.toBeInTheDocument();
+  const input = within(card).getAllByRole('spinbutton')[0];
+  expect(input).toBeEnabled();
+  await userEvent.setup().type(input, '1');
+  expect(within(card).getByRole('button', { name: 'บันทึก' })).toBeInTheDocument();
 });
 
 test('staff: audit log shows user names from the entries and never asks for the users list (admin only)', async () => {

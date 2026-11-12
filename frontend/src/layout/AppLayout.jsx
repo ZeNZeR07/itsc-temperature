@@ -54,6 +54,7 @@ export default function AppLayout() {
   const { connected } = useSocketStatus();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false); // phone only: the long จัดการ list stays folded until asked (P20)
   const isAdmin = user.role === 'admin';
   const canManage = isAdmin || user.role === 'staff'; // staff: read-only pages
   const onAdminRoute = pathname.startsWith('/admin') || pathname.startsWith('/calibration');
@@ -64,6 +65,7 @@ export default function AppLayout() {
 
   useEffect(() => {
     setMenuOpen(false);
+    setManageOpen(false);
   }, [pathname]);
 
   // On small screens the menus are collapsed behind the "เมนู" button; from md up they are always shown.
@@ -115,17 +117,29 @@ export default function AppLayout() {
             aria-label="เมนูจัดการ"
             className={`${collapsible} max-w-7xl mx-auto px-4 pb-2 pt-2 border-t border-slate-100 flex-col md:flex-row md:flex-wrap md:items-center gap-x-4 gap-y-1`}
           >
-            <span className="text-xs font-semibold text-slate-500">จัดการ</span>
-            {ADMIN_GROUPS.map((g) => ({ ...g, items: g.items.filter((m) => isAdmin || !m.adminOnly) })).map((g) => (
-              <div key={g.label} role="group" aria-label={g.label} className="flex flex-col md:flex-row md:items-center gap-1 md:border-l md:border-slate-200 md:pl-3">
-                <span aria-hidden="true" className="text-xs text-slate-400 md:mr-1">{g.label}</span>
-                {g.items.map((m) => (
-                  <NavLink key={m.to} to={m.to} className={linkClass}>
-                    {m.label}
-                  </NavLink>
-                ))}
-              </div>
-            ))}
+            <span className="hidden md:inline text-xs font-semibold text-slate-500">จัดการ</span>
+            <button
+              type="button"
+              aria-expanded={manageOpen}
+              aria-controls="manage-groups"
+              onClick={() => setManageOpen((o) => !o)}
+              className="md:hidden flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              <span>จัดการ</span>
+              <span aria-hidden="true" className="text-slate-500">{manageOpen ? '▾' : '▸'}</span>
+            </button>
+            <div id="manage-groups" className={`${manageOpen ? 'flex' : 'hidden'} md:contents flex-col gap-1`}>
+              {ADMIN_GROUPS.map((g) => ({ ...g, items: g.items.filter((m) => isAdmin || !m.adminOnly) })).map((g) => (
+                <div key={g.label} role="group" aria-label={g.label} className="flex flex-col md:flex-row md:items-center gap-1 md:border-l md:border-slate-200 md:pl-3">
+                  <span aria-hidden="true" className="text-xs text-slate-400 md:mr-1">{g.label}</span>
+                  {g.items.map((m) => (
+                    <NavLink key={m.to} to={m.to} className={linkClass}>
+                      {m.label}
+                    </NavLink>
+                  ))}
+                </div>
+              ))}
+            </div>
           </nav>
         )}
       </header>

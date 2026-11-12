@@ -110,12 +110,14 @@ export default function TelegramPage() {
               type="button"
               onClick={sendTest}
               disabled={busy || !info?.tokenConfigured}
+              title={info?.tokenConfigured ? undefined : 'ต้องตั้ง token ก่อน'}
               className="rounded-md border border-slate-300 px-4 py-1.5 hover:bg-slate-50 disabled:opacity-50"
             >
               ส่งข้อความทดสอบ
             </button>
           </div>
         </form>
+        {info && !info.tokenConfigured && <p className="text-sm text-slate-600">ปุ่ม “ส่งข้อความทดสอบ” ใช้ไม่ได้ — ต้องตั้ง token ก่อน</p>}
         {unsaved && <p className="text-sm text-amber-700">Chat ID ยังไม่ได้บันทึก — การส่งทดสอบจะใช้ค่าที่บันทึกไว้ล่าสุด</p>}
         {msg && (
           <Notice tone="success">

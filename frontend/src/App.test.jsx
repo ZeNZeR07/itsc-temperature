@@ -57,7 +57,7 @@ test('staff label is เจ้าหน้าที่; จัดการ menu 
   render(<App />);
   expect(await screen.findByText('S')).toBeInTheDocument();
   expect(screen.getByTestId('role-badge')).toHaveTextContent('เจ้าหน้าที่');
-  expect(screen.getByText('จัดการ')).toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: 'เมนูจัดการ' })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'ผู้ใช้' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Telegram' })).not.toBeInTheDocument();
 });
@@ -67,7 +67,7 @@ test('admin sees จัดการ menu', async () => {
   render(<App />);
   expect(await screen.findByText('Admin')).toBeInTheDocument();
   expect(screen.getByTestId('role-badge')).toHaveTextContent('ผู้ดูแลระบบ');
-  expect(screen.getByText('จัดการ')).toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: 'เมนูจัดการ' })).toBeInTheDocument();
 });
 
 test('logout returns to the login page', async () => {

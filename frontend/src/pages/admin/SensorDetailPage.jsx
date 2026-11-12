@@ -160,7 +160,7 @@ function InfoTab({ sensor, rooms, latest, onSaved, onChanged, onDeleted }) {
         </Field>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={btn} disabled={!dirty || busy}>บันทึก</button>
+        <button type="submit" className={btn} disabled={!dirty || busy} title={dirty ? undefined : 'ยังไม่ได้แก้ไขอะไร'}>บันทึก</button>
         {sensor.room_id != null && <Link to={placeHref(sensor)} className={btnGhost}>{placeLabel(sensor)}</Link>}
       </div>
     </form>

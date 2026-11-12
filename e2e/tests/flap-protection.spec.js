@@ -41,17 +41,19 @@ test('the rules page lets an admin edit the flap-protection values of the gatewa
   await page.goto('/admin/rules');
   const card = page.getByTestId('rule-card').filter({ hasText: 'Gateway ออฟไลน์' });
   const grace = card.getByLabel('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
+  await card.getByText('ขั้นสูง').click(); // g5: the timing extras are folded under "ขั้นสูง ▸"
   await expect(grace).toHaveValue('120');
   await expect(card.getByLabel('หลุดซ้ำภายใน (นาที)')).toHaveValue('10');
   await expect(card.getByLabel('จำกัด Telegram ต่อเป้าหมาย (นาที)')).toHaveValue('10');
   await grace.fill('150');
   await card.getByRole('button', { name: 'บันทึก' }).click();
-  await expect(card.getByRole('status')).toHaveText('บันทึกแล้ว');
+  await expect(page.getByText('บันทึกกฎ “Gateway ออฟไลน์” แล้ว')).toBeVisible();
   await page.reload();
+  await card.getByText('ขั้นสูง').click();
   await expect(card.getByLabel('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)')).toHaveValue('150');
-  await expect(card.getByTestId('rule-summary')).toContainText('ออฟไลน์ต่อเนื่อง 2 นาที 30 วินาที'); // thresholds keep their seconds
+  await expect(card.getByTestId('rule-summary')).toContainText('ออฟไลน์ต่อเนื่องอีก 2 นาที 30 วินาที'); // thresholds keep their seconds
   // put the default back for the other specs
   await card.getByLabel('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)').fill('120');
   await card.getByRole('button', { name: 'บันทึก' }).click();
-  await expect(card.getByRole('status')).toHaveText('บันทึกแล้ว');
+  await expect(card.getByRole('button', { name: 'บันทึก' })).toHaveCount(0); // saved: no unsaved edits left
 });

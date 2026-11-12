@@ -7,7 +7,6 @@ const PAGES = [
   ['/admin/sensors', 'sensors'],
   ['/admin/rooms/1', 'centre sensors + ACs'],
   ['/admin/gateways', 'gateways'],
-  ['/admin/users', 'users'],
 ];
 
 // the nearest ancestor that can clip/scroll (overflow not visible), else the table itself
@@ -90,7 +89,7 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['mo
     }
 
     test('the menu closes when the page scrolls and when another outside area is clicked', async ({ page }) => {
-      await page.goto('/admin/users');
+      await page.goto('/admin/gateways');
       await page.evaluate(() => { document.body.style.minHeight = '3000px'; }); // make sure the page can scroll
       const btn = page.locator('tbody [aria-haspopup="menu"]').first();
       await btn.click();

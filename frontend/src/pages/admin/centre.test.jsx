@@ -88,6 +88,19 @@ test('centre list shows each centre with size, weekly hours and sensor counts, l
   expect(screen.getByText(/มีเซนเซอร์ใหม่ 1 ตัวที่ยังไม่ผูกกับศูนย์ใด/)).toBeInTheDocument();
 });
 
+test('g5 P27: while the add form is open the toggle is the quiet ปิดฟอร์ม (secondary) and the submit is the primary one', async () => {
+  const user = userEvent.setup();
+  renderAt('/admin/rooms');
+  const open = await screen.findByRole('button', { name: 'เพิ่มศูนย์ใหม่' });
+  expect(open.className).toMatch(/bg-sky-600/);
+  await user.click(open);
+  const close = screen.getByRole('button', { name: 'ปิดฟอร์ม' });
+  expect(close.className).not.toMatch(/bg-sky-600/);
+  expect(close.className).toMatch(/border-slate-300/);
+  const submit = within(screen.getByRole('form', { name: 'เพิ่มศูนย์ใหม่' })).getByRole('button', { name: 'เพิ่มศูนย์' });
+  expect(submit.className).toMatch(/bg-sky-600/);
+});
+
 test('adding a centre sends name, size and the weekly hours, then opens the new centre', async () => {
   const user = userEvent.setup();
   overrides['POST /api/rooms'] = res(201, { room: { ...ROOM, id: 2, name: 'ห้องประชุม' } });
@@ -187,9 +200,29 @@ test('hours: open Saturday 09:00-13:00 and save with PUT, with save feedback', a
     url: '/api/rooms/1/hours', method: 'PUT',
     body: { hours: [...MON_FRI, { weekday: 6, open_time: '09:00', close_time: '13:00' }] },
   });
-  expect(await within(form).findByRole('status')).toHaveTextContent('บันทึกเวลาเปิด-ปิดแล้ว');
+  // g5 P13: the outcome is a toast only — no second message next to the button
+  expect(await screen.findByText('บันทึกเวลาเปิด-ปิดแล้ว')).toBeInTheDocument();
+  expect(within(form).queryByRole('status')).not.toBeInTheDocument();
+  expect(within(form).queryByText('บันทึกเวลาเปิด-ปิดแล้ว')).not.toBeInTheDocument();
   // the header summary follows the saved hours
   expect(await screen.findByText(/ส\. 09:00–13:00 · อา\. ปิด/)).toBeInTheDocument();
+});
+
+test('g5 P13: closed days explain their greyed time fields; the centre page has one save button per section', async () => {
+  renderAt('/admin/rooms/1');
+  const form = await screen.findByRole('form', { name: 'เวลาเปิด-ปิดแต่ละวัน' });
+  expect(within(form).getByText(/ติ๊ก ‘เปิด’ เพื่อกำหนดเวลา/)).toBeInTheDocument();
+  expect(within(form).getByLabelText('เวลาเปิดวันเสาร์')).toHaveAttribute('title', 'ติ๊ก ‘เปิด’ เพื่อกำหนดเวลา');
+  // each card has exactly one save button; only the one with unsaved edits is the blue primary button
+  const infoSection = document.getElementById('centre-info');
+  const hoursSection = document.getElementById('centre-hours');
+  expect(within(infoSection).getAllByRole('button', { name: /^บันทึก/ })).toHaveLength(1);
+  expect(within(hoursSection).getAllByRole('button', { name: /^บันทึก/ })).toHaveLength(1);
+  const hoursSave = within(hoursSection).getByRole('button', { name: 'บันทึกเวลาเปิด-ปิด' });
+  expect(hoursSave.className).not.toMatch(/bg-sky-600/);
+  fireEvent.change(within(form).getByLabelText('เวลาปิดวันพุธ'), { target: { value: '19:00' } });
+  expect(hoursSave.className).toMatch(/bg-sky-600/);
+  expect(within(infoSection).getByRole('button', { name: 'บันทึกข้อมูลศูนย์' }).className).not.toMatch(/bg-sky-600/);
 });
 
 test('hours: closing time before opening time shows เวลาปิดต้องหลังเวลาเปิด and does not save', async () => {
@@ -289,10 +322,10 @@ test('แอร์: soft-disables a unit with DELETE only after confirmation', a
   const user = userEvent.setup();
   renderAt('/admin/rooms/1');
   const ac = await section('แอร์');
-  // the destructive action is in the ⋯ menu, not a red button next to แก้ไข
+  // g5 P27: one action = one plain button (no "⋯" menu with a single item), neutral colour, same slot as เปิดใช้
+  expect(within(ac).queryByRole('button', { name: 'เมนูเพิ่มเติม AC-1' })).not.toBeInTheDocument();
   expect(within(ac).queryByRole('button', { name: 'ปิดใช้ AC-1' })).not.toBeInTheDocument();
-  await user.click(await within(ac).findByRole('button', { name: 'เมนูเพิ่มเติม AC-1' }));
-  await user.click(screen.getByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' }));
+  await user.click(await within(ac).findByRole('button', { name: 'ปิดใช้ชั่วคราว AC-1' }));
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดใช้แอร์' }));
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/ac-units/1')).toBe(true));

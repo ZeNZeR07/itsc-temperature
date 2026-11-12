@@ -515,13 +515,14 @@ export default function FloorplanPage() {
             <button type="button" onClick={redo} disabled={!canRedo(draft)} title="Ctrl+Shift+Z หรือ Ctrl+Y" className="rounded border px-3 py-1 disabled:opacity-40">
               ทำซ้ำ
             </button>
-            <button type="button" onClick={resetDraft} disabled={!dirty} className="rounded border px-3 py-1 text-red-700 disabled:opacity-40">
+            <button type="button" onClick={resetDraft} disabled={!dirty} title={dirty ? undefined : 'ยังไม่มีการแก้ไข'} className="rounded border px-3 py-1 text-red-700 disabled:opacity-40">
               ยกเลิกการแก้ไขทั้งหมด
             </button>
             <button
               type="button"
               onClick={saveDraft}
               disabled={!dirty || saving}
+              title={dirty ? undefined : 'ยังไม่มีการแก้ไข'}
               className="rounded bg-green-700 px-4 py-1 font-medium text-white disabled:bg-slate-300"
             >
               บันทึก

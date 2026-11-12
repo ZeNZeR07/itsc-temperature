@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api.js';
 import { btnRow } from '../components/buttons.js';
+import FilePickButton from '../components/FilePickButton.jsx';
 import {
   KINDS, checkModelFile, checkPlanFile, isHtmlModel, postRoomFile, uploadErrorMessage,
 } from './assetUploads.js';
@@ -170,10 +171,8 @@ export default function RoomAssets({
       <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="ไฟล์ผังและโมเดล">
         {mode === '2d' && (
           <>
-            <label className="text-sm">
-              <span className="mr-1">อัปโหลดรูปผัง (PNG/JPG ≤ 10 MB)</span>
-              <input type="file" accept="image/png,image/jpeg" disabled={disabled} onChange={uploadPlan} aria-label="อัปโหลดรูปผัง" />
-            </label>
+            <FilePickButton label="อัปโหลดรูปผัง" caption="อัปโหลดรูปผัง (PNG/JPG ≤ 10 MB)" accept="image/png,image/jpeg" disabled={disabled} onChange={uploadPlan}
+              emptyText={room.plan2d_path ? 'มีรูปผังที่บันทึกไว้แล้ว' : undefined} />
             {room.plan2d_path && (
               <button type="button" disabled={disabled} onClick={deletePlan} className={`${btnRow} text-red-700`}>
                 ลบรูปผัง
@@ -183,10 +182,8 @@ export default function RoomAssets({
         )}
         {mode === '3d' && (
           <>
-            <label className="text-sm">
-              <span className="mr-1">เลือกโมเดล 3D (.html three.js / .glb ≤ 30 MB)</span>
-              <input type="file" accept=".html,.htm,.glb" disabled={disabled} onChange={pickModel} aria-label="เลือกโมเดล 3D" />
-            </label>
+            <FilePickButton label="เลือกโมเดล 3D" caption="เลือกโมเดล 3D (.html three.js / .glb ≤ 30 MB)" accept=".html,.htm,.glb" disabled={disabled} onChange={pickModel}
+              fileName={pendingModel ? pendingModel.name : null} emptyText={hasModel ? 'มีโมเดลที่บันทึกไว้แล้ว' : undefined} />
             {pendingModel && (
               <button type="button" disabled={disabled} onClick={onModelDiscard} className={btnRow}>
                 ยกเลิกโมเดลที่เลือก

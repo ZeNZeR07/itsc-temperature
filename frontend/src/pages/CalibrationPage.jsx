@@ -103,7 +103,8 @@ export function Wizard({ sensors, initialSensorId, onApplied, blockedReason }) {
               </select>
             </label>
           )}
-          <button type="button" onClick={start} disabled={!sensorId || !!session || !!blockedReason} className="rounded bg-sky-600 text-white px-3 py-1 disabled:opacity-50">
+          <button type="button" onClick={start} disabled={!sensorId || !!session || !!blockedReason}
+            title={blockedReason || (!sensorId ? 'เลือกเซนเซอร์ก่อน' : session ? 'กำลังสอบเทียบอยู่' : undefined)} className="rounded bg-sky-600 text-white px-3 py-1 disabled:opacity-50">
             เริ่มสอบเทียบ
           </button>
         </div>
@@ -163,7 +164,7 @@ export function Wizard({ sensors, initialSensorId, onApplied, blockedReason }) {
 
           <section className="bg-white rounded-xl shadow p-4 flex flex-wrap gap-2">
             <h2 className="font-medium w-full">ขั้น 4: ยืนยัน</h2>
-            <button type="button" disabled={n < MIN_POINTS} onClick={() => finish('apply')} className="rounded bg-green-600 text-white px-3 py-1 disabled:opacity-50">
+            <button type="button" disabled={n < MIN_POINTS} title={n < MIN_POINTS ? `ต้องมีอย่างน้อย ${MIN_POINTS} จุด (ตอนนี้ ${n})` : undefined} onClick={() => finish('apply')} className="rounded bg-green-600 text-white px-3 py-1 disabled:opacity-50">
               นำไปใช้
             </button>
             <button type="button" onClick={() => finish('discard')} className="rounded border border-red-300 text-red-700 px-3 py-1">ยกเลิก session</button>
@@ -225,7 +226,7 @@ export function Compare({ sensors }) {
       <label className="text-sm">ย้อนหลัง (ชั่วโมง)
         <input type="number" min="1" max="24" value={hours} onChange={(e) => setHours(Math.min(24, Math.max(1, Number(e.target.value) || 1)))} className="ml-2 w-20 rounded border px-2 py-0.5" />
       </label>
-      <button type="button" onClick={load} disabled={selected.length === 0} className="rounded bg-sky-600 text-white px-3 py-1 disabled:opacity-50 block">
+      <button type="button" onClick={load} disabled={selected.length === 0} title={selected.length === 0 ? 'เลือกเซนเซอร์อย่างน้อย 1 ตัวก่อน' : undefined} className="rounded bg-sky-600 text-white px-3 py-1 disabled:opacity-50 block">
         แสดงกราฟ
       </button>
       {error && <p role="alert" className="text-red-600">{error}</p>}

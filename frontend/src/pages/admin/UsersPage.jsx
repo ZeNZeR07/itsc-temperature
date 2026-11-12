@@ -4,7 +4,6 @@ import { errorMessage } from '../../lib/errors.js';
 import { roleLabel } from '../../lib/format.js';
 import { btnPrimary, btnRow } from '../../components/buttons.js';
 import PageHeader from '../../components/PageHeader.jsx';
-import RowMenu from '../../components/RowMenu.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -191,9 +190,9 @@ export default function UsersPage() {
                   </td>
                   <td>
                     <div className="flex flex-wrap items-center justify-end gap-2">
-                      {!u.active && <button type="button" onClick={() => toggleActive(u)} className={btnRow}>เปิดบัญชี</button>}
                       <button type="button" onClick={() => setResetting(u)} className={btnRow}>รีเซ็ตรหัส</button>
-                      {u.active && <RowMenu label={`เมนูเพิ่มเติม ${u.username}`} items={[{ label: 'ปิดบัญชี', danger: true, onClick: () => toggleActive(u) }]} />}
+                      {/* one slot for the on/off switch, so the buttons never move when an account is closed (closing asks for confirmation) */}
+                      <button type="button" onClick={() => toggleActive(u)} className={btnRow}>{u.active ? 'ปิดบัญชี' : 'เปิดบัญชี'}</button>
                     </div>
                   </td>
                 </tr>

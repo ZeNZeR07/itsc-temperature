@@ -237,3 +237,29 @@ test('อัปเดต is disabled until the firmware file is on the server', 
   await screen.findByTestId('gateway-settings');
   expect(screen.getByRole('button', { name: 'อัปเดต' })).toBeDisabled();
 });
+
+test('g5 P15: every grey button on a gateway that cannot be commanded says why (tooltip); the four "—" become one line', async () => {
+  remote.available = false;
+  renderPage();
+  await screen.findByTestId('gateway-settings');
+  for (const name of ['รีสตาร์ท', 'รีเฟรชสถานะ', 'อัปเดต', 'ส่งรหัสใหม่ให้ gateway']) {
+    const b = screen.getByRole('button', { name });
+    expect(b, name).toBeDisabled();
+    expect(b.getAttribute('title'), name).toBe('ต้องเชื่อมต่อ MQTT broker ก่อน');
+  }
+  for (const b of screen.getAllByRole('button', { name: 'เปลี่ยน' })) expect(b).toHaveAttribute('title', 'ต้องเชื่อมต่อ MQTT broker ก่อน');
+  expect(screen.getByTestId('no-status')).toHaveTextContent('ไม่มีข้อมูลเพราะ gateway');
+  expect(screen.getByTestId('gateway-status').textContent).not.toMatch(/—/);
+});
+
+test('g5 P15: อัปเดต / ส่งรหัสใหม่ explain their own reason when the gateway can be commanded', async () => {
+  remote.firmware.otaReady = false;
+  remote.mqttPendingAt = Date.now();
+  renderPage();
+  await screen.findByTestId('gateway-settings');
+  expect(screen.getByRole('button', { name: 'อัปเดต' })).toHaveAttribute('title', 'ยังไม่มีไฟล์ firmware บนเซิร์ฟเวอร์');
+  const mqttBtn = screen.getByRole('button', { name: 'ส่งรหัสใหม่ให้ gateway' });
+  expect(mqttBtn).toBeDisabled();
+  expect(mqttBtn).toHaveAttribute('title', 'กำลังรอ gateway ต่อกลับด้วยรหัสใหม่อยู่');
+  expect(screen.getByRole('button', { name: 'รีสตาร์ท' })).not.toHaveAttribute('title');
+});

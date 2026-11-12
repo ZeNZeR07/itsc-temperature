@@ -349,7 +349,7 @@ export default function IncidentDetailPage() {
                 ซ่อมแล้ว
               </button>
             )}
-            <button type="button" disabled={busy || !note.trim()} onClick={() => act('notes', { note: note.trim() })} className="rounded-md border border-slate-300 px-4 py-1.5 disabled:opacity-50">
+            <button type="button" disabled={busy || !note.trim()} title={note.trim() ? undefined : 'พิมพ์หมายเหตุก่อน'} onClick={() => act('notes', { note: note.trim() })} className="rounded-md border border-slate-300 px-4 py-1.5 disabled:opacity-50">
               เพิ่มหมายเหตุ
             </button>
           </div>

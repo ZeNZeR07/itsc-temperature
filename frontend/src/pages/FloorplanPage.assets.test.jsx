@@ -185,6 +185,17 @@ describe('3D model upload (a draft: nothing is sent until บันทึก)', 
     expect(screen.getByLabelText('เลือกโมเดล 3D')).toHaveAttribute('accept', '.html,.htm,.glb');
   });
 
+  test('g5 P28: the file pickers are our Thai "เลือกไฟล์…" button + the chosen name, not the browser English input', async () => {
+    converter.glbBounds.mockResolvedValue({ min: { x: 0, z: 0 }, max: { x: 1, z: 1 } });
+    const user = userEvent.setup();
+    await open(user, '3d');
+    expect(screen.getByRole('button', { name: 'เลือกไฟล์…' })).toBeInTheDocument();
+    expect(screen.getByText('ยังไม่ได้เลือกไฟล์')).toBeInTheDocument();
+    pick('เลือกโมเดล 3D', new File([new Uint8Array(GLB_BYTES)], 'room.glb'));
+    await screen.findByText('เลือกไฟล์โมเดลแล้ว — กด บันทึก เพื่อใช้โมเดลนี้');
+    expect(screen.getByTestId('picked-file-name')).toHaveTextContent('room.glb');
+  });
+
   test('the file panel is folded under "ตั้งค่าโมเดล" and opens by itself after a pick', async () => {
     converter.glbBounds.mockResolvedValue({ min: { x: 0, z: 0 }, max: { x: 1, z: 1 } });
     const user = userEvent.setup();

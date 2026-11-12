@@ -103,12 +103,13 @@ export default function CentrePage() {
         </Notice>
       )}
 
-      <Section id="centre-info" title="ข้อมูลศูนย์" description="ชื่อ สถานที่ ขนาดห้อง และเวลาเปิด-ปิดของแต่ละวัน">
+      {/* one save button per section: the info and the weekly hours are saved separately (two API calls), so they are two cards */}
+      <Section id="centre-info" title="ข้อมูลศูนย์" description="ชื่อ สถานที่ และขนาดห้อง">
         <CentreForm key={`info-${room.id}`} initial={room} onSaved={(r) => (r?.id ? setRoom(r) : load())} />
-        <div className="border-t border-slate-100 pt-3">
-          <h3 className="text-sm font-medium text-slate-700 mb-2">เวลาเปิด-ปิดแต่ละวัน</h3>
-          <HoursEditor key={`hours-${room.id}`} room={room} onSaved={(r) => r?.id && setRoom(r)} />
-        </div>
+      </Section>
+
+      <Section id="centre-hours" title="เวลาเปิด-ปิด" description={canEdit ? 'ใช้กับกฎแจ้งเตือนที่ตรวจเฉพาะช่วงเปิดทำการ' : undefined}>
+        <HoursEditor key={`hours-${room.id}`} room={room} onSaved={(r) => r?.id && setRoom(r)} />
       </Section>
 
       <Section id="centre-ac" title="แอร์" description="แอร์แต่ละตัวและตำแหน่งบนผัง (เมตร จากมุมซ้ายบน)">

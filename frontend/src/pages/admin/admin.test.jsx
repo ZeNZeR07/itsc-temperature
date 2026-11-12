@@ -54,9 +54,8 @@ test('UsersPage creates a user', async () => {
   });
 });
 
-async function openDeactivate(user, row, username) {
-  await user.click(within(row).getByRole('button', { name: `เมนูเพิ่มเติม ${username}` }));
-  await user.click(screen.getByRole('menuitem', { name: 'ปิดบัญชี' }));
+async function openDeactivate(user, row) {
+  await user.click(within(row).getByRole('button', { name: 'ปิดบัญชี' }));
 }
 
 test('UsersPage title matches the menu item', async () => {
@@ -70,7 +69,7 @@ test('UsersPage maps cannot_modify_self and username_taken to Thai', async () =>
   overrides['POST /api/users'] = res(409, { error: 'username_taken' });
   render(<UsersPage />);
   const row = (await screen.findByLabelText('สิทธิ์ admin')).closest('tr');
-  await openDeactivate(user, row, 'admin');
+  await openDeactivate(user, row);
   // deactivating now asks for confirmation first
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดบัญชี' }));
   expect(await screen.findByText('ไม่สามารถเปลี่ยนสิทธิ์หรือปิดบัญชีของตัวเองได้')).toBeInTheDocument();
@@ -86,13 +85,13 @@ test('UsersPage asks before deactivating; cancel sends nothing', async () => {
   const user = userEvent.setup();
   render(<UsersPage />);
   const row = (await screen.findByLabelText('สิทธิ์ staff1')).closest('tr');
-  // the destructive action lives in the ⋯ menu, not next to รีเซ็ตรหัส
-  expect(within(row).queryByRole('button', { name: 'ปิดบัญชี' })).not.toBeInTheDocument();
-  await openDeactivate(user, row, 'staff1');
+  // g5 P27: a plain button (no single-item ⋯ menu); closing still asks first
+  expect(within(row).queryByRole('button', { name: /เมนูเพิ่มเติม/ })).not.toBeInTheDocument();
+  await openDeactivate(user, row);
   expect(screen.getByRole('dialog')).toHaveTextContent('staff1');
   await user.click(screen.getByRole('button', { name: 'ยกเลิก' }));
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
-  await openDeactivate(user, row, 'staff1');
+  await openDeactivate(user, row);
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ปิดบัญชี' }));
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/users/2', body: { active: false } }));
 });
@@ -158,4 +157,16 @@ test('UsersPage shows account state as a badge', async () => {
   render(<UsersPage />);
   const row = (await screen.findByLabelText('สิทธิ์ staff1')).closest('tr');
   expect(within(row).getByText('ใช้งาน')).toHaveAttribute('data-tone', 'ok');
+});
+
+test('g5 P27: a closed account keeps its buttons in the same order (รีเซ็ตรหัส, then the on/off switch)', async () => {
+  overrides['GET /api/users'] = res(200, { users: [
+    { id: 2, username: 'staff1', displayName: 'เจ้าหน้าที่ 1', role: 'staff', active: true },
+    { id: 3, username: 'old1', displayName: 'คนเก่า', role: 'viewer', active: false },
+  ] });
+  render(<UsersPage />);
+  const rowOf = async (u) => (await screen.findByLabelText(`สิทธิ์ ${u}`)).closest('tr');
+  const namesIn = (row) => within(row).getAllByRole('button').map((b) => b.textContent);
+  expect(namesIn(await rowOf('staff1'))).toEqual(['รีเซ็ตรหัส', 'ปิดบัญชี']);
+  expect(namesIn(await rowOf('old1'))).toEqual(['รีเซ็ตรหัส', 'เปิดบัญชี']);
 });

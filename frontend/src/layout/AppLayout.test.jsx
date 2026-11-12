@@ -73,7 +73,7 @@ test('the role is a small badge; a name that already ends with the role in brack
 
 test('admin sees admin menus and the page', () => {
   renderAs('admin');
-  expect(screen.getByText('จัดการ')).toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: 'เมนูจัดการ' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'เซนเซอร์' })).toBeInTheDocument();
   expect(screen.getByText('หน้าตั้งค่าศูนย์')).toBeInTheDocument();
   expect(screen.getByText('เชื่อมต่อแล้ว')).toBeInTheDocument();
@@ -244,4 +244,20 @@ test('t14: the gateway list is readable by staff, but install and per-gateway se
   }
   renderAs('staff', '/admin/gateways');
   expect(screen.getByText('หน้า Gateway')).toBeInTheDocument();
+});
+
+test('g5 P20: on a phone the long จัดการ list is folded behind one heading until asked, and folds again after navigating', async () => {
+  const user = userEvent.setup();
+  renderAs('admin', '/admin/rooms');
+  await user.click(screen.getByRole('button', { name: 'เมนู' }));
+  const toggle = screen.getByRole('button', { name: 'จัดการ' });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const groups = document.getElementById('manage-groups');
+  expect(groups.className).toMatch(/\bhidden\b/); // folded on a phone ...
+  expect(groups.className).toMatch(/md:contents/); // ... always laid out inline from md up
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(groups.className).not.toMatch(/\bhidden\b/);
+  await user.click(screen.getByRole('link', { name: 'ประวัติ' }));
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });

@@ -289,3 +289,51 @@ test('an empty range shows the "no data" message once, without an empty table he
   expect(screen.getAllByText('ไม่มีข้อมูลในช่วงที่เลือก')).toHaveLength(1);
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });
+
+test('g5 P19: the export button says "กำลังเตรียมไฟล์…" while the file is made, then saves it', async () => {
+  const user = userEvent.setup();
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const base = fetch.getMockImplementation();
+  const saved = [];
+  URL.createObjectURL = vi.fn(() => 'blob:x');
+  URL.revokeObjectURL = vi.fn();
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function fake() { saved.push(this.download); });
+  fetch.mockImplementation(async (url, init) => {
+    if (url.startsWith('/api/reports/readings.csv')) {
+      await gate;
+      return { ok: true, status: 200, headers: { get: () => 'attachment; filename="readings-1-2.csv"' }, blob: async () => new Blob(['x']) };
+    }
+    return base(url, init);
+  });
+  render(<HistoryPage />);
+  const csv = await screen.findByRole('link', { name: 'ส่งออก CSV' });
+  await user.click(csv);
+  expect(await screen.findByRole('link', { name: 'กำลังเตรียมไฟล์…' })).toHaveAttribute('aria-busy', 'true');
+  expect(screen.getByRole('link', { name: 'ส่งออก PDF' })).toHaveAttribute('aria-disabled', 'true');
+  release();
+  expect(await screen.findByRole('link', { name: 'ส่งออก CSV' })).not.toHaveAttribute('aria-busy');
+  expect(saved).toEqual(['readings-1-2.csv']);
+  click.mockRestore();
+});
+
+test('g5 P19: a refused export is explained in Thai, not shown as raw JSON', async () => {
+  const user = userEvent.setup();
+  const base = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init) => (url.startsWith('/api/reports/summary.pdf')
+    ? { ok: false, status: 403, headers: { get: () => null }, json: async () => ({ error: 'forbidden' }) }
+    : base(url, init)));
+  render(<HistoryPage />);
+  await user.click(await screen.findByRole('link', { name: 'ส่งออก PDF' }));
+  expect(await screen.findByText('ส่งออกไฟล์ไม่สำเร็จ: ไม่มีสิทธิ์ดำเนินการ')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'ส่งออก PDF' })).not.toHaveAttribute('aria-busy');
+});
+
+test('g5 P15: the greyed export buttons say why', async () => {
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  await pickDate('วันที่เริ่ม', '2027-01-02');
+  await pickDate('วันที่สิ้นสุด', '2027-01-01');
+  expect(await screen.findByRole('button', { name: 'ส่งออก CSV' })).toHaveAttribute('title', 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด');
+  expect(screen.getByRole('button', { name: 'ส่งออก PDF' })).toHaveAttribute('title', 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด');
+});

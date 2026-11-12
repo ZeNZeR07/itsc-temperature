@@ -46,6 +46,9 @@ test('thresholds card shows the current range from the server in editable inputs
   render(<RulesPage />);
   const c = await card();
   expect(within(c).getByLabelText(MAX)).toHaveValue(26);
+  // g5 P21: no save button until something is edited
+  expect(within(c).queryByRole('button', { name: SAVE })).not.toBeInTheDocument();
+  await userEvent.setup().type(within(c).getByLabelText(MAX), '1');
   expect(within(c).getByRole('button', { name: SAVE })).toBeInTheDocument();
 });
 
@@ -73,22 +76,22 @@ test('thresholds are validated before sending (min < max with 1 °C gap, bounds,
   const c = await card();
   const min = within(c).getByLabelText(MIN);
   const max = within(c).getByLabelText(MAX);
-  const save = within(c).getByRole('button', { name: SAVE });
+  const save = () => within(c).getByRole('button', { name: SAVE }); // the button only exists while there are unsaved edits
 
   await user.clear(min);
   await user.type(min, '30'); // min above max
-  await user.click(save);
+  await user.click(save());
   expect(await within(c).findByText('ต้องน้อยกว่าอุณหภูมิสูงสุดอย่างน้อย 1 °C')).toBeInTheDocument();
 
   await user.clear(min);
   await user.type(min, '18');
   await user.clear(max);
   await user.type(max, '60'); // above the sane bound
-  await user.click(save);
+  await user.click(save());
   expect(await within(c).findByText('ต้องอยู่ระหว่าง 0 ถึง 50')).toBeInTheDocument();
 
   await user.clear(max); // empty
-  await user.click(save);
+  await user.click(save());
   expect(await within(c).findByText('กรุณากรอกตัวเลข')).toBeInTheDocument();
   expect(puts()).toHaveLength(0);
 });

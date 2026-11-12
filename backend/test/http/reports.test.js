@@ -33,12 +33,24 @@ test('staff exports CSV with headers, sanitised cells, filename and audit', asyn
   expect(r.headers['content-type']).toMatch(/text\/csv/);
   expect(r.headers['content-disposition']).toBe(`attachment; filename="readings-${NOW - HOUR}-${NOW}.csv"`);
   const lines = r.text.split('\r\n');
-  expect(lines[0]).toBe('﻿ts_iso,sensor_id,sensor_name,avg,min,max');
-  expect(lines[1]).toContain(`${s1},"'=HYPERLINK(""x"")",24.5,24.5,24.5`);
-  expect(lines[1]).toMatch(/\+07:00,/);
+  // g5 P19: Thai headers; date (พ.ศ.) and time in separate columns; the centre is named; no English / ISO / ids
+  expect(lines[0]).toBe('﻿วันที่,เวลา,ศูนย์,เซนเซอร์,เฉลี่ย (°C),ต่ำสุด (°C),สูงสุด (°C)');
+  expect(lines[1]).toMatch(/^2570-01-15,14:59:59,[^,]+,"'=HYPERLINK\(""x""\)",24\.5,24\.5,24\.5$/);
+  expect(lines[1]).not.toMatch(/\+07:00|T14/);
   const a = db.prepare("SELECT detail FROM audit_log WHERE action = 'reports.export'").all();
   expect(a).toHaveLength(1);
   expect(JSON.parse(a[0].detail).rows).toBe(1);
+});
+
+test('g5 P19: the centre column carries the room name; minute buckets show HH:mm, raw rows keep their seconds', async () => {
+  const room = db.prepare('SELECT name FROM rooms WHERE id = 1').get().name;
+  const r = await request(app).get(url()).set('Cookie', staff);
+  expect(r.text.split('\r\n')[1].split(',')[2]).toBe(room.includes(',') ? `"${room}"` : room);
+  const raw = await request(app).get(url('&bucket=raw')).set('Cookie', staff);
+  expect(raw.text.split('\r\n')[1]).toMatch(/^2570-01-15,14:59:59,/);
+  addMinute(db, s1, NOW - 60_000, 24.5); // 14:59 Bangkok
+  const minute = await request(app).get(url('&bucket=1m')).set('Cookie', staff);
+  expect(minute.text.split('\r\n')[1]).toMatch(/^2570-01-15,14:59,/);
 });
 
 test('requires roomId or sensorIds; range limits are reused', async () => {

@@ -58,6 +58,12 @@ const PARAMS = {
   after_open_min: { label: 'ตรวจหลังเปิดศูนย์ (นาที)', kind: 'int', hint: () => 'นาที', help: 'ตรวจวันละครั้งหลังเวลาเปิดศูนย์' },
 };
 
+// Timing / tuning fields most people never touch: folded under "ขั้นสูง ▸" in each rule (the basic threshold stays visible).
+const ADVANCED = new Set([
+  'grace_s', 'reopen_within_min', 'notify_window_min', 'never_grace_min', // offline rules: flap protection, new-sensor grace
+  'clear_delta_c', 'clear_min', 'min_confidence', 'baseline_days', 'window_min', 'min_days', // AC rules: recovery and baseline tuning
+]);
+
 const REPEAT_HELP = '0 = แจ้งครั้งเดียว (สูงสุด 10 ครั้ง)';
 const INTERVAL_HELP = 'ระยะห่าง 5–1440 นาที';
 
@@ -113,7 +119,8 @@ function summarize(key, p, settings) {
     case 'sensor_offline':
       return `แจ้งเมื่อเซนเซอร์ไม่ส่งข้อมูลนานเกิน ${durText(p.after_s)}${neverSentence(p)}${flapSentence(p)}`;
     case 'gateway_offline':
-      return `แจ้งเมื่อ gateway ออฟไลน์ต่อเนื่อง ${durText(p.grace_s)}${flapSentence(p)}`;
+      // two timers, one sentence: silent for after_s = counted as offline; it must then stay offline for grace_s before anyone is told
+      return `แจ้งเมื่อ gateway ไม่ส่งข้อมูลเกิน ${durText(p.after_s)} แล้วยังออฟไลน์ต่อเนื่องอีก ${durText(p.grace_s)} (กลับมาก่อนก็ไม่แจ้ง)${totalSentence(p)}${flapSentence(p)}`;
     case 'low_battery':
       return `แจ้งเมื่อแบตเตอรี่เซนเซอร์ต่ำกว่า ${p.below_pct}% และปิดเองเมื่อแบตกลับมาตั้งแต่ ${p.clear_pct}%`;
     case 'ac_zone_hotter':
@@ -130,6 +137,11 @@ function summarize(key, p, settings) {
 // "เซนเซอร์ที่ยังไม่เคยส่งข้อมูลรอ…" part of the sensor_offline summary (rows from before migration 021 have no such value).
 function neverSentence(p) {
   return num(p.never_grace_min) ? ` · เซนเซอร์ที่ยังไม่เคยส่งข้อมูลรอ ${p.never_grace_min} นาทีหลังเพิ่ม` : '';
+}
+
+// "รวมประมาณ …" of the gateway summary: the two timers added up
+function totalSentence(p) {
+  return okSec(p.after_s) && okSec(p.grace_s) ? ` — รวมประมาณ ${formatDurationExact(Number(p.after_s) + Number(p.grace_s))} ก่อนแจ้ง` : '';
 }
 
 // "หลุดซ้ำ…" part of the offline rules' summary; empty when both features are off.
@@ -161,8 +173,8 @@ function RuleCard({ rule, settings }) {
   const [enabled, setEnabled] = useState(!!rule.enabled);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
-  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [advOpen, setAdvOpen] = useState(false);
   const title = typeTitle(rule.rule_key);
 
   const dirty =
@@ -172,11 +184,9 @@ function RuleCard({ rule, settings }) {
 
   async function patch(body) {
     setError(null);
-    setSaved(false);
     setBusy(true);
     try {
       await apiFetch(`/api/rules/${rule.rule_key}`, { method: 'PATCH', body });
-      setSaved(true);
       return true;
     } catch (err) {
       setError(errorMessage(err));
@@ -197,7 +207,10 @@ function RuleCard({ rule, settings }) {
     e.preventDefault();
     const errs = validate(params, repeatMax, repeatInterval);
     setErrors(errs);
-    if (Object.keys(errs).length) return;
+    if (Object.keys(errs).length) {
+      if (Object.keys(errs).some((k) => ADVANCED.has(k))) setAdvOpen(true); // never leave an error hidden in a folded section
+      return;
+    }
     const ok = await patch({
       params: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, Number(v)])),
       repeat_max: Number(repeatMax),
@@ -210,6 +223,22 @@ function RuleCard({ rule, settings }) {
   }
 
   const field = 'block w-32 rounded-md border border-slate-300 px-2 py-1.5 aria-[invalid=true]:border-red-500';
+  const keys = Object.keys(params);
+  const basicKeys = keys.filter((k) => !ADVANCED.has(k));
+  const advancedKeys = keys.filter((k) => ADVANCED.has(k));
+  const paramField = (k) => (
+    <Field key={k} label={PARAMS[k]?.label ?? k} hint={PARAMS[k]?.hint(params[k])} srHint={PARAMS[k]?.help} error={errors[k]} className="max-w-[14rem]">
+      <input
+        type="number"
+        step="any"
+        min="0"
+        value={params[k]}
+        disabled={!canEdit}
+        onChange={(e) => setParams((p) => ({ ...p, [k]: e.target.value }))}
+        className={field}
+      />
+    </Field>
+  );
   return (
     <form
       noValidate
@@ -230,19 +259,7 @@ function RuleCard({ rule, settings }) {
         </label>
       </div>
       <div className="flex flex-wrap gap-4">
-        {Object.keys(params).map((k) => (
-          <Field key={k} label={PARAMS[k]?.label ?? k} hint={PARAMS[k]?.hint(params[k])} srHint={PARAMS[k]?.help} error={errors[k]} className="max-w-[14rem]">
-            <input
-              type="number"
-              step="any"
-              min="0"
-              value={params[k]}
-              disabled={!canEdit}
-              onChange={(e) => setParams((p) => ({ ...p, [k]: e.target.value }))}
-              className={field}
-            />
-          </Field>
-        ))}
+        {basicKeys.map(paramField)}
         <Field label="จำนวนครั้งที่แจ้งซ้ำ" srHint={REPEAT_HELP} error={errors.repeat_max} className="max-w-[14rem]">
           <input type="number" min="0" max="10" disabled={!canEdit} value={repeatMax} onChange={(e) => setRepeatMax(e.target.value)} className={field} />
         </Field>
@@ -250,14 +267,21 @@ function RuleCard({ rule, settings }) {
           <input type="number" min="5" max="1440" disabled={!canEdit} value={repeatInterval} onChange={(e) => setRepeatInterval(e.target.value)} className={field} />
         </Field>
       </div>
-      {canEdit && <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className={btnPrimary}>บันทึก</button>
-        {dirty ? (
+      {advancedKeys.length > 0 && (
+        <details open={advOpen} onToggle={(e) => setAdvOpen(e.currentTarget.open)} data-testid="rule-advanced" className="border-t border-slate-100 pt-2">
+          <summary className="cursor-pointer select-none text-sm font-medium text-slate-700">
+            ขั้นสูง <span aria-hidden="true">{advOpen ? '▾' : '▸'}</span>
+          </summary>
+          <div className="mt-2 flex flex-wrap gap-4">{advancedKeys.map(paramField)}</div>
+        </details>
+      )}
+      {/* a save button per card is clutter: it appears only on the card being edited (the result is a toast) */}
+      {canEdit && dirty && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={busy} className={btnPrimary}>บันทึก</button>
           <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>
-        ) : (
-          saved && <span role="status" className="text-sm text-green-700">บันทึกแล้ว</span>
-        )}
-      </div>}
+        </div>
+      )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     </form>
   );
@@ -343,10 +367,10 @@ function ThresholdsCard({ settings, onSaved }) {
           <input type="number" step="any" disabled={!canEdit || !loaded} value={covV} onChange={(e) => setCovV(e.target.value)} className={field} />
         </Field>
       </div>
-      {canEdit && (
+      {canEdit && dirty && (
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={busy || !loaded} className={btnPrimary}>บันทึกเกณฑ์อุณหภูมิ</button>
-          {dirty && <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>}
+          <span className="text-sm text-amber-700">มีการแก้ไขที่ยังไม่บันทึก</span>
         </div>
       )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

@@ -14,17 +14,24 @@ const csvQuery = z.object({
   bucket: z.enum(['auto', 'raw', '1m', '1h']).default('auto'),
 }).refine((q) => q.roomId !== undefined || q.sensorIds !== undefined, 'roomId or sensorIds is required');
 
+// Thai headers for the people who open this in a spreadsheet: date (พ.ศ.) and time in their own columns, the centre named.
 const COLUMNS = [
-  { key: 'time', header: 'ts_iso' },
-  { key: 'sensorId', header: 'sensor_id' },
-  { key: 'sensorName', header: 'sensor_name' },
-  { key: 'avg', header: 'avg' },
-  { key: 'min', header: 'min' },
-  { key: 'max', header: 'max' },
+  { key: 'date', header: 'วันที่' },
+  { key: 'time', header: 'เวลา' },
+  { key: 'roomName', header: 'ศูนย์' },
+  { key: 'sensorName', header: 'เซนเซอร์' },
+  { key: 'avg', header: 'เฉลี่ย (°C)' },
+  { key: 'min', header: 'ต่ำสุด (°C)' },
+  { key: 'max', header: 'สูงสุด (°C)' },
 ];
 
-// ISO timestamp in business time (+07:00) so spreadsheets show local time.
-const isoBangkok = (ms) => new Date(ms + 7 * 3600_000).toISOString().replace('Z', '+07:00');
+// Asia/Bangkok wall clock of an instant: date '2570-01-15' (Buddhist year) and time '14:59' ('14:59:59' for raw readings).
+function bangkokParts(ms, withSeconds) {
+  const d = new Date(ms + 7 * 3600_000);
+  const p2 = (n) => String(n).padStart(2, '0');
+  const time = `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}${withSeconds ? `:${p2(d.getUTCSeconds())}` : ''}`;
+  return { date: `${d.getUTCFullYear() + 543}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`, time };
+}
 
 const DAY = 24 * 3600_000;
 const MAX_PDF_RANGE_MS = 92 * DAY;
@@ -109,8 +116,14 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
       throw err;
     }
     // ...each only up to when it left the deleted centre
+    const roomNameOf = (sensor) => {
+      const room = devices.getRoom(sensor.room_id ?? roomId ?? -1);
+      return room ? `${room.name}${room.archived_at != null ? ' (ลบแล้ว)' : ''}` : '';
+    };
     const rows = data.series.flatMap((s) => s.points.filter((p) => !members || p.ts <= members.get(s.sensorId)).map((p) => ({
-      time: isoBangkok(p.ts), sensorId: s.sensorId, sensorName: known.get(s.sensorId).deleted_at != null ? `${known.get(s.sensorId).name} (ลบแล้ว)` : known.get(s.sensorId).name,
+      ...bangkokParts(p.ts, data.bucket === 'raw'),
+      roomName: roomNameOf(known.get(s.sensorId)),
+      sensorName: known.get(s.sensorId).deleted_at != null ? `${known.get(s.sensorId).name} (ลบแล้ว)` : known.get(s.sensorId).name,
       avg: p.avg, min: p.min, max: p.max,
     })));
     audit.write({

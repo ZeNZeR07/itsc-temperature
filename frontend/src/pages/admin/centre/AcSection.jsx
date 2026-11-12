@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../../api.js';
 import { errorMessage } from '../../../lib/errors.js';
-import RowMenu from '../../../components/RowMenu.jsx';
 import StatusBadge from '../../../components/StatusBadge.jsx';
 import LoadingState from '../../../components/LoadingState.jsx';
 import Field, { inputClass } from '../../../components/Field.jsx';
@@ -149,7 +148,7 @@ export default function AcSection({ room }) {
                   {canEdit && <td className="text-right whitespace-nowrap space-x-1">
                     <button type="button" aria-label={`แก้ไข ${ac.code}`} onClick={() => setEditing(ac.id)} className={btnRow}>แก้ไข</button>
                     {ac.active ? (
-                      <RowMenu label={`เมนูเพิ่มเติม ${ac.code}`} items={[{ label: 'ปิดใช้ชั่วคราว', danger: true, onClick: () => disable(ac) }]} />
+                      <button type="button" aria-label={`ปิดใช้ชั่วคราว ${ac.code}`} onClick={() => disable(ac)} className={btnRow}>ปิดใช้ชั่วคราว</button>
                     ) : (
                       <button type="button" aria-label={`เปิดใช้ ${ac.code}`} onClick={() => update(ac, { active: 1 }, `เปิดใช้แอร์ ${ac.code} แล้ว`)} className={btnRow}>เปิดใช้</button>
                     )}

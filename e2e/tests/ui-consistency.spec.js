@@ -24,24 +24,23 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['mo
       }
     });
 
-    test('users: ปิดบัญชี is in the ⋯ menu, not next to รีเซ็ตรหัส; page title = menu name', async ({ page }) => {
+    test('users: ปิดบัญชี is a plain button after รีเซ็ตรหัส (no single-item ⋯ menu); page title = menu name', async ({ page }) => {
       await page.goto('/admin/users');
       await expect(page.getByRole('heading', { level: 1, name: 'ผู้ใช้', exact: true })).toBeVisible();
       const row = page.getByRole('row').filter({ hasText: 'e2e_viewer' });
       await expect(row.getByRole('button', { name: 'รีเซ็ตรหัส' })).toBeVisible();
-      await expect(row.getByRole('button', { name: 'ปิดบัญชี', exact: true })).toHaveCount(0);
-      await row.getByRole('button', { name: 'เมนูเพิ่มเติม e2e_viewer' }).click();
-      await expect(page.getByRole('menuitem', { name: 'ปิดบัญชี' })).toBeVisible();
+      await expect(row.getByRole('button', { name: 'ปิดบัญชี', exact: true })).toBeVisible();
+      await expect(row.getByRole('button', { name: /เมนูเพิ่มเติม/ })).toHaveCount(0);
     });
 
-    test('centre: AC rows have แก้ไข + ⋯ menu (ปิดใช้ชั่วคราว), no red button beside แก้ไข', async ({ page }) => {
+    test('centre: AC rows have แก้ไข + a plain neutral ปิดใช้ชั่วคราว button (no single-item ⋯ menu)', async ({ page }) => {
       await page.goto('/admin/rooms/1');
       const sec = page.locator('section', { has: page.getByRole('heading', { name: 'แอร์', level: 2, exact: true }) });
       const row = sec.getByRole('row').filter({ hasText: 'AC-1' });
       await expect(row.getByRole('button', { name: /^แก้ไข/ })).toBeVisible();
       await expect(row.getByRole('button', { name: /^ปิดใช้ AC-1/ })).toHaveCount(0);
-      await row.getByRole('button', { name: 'เมนูเพิ่มเติม AC-1' }).click();
-      await expect(page.getByRole('menuitem', { name: 'ปิดใช้ชั่วคราว' })).toBeVisible();
+      await expect(row.getByRole('button', { name: /เมนูเพิ่มเติม/ })).toHaveCount(0);
+      await expect(row.getByRole('button', { name: 'ปิดใช้ชั่วคราว AC-1' })).toBeVisible();
     });
   });
 }

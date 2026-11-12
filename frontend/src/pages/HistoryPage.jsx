@@ -5,6 +5,7 @@ import { sortSensors } from '../lib/sensorOrder.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
+import { downloadFile } from '../lib/download.js';
 import { pickRoomId } from '../lib/rooms.js';
 import { formatDateTime, formatDayTime, formatTemp } from '../lib/format.js';
 import { addDaysYmd, dayEndMs, dayStartMs, formatThaiDate, todayYmd } from '../lib/thaiDate.js';
@@ -47,6 +48,8 @@ export default function HistoryPage() {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState(null);
+  const [preparing, setPreparing] = useState(null); // 'csv' | 'pdf' while the file is being made
+  const [exportError, setExportError] = useState(null);
 
   const loadLists = useCallback(() => {
     setListError(null);
@@ -146,6 +149,32 @@ export default function HistoryPage() {
   const csvHref = `/api/reports/readings.csv?${new URLSearchParams({ ...(roomId && { roomId }), sensorIds: idsKey, from, to, bucket: 'auto' })}`;
   const pdfHref = `/api/reports/summary.pdf?${new URLSearchParams({ roomId, from, to })}`;
   const pdfTooLong = days > MAX_PDF_DAYS;
+  // the link keeps its href (open in a new tab still works); a normal click fetches the file so the button can say "กำลังเตรียมไฟล์…"
+  // and a refusal shows in Thai instead of a raw JSON page
+  const exportFile = (kind, href, fallback) => async (e) => {
+    e.preventDefault();
+    if (preparing) return;
+    setPreparing(kind);
+    setExportError(null);
+    try {
+      await downloadFile(href, fallback);
+    } catch (err) {
+      setExportError(errorMessage(err));
+    } finally {
+      setPreparing(null);
+    }
+  };
+  const exportLink = (kind, label, href, fallback) => (
+    <a
+      href={href}
+      onClick={exportFile(kind, href, fallback)}
+      aria-disabled={preparing ? 'true' : undefined}
+      aria-busy={preparing === kind ? 'true' : undefined}
+      className={`${exportBtn} ${preparing ? 'opacity-60 cursor-wait' : 'hover:bg-slate-50'}`}
+    >
+      {preparing === kind ? 'กำลังเตรียมไฟล์…' : label}
+    </a>
+  );
 
   const input = 'block rounded-md border border-slate-300 bg-white px-2 py-1.5';
   const exportBtn = 'rounded-md border border-slate-300 px-3 py-1.5';
@@ -180,15 +209,11 @@ export default function HistoryPage() {
             <div className="ml-auto flex flex-col items-end gap-1 self-end">
               <div className="flex gap-2">
                 {dateError || !idsKey ? (
-                  <button type="button" disabled className={`${exportBtn} opacity-50`}>ส่งออก CSV</button>
-                ) : (
-                  <a href={csvHref} className={`${exportBtn} hover:bg-slate-50`}>ส่งออก CSV</a>
-                )}
+                  <button type="button" disabled title={dateError ?? 'ไม่มีเซนเซอร์ให้ส่งออก'} className={`${exportBtn} opacity-50`}>ส่งออก CSV</button>
+                ) : exportLink('csv', 'ส่งออก CSV', csvHref, 'readings.csv')}
                 {roomId && (pdfTooLong || dateError ? (
-                  <button type="button" disabled className={`${exportBtn} opacity-50`}>ส่งออก PDF</button>
-                ) : (
-                  <a href={pdfHref} className={`${exportBtn} hover:bg-slate-50`}>ส่งออก PDF</a>
-                ))}
+                  <button type="button" disabled title={dateError ?? `PDF ส่งออกได้ครั้งละไม่เกิน ${MAX_PDF_DAYS} วัน`} className={`${exportBtn} opacity-50`}>ส่งออก PDF</button>
+                ) : exportLink('pdf', 'ส่งออก PDF', pdfHref, 'summary.pdf'))}
               </div>
               {pdfTooLong && <p className="text-xs text-amber-700">PDF ส่งออกได้ครั้งละไม่เกิน {MAX_PDF_DAYS} วัน</p>}
             </div>
@@ -230,6 +255,7 @@ export default function HistoryPage() {
       </section>
 
       {error && <Notice tone="error">{error}</Notice>}
+      {exportError && <Notice tone="error">{`ส่งออกไฟล์ไม่สำเร็จ: ${exportError}`}</Notice>}
       {truncated && <Notice tone="warning">ข้อมูลมากเกินไป แสดงเฉพาะช่วงล่าสุด ลองเลือกช่วงวันที่ให้สั้นลง</Notice>}
 
       {(loading || chartRows.length > 0) && <section className="bg-white rounded-xl shadow p-4">

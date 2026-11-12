@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../api.js';
 import { summarizeHours } from '../../lib/hours.js';
-import { btnPrimary, btnRow } from '../../components/buttons.js';
+import { btnPrimary, btnRow, btnSecondary } from '../../components/buttons.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
@@ -43,7 +43,7 @@ export default function RoomsPage() {
         title="ตั้งค่าศูนย์"
         description={canEdit ? 'เลือกศูนย์เพื่อตั้งค่าข้อมูลศูนย์ เวลาเปิด-ปิด แอร์ และเซนเซอร์ของศูนย์นั้น' : 'เลือกศูนย์เพื่อดูข้อมูลศูนย์ เวลาเปิด-ปิด แอร์ และเซนเซอร์ (ดูได้อย่างเดียว)'}
         actions={canEdit ? (
-          <button type="button" onClick={() => setAdding((a) => !a)} className={btnPrimary}>
+          <button type="button" onClick={() => setAdding((a) => !a)} className={adding ? btnSecondary : btnPrimary}>
             {adding ? 'ปิดฟอร์ม' : 'เพิ่มศูนย์ใหม่'}
           </button>
         ) : null}

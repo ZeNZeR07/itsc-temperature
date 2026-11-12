@@ -3,6 +3,7 @@ import { apiFetch } from '../../../api.js';
 import { errorMessage } from '../../../lib/errors.js';
 import { DEFAULT_HOURS, toRows, fromRows, validateRows } from '../../../lib/hours.js';
 import Field, { inputClass } from '../../../components/Field.jsx';
+import { btnPrimary, btnSecondary } from '../../../components/buttons.js';
 import { toast } from '../../../components/Toast.jsx';
 import { HoursTable } from './HoursEditor.jsx';
 import { useCanEdit } from '../../../auth/useCanEdit.js';
@@ -32,6 +33,8 @@ export default function CentreForm({ initial, onSaved, onCancel }) {
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
   const canEdit = useCanEdit();
+  // the section's save button is the primary one only while this section has unsaved edits (a new centre always has something to save)
+  const dirty = creating || FIELDS.some((k) => f[k] !== (initial?.[k] == null ? '' : String(initial[k])));
 
   async function submit(e) {
     e.preventDefault();
@@ -109,10 +112,10 @@ export default function CentreForm({ initial, onSaved, onCancel }) {
         </fieldset>
       )}
       <div className="flex gap-2">
-        <button type="submit" disabled={busy} className="rounded-md bg-sky-600 text-white px-4 py-1.5 font-medium hover:bg-sky-700 disabled:opacity-50">
+        <button type="submit" disabled={busy} className={dirty ? btnPrimary : btnSecondary}>
           {creating ? 'เพิ่มศูนย์' : 'บันทึกข้อมูลศูนย์'}
         </button>
-        {onCancel && <button type="button" onClick={onCancel} className="rounded-md border border-slate-300 px-4 py-1.5">ยกเลิก</button>}
+        {onCancel && <button type="button" onClick={onCancel} className={btnSecondary}>ยกเลิก</button>}
       </div>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     </form>
