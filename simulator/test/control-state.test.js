@@ -180,6 +180,15 @@ describe('observed / reset / public state', () => {
     expect(sensor(st, 'a4c138000202').last).toBeNull();
     expect(sensor(st, 'a4c138000202').lastAuto.temp).toBe(25);
   });
+  test('observed remembers which scenario hid a sensor (so the page can say why)', () => {
+    let st = init();
+    st = reduce(st, { type: 'observed', at: 5000, items: [{ mac: 'a4c138000202', sent: false, hiddenBy: 'sensor_offline', auto: { temp: 25, humidity: 54, battery: 82, rssi: -72 } }] });
+    expect(sensor(st, 'a4c138000202').hiddenBy).toBe('sensor_offline');
+    expect(toPublicState(st).sensors[1].hiddenBy).toBe('sensor_offline');
+    st = reduce(st, { type: 'observed', at: 6000, items: [{ mac: 'a4c138000202', sent: true, values: { temp: 25, humidity: 54, battery: 82, rssi: -72 }, auto: { temp: 25, humidity: 54, battery: 82, rssi: -72 } }] });
+    expect(sensor(st, 'a4c138000202').hiddenBy).toBeNull();
+    expect(toPublicState(st).sensors[0].hiddenBy).toBeNull();
+  });
   test('reset returns to the start state', () => {
     let st = init();
     st = reduce(st, { type: 'gateway', patch: { online: false, intervalSec: 99, scenario: 'low_battery' } });

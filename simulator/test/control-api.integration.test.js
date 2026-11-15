@@ -168,6 +168,20 @@ describe('control API', () => {
     expect((await api('/api/state')).json.sensors[0].mode).toBe('auto');
   });
 
+  test('a scenario that hides a sensor is reported as hiddenBy (not just "not sent")', async () => {
+    await api('/api/gateway', 'PATCH', { scenario: 'sensor_offline' });
+    let p;
+    for (let i = 0; i < 4; i++) p = await publishNow(); // simulated time passes minute 2 -> sensor #2 disappears
+    expect(p.MI_A4C138000202).toBeUndefined();
+    const st = (await api('/api/state')).json;
+    expect(st.sensors[1]).toMatchObject({ send: true, mode: 'auto', last: null, hiddenBy: 'sensor_offline' });
+    expect(st.sensors[0].hiddenBy).toBeNull();
+    // a sensor switched off by hand is not "hidden by the scenario"
+    await api('/api/sensors/a4c1384167e1', 'PATCH', { send: false });
+    await publishNow();
+    expect((await api('/api/state')).json.sensors[0].hiddenBy).toBeNull();
+  });
+
   test('reset puts everything back to the start state (and the gateway back online)', async () => {
     await api('/api/gateway', 'PATCH', { online: false, scenario: 'ac_fault' });
     await api('/api/sensors/a4c1384167e1', 'PATCH', { mode: 'manual', send: false });
@@ -222,6 +236,38 @@ describe('control server safety', () => {
     expect(cross.status).toBe(403);
     const same = await fetch(`${base}/api/reset`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: '{}' });
     expect(same.status).toBe(200);
+  });
+});
+
+describe('control server odd requests (no 500)', () => {
+  beforeEach(async () => { await boot(); });
+
+  const raw = (path, headers = {}, method = 'GET') => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: sim.controlPort, path, method, headers: { host: `127.0.0.1:${sim.controlPort}`, ...headers } }, (res) => {
+      let text = '';
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => resolve({ status: res.statusCode, text }));
+    });
+    req.on('error', reject);
+    req.end(method === 'GET' || method === 'DELETE' ? undefined : '{}');
+  });
+
+  test('"Origin: null" (sandboxed iframe / file://) or an unparsable Origin -> 403, not 500', async () => {
+    for (const origin of ['null', 'not a url']) {
+      const r = await raw('/api/reset', { origin, 'content-type': 'application/json' }, 'POST');
+      expect(r.status).toBe(403);
+      expect(JSON.parse(r.text).error).toMatch(/ข้ามเว็บไซต์/);
+    }
+  });
+
+  test('a malformed %-escape in the sensor MAC -> 404 with the normal Thai message, not 500', async () => {
+    for (const method of ['PATCH', 'DELETE']) {
+      const r = await raw('/api/sensors/%E0%A4', { 'content-type': 'application/json' }, method);
+      expect(r.status).toBe(404);
+      expect(JSON.parse(r.text).error).toBe('ไม่พบเซนเซอร์นี้ในตัวจำลอง');
+    }
+    const p = await raw('/api/sensors/%E0%A4/preset', { 'content-type': 'application/json' }, 'POST');
+    expect(p.status).toBe(404);
   });
 });
 

@@ -7,6 +7,12 @@ const SCENARIO_LABEL = {
   sensor_offline: 'เซนเซอร์ตัวที่ 2 หายไป',
   low_battery: 'แบตเตอรี่ตัวที่ 1 ต่ำ',
 };
+const SCENARIO_SHORT = {
+  normal: 'ปกติ',
+  ac_fault: 'แอร์เสีย',
+  sensor_offline: 'เซนเซอร์หายไป',
+  low_battery: 'แบตเตอรี่ต่ำ',
+};
 const PRESET_BUTTONS = [
   ['hot', 'ร้อนเกิน (30 °C)'],
   ['cold', 'เย็นเกิน (15 °C)'],
@@ -102,12 +108,13 @@ const idle = (el) => document.activeElement !== el && el.getAttribute('aria-inva
 
 // ---- header + gateway ----------------------------------------------------------------------------------------------
 
-function renderStatus(meta) {
+function renderStatus(meta, gateway) {
   const box = $('status');
   box.replaceChildren(
     h('span', {}, 'โบรกเกอร์ ', h('b', { class: 'mono' }, meta.brokerUrl)),
     h('span', {}, 'หัวข้อ ', h('b', { class: 'mono' }, meta.sensorTopic)),
     h('span', {}, h('span', { class: `dot ${meta.connected ? 'on' : 'off'}` }), h('b', {}, meta.connected ? 'เชื่อมต่อแล้ว' : 'ยังไม่ได้เชื่อมต่อ')),
+    h('span', {}, 'เกตเวย์ ', h('span', { class: `dot ${gateway.online ? 'on' : 'off'}` }), h('b', {}, gateway.online ? 'ออนไลน์' : 'ออฟไลน์ (ปิดเอง)')),
     h('span', {}, 'ส่งล่าสุด ', h('b', {}, fmtTime(meta.lastPublishAt))),
   );
 }
@@ -154,18 +161,18 @@ function createCard(mac) {
   const patch = (body, input) => act(err, () => call('PATCH', url, body), input);
 
   const sendSwitch = h('input', { type: 'checkbox', role: 'switch', class: 'switch', onchange: (e) => patch({ send: e.target.checked }) });
-  const title = h('div', {}, h('div', { class: 'sensor-mac' }, mac), h('div', { class: 'sensor-label' }));
+  const order = h('span', { class: 'sensor-no' });
+  const title = h('div', {}, order, h('div', { class: 'sensor-mac' }, mac));
   const autoBtn = h('button', { type: 'button', onclick: () => patch({ mode: 'auto' }) }, 'อัตโนมัติ');
   const manualBtn = h('button', { type: 'button', onclick: () => patch({ mode: 'manual' }) }, 'กำหนดเอง');
   const latestCap = h('span', { class: 'cap' });
   const latestVals = h('span', { class: 'vals' });
   const latest = h('div', { class: 'latest' }, latestCap, latestVals);
 
-  const autoNote = h('p', { class: 'auto-note' }, 'ตัวจำลองสร้างค่าให้เอง กด "กำหนดเอง" เพื่อตั้งค่าด้วยตัวเอง');
   const inputs = {};
   const fieldBoxes = FIELDS.map((f) => {
     const input = h('input', {
-      type: 'number', class: 'num', id: `f-${mac}-${f.key}`, step: f.step, inputmode: 'decimal',
+      type: 'number', class: 'num', id: `f-${mac}-${f.key}`, step: f.step, // no inputmode: iOS "decimal" keyboards have no minus sign (-90 dBm, -5 °C)
       onchange: (e) => {
         const raw = e.target.value.trim();
         patch({ manual: { [f.key]: raw === '' ? NaN : Number(raw) } }, e.target);
@@ -179,7 +186,7 @@ function createCard(mac) {
   });
   const fields = h('div', { class: 'fields' }, fieldBoxes);
 
-  const presets = h('div', { class: 'presets' }, h('span', { class: 'cap' }, 'ตั้งค่าด่วน (สลับเป็น "กำหนดเอง" ให้)'),
+  const presets = h('div', { class: 'presets' },
     PRESET_BUTTONS.map(([key, text]) => h('button', { type: 'button', class: 'btn small', onclick: () => act(err, () => call('POST', `${url}/preset`, { preset: key })) }, text)));
 
   const removeBtn = h('button', { type: 'button', class: 'link-danger' }, 'ลบออกจากตัวจำลอง');
@@ -188,25 +195,32 @@ function createCard(mac) {
   const root = h('article', { class: 'card sensor' },
     h('div', { class: 'sensor-head' }, title, h('label', { class: 'send-switch' }, 'ส่งข้อมูล', sendSwitch)),
     h('div', { class: 'seg', role: 'group', 'aria-label': 'โหมดค่าของเซนเซอร์' }, autoBtn, manualBtn),
-    latest, autoNote, fields, presets,
-    h('div', { class: 'sensor-foot' }, removeBtn),
-    err);
-  return { root, label: title.lastChild, sendSwitch, autoBtn, manualBtn, latest, latestCap, latestVals, autoNote, fields, inputs };
+    latest, fields, err, presets,
+    h('div', { class: 'sensor-foot' }, removeBtn));
+  return { root, order, sendSwitch, autoBtn, manualBtn, latest, latestCap, latestVals, fields, inputs };
 }
 
-function updateCard(c, s) {
+function updateCard(c, s, index) {
   const lim = state.limits;
-  c.label.textContent = s.label;
+  const gwOff = !state.gateway.online;
+  c.order.textContent = `ตัวที่ ${index + 1}`;
   c.sendSwitch.checked = s.send;
-  c.root.classList.toggle('off', !s.send);
+  c.root.classList.toggle('off', !s.send || gwOff);
   const manual = s.mode === 'manual';
   c.autoBtn.setAttribute('aria-pressed', String(!manual));
   c.manualBtn.setAttribute('aria-pressed', String(manual));
-  c.autoNote.hidden = manual;
   c.fields.hidden = !manual;
 
-  c.latest.classList.toggle('none', !s.last);
-  if (s.last) {
+  // what the card says it is doing right now (switches act at once; the sent values only change on the next round)
+  const quiet = gwOff ? 'เกตเวย์ปิดอยู่ — ไม่ได้ส่งข้อมูล'
+    : !s.send ? 'ปิดส่งข้อมูลอยู่ — เซนเซอร์ตัวนี้เงียบ (ออฟไลน์)'
+      : s.hiddenBy ? `ถูกซ่อนโดยสถานการณ์ "${SCENARIO_SHORT[s.hiddenBy] ?? s.hiddenBy}" — ไม่ได้ส่งในรอบล่าสุด`
+        : null;
+  c.latest.classList.toggle('none', quiet !== null || !s.last);
+  if (quiet) {
+    c.latestCap.textContent = 'ค่าที่ส่งล่าสุด';
+    c.latestVals.replaceChildren(h('span', {}, quiet));
+  } else if (s.last) {
     c.latestCap.textContent = `ค่าที่ส่งล่าสุด · ${fmtTime(s.last.at)}`;
     c.latestVals.replaceChildren(
       h('span', {}, `${fmtNum(s.last.temp, 1)} °C`),
@@ -215,7 +229,7 @@ function updateCard(c, s) {
       h('span', {}, `${fmtNum(s.last.rssi, 0)} dBm`));
   } else {
     c.latestCap.textContent = 'ค่าที่ส่งล่าสุด';
-    c.latestVals.replaceChildren(h('span', {}, s.send ? 'ไม่ได้ส่งในรอบล่าสุด' : 'ปิดส่งข้อมูลอยู่ — เซนเซอร์ตัวนี้เงียบ (ออฟไลน์)'));
+    c.latestVals.replaceChildren(h('span', {}, 'ยังไม่ได้ส่ง — รอรอบถัดไป'));
   }
 
   for (const f of FIELDS) {
@@ -229,15 +243,15 @@ function updateCard(c, s) {
 function renderSensors() {
   const box = $('sensors');
   const seen = new Set();
-  for (const s of state.sensors) {
+  state.sensors.forEach((s, i) => {
     seen.add(s.mac);
     let c = cards.get(s.mac);
     if (!c) {
       c = createCard(s.mac);
       cards.set(s.mac, c);
     }
-    updateCard(c, s);
-  }
+    updateCard(c, s, i);
+  });
   for (const [mac, c] of cards) {
     if (!seen.has(mac)) {
       c.root.remove();
@@ -272,7 +286,7 @@ function wireAdd() {
 // ---- main loop -----------------------------------------------------------------------------------------------------
 
 function render() {
-  renderStatus(state.meta);
+  renderStatus(state.meta, state.gateway);
   renderGateway();
   renderSensors();
 }

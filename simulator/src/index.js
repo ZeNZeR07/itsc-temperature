@@ -94,7 +94,7 @@ export async function startSimulator({ url, gateway, scenario = 'normal', interv
       const autoValues = pick(auto ?? normalByMac.get(s.mac));
       // MANUAL wins over the scenario; a sensor the scenario hides (sensor_offline) is simply not sent in AUTO
       const values = !s.send ? null : s.mode === 'manual' ? { ...s.manual } : auto ? pick(auto) : null;
-      items.push({ mac: s.mac, sent: values !== null, values, auto: autoValues });
+      items.push({ mac: s.mac, sent: values !== null, values, auto: autoValues, hiddenBy: s.send && s.mode === 'auto' && !auto ? state.gateway.scenario : null });
       if (values) states.push({ mac: s.mac, label: s.label, ...values });
     }
     if (!states.length) {

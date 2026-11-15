@@ -49,7 +49,7 @@ const round = (x, decimals) => {
 };
 
 function makeSensor(mac, label) {
-  return { mac, label: label ?? `MI_${mac.toUpperCase()}`, mode: 'auto', send: true, manual: { ...MANUAL_DEFAULTS }, last: null, lastAuto: null };
+  return { mac, label: label ?? `MI_${mac.toUpperCase()}`, mode: 'auto', send: true, manual: { ...MANUAL_DEFAULTS }, last: null, lastAuto: null, hiddenBy: null };
 }
 
 export function createInitialState({ intervalSec, scenario, flapMs } = {}) {
@@ -180,6 +180,7 @@ export function reduce(state, action) {
             ...s,
             last: it.sent ? { ...it.values, at: action.at } : null,
             lastAuto: it.auto ? { ...it.auto } : s.lastAuto,
+            hiddenBy: it.hiddenBy ?? null, // the scenario that left this sensor out of the last round (AUTO only)
           };
         }),
       };
@@ -198,7 +199,7 @@ export function toPublicState(state) {
   const g = state.gateway;
   return {
     gateway: { online: g.online, intervalSec: g.intervalSec, scenario: g.scenario, flapEnabled: g.flapEnabled, flapPeriodSec: g.flapPeriodMs / 1000 },
-    sensors: state.sensors.map((s) => ({ mac: formatMac(s.mac), label: s.label, mode: s.mode, send: s.send, manual: { ...s.manual }, last: s.last ? { ...s.last } : null })),
+    sensors: state.sensors.map((s) => ({ mac: formatMac(s.mac), label: s.label, mode: s.mode, send: s.send, manual: { ...s.manual }, last: s.last ? { ...s.last } : null, hiddenBy: s.hiddenBy })),
     scenarios: Object.keys(SCENARIOS),
     limits: LIMITS,
   };

@@ -13,6 +13,15 @@ const ASSETS = {
 const MAX_BODY = 8 * 1024;
 const MUTATING = new Set(['POST', 'PATCH', 'DELETE', 'PUT']);
 
+// "Origin: null" (sandboxed iframe, file://) or garbage does not parse: treat it as a foreign origin
+function originHost(origin) {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return null;
+  }
+}
+
 class Reply extends Error {
   constructor(status, error) {
     super(error);
@@ -53,7 +62,13 @@ export async function createControlServer({ port, controller }) {
     const m = req.method;
     const path = url.pathname;
     const ok = async (action) => ({ status: 200, body: await controller.dispatch(action) });
-    const macOf = (seg) => decodeURIComponent(seg);
+    const macOf = (seg) => {
+      try {
+        return decodeURIComponent(seg);
+      } catch {
+        throw new ControlError('ไม่พบเซนเซอร์นี้ในตัวจำลอง', 404); // e.g. "%E0%A4": no such sensor, not a server error
+      }
+    };
 
     if (path === '/api/state' && m === 'GET') return { status: 200, body: controller.getState() };
     if (path === '/api/gateway' && m === 'PATCH') return ok({ type: 'gateway', patch: await readJson(req) });
@@ -96,7 +111,7 @@ export async function createControlServer({ port, controller }) {
         if (MUTATING.has(req.method)) {
           // a cross-site page can post a plain form but not JSON, and cannot fake the Origin header
           const origin = req.headers.origin;
-          if (origin && new URL(origin).host !== req.headers.host) throw new Reply(403, 'ไม่อนุญาตให้ส่งคำสั่งข้ามเว็บไซต์');
+          if (origin && originHost(origin) !== req.headers.host) throw new Reply(403, 'ไม่อนุญาตให้ส่งคำสั่งข้ามเว็บไซต์');
           // (DELETE is never a "simple" cross-site request: browsers preflight it, and we answer no CORS headers)
           if (req.method !== 'DELETE' && !/^application\/json/i.test(req.headers['content-type'] ?? '')) throw new Reply(415, 'ต้องส่งข้อมูลเป็น JSON');
         }

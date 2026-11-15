@@ -80,14 +80,16 @@ input.switch:checked::after { transform: translateX(20px); }
 
 .error { margin-top: 10px; background: var(--bad-soft); color: var(--bad); border: 1px solid #f1c3bf; border-radius: 6px; padding: 6px 10px; font-size: 13.5px; }
 .error[hidden] { display: none; }
+.sensor .error { margin-top: 0; }
 
 /* sensors */
 .sensors { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; align-items: start; }
 .sensor { display: grid; gap: 10px; }
 .sensor.off { background: #f9fafb; }
+.sensor.off .sensor-mac, .sensor.off .fields, .sensor.off .presets { opacity: .6; }
 .sensor-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.sensor-no { display: block; color: var(--muted); font-size: 12.5px; }
 .sensor-mac { font-family: ui-monospace, Consolas, monospace; font-size: 15px; font-weight: 700; word-break: break-all; }
-.sensor-label { color: var(--muted); font-size: 12.5px; }
 .send-switch { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 
 .seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #aeb7c2; border-radius: 8px; overflow: hidden; }
@@ -101,13 +103,11 @@ input.switch:checked::after { transform: translateX(20px); }
 .latest .vals { font-variant-numeric: tabular-nums; font-weight: 600; display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .latest.none { background: #eef0f3; color: var(--muted); }
 
-.auto-note { color: var(--muted); font-size: 13px; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
 .fields .hint { margin-top: 3px; }
 .fields .field-label span { color: var(--muted); font-weight: 400; }
 
 .presets { display: flex; flex-wrap: wrap; gap: 6px; }
-.presets .cap { width: 100%; color: var(--muted); font-size: 12.5px; }
 .sensor-foot { display: flex; justify-content: flex-end; }
 .link-danger { font: inherit; font-size: 13px; background: none; border: 0; color: var(--bad); cursor: pointer; text-decoration: underline; padding: 4px 2px; min-height: 28px; }
 .link-danger.confirm { background: var(--bad); color: #fff; text-decoration: none; border-radius: 6px; padding: 4px 10px; }
