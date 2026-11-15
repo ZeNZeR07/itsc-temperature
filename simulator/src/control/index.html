@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ตัวจำลองเซนเซอร์ — แผงควบคุม</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="top-title">
+      <h1>ตัวจำลองเซนเซอร์</h1>
+      <span class="tag">ใช้ทดลองตอนพัฒนาเท่านั้น</span>
+    </div>
+    <p class="status" id="status" aria-live="polite">กำลังเชื่อมต่อ…</p>
+  </header>
+
+  <main>
+    <section class="card" id="gateway" aria-labelledby="gw-title">
+      <h2 id="gw-title">เกตเวย์</h2>
+      <div class="gw-grid">
+        <div class="field">
+          <label class="switch-row" for="gw-online">
+            <span class="field-label">เกตเวย์ออนไลน์</span>
+            <input type="checkbox" role="switch" id="gw-online" class="switch">
+          </label>
+          <p class="hint">ปิด = บอกว่าเกตเวย์หลุด และหยุดส่งข้อมูลทุกตัว</p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="gw-interval">ส่งข้อมูลทุก (วินาที)</label>
+          <input type="number" id="gw-interval" class="num" min="5" max="600" step="1" inputmode="numeric">
+          <p class="hint">ตั้งได้ 5–600 วินาที</p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="gw-scenario">สถานการณ์อัตโนมัติ</label>
+          <select id="gw-scenario" class="select"></select>
+          <p class="hint">มีผลกับเซนเซอร์ที่อยู่โหมดอัตโนมัติเท่านั้น</p>
+        </div>
+
+        <div class="field">
+          <label class="switch-row" for="gw-flap">
+            <span class="field-label">หลุด / กลับมา</span>
+            <input type="checkbox" role="switch" id="gw-flap" class="switch">
+          </label>
+          <div class="inline">
+            <label class="inline-label" for="gw-flap-period">ทุก</label>
+            <input type="number" id="gw-flap-period" class="num num-sm" min="5" max="600" step="1" inputmode="numeric" aria-label="รอบหลุด/กลับมา (วินาที)">
+            <span class="unit">วินาที</span>
+          </div>
+          <p class="hint">เกตเวย์หลุดแล้วกลับมาเรื่อย ๆ เหมือนสัญญาณไม่นิ่ง</p>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn primary" id="gw-now">ส่งทันที</button>
+        <button type="button" class="btn ghost" id="gw-reset">รีเซ็ตทั้งหมด</button>
+      </div>
+      <p class="error" id="gw-error" role="alert" hidden></p>
+    </section>
+
+    <div class="section-head">
+      <h2>เซนเซอร์ในตัวจำลอง</h2>
+      <p class="hint">ค่าที่แสดงในแต่ละใบคือค่าที่ส่งออกไปจริงรอบล่าสุด (อัปเดตทุก 3 วินาที)</p>
+    </div>
+    <section id="sensors" class="sensors" aria-label="รายการเซนเซอร์"></section>
+
+    <section class="card add" id="add" aria-labelledby="add-title">
+      <h2 id="add-title">เพิ่มเซนเซอร์จำลอง</h2>
+      <form id="add-form" class="add-form" novalidate>
+        <div class="field grow">
+          <label class="field-label" for="add-mac">MAC ของเซนเซอร์</label>
+          <input type="text" id="add-mac" class="text mono" placeholder="a4:c1:38:xx:xx:xx" autocomplete="off" spellcheck="false">
+        </div>
+        <button type="submit" class="btn primary">เพิ่ม</button>
+      </form>
+      <p class="hint">เพิ่ม/ลบที่นี่มีผลกับตัวจำลองเท่านั้น ไม่แตะข้อมูลในระบบหลัก · MAC ของเซนเซอร์จริงใช้ไม่ได้</p>
+      <p class="error" id="add-error" role="alert" hidden></p>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

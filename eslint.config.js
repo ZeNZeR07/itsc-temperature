@@ -25,6 +25,6 @@ export default [
     },
   },
   // e2e: page.evaluate callbacks run in the browser
-  { files: ['frontend/**/*.{js,jsx}', 'e2e/tests/**/*.js'], languageOptions: { globals: { ...globals.browser } } },
+  { files: ['frontend/**/*.{js,jsx}', 'e2e/tests/**/*.js', 'simulator/src/control/app.js'], languageOptions: { globals: { ...globals.browser } } },
   { files: ['**/*.test.{js,jsx}', '**/test/**/*.js', 'frontend/src/test/**'], languageOptions: { globals: { ...globals.vitest } } },
 ];
