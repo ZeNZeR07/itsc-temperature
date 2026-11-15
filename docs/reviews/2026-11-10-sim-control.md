@@ -38,3 +38,10 @@ UI
 
 ภาพหลังแก้: `G:\ITSC\_runs\shots\sim-control\fix-{d,m}-01..05-*.png` (1280x800 / 390x844; ไม่มี JS error)
 Checks: lint ✓ · npm test ✓ (666 + 943 + 89) · build ✓ · e2e 102/102 ✓
+
+## ตรวจซ้ำ (Opus)
+- ต้องแก้ 1–3 แก้จริง: `originHost()` (Origin: null/ขยะ → 403), `macOf()` (`%E0%A4` → 404), ไม่มี `inputmode` ในช่องตัวเลข (ตรวจ DOM แล้ว = null) · มีเทส API ครบ
+- UI 1–5 แก้จริง (ภาพใหม่ `G:\ITSC\_runs\shots\sim-control\final-{d,m}-01..07-*.png`): ปิดส่ง → "ปิดส่งข้อมูลอยู่" ทันที · หัวหน้า "เกตเวย์ ● ออฟไลน์ (ปิดเอง)" + การ์ดจาง "เกตเวย์ปิดอยู่" · "ตัวที่ N" + "ถูกซ่อนโดยสถานการณ์ …" · hint บรรทัดเดียวใต้หัวข้อ, ไม่มี `MI_…` · error ใต้ช่องกรอก · MAC จริงถูกปฏิเสธพร้อมข้อความ · ไม่มี overflow ที่ 390/1280, ไม่มี JS error (มีแค่ 400 ที่ตั้งใจ)
+- Opus แก้เอง: `frontend/src/pages/incidents.test.jsx` "g4b detail never-reported" fail ทุกครั้ง (race: เช็คก่อน history ตอบ การ์ด loading ยังมีหัวข้อ) → รอ history call + waitFor แบบเดียวกับเทส g4b-fix (ไม่เกี่ยวกับ sim-control, ไม่ลด assertion)
+- Checks: lint ✓ · npm test ✓ (666 + 943 + 89) · build ✓ · e2e 102/102 ✓ (รอบก่อนหน้ามี flaky 1 ตัวต่อรอบ: ui-consistency mobile / row-menu last-row — ผ่านเมื่อรันเดี่ยวและรอบเต็มถัดไป; frontend unit `rulesTelegram` P21 flaky 1 ครั้งใต้โหลด ผ่านเดี่ยวและรอบเต็ม)
+FINAL: OK

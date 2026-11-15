@@ -863,7 +863,9 @@ test('g4b detail: a never-reported sensor incident is titled "เซนเซอ
   renderDetail();
   expect(await screen.findByRole('heading', { level: 1, name: 'เซนเซอร์ยังไม่เคยส่งข้อมูล' })).toBeInTheDocument();
   expect(screen.queryByText('เซนเซอร์หยุดส่งข้อมูล')).not.toBeInTheDocument();
-  expect(screen.queryByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).not.toBeInTheDocument();
+  // the chart card shows "loading" until the history answer arrives: wait for it, then the card must be gone
+  await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/readings/history'))).toBe(true));
+  await waitFor(() => expect(screen.queryByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).not.toBeInTheDocument());
   expect(screen.queryByText('ไม่มีข้อมูลอุณหภูมิในช่วงนี้')).not.toBeInTheDocument();
 });
 
