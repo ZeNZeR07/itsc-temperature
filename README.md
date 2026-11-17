@@ -3,6 +3,7 @@
 Real-time temperature monitoring and alerting for the ITSC Corner service centre.
 Design: `docs/superpowers/specs/2026-11-03-itsc-temperature-monitoring-design.md`.
 End-user guide (Thai): `docs/user-guide.md`.
+Run and usage guide incl. the simulator control panel (Thai): `docs/run-guide.md`.
 
 ## Install (Windows)
 
