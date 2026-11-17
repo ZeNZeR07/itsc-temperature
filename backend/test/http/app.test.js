@@ -166,6 +166,20 @@ test('foreign Origin on a mutating request → 403; matching Origin allowed', as
   expect(good.status).toBe(200);
 });
 
+test('same-origin request by LAN / Tailscale IP is allowed; a foreign Origin with our Host is not', async () => {
+  const { app, users } = makeApp();
+  await seedUsers(users);
+  const lan = await request(app).post('/api/auth/login')
+    .set('Host', '192.168.2.111:5173').set('Origin', 'http://192.168.2.111:5173').send({ username: 'admin', password: PW });
+  expect(lan.status).toBe(200);
+  const evil = await request(app).post('/api/auth/login')
+    .set('Host', '192.168.2.111:5173').set('Origin', 'http://evil.example').send({ username: 'admin', password: PW });
+  expect(evil.status).toBe(403);
+  const otherPort = await request(app).post('/api/auth/login')
+    .set('Host', '192.168.2.111:5173').set('Origin', 'http://192.168.2.111:8080').send({ username: 'admin', password: PW });
+  expect(otherPort.status).toBe(403);
+});
+
 test('login rate limit: 11th attempt in a minute → 429', async () => {
   const { app } = makeApp();
   const statuses = [];

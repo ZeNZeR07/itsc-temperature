@@ -18,11 +18,18 @@ export function validate({ body, query, params } = {}) {
   };
 }
 
+// CSRF guard for state-changing requests. Allowed: the configured public origin, or a same-origin request (the
+// Origin's host equals the Host the browser used), so the web works when opened by LAN / hotspot / Tailscale IP.
+// A page on another site has a different Origin host than our Host header, so it is still refused.
 export function requireOrigin(publicBaseUrl) {
   const allowed = new URL(publicBaseUrl).origin;
+  const sameHost = (origin, host) => {
+    if (!host) return false;
+    try { return new URL(origin).host === host; } catch { return false; }
+  };
   return (req, res, next) => {
     const origin = req.get('Origin');
-    if (MUTATING.has(req.method) && origin !== undefined && origin !== allowed) {
+    if (MUTATING.has(req.method) && origin !== undefined && origin !== allowed && !sameHost(origin, req.get('Host'))) {
       return res.status(403).json({ error: 'forbidden_origin' });
     }
     next();
