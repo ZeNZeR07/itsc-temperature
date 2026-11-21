@@ -23,3 +23,19 @@ Pages checked: ผังห้อง 2D/3D (walls + normal, phone 200%/300%/whol
 — (nothing is broken: lint, unit tests and build pass; only one E2E is flaky, item 4)
 
 Checks: lint ✓ · npm test ✓ (719 + 985 + 89) · build ✓ · E2E 105/106 on the first run (sensors-polish desktop row menu failed, passed when run alone) · second full run 106/106 ✓.
+
+## Sonnet แก้แล้ว
+| รายการ | แก้อะไร |
+|---|---|
+| ขาด 1 — empty states | "ไม่มี — …" → "ยังไม่มีเซนเซอร์ที่ปิดใช้ — …" (SensorSections), CalibrationPage "ยังไม่มีข้อมูลในช่วงนี้", WeekCard "ยังไม่มีเหตุการณ์", IncidentDetail "ยังไม่มีกราฟ…" (+ แก้ test ที่อ้างข้อความเก่า) |
+| ขาด 2 — banner ซ้ำ KPI | `centreStatus` คืน `null` เมื่อมีแต่เหตุการณ์ค้าง (ไม่มี banner เหลือง; KPI "เหตุการณ์ที่ยังไม่ปิด" บอกเอง) + test ใน centreStatus.test / DashboardPage.test; e2e dashboard ปรับตาม |
+| ต้องแก้ 1 — โน้ต heatmap | ข้อความ "ยังไม่มีข้อมูลแผนที่ความร้อน" เข้า `layoutLabels` เป็นลำดับท้ายสุด: ล่างกลาง → ผนังบน → ไม่แสดงถ้าไม่มีที่ว่าง (การ์ดมีเหตุผลอยู่แล้ว); Legend เปลี่ยน "heatmap:" → "แผนที่ความร้อน:"; test ใหม่ใน Plan2D.test |
+| ต้องแก้ 2 — 3D AC ที่ผนัง | `ceilingAcPos` (clampPin ครึ่งกล่อง 0.45) ใช้กับกล่อง + label ของแอร์เพดาน; test ใน Plan3D.test |
+| ต้องแก้ 3 — "·" ขึ้นต้นบรรทัด | การ์ดเหตุการณ์มือถือ: ช่อง centre `flex: 1 1 0%` ห่อบรรทัดภายในกล่องตัวเอง, เวลา `nowrap` → "·" อยู่ระหว่าง centre กับเวลาเสมอ (ภาพ incidents-longname-staff-390) |
+| ต้องแก้ 4 — e2e flaky | สาเหตุจริง: คลิกเมนูตอนหน้ายังโหลดฟอนต์/ข้อมูล แล้ว reflow ทำให้ popup ปิดเอง (ไม่ใช่บั๊กเมนู; เกิดกับ RowMenu เวอร์ชันเก่าด้วย). แก้: sensor-page-polish รอ networkidle + `document.fonts.ready` ก่อนคลิก; sensors-polish วัดตำแหน่งซ้ำ (`expect.poll`) ; RowMenu ตามปุ่มเมื่อหน้าเลื่อนเอง (rAF) + test. รัน 6 รอบติด + เต็มชุดผ่าน |
+| UI 1 — กล้อง 3D | `cameraFor(view, room, aspect)` ถอยกล้องตามแนวเดิมจนมุมห้องทั้ง 8 อยู่ในภาพ (เว้น 10% ให้ label) ใช้ aspect จริงของ canvas; test ทุกมุมมอง × 3 aspect (fail ก่อนแก้) |
+| UI 2 — ผังเต็มบนมือถือ | `zoom < openZoom` → แสดงเฉพาะหมุด (ไม่มี label ทับกล่องแอร์) ซูมกลับมาเปิดค่าเริ่มต้นแล้ว label กลับ; test |
+| UI 3 — select ศูนย์ล้นจอ | `max-w-full min-w-0` ที่ select (ภาพรวม + ผังห้อง) และ `max-w-full` ที่ actions ของ PageHeader; ตรวจไม่มี scroll แนวนอนด้วยชื่อศูนย์ยาว |
+| UI 4 | = ขาด 2 |
+
+Checks: lint ✓ · npm test ✓ (719 + 999 + 89) · build ✓ · E2E 106/106 ✓. ภาพ: `G:\ITSC\_runs\shots\g4-floorplan-ui\` (admin + staff, 1280 + 390, รวมชื่อศูนย์ยาว, เมนู ⋯ แถวแรก/สุดท้าย, date picker, rules repeat 0/2).
