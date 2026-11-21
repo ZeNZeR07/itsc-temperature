@@ -40,6 +40,13 @@ test('shows code + name, position, nearest sensors, ~ estimate (no %) and incide
   expect(screen.getByTestId('ac-count-30d')).toHaveTextContent('5');
 });
 
+test('g5-sim-mac: a simulated nearby sensor is labelled (จำลอง), a real one is not', async () => {
+  body = { ...STATS, nearestSensors: [{ ...STATS.nearestSensors[0], simulated: true }, STATS.nearestSensors[1]] };
+  show();
+  expect(await screen.findByText(/โต๊ะกลาง/)).toHaveTextContent('โต๊ะกลาง (จำลอง) · ห่าง');
+  expect(screen.getByText(/ประตู/).textContent).not.toContain('จำลอง');
+});
+
 test('latest incidents link to the incident page', async () => {
   show();
   const link = await screen.findByRole('link', { name: /#41/ });

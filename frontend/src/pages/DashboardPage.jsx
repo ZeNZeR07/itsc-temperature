@@ -18,6 +18,7 @@ import LoadingState from '../components/LoadingState.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import Notice from '../components/Notice.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
+import SimBadge from '../components/SimBadge.jsx';
 import { BatteryLabel } from '../components/SensorHealth.jsx';
 
 const SIX_HOURS = 6 * 3600 * 1000;
@@ -309,7 +310,7 @@ export default function DashboardPage() {
                 const badge = STATUS_BADGE[sensorStatus(s)];
                 return (
                   <tr key={s.sensorId}>
-                    <td data-label="เซนเซอร์" className="font-medium">{s.name}</td>
+                    <td data-label="เซนเซอร์" className="font-medium"><span>{s.name} <SimBadge sensor={s} /></span></td>
                     <td data-label="สถานะ"><StatusBadge tone={badge.tone}>{badge.label}</StatusBadge></td>
                     <td data-label="อุณหภูมิ">{formatTemp(s.temp ?? null)}</td>
                     <td data-label="ความชื้น">{formatPercent(s.humidity ?? null)}</td>

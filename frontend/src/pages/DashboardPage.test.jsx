@@ -140,6 +140,17 @@ test('the latest-values table repeats the cards, so it is collapsed by default',
   expect(within(details).getByRole('table')).toBeInTheDocument();
 });
 
+test('g5-sim-mac: the collapsed latest-values table marks a simulated sensor too, not only the card', async () => {
+  sensors[0] = { ...sensors[0], simulated: true };
+  render(<DashboardPage />);
+  await screen.findByRole('heading', { name: /โต๊ะกลาง/ });
+  const table = screen.getByText(/ตารางค่าล่าสุด/).closest('details').querySelector('table');
+  const row = within(table).getByText('โต๊ะกลาง').closest('tr');
+  expect(within(row).getByTestId('sim-badge')).toHaveTextContent('จำลอง');
+  const other = within(table).getByText('ประตู').closest('tr');
+  expect(within(other).queryByTestId('sim-badge')).toBeNull();
+});
+
 test('sensor cards are ordered out-of-range, offline, then normal; normal shows ในเกณฑ์', async () => {
   render(<DashboardPage />);
   await screen.findByRole('heading', { name: 'โต๊ะกลาง' });

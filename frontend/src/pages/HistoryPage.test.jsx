@@ -50,6 +50,21 @@ test('table paginates at 50 rows per page', async () => {
   expect(screen.getByText('หน้า 2/3')).toBeInTheDocument();
 });
 
+test('g5-sim-mac: the sensor column marks a simulated sensor like the checkbox does', async () => {
+  const base = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (url, ...rest) => {
+    if (url === '/api/sensors') return res({ sensors: [
+      { id: 1, name: 'โต๊ะกลาง', room_id: 1, state: 'active', simulated: true },
+      { id: 2, name: 'ประตู', room_id: 1, state: 'active' },
+    ] });
+    return base(url, ...rest);
+  }));
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  const firstRow = within(screen.getByRole('table')).getAllByRole('row')[1];
+  expect(within(firstRow).getByTestId('sim-badge')).toHaveTextContent('จำลอง');
+});
+
 test('status filter keeps only out-of-range rows', async () => {
   const user = userEvent.setup();
   render(<HistoryPage />);

@@ -11,7 +11,8 @@ export default function SensorNameLink({ sensor, truncate = false, forceMac = fa
   const cls = [
     'font-medium text-sky-700 hover:underline',
     mac ? 'font-mono text-sm' : '',
-    truncate ? 'block max-w-[13rem] truncate max-sm:max-w-none' : '',
+    // phone: the name may take two lines (it shares the row with the จำลอง and status badges) instead of being cut to "ชื่อ…"
+    truncate ? 'block max-w-[13rem] truncate max-sm:max-w-none max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:break-words' : '',
   ].join(' ');
   return (
     <div className="flex min-w-0 flex-col">

@@ -21,6 +21,10 @@ test('g5 sim-mac screenshots', async ({ browser }) => {
   expect(created.status()).toBe(201);
   const real = (await created.json()).sensor;
   await adminCtx.request.patch(`/api/sensors/${real.id}`, { data: { x_m: 9, y_m: 3.155 } });
+  // fix round: a very long simulated name (phone cards must wrap to 2 lines, the place-tool <select> must not widen the page)
+  const longSim = await adminCtx.request.post('/api/sensors', { data: { name: 'เซนเซอร์จำลองชื่อยาวมากสำหรับทดสอบการตัดข้อความบนมือถือ', mac: '02514d000009', roomId: 1 } });
+  expect(longSim.status()).toBe(201);
+  const longSimId = (await longSim.json()).sensor.id;
   const sensors = (await (await adminCtx.request.get('/api/sensors')).json()).sensors;
   const sim = sensors.find((s) => s.mac === '02514d000001');
   const incidentId = seededIncidentId();
@@ -55,8 +59,14 @@ test('g5 sim-mac screenshots', async ({ browser }) => {
         await snap('7-incident-detail');
         await go('/floorplan?roomId=1');
         await snap('8-floorplan-view');
+        await go('/');
+        await page.getByText(/ตารางค่าล่าสุด/).click();
+        await snap('5b-dashboard-table-open');
         await go('/history');
         await snap('9-history');
+        await go('/floorplan?roomId=1');
+        await page.getByTestId('ac-pin').first().click({ timeout: 3000 }).catch(() => {});
+        await snap('12-floorplan-ac-panel');
         if (role === 'admin') {
           await go('/floorplan?roomId=1');
           await page.getByRole('button', { name: 'แก้ไขผัง', exact: true }).click({ timeout: 3000 }).catch(() => {}); // phone only: the editor is folded
@@ -73,6 +83,7 @@ test('g5 sim-mac screenshots', async ({ browser }) => {
     }
   } finally {
     await adminCtx.request.delete(`/api/sensors/${real.id}`);
+    await adminCtx.request.delete(`/api/sensors/${longSimId}`);
   }
   console.log('PROBLEMS', JSON.stringify(problems));
 });

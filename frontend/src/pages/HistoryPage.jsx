@@ -107,6 +107,7 @@ export default function HistoryPage() {
   }, [idsKey, from, to, dateError, values]);
 
   const names = useMemo(() => Object.fromEntries(sensors.map((s) => [s.id, s.name])), [sensors]);
+  const sensorById = useMemo(() => Object.fromEntries(sensors.map((s) => [s.id, s])), [sensors]);
 
   // Raw mode shows what the sensor reported before the offset; rules/incidents judge the calibrated value, so an in/out label
   // on a raw number would contradict them: the status filter and column only exist for calibrated values.
@@ -332,7 +333,7 @@ export default function HistoryPage() {
             {shown.map((r) => (
               <tr key={`${r.sensorId}-${r.ts}`} className={r.st === 'out' ? 'bg-red-50/60' : undefined}>
                 <td data-label="เวลา">{formatDateTime(r.ts)}</td>
-                <td data-label="เซนเซอร์">{names[r.sensorId] ?? r.sensorId}</td>
+                <td data-label="เซนเซอร์"><span>{names[r.sensorId] ?? r.sensorId} <SimBadge sensor={sensorById[r.sensorId]} /></span></td>
                 <td data-label={colLabel('เฉลี่ย')}>{formatTemp(r.avg)}</td>
                 <td data-label={colLabel('ต่ำสุด')}>{formatTemp(r.min)}</td>
                 <td data-label={colLabel('สูงสุด')}>{formatTemp(r.max)}</td>

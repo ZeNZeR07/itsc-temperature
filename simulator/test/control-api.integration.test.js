@@ -216,6 +216,7 @@ describe('control server safety', () => {
     expect(page.text).toContain('<html');
     expect(page.text).toContain('ตัวจำลอง');
     expect((await api('/app.js')).status).toBe(200);
+    expect((await api('/addField.js')).status).toBe(200);
     expect((await api('/style.css')).status).toBe(200);
     expect((await api('/../package.json')).status).toBe(404);
   });

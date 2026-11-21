@@ -47,7 +47,7 @@ export function createAcStatsRoutes({ db, devices, readings, clock, requireAuth 
       .map((s) => ({ ...s, d: Math.hypot(s.x_m - ac.x_m, s.y_m - ac.y_m) }))
       .sort((a, b) => a.d - b.d || a.sensorId - b.sensorId);
     const nearestSensors = placed.slice(0, NEARBY_SENSORS).map((s) => ({
-      sensorId: s.sensorId, name: s.name, distance_m: round2(s.d), online: s.online, neverReported: s.neverReported === true, temp: s.online ? s.temp : null,
+      sensorId: s.sensorId, name: s.name, distance_m: round2(s.d), online: s.online, neverReported: s.neverReported === true, temp: s.online ? s.temp : null, simulated: s.simulated === true,
     }));
 
     let estimate = null;

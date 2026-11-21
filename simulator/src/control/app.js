@@ -1,4 +1,6 @@
 // Control page for the MQTT simulator (dev only). Plain JS, no build step. Talks to the JSON API of the same server.
+import { syncAddField } from './addField.js';
+
 const POLL_MS = 3000;
 
 const SCENARIO_LABEL = {
@@ -277,8 +279,7 @@ function renderSensors() {
 let suggestedMac = '';
 function renderAdd() {
   const input = $('add-mac');
-  if (idle(input) && (input.value === '' || input.value === suggestedMac)) input.value = state.nextMac ?? '';
-  suggestedMac = state.nextMac ?? '';
+  suggestedMac = syncAddField(input, state.nextMac, suggestedMac, document.activeElement === input);
 }
 
 function wireAdd() {

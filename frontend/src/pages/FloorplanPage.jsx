@@ -490,8 +490,8 @@ export default function FloorplanPage() {
               </button>
             ))}
             {activeTool === 'place-sensor' && (
-              <label className="text-sm flex items-center gap-1">เซนเซอร์ที่จะวาง
-                <select value={pickSensor} onChange={(e) => setPickSensor(e.target.value)} className="rounded border px-2 py-1">
+              <label className="text-sm flex max-w-full flex-wrap items-center gap-1">เซนเซอร์ที่จะวาง
+                <select value={pickSensor} onChange={(e) => setPickSensor(e.target.value)} className="min-w-0 max-w-full rounded border px-2 py-1">
                   <option value="">-- เลือก --</option>
                   {pickable.map((s) => (
                     <option key={s.id} value={s.id}>

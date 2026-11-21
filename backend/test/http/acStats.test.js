@@ -45,9 +45,18 @@ test('returns the AC, its position, nearest sensors (closest first) and the esti
   expect(res.body).toMatchObject({ kind: 'cassette', facing_deg: null, mount_height_m: null });
   expect(res.body.roomName).toEqual(expect.any(String));
   expect(res.body.nearestSensors).toEqual([
-    { sensorId: e.sensor.id, name: 'โต๊ะกลาง', distance_m: expect.any(Number), online: true, neverReported: false, temp: 24 },
+    { sensorId: e.sensor.id, name: 'โต๊ะกลาง', distance_m: expect.any(Number), online: true, neverReported: false, temp: 24, simulated: false },
   ]);
   expect(JSON.stringify(res.body)).not.toMatch(/confidence/i);
+});
+
+test('g5-sim-mac: a nearest sensor with a 02:51:4d MAC is flagged simulated (flag only, never the MAC)', async () => {
+  const e = await setup();
+  e.online(24);
+  e.db.prepare('UPDATE sensors SET mac = ? WHERE id = ?').run('02514d000001', e.sensor.id);
+  const res = await e.get('viewer', e.url(e.acs[0].id));
+  expect(res.body.nearestSensors[0]).toMatchObject({ sensorId: e.sensor.id, simulated: true });
+  expect(JSON.stringify(res.body)).not.toMatch(/02514d|02:51:4d/i);
 });
 
 test('nearest sensors are limited to 3 and sorted by distance', async () => {
