@@ -256,3 +256,13 @@ Gateway ขาดการเชื่อมต่อ: 1 ครั้ง รว�
 ภาพหน้าจอ (admin+staff × 1280/390, ไม่มี horizontal scroll): `G:\ITSC\_runs\shots\g7-telegram-wording\` — เพิ่ม `detail-gateway-open-impact-*`, `detail-gateway-recovered-*`, `rules-4-last-card-none-*`; ตรวจแล้ว: Telegram ว่าง, กฎแจ้งเตือน, การ์ด "ไม่ส่ง", รายการเหตุการณ์, รายละเอียด gateway เปิด/กลับมา/อุณหภูมิกลับเข้าเกณฑ์ (desktop + phone)
 
 Checks: lint ✅ · npm test ✅ (774 + 1017 + 89; simulator `control-api.integration` ล้มหนึ่งครั้งตอนรันคู่กับ E2E แล้วผ่านเมื่อรันซ้ำ — ไม่เกี่ยวกับโค้ดที่แก้) · build ✅ · E2E ✅ 114 passed
+
+## ตรวจซ้ำ (Opus)
+- ขาด 1 ✅ รายการ/หน้ารายละเอียดใช้ `offlineFact`/`impactFact`/`checkHintText` จาก shared/incidentText.js ตัวเดียวกับ Telegram (ภาพ incidents-list, detail-gateway-open-impact: "ไม่ได้รับสัญญาณมา", "ผลกระทบ", "ควรตรวจ")
+- แก้ 1–4 ✅ แจ้งช่างนับถึง now (test), สรุปประจำวันไม่มี "นอกเกณฑ์" แยก (test), ข้อความ "กดบันทึกก่อนจึงจะส่งทดสอบได้" (ภาพ), notify-channel ตอบ reason เดียว — ตรวจภาพ rule_none/no_token/no_chat ครบ
+- UI 1–4 ✅ "ไม่ส่ง Telegram (เปิดเหตุการณ์ในเว็บเท่านั้น)" + ช่องแจ้งซ้ำ disable (การ์ดแรก/สุดท้าย), select ปลายทางอยู่แถวเดียวกันทุกการ์ด, เปิดเมื่อ/ปิดเมื่อติดกัน, hint กลุ่มผู้ดูแลบรรทัดเดียว
+- ภาพใหม่: `G:\ITSC\_runs\shots\g7-telegram-wording\recheck-main\` + `recheck\` (admin+staff × 1280/390, รายการยาว 38 แถว) — ไม่มี horizontal scroll
+- หมายเหตุ (ไม่บล็อก): บนมือถือ รายการเหตุการณ์ซ่อนคอลัมน์ "ค่า" (ออกแบบไว้เดิม) จึงเห็นข้อความออฟไลน์เฉพาะในหน้ารายละเอียด
+- Checks: lint ✅ · npm test ✅ (774 + 1017 + 89; ตอนรันคู่ E2E backend timeout 7 test ที่ 5 วินาทีเพราะเครื่องโหลดหนัก รันซ้ำเดี่ยวผ่าน 774/774) · build ✅ · E2E ✅ 114 passed
+- Opus ไม่ต้องแก้โค้ดเพิ่ม
+FINAL: OK
