@@ -283,7 +283,7 @@ export default function DashboardPage() {
         </section>
         <section className="bg-white rounded-xl shadow p-4">
           <h2 className="font-medium mb-2">สัดส่วนเวลาที่อยู่ในเกณฑ์ (24 ชั่วโมง)</h2>
-          <RangePie pct={summary?.inRangePct24h ?? null} incomplete={!!summary && list.some((x) => sensorStatus(x) === 'offline')} coveragePct={summary?.coveragePct24h ?? null} minPct={summary?.coverageMinPct} />
+          <RangePie pct={summary?.inRangePct24h ?? null} incomplete={!!summary && list.some((x) => sensorStatus(x) === 'offline')} coveragePct={summary?.coveragePct24h ?? null} minPct={summary?.coverageMinPct} closed={!!summary?.closedAllPeriod} />
         </section>
       </div>
 

@@ -85,3 +85,10 @@ test('g4b-fix: the incident table titles a never-reported sensor "ยังไ�
   expect(text).toContain('เซนเซอร์ยังไม่เคยส่งข้อมูล');
   expect(text).toContain('เซนเซอร์หยุดส่งข้อมูล');
 });
+
+test('g3: a sensor whose centre was closed for the whole range prints "ศูนย์ปิด", not ข้อมูลไม่พอ / 0%', async () => {
+  const closed = { ...input, perSensor: [{ ...input.perSensor[0], avg: null, min: null, max: null, inRangePct: null, coveragePct: 0, closed: true }], coverageMinPct: 50 };
+  const { text } = await extractText(await buildSummaryPdf(closed));
+  expect(text).toContain('ศูนย์ปิดตลอดช่วง');
+  expect(text).not.toContain('ข้อมูลไม่พอ');
+});

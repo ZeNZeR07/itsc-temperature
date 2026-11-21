@@ -108,7 +108,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
       const cov = end > from ? readings.coverage({ sensorId: s.id, hours: found.hours, from, to: end, lo: tempMin, hi: tempMax }) : { n: 0, ok: 0, expected: 0 };
       const label = s.deleted_at != null ? `${s.name} (ลบแล้ว)` : s.name;
       perSensor.push({ sensorId: s.id, name: label, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: cov.n ? round1((cov.ok / cov.n) * 100) : null,
-        coveragePct: cov.expected > 0 ? Math.min(100, round2((cov.n / cov.expected) * 100)) : 0 });
+        coveragePct: cov.expected > 0 ? Math.min(100, round2((cov.n / cov.expected) * 100)) : 0, closed: cov.expected === 0 && end > from });
       for (const d of qDaily.all({ id: s.id, from, to: end })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: label, avg: round1(d.avg), min: d.min, max: d.max });
     }
     daily.sort((a, b) => a.date.localeCompare(b.date) || a.sensorId - b.sensorId);

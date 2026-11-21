@@ -22,7 +22,9 @@ export default function WeekCard({ week, roomId, error = false }) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <p className="text-sm text-slate-500">เวลาที่อยู่ในเกณฑ์</p>
-            {week.inRangePct7d == null ? (
+            {week.closedAllPeriod && week.inRangePct7d == null ? (
+              <p className="text-lg font-semibold text-slate-600">ศูนย์ปิดตลอด 7 วันล่าสุด</p>
+            ) : week.inRangePct7d == null ? (
               <p className="text-xl font-semibold text-slate-800">{NO_DATA}</p>
             ) : enough ? (
               <p className="text-xl font-semibold text-slate-800">{formatPercent(week.inRangePct7d, 1)}</p>

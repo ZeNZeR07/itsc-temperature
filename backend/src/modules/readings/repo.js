@@ -166,6 +166,8 @@ export function createReadingsRepo({ db, settings, clock, timezone = 'Asia/Bangk
       coveragePct24h,
       coverageMinPct,
       enoughData: n > 0 && enoughCoverage(coveragePct24h, coverageMinPct),
+      // the centre was closed for the whole 24 h (no open minute): the UI says so instead of "no data" / "not enough data"
+      closedAllPeriod: sensors.length > 0 && expected === 0,
       openIncidents: open.n,
       lastUpdate: stamps.length ? Math.max(...stamps) : null,
       tempMin: tMin,
@@ -205,6 +207,7 @@ export function createReadingsRepo({ db, settings, clock, timezone = 'Asia/Bangk
       incomplete: coveragePct < WEEK_FULL_COVERAGE_PCT,
       coverageMinPct,
       enoughData: n > 0 && enoughCoverage(coveragePct, coverageMinPct),
+      closedAllPeriod: sensors.length > 0 && expected === 0,
       incidentsOpened: inc.opened,
       incidentsStillOpen: inc.still_open,
       topAc: q.weekTopAc.all({ from, to, room }),

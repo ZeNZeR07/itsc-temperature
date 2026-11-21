@@ -120,3 +120,25 @@ test('coverage uses the configured business timezone (same as the rules engine),
   const r = (await get('/api/dashboard/summary?roomId=1')).body;
   expect(r.coveragePct24h).toBe(100);
 });
+
+test('closedAllPeriod: a centre closed for the whole 24 h / 7 days says so instead of "no data"', async () => {
+  const now = bkk(9, 9, 0); // Monday 09:00, the centre is open on Wednesday only
+  clock = createFakeClock(now);
+  let users;
+  ({ app, db, users } = makeApp({}, undefined, clock));
+  await seedUsers(users);
+  cookie = await loginCookie(app, 'viewer');
+  s1 = addSensor(db, { mac: 'aa' });
+  db.prepare('DELETE FROM room_hours WHERE room_id = 1').run();
+  db.prepare("INSERT INTO room_hours(room_id, weekday, open_time, close_time) VALUES (1, 3, '08:30', '12:00')").run(); // Wednesday only
+  // Monday 09:00: the last 24 h (Sun 09:00 → Mon 09:00) has no open minute; the last 7 days include last Wednesday
+  for (let m = now - DAY; m < now; m += MIN) addMinute(db, s1, m, 24);
+  const s = (await get('/api/dashboard/summary?roomId=1')).body;
+  expect(s.closedAllPeriod).toBe(true);
+  expect(s.inRangePct24h).toBeNull();
+  const w = (await get('/api/dashboard/week?roomId=1')).body;
+  expect(w.closedAllPeriod).toBe(false);
+  // an open centre is never "closed all period"
+  await boot(bkk(7, 23, 30));
+  expect((await get('/api/dashboard/summary?roomId=1')).body.closedAllPeriod).toBe(false);
+});
