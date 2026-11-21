@@ -367,10 +367,16 @@ test('g1 part 2: Telegram page shows the base URL of the links and a warning whi
   render(<><TelegramPage /><Toaster /></>);
   expect(await screen.findByTestId('base-url')).toHaveTextContent('http://localhost:5173');
   expect(screen.getByTestId('local-link-warning')).toHaveTextContent('เปิดจากมือถือไม่ได้');
-  expect(screen.getByText(/PUBLIC_BASE_URL ใน \.env/)).toBeInTheDocument();
-  expect(screen.getByText('docs/run-guide.md')).toBeInTheDocument();
+  expect(screen.getByTestId('local-link-fix')).toHaveTextContent('PUBLIC_BASE_URL');
+  // the steps are on the page itself (the file name alone cannot be opened from the browser) and say where the file is
+  expect(screen.getByTestId('local-link-fix')).toHaveTextContent('บนเครื่อง server');
+  expect(screen.getByTestId('local-link-fix')).toHaveTextContent('http://<IP ของเครื่อง server>:5173');
   await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
-  expect(await screen.findByTestId('test-link-warning')).toBeInTheDocument();
+  const warn = await screen.findByTestId('test-link-warning');
+  // its own yellow box, not a line inside the green success box
+  expect(warn.closest('div.bg-amber-50')).not.toBeNull();
+  expect(warn.closest('div.bg-green-50')).toBeNull();
+  expect(screen.getByRole('status').closest('div.bg-green-50')).not.toContainElement(warn);
 });
 
 test('g1 part 2: no warning once PUBLIC_BASE_URL is an address a phone can reach', async () => {

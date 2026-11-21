@@ -25,16 +25,22 @@ export function tempOutOfRange(prev, { avg }, params, ctx) {
 // An unknown addedAt (old row) counts as long past. A sensor that reported before uses after_s from its last reading as always.
 // `holdOpen` (set by the engine: centre closed, server just started, the sensor's gateway is down) forbids OPENING a new incident;
 // an incident that is already open is never held (and clearing always works).
-export function sensorOffline(prev, { lastTs, now, addedAt, holdOpen = false }, params) {
+// `since` (engine, optional): when the outage STARTED as the people should read it (last reading, or the opening time of the centre) —
+// lastTs may be pushed later (the gateway just came back) only to delay the incident by after_s, and must not shorten the text.
+export function sensorOffline(prev, { lastTs, now, addedAt, holdOpen = false, since = null }, params) {
   const s = { active: false, ...(prev ?? {}) };
   const never = lastTs === null || lastTs === undefined;
   const knownAdded = Number.isFinite(addedAt) && addedAt > 0;
   const silentMs = never ? (knownAdded ? now - addedAt : Infinity) : now - lastTs;
   const limitMs = never ? (params.never_grace_min ?? 60) * 60000 : params.after_s * 1000;
   const offline = silentMs > limitMs;
-  const value = Number.isFinite(silentMs) ? Math.round(silentMs / 1000) : null;
+  let value = Number.isFinite(silentMs) ? Math.round(silentMs / 1000) : null;
   // the silence is continuous by construction (any reading resets lastTs), so after_s / never_grace_min is this rule's grace period
   const detail = { offlineSince: Number.isFinite(silentMs) ? (never ? addedAt : lastTs) : (s.since ?? now) };
+  if (Number.isFinite(since) && since > 0 && since <= now) {
+    detail.offlineSince = since;
+    value = Math.round((now - since) / 1000);
+  }
   if (never) detail.neverReported = true;
   if (offline) {
     if (holdOpen && !s.active) return { state: s, signal: null, value };

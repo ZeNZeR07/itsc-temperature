@@ -196,10 +196,13 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
   }
 
   // Can a NEW sensor_offline open, and from when is the silence counted? (never applied to an incident that is already open)
+  //   floor     = the silence is counted from here (opening time, a gateway's return): delays the incident by after_s
+  //   sinceFloor = the outage is REPORTED as starting no earlier than here (opening time only): a gateway's return never shortens the text
   function sensorGate(sensor, lastTs, now, params, rooms, gwInfo) {
     const gate = hoursGate(rooms.get(sensor.room_id), now);
     let hold = !gate.open || now - startedAt < params.after_s * 1000;
-    let floor = gate.floorTs ?? 0;
+    const sinceFloor = gate.floorTs ?? 0;
+    let floor = sinceFloor;
     if (gwInfo.size) {
       const ids = new Set();
       if (sensor.gateway_id != null) ids.add(sensor.gateway_id);
@@ -208,10 +211,11 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       if (carriers.length && carriers.every((c) => c.down)) hold = true; // the gateway incident covers it
       for (const c of carriers) if (c.backAt != null) floor = Math.max(floor, c.backAt); // after_s to start reporting again
     }
-    return { hold, floor };
+    return { hold, floor, sinceFloor };
   }
 
-  // Same for a gateway: closed while every centre with active sensors on it is closed; after opening it gets after_s (+ grace_s).
+  // Same for a gateway: closed while every centre with active sensors on it is closed; after opening it gets after_s + grace_s
+  // before it counts as offline, and the outage is reported as starting at the opening time (floor).
   function gatewayGate(gw, now, params) {
     let hold = now - startedAt < params.after_s * 1000;
     let floor = null;
@@ -222,8 +226,8 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       if (!open.length) hold = true;
       else if (open.every((g) => g.floorTs != null)) {
         const opened = Math.min(...open.map((g) => g.floorTs));
-        if (now < opened + params.after_s * 1000) hold = true;
-        floor = opened + (params.grace_s ?? 0) * 1000;
+        if (now < opened + (params.after_s + (params.grace_s ?? 0)) * 1000) hold = true;
+        floor = opened;
       }
     }
     return { hold, floor };
@@ -281,9 +285,13 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
         if (readState('sensor_offline', 'sensor', sensor.id)?.active !== true) {
           const gate = sensorGate(sensor, lastTs, now, rules.offline.params, rooms, gwInfo);
           input.holdOpen = gate.hold;
-          // the silence is counted from the opening time / the gateway's return 
+          // the silence is counted from the opening time / the gateway's return (delays the incident) ...
           if (lastTs != null) input.lastTs = Math.max(lastTs, gate.floor);
           else input.addedAt = Number.isFinite(sensor.added_at) && sensor.added_at > 0 ? Math.max(sensor.added_at, gate.floor) : (gate.floor || null);
+          // ... but the text says the outage began at the last reading / the opening time, not when the gateway came back
+          const startedFrom = lastTs ?? (Number.isFinite(sensor.added_at) && sensor.added_at > 0 ? sensor.added_at : null);
+          const since = Math.max(startedFrom ?? 0, gate.sinceFloor);
+          if (since > 0) input.since = since;
         }
         apply('sensor_offline', 'sensor', sensor.id, sensorOffline, input, rules.offline.params, ctx, detail);
       }

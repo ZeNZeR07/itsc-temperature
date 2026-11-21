@@ -80,7 +80,7 @@ test('morning: server 08:23, gateway at 08:44 (after the opening) -> one gateway
   expect(open(w, 'sensor_offline')).toHaveLength(0);
   expect(open(w, 'gateway_offline')).toHaveLength(1); // 14 min after the opening it is a real outage
   const gwInc = open(w, 'gateway_offline')[0];
-  expect(gwInc.detail.offlineSince).toBeGreaterThanOrEqual(bkk(21, 8, 30)); // not "9 ชม." for the night
+  expect(gwInc.detail.offlineSince).toBe(bkk(21, 8, 30)); // exactly the opening time: not "9 ชม." for the night, and not opening + grace_s
   w.alive.gateway = true;
   w.gwTalk();
   await w.clock.advance(10 * MIN);
@@ -271,4 +271,48 @@ test('review: gateway after_s 600 (longer than the sensor after_s 180) — a gat
   expect(open(w, 'sensor_offline')).toHaveLength(0);
   expect(open(w, 'gateway_offline')).toHaveLength(1);
   w.stop();
+});
+
+test('review: a gateway silent since the night opens its incident after after_s + grace_s from the opening (08:35), but offlineSince is the opening time 08:30', async () => {
+  const w = boot(world(), bkk(21, 8, 23));
+  w.alive.gateway = false;
+  await w.clock.advance(10 * MIN); // 08:33: the centre is open, but the devices still have their time
+  expect(all(w)).toHaveLength(0);
+  await w.clock.advance(4 * MIN); // 08:37
+  const gwInc = open(w, 'gateway_offline');
+  expect(gwInc).toHaveLength(1);
+  expect(gwInc[0].detail.offlineSince).toBe(bkk(21, 8, 30));
+  expect(gwInc[0].opened_at).toBeGreaterThanOrEqual(bkk(21, 8, 35));
+  w.stop();
+});
+
+test('review: a sensor still silent after its gateway came back opens after after_s from the return, but offlineSince / the duration start at its LAST READING', async () => {
+  const w = boot(world(), bkk(21, 10, 0));
+  await w.clock.advance(10 * MIN); // 10:10, everything fine
+  expect(all(w)).toHaveLength(0);
+  const lastRead = w.db.prepare('SELECT MAX(ts) AS ts FROM readings_raw WHERE sensor_id = ?').get(w.ids[0]).ts;
+  w.alive.gateway = false;
+  w.alive.sensors.delete(w.ids[0]); // this one is really dead
+  w.gwLwt(false);
+  await w.clock.advance(10 * MIN); // 10:20: gateway incident open
+  expect(open(w, 'gateway_offline')).toHaveLength(1);
+  expect(open(w, 'sensor_offline')).toHaveLength(0);
+  w.alive.gateway = true; // the gateway is back, the other sensors talk again
+  w.gwLwt(true);
+  w.gwTalk();
+  await w.clock.advance(5 * MIN); // after_s from the return has passed
+  const incs = open(w, 'sensor_offline');
+  expect(incs).toHaveLength(1);
+  expect(incs[0].target_id).toBe(w.ids[0]);
+  expect(incs[0].detail.offlineSince).toBe(lastRead); // not the moment the gateway came back
+  expect(incs[0].trigger_value).toBeGreaterThanOrEqual(14 * 60); // the real silence (seconds), not "3 minutes"
+  w.stop();
+});
+
+test('review: the evaluator reports `since` as offlineSince and counts the duration from it (lastTs only delays the incident)', async () => {
+  const { sensorOffline } = await import('../../../src/modules/rules/evaluators.js');
+  const params = { after_s: 180, never_grace_min: 60 };
+  const out = sensorOffline(null, { lastTs: 5_000_000, now: 5_000_000 + 600_000, addedAt: null, since: 4_000_000 }, params);
+  expect(out.detail.offlineSince).toBe(4_000_000);
+  expect(out.value).toBe(Math.round((600_000 + 1_000_000) / 1000));
 });

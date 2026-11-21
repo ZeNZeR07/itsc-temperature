@@ -28,10 +28,10 @@ test('opened message matches the template exactly', () => {
 test('g1 part 4: the recovery message shows the value it came back with and the opening value (stf01 #45: not "ค่า: 26.1 °C")', () => {
   const inc = { id: 45, type: 'temp_out_of_range', target_kind: 'sensor', trigger_value: 26.14, opened_at: OPENED, closed_at: OPENED + 600000, detail: { clearValue: 25.83 } };
   const t = formatIncidentMessage(inc, { name: 'ประตูเล็ก', roomName: 'R' }, 'recovered', { baseUrl: 'https://x', timezone: 'Asia/Bangkok' });
-  expect(t.split('\n')).toContain('ค่าล่าสุด: 25.8 °C (ตอนเปิด 26.1 °C)');
+  expect(t.split('\n')).toContain('ค่าตอนกลับสู่ปกติ: 25.8 °C (ตอนเปิด 26.1 °C)');
   expect(t).not.toMatch(/^ค่า: /m);
   const bat = { id: 46, type: 'low_battery', target_kind: 'sensor', trigger_value: 14.6, opened_at: OPENED, closed_at: OPENED + 600000, detail: { clearValue: 96 } };
-  expect(formatIncidentMessage(bat, { name: 'S', roomName: 'R' }, 'recovered', { baseUrl: 'https://x' })).toContain('ค่าล่าสุด: 96 % (ตอนเปิด 15 %)');
+  expect(formatIncidentMessage(bat, { name: 'S', roomName: 'R' }, 'recovered', { baseUrl: 'https://x' })).toContain('ค่าตอนกลับสู่ปกติ: 96 % (ตอนเปิด 15 %)');
   // an incident closed before the clear value was recorded: say it is the opening value, never pretend it is current
   const old = { ...inc, detail: null };
   expect(formatIncidentMessage(old, { name: 'S', roomName: 'R' }, 'recovered', { baseUrl: 'https://x' })).toContain('ค่าตอนเปิด: 26.1 °C');

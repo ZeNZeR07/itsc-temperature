@@ -73,7 +73,7 @@ for (const role of ['admin', 'staff']) {
         await route.fulfill({ response: r, json: body.incident ? { ...body, incident: patched } : patched });
       });
       await go(`/incidents/${id}`);
-      await expect(page.getByTestId('clear-value')).toHaveText('25.8 °C');
+      await expect(page.getByTestId('clear-value')).toHaveText('25.8 °C (ตอนเปิด 26.1 °C)');
       await snap('incident-recovered');
       await page.unroute(`**/api/incidents/${id}`);
 

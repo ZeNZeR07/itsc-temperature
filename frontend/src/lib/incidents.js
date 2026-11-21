@@ -1,8 +1,8 @@
 import { formatEstimate, formatTemp } from './format.js';
-import { ACTION_LABEL, offlineForText, valueText } from '../../../shared/incidentText.js';
+import { ACTION_LABEL, offlineForText, recoveredValueBody } from '../../../shared/incidentText.js';
 
 // Type / state / action wording lives in shared/incidentText.js (also used by Telegram and the PDF report).
-export { TYPE_TITLE, STATE_LABEL, ACTION_LABEL, typeTitle, stateLabel, actionLabel } from '../../../shared/incidentText.js';
+export { RECOVERED_LABEL, TYPE_TITLE, STATE_LABEL, ACTION_LABEL, typeTitle, stateLabel, actionLabel } from '../../../shared/incidentText.js';
 
 const STATE_TONE = { open: 'danger', technician_requested: 'warning', auto_resolved: 'ok', resolved: 'ok' };
 export const stateTone = (s) => STATE_TONE[s] ?? 'neutral';
@@ -27,12 +27,14 @@ export function formatTriggerValue(type, v) {
   }
 }
 
-// Temperature / battery incidents that came back: the value it came back with (detail.clearValue), same wording as the Telegram
-// recovery message (shared/incidentText.js). null for every other incident and for ones closed before the value was recorded.
-export function clearValueText(incident) {
+// Temperature / battery incidents that came back: '25.8 °C (ตอนเปิด 26.1 °C)' — the value it came back with (detail.clearValue) and the
+// opening value, built by the helper the Telegram recovery message uses (shared/incidentText.js). null for every other incident and
+// for ones closed before the value was recorded.
+export function recoveredValue(incident) {
   if (incident.type !== 'temp_out_of_range' && incident.type !== 'low_battery') return null;
   const v = incident.detail?.clearValue;
-  return typeof v === 'number' ? valueText(incident.type, v) : null;
+  if (typeof v !== 'number') return null;
+  return recoveredValueBody(incident.type, { triggerValue: incident.trigger_value, clearValue: v });
 }
 
 export const isOfflineIncident = (type) => type === 'sensor_offline' || type === 'gateway_offline';

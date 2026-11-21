@@ -68,11 +68,19 @@ export function valueText(type, v) {
 }
 
 // The recovery message / page line for temperature and battery: the value WHEN IT CAME BACK, not the one that opened the incident.
-//   'ค่าล่าสุด: 25.8 °C (ตอนเปิด 26.1 °C)'
+// One wording for Telegram and the incident page (the page shows RECOVERED_LABEL as the box title and recoveredValueBody under it):
+//   'ค่าตอนกลับสู่ปกติ: 25.8 °C (ตอนเปิด 26.1 °C)'
 // An incident that closed before the clear value was recorded (detail.clearValue missing) only has the opening value: 'ค่าตอนเปิด: 26.1 °C'.
-export function recoveredValueText(type, { triggerValue, clearValue }) {
+export const RECOVERED_LABEL = 'ค่าตอนกลับสู่ปกติ';
+export function recoveredValueBody(type, { triggerValue, clearValue }) {
   const opened = valueText(type, triggerValue);
   const now = valueText(type, clearValue);
-  if (now === null) return opened === null ? null : `ค่าตอนเปิด: ${opened}`;
-  return opened === null ? `ค่าล่าสุด: ${now}` : `ค่าล่าสุด: ${now} (ตอนเปิด ${opened})`;
+  if (now === null) return null;
+  return opened === null ? now : `${now} (ตอนเปิด ${opened})`;
+}
+export function recoveredValueText(type, { triggerValue, clearValue }) {
+  const body = recoveredValueBody(type, { triggerValue, clearValue });
+  if (body !== null) return `${RECOVERED_LABEL}: ${body}`;
+  const opened = valueText(type, triggerValue);
+  return opened === null ? null : `ค่าตอนเปิด: ${opened}`;
 }

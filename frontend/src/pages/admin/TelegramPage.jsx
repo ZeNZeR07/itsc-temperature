@@ -21,7 +21,8 @@ const SEND_ERRORS = {
 
 // Shown while PUBLIC_BASE_URL (the address in every Telegram link) points to the server itself.
 const LOCAL_LINK_WARNING = 'ลิงก์ในข้อความ Telegram จะเปิดจากมือถือไม่ได้ เพราะยังชี้ไปที่เครื่อง server เอง (localhost)';
-const LOCAL_LINK_FIX = 'ตั้ง PUBLIC_BASE_URL ใน .env เป็นที่อยู่ที่มือถือเข้าถึงได้ (เช่น http://<IP ของเครื่อง server>:5173) แล้วรีสตาร์ท';
+// The page cannot open docs/run-guide.md for the user: say the steps in one line and where the file is on the server.
+const LOCAL_LINK_FIX = 'วิธีแก้: บนเครื่อง server เปิดไฟล์ .env (ในโฟลเดอร์โปรแกรม) แก้บรรทัด PUBLIC_BASE_URL เป็นที่อยู่ที่มือถือเข้าถึงได้ เช่น http://<IP ของเครื่อง server>:5173 แล้วรีสตาร์ทโปรแกรม (รายละเอียด: คู่มือ docs/run-guide.md หัวข้อ 8 บนเครื่อง server)';
 
 function sendErrorText(code) {
   if (!code) return 'ไม่ทราบสาเหตุ';
@@ -109,7 +110,7 @@ export default function TelegramPage() {
         {info?.baseUrlIsLocal && (
           <Notice tone="warning">
             <p className="font-medium" data-testid="local-link-warning">{LOCAL_LINK_WARNING}</p>
-            <p className="text-xs">{LOCAL_LINK_FIX} — ดูวิธีทำที่ <code>docs/run-guide.md</code> หัวข้อ 8</p>
+            <p className="text-xs" data-testid="local-link-fix">{LOCAL_LINK_FIX}</p>
           </Notice>
         )}
         <form noValidate onSubmit={save} className="flex flex-wrap items-start gap-3">
@@ -141,9 +142,12 @@ export default function TelegramPage() {
           <Notice tone="success">
             <span role="status">{msg}</span>
             {msg === 'ส่งข้อความทดสอบสำเร็จ' && <span className="block text-xs">ตรวจดูข้อความในกลุ่ม Telegram</span>}
-            {msg === 'ส่งข้อความทดสอบสำเร็จ' && info?.baseUrlIsLocal && (
-              <span className="block text-xs text-amber-800" data-testid="test-link-warning">แต่ลิงก์ในข้อความจะเปิดจากมือถือไม่ได้ (ดูคำเตือนด้านบน)</span>
-            )}
+          </Notice>
+        )}
+        {/* its own yellow box under the green one: inside the green box the warning looked like part of the success message */}
+        {msg === 'ส่งข้อความทดสอบสำเร็จ' && info?.baseUrlIsLocal && (
+          <Notice tone="warning">
+            <span data-testid="test-link-warning">ข้อความทดสอบส่งแล้ว แต่ลิงก์ในข้อความจะเปิดจากมือถือไม่ได้ (ดูคำเตือนสีเหลืองด้านบน)</span>
           </Notice>
         )}
         {error && <Notice tone="error">{error}</Notice>}
