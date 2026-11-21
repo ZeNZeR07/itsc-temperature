@@ -5,7 +5,7 @@ import { sensorFill, sensorValueText } from './sensorLabel.js';
 import { isWallAc, snapToWall, wallBar2d } from './acKind.js';
 import { pixelToMetres } from './coords.js';
 import { gridToDataUrl } from './heatColor.js';
-import { LABEL_PX, LABEL_PX_DESKTOP, labelBox, labelFontMetres, layoutLabels, nextZoom, pinchZoom, ZOOM_STEPS } from './labelLayout.js';
+import { clampPin, initialPhoneZoom, LABEL_PX, LABEL_PX_DESKTOP, labelBox, labelFontMetres, layoutLabels, nextZoom, pinchZoom, ZOOM_STEPS } from './labelLayout.js';
 
 const AC_SIZE = 0.84;
 const SENSOR_R = 0.25;
@@ -48,18 +48,33 @@ export default function Plan2D({
   const [basePx, setBasePx] = useState(358);
   const scrollRef = useRef(null);
   const pinch = useRef(null); // {dist, zoom} while two fingers are down on the plan
+  const autoZoomed = useRef(null); // 'WxD' of the room the opening zoom was chosen for; null until the plan is measured
+  const userZoomed = useRef(false); // once the user zooms by hand the opening zoom never overrides it
+  const setZoomByUser = (next) => {
+    userZoomed.current = true;
+    setZoom(next);
+  };
 
   // width of the plan at zoom 1, to keep labels the same size on screen while zooming
   useEffect(() => {
     const el = scrollRef.current;
     if (!compact || !el) return undefined;
-    const measure = () => el.clientWidth > 0 && setBasePx(el.clientWidth);
+    const measure = () => {
+      if (!(el.clientWidth > 0)) return;
+      setBasePx(el.clientWidth);
+      // a long flat room opens zoomed in (see initialPhoneZoom); measured once per room, never after the user zoomed by hand
+      const key = `${room.width_m}x${room.depth_m}`;
+      if (autoZoomed.current !== key && !userZoomed.current) {
+        autoZoomed.current = key;
+        setZoom(initialPhoneZoom({ roomWidth: room.width_m, roomDepth: room.depth_m, basePx: el.clientWidth }));
+      }
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [compact]);
+  }, [compact, room.width_m, room.depth_m]);
 
   // width of the svg on screen: labels are sized from it (also for desktop, where a small plan image is stretched wide)
   const [measured, setMeasured] = useState(null);
@@ -157,7 +172,14 @@ export default function Plan2D({
   const font = labelFontMetres({ roomWidth: W, basePx: shownPx, zoom: 1, px: compact ? LABEL_PX : LABEL_PX_DESKTOP });
 
   const dragging = (kind, id) => activeDrag?.kind === kind && activeDrag.id === id;
-  const pos = (kind, id, x, y) => (dragging(kind, id) ? { x: activeDrag.x_m, y: activeDrag.y_m } : { x, y });
+  // where a pin is drawn: a sensor circle / ceiling cassette saved on or past a wall is kept fully inside the plan (not cut in
+  // half by the viewBox); a wall AC is meant to sit flush with the wall, so it is not moved.
+  const pos = (kind, id, x, y) => {
+    const p = dragging(kind, id) ? { x: activeDrag.x_m, y: activeDrag.y_m } : { x, y };
+    if (kind === 'ac' && wallIds.has(id)) return p;
+    const r = kind === 'ac' ? AC_SIZE / 2 : SENSOR_R;
+    return { x: clampPin(p.x, r, W), y: clampPin(p.y, r, D) };
+  };
   // wall AC: bar + arrow geometry and where its code / estimate text goes (beside the arrow tip, inside the room)
   const wallGeo = (ac, x, y) => {
     const facing = dragging('ac', ac.id) ? activeDrag.facing_deg : ac.facing_deg;
@@ -205,7 +227,7 @@ export default function Plan2D({
       items.push({ key, x, y: y - SENSOR_R - 0.12, text, alt: sensorValueText(s), altY: y + SENSOR_R + 0.05 + font * 1.3 });
       obstacles.push({ owner: key, x0: x - SENSOR_R, x1: x + SENSOR_R, y0: y - SENSOR_R, y1: y + SENSOR_R });
     }
-    for (const [key, it] of layoutLabels(items, font, W, obstacles)) labelOf[key] = it;
+    for (const [key, it] of layoutLabels(items, font, W, obstacles, D)) labelOf[key] = it;
   }
   // AC code inside the box: as large as fits (never above the label size)
   const codeFont = (code) => Math.min(font, (AC_SIZE * 0.9) / (Math.max(1, [...code.replace(/\p{M}/gu, '')].length) * 0.55));
@@ -242,7 +264,7 @@ export default function Plan2D({
       )}
       {noHeat && (
         <text x={room.width_m / 2} y={room.depth_m - 0.3} fontSize={font} textAnchor="middle" fill="#64748b" pointerEvents="none">
-          {noDataReason ?? 'ไม่มีข้อมูล heatmap'}
+          {noDataReason ?? 'ยังไม่มีข้อมูล heatmap'}
         </text>
       )}
 
@@ -354,7 +376,7 @@ export default function Plan2D({
     pinch.current = e.touches.length === 2 ? { dist: fingerDist(e.touches), zoom } : null;
   }
   function onPinchMove(e) {
-    if (pinch.current && e.touches.length === 2) setZoom(pinchZoom(pinch.current.zoom, pinch.current.dist, fingerDist(e.touches)));
+    if (pinch.current && e.touches.length === 2) setZoomByUser(pinchZoom(pinch.current.zoom, pinch.current.dist, fingerDist(e.touches)));
   }
   function onPinchEnd(e) {
     if (e.touches.length < 2) pinch.current = null;
@@ -365,9 +387,9 @@ export default function Plan2D({
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2" role="group" aria-label="ซูมผัง">
-        <button type="button" aria-label="ซูมออก" disabled={zoom <= ZOOM_STEPS[0]} onClick={() => setZoom((z) => nextZoom(z, -1))} className="h-11 w-11 rounded border bg-white text-xl disabled:opacity-40">−</button>
-        <button type="button" aria-label="ซูมเข้า" disabled={zoom >= ZOOM_STEPS.at(-1)} onClick={() => setZoom((z) => nextZoom(z, 1))} className="h-11 w-11 rounded border bg-white text-xl disabled:opacity-40">+</button>
-        <button type="button" aria-label="รีเซ็ตซูม" disabled={zoom === 1} onClick={() => setZoom(1)} className="h-11 rounded border bg-white px-3 text-sm disabled:opacity-40">รีเซ็ต</button>
+        <button type="button" aria-label="ซูมออก" disabled={zoom <= ZOOM_STEPS[0]} onClick={() => setZoomByUser((z) => nextZoom(z, -1))} className="h-11 w-11 rounded border bg-white text-xl disabled:opacity-40">−</button>
+        <button type="button" aria-label="ซูมเข้า" disabled={zoom >= ZOOM_STEPS.at(-1)} onClick={() => setZoomByUser((z) => nextZoom(z, 1))} className="h-11 w-11 rounded border bg-white text-xl disabled:opacity-40">+</button>
+        <button type="button" aria-label="ดูทั้งผัง" disabled={zoom === 1} onClick={() => setZoomByUser(1)} className="h-11 rounded border bg-white px-3 text-sm disabled:opacity-40">ทั้งผัง</button>
         <span data-testid="plan-zoom-level" className="text-sm text-slate-600">{Math.round(zoom * 100)}%</span>
         {zoom > 1 && <span className="text-xs text-slate-500">ลากเพื่อเลื่อนดูผัง</span>}
       </div>

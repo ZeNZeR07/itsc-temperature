@@ -1,4 +1,4 @@
-import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
+import { formatTemp } from '../lib/format.js';
 import { heatColor } from './heatColor.js';
 
 const dot = (color) => ({ display: 'inline-block', width: 12, height: 12, borderRadius: 9999, background: color, border: '1px solid #fff', boxShadow: '0 0 0 1px #cbd5e1' });
@@ -13,17 +13,23 @@ export default function Legend({ tMin, tMax }) {
       <li className="flex items-center gap-1"><span style={dot('#94a3b8')} />เซนเซอร์ออฟไลน์ / ยังไม่เคยส่งข้อมูล / ปิดใช้</li>
       <li className="flex items-center gap-1">
         <span style={{ display: 'inline-block', width: 14, height: 14, background: '#e2e8f0', border: '1px solid #334155', borderRadius: 2 }} />
-        แอร์ ({ESTIMATE_NOTE})
+        แอร์: ~ = ค่าประมาณจากเซนเซอร์ใกล้เคียง เพราะแอร์ไม่มีเซนเซอร์ของตัวเอง
       </li>
-      <li className="flex items-center gap-1">
+      <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span>heatmap:</span>
-        <span style={dot(heatColor(tMin - 1, tMin, tMax))} />
-        <span>ต่ำกว่าเกณฑ์</span>
-        <span className="ml-1">{formatTemp(tMin)}</span>
-        <span style={{ display: 'inline-block', width: 96, height: 10, borderRadius: 3, background: `linear-gradient(to right, ${stops.join(', ')})` }} />
-        <span>{formatTemp(tMax)}</span>
-        <span style={dot(heatColor(tMax + 1, tMin, tMax))} className="ml-1" />
-        <span>สูงกว่าเกณฑ์</span>
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          <span style={dot(heatColor(tMin - 1, tMin, tMax))} />
+          ต่ำกว่าเกณฑ์
+        </span>
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          {formatTemp(tMin)}
+          <span style={{ display: 'inline-block', width: 96, height: 10, borderRadius: 3, background: `linear-gradient(to right, ${stops.join(', ')})` }} />
+          {formatTemp(tMax)}
+        </span>
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          <span style={dot(heatColor(tMax + 1, tMin, tMax))} />
+          สูงกว่าเกณฑ์
+        </span>
       </li>
     </ul>
   );

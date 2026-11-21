@@ -215,7 +215,7 @@ test('noDataReason: the AC label on the plan is the SHORT "~ ข้อมูล�
   const label = screen.getByTestId('pin-label').textContent;
   expect(label).toBe('~ ข้อมูลไม่พอ');
   expect(screen.getAllByText('ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์')).toHaveLength(1); // the heatmap note only
-  expect(screen.queryByText('ไม่มีข้อมูล heatmap')).not.toBeInTheDocument();
+  expect(screen.queryByText('ยังไม่มีข้อมูล heatmap')).not.toBeInTheDocument();
 });
 
 test('labels are sized in SCREEN pixels, not plan units: the same label is the same px on a small and a big room', () => {
@@ -259,7 +259,7 @@ test('compact: zoom +/- controls scale the plan width and clamp; reset returns t
   fireEvent.click(screen.getByRole('button', { name: 'ซูมเข้า' }));
   fireEvent.click(screen.getByRole('button', { name: 'ซูมเข้า' }));
   expect(screen.getByRole('button', { name: 'ซูมเข้า' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'รีเซ็ตซูม' }));
+  fireEvent.click(screen.getByRole('button', { name: 'ดูทั้งผัง' }));
   expect(zoomBox.style.width).toBe('100%');
   // the metre viewBox is untouched so clicks still map to metres
   expect(container.querySelector('svg').getAttribute('viewBox')).toBe('0 0 23.88 6.31');
@@ -318,7 +318,7 @@ test('compact: two-finger pinch on the plan zooms it (clamped), one finger does 
   fireEvent.touchMove(scroller, { touches: [t(100, 100), t(110, 100)] }); // pinch ended: ignored
   expect(parseFloat(inner.style.width)).toBe(400);
   // one finger never zooms
-  fireEvent.click(screen.getByRole('button', { name: 'รีเซ็ตซูม' }));
+  fireEvent.click(screen.getByRole('button', { name: 'ดูทั้งผัง' }));
   fireEvent.touchStart(scroller, { touches: [t(100, 100)] });
   fireEvent.touchMove(scroller, { touches: [t(300, 100)] });
   expect(inner.style.width).toBe('100%');
@@ -423,4 +423,66 @@ test('a value label under an AC box clears the box border, Thai tone marks inclu
   const baseline = Number(label.getAttribute('y'));
   // Thai tone marks reach ~1.3 font above the baseline; the box border (selected: 0.12 wide) reaches 0.42 + 0.06 below the centre
   expect(baseline - font * 1.3).toBeGreaterThanOrEqual(3 + 0.42 + 0.06 - 1e-9);
+});
+
+// ---- g4 B1: pins and labels at the walls (real room: ITSC Corner Co-Working 23.88 × 4 m-ish) ---------------
+describe('pins at the walls', () => {
+  const wallRoom = { id: 1, name: 'ห้อง', width_m: 23.88, depth_m: 4.2, plan2d_path: null };
+  const at = (x_m, y_m, extra = {}) => ({ sensorId: 9, name: 'เคาน์เตอร์', x_m, y_m, temp: 24.3, online: true, inRange: true, ...extra });
+  const labelsOf = () => screen.getAllByTestId('sensor-pin').map((p) => within(p).queryByTestId('pin-label'));
+
+  test('sensor at y=0 has a pin-label that sits inside the plan (below the pin)', () => {
+    render(<Plan2D room={wallRoom} acUnits={[]} sensors={[at(5.3, 0)]} tMin={18} tMax={26} planPx={900} />);
+    const label = labelsOf()[0];
+    expect(label).not.toBeNull();
+    expect(label.textContent).toContain('24.3');
+    expect(Number(label.getAttribute('y'))).toBeGreaterThan(0.25); // under the circle, not above the top wall
+  });
+
+  test('sensor at the top / left / right / bottom wall: circle fully inside the viewBox, label inside the plan', () => {
+    for (const [x, y] of [[5.3, 0], [0, 2], [23.88, 2], [10, 4.2], [0, 0]]) {
+      const { unmount } = render(<Plan2D room={wallRoom} acUnits={[]} sensors={[at(x, y)]} tMin={18} tMax={26} planPx={900} />);
+      const c = screen.getByTestId('sensor-pin').querySelector('circle');
+      expect(Number(c.getAttribute('cx'))).toBeGreaterThanOrEqual(0.25 - 1e-9);
+      expect(Number(c.getAttribute('cx'))).toBeLessThanOrEqual(23.88 - 0.25 + 1e-9);
+      expect(Number(c.getAttribute('cy'))).toBeGreaterThanOrEqual(0.25 - 1e-9);
+      expect(Number(c.getAttribute('cy'))).toBeLessThanOrEqual(4.2 - 0.25 + 1e-9);
+      expect(labelsOf()[0], `label for (${x},${y})`).not.toBeNull();
+      expect(Number(labelsOf()[0].getAttribute('y'))).toBeGreaterThan(0);
+      expect(Number(labelsOf()[0].getAttribute('y'))).toBeLessThan(4.2);
+      unmount();
+    }
+  });
+
+  test('ceiling AC at the bottom wall keeps its estimate label inside the plan (moved above the box)', () => {
+    const ac = { id: 7, code: 'AC-7', x_m: 10, y_m: 4.2, est_temp: 24.2, confidence: 0.6 };
+    render(<Plan2D room={wallRoom} acUnits={[ac]} sensors={[]} tMin={18} tMax={26} planPx={900} />);
+    const label = within(screen.getByTestId('ac-pin')).getByTestId('pin-label');
+    expect(label.textContent).toBe('~24.2 °C');
+    expect(Number(label.getAttribute('y'))).toBeLessThan(4.2);
+    const box = screen.getByTestId('ac-icon-cassette');
+    expect(Number(box.getAttribute('y')) + Number(box.getAttribute('height'))).toBeLessThanOrEqual(4.2 + 1e-9);
+  });
+});
+
+// ---- g4 part 2.4: wide room on a phone ---------------------------------------------------------------------
+describe('compact plan of a long flat room', () => {
+  let widthSpy;
+  beforeEach(() => {
+    widthSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(358);
+  });
+  afterEach(() => widthSpy.mockRestore());
+
+  test('opens zoomed in (200%) so pins are readable, "ทั้งผัง" goes back to the whole plan, and a manual zoom is not overridden', () => {
+    render(<Plan2D room={room} acUnits={acUnits} sensors={[]} tMin={18} tMax={26} compact />);
+    expect(screen.getByTestId('plan-zoom-level')).toHaveTextContent('200%');
+    expect(screen.getByTestId('plan-zoom-inner').style.width).toBe('200%');
+    fireEvent.click(screen.getByRole('button', { name: 'ดูทั้งผัง' }));
+    expect(screen.getByTestId('plan-zoom-level')).toHaveTextContent('100%');
+  });
+
+  test('a room that is already tall enough opens at 100%', () => {
+    render(<Plan2D room={{ ...room, width_m: 8, depth_m: 6 }} acUnits={[]} sensors={[]} tMin={18} tMax={26} compact />);
+    expect(screen.getByTestId('plan-zoom-level')).toHaveTextContent('100%');
+  });
 });

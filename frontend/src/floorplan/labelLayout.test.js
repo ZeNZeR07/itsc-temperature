@@ -92,7 +92,7 @@ test('layoutLabels: a label that does not fit falls back to its shorter `alt` te
   const out = layoutLabels(items, 0.3);
   expect(out.get('a').text).toBe('เซนเซอร์ 1 24.0 °C');
   expect(out.get('b')).toMatchObject({ text: 'ปิดใช้', y: 3 }); // short text fits on the same side
-  expect(out.get('c')).toMatchObject({ text: '23.0 °C', y: 3.9 }); // only fits below the pin
+  expect(out.get('c')).toMatchObject({ text: 'เซนเซอร์ 3 23.0 °C', y: 3.9 }); // only fits below the pin (full text, g4 B1)
   expect(layoutLabels([items[0], { ...items[2], altY: undefined }], 0.3).has('c')).toBe(false); // nothing fits: hidden
 });
 
@@ -116,4 +116,40 @@ test('an obstacle does not block the label of its own pin (owner)', () => {
 test('rectsOverlap: touching edges do not overlap', () => {
   expect(rectsOverlap({ left: 0, top: 0, right: 10, bottom: 10 }, { left: 10, top: 0, right: 20, bottom: 10 })).toBe(false);
   expect(rectsOverlap({ left: 0, top: 0, right: 10, bottom: 10 }, { left: 9, top: 9, right: 20, bottom: 20 })).toBe(true);
+});
+
+// ---- g4 B1: labels at the walls ---------------------------------------------------------------------------
+test('B1: a pin at y=0 gets its full label below the pin instead of one outside the plan (depth given)', () => {
+  const font = 0.5;
+  const item = { key: 's', x: 5.3, y: 0 - 0.25 - 0.12, text: 'เคาน์เตอร์ 24.0 °C', alt: '24.0 °C', altY: 0.25 + 0.05 + font * 1.3 };
+  const out = layoutLabels([item], font, 23, [], 4);
+  const got = out.get('s');
+  expect(got).toBeDefined();
+  expect(got.text).toBe('เคาน์เตอร์ 24.0 °C'); // the full text, not only the value
+  const box = labelBox(got, font);
+  expect(box.y0).toBeGreaterThanOrEqual(0);
+  expect(box.y1).toBeLessThanOrEqual(4);
+});
+
+test('B1: a label that would leave the plan at the bottom wall moves to the other side; without depth nothing changes', () => {
+  const font = 0.5;
+  const item = { key: 'a', x: 5, y: 3.95, text: '~24.0 °C', alt: '~24.0 °C', altY: 2.9 };
+  expect(layoutLabels([item], font, 23, [], 4).get('a').y).toBe(2.9);
+  expect(layoutLabels([item], font, 23, []).get('a').y).toBe(3.95); // depth omitted: old behaviour
+});
+
+test('B1: hidden (not drawn outside) when no position fits inside the plan', () => {
+  const item = { key: 'a', x: 5, y: -0.4, text: 'AAAA', alt: 'AAAA', altY: -0.2 };
+  expect(layoutLabels([item], 0.5, 23, [], 4).has('a')).toBe(false);
+});
+
+// ---- g4 part 2.4: a wide room on a phone opens zoomed in so the plan is readable ----------------------------
+import { initialPhoneZoom, MIN_PHONE_PLAN_PX } from './labelLayout.js';
+
+test('initialPhoneZoom: a wide, flat room (24 × 6 m on a 358 px screen) opens at 200%; rooms that are already tall enough stay at 100%', () => {
+  expect(initialPhoneZoom({ roomWidth: 23.88, roomDepth: 6.31, basePx: 358 })).toBe(2);
+  expect(initialPhoneZoom({ roomWidth: 23.88, roomDepth: 4, basePx: 358 })).toBe(3); // 60 px tall at 100%, needs 3× to reach ≥ 160
+  expect(initialPhoneZoom({ roomWidth: 8, roomDepth: 6, basePx: 358 })).toBe(1); // 268 px tall already
+  expect(initialPhoneZoom({ roomWidth: 0, roomDepth: 6, basePx: 358 })).toBe(1); // bad data: no zoom
+  expect(MIN_PHONE_PLAN_PX).toBeGreaterThan(100);
 });

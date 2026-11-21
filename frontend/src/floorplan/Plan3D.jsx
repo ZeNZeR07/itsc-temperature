@@ -12,7 +12,7 @@ import { snapToWall, wallAcPlacement3d, isWallAc } from './acKind.js';
 import { createFloorEditor } from './floorEditor.js';
 import { gridToCanvas } from './heatColor.js';
 import { hint3d } from './hint3d.js';
-import { rectsOverlap } from './labelLayout.js';
+import { clampPin, rectsOverlap } from './labelLayout.js';
 import { buildCoWorkingScene } from './scenes/coWorkingScene.js';
 
 // 1) uploaded .glb  2) built-in scene  3) auto-generated from the room size.
@@ -264,8 +264,10 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, compact
           const out = s.online && s.inRange === false;
           const dragging = drag?.kind === 'sensor' && drag.id === s.sensorId;
           const sel = selected?.kind === 'sensor' && selected.id === s.sensorId;
-          const x = dragging ? drag.x_m : s.x_m;
-          const y = dragging ? drag.y_m : s.y_m;
+          // a sensor saved on / past a wall is drawn fully inside the room (its sphere is not cut by the wall)
+          const r = movable ? 0.2 : 0.15;
+          const x = clampPin(dragging ? drag.x_m : s.x_m, r, room.width_m);
+          const y = clampPin(dragging ? drag.y_m : s.y_m, r, room.depth_m);
           return (
             <group key={`s-${s.sensorId}`} position={metresToWorld(x, y, SENSOR_HEIGHT)}>
               <mesh>

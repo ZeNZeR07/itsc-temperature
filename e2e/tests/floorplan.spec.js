@@ -321,10 +321,12 @@ test.describe('phone 390x844', () => {
     const order = acTexts.map((t) => Number(t.match(/AC-(\d)/)[1]));
     expect(order).toEqual([...order].sort((a, b) => a - b));
 
-    // the plan itself stays inside the screen, and labels are at a readable size
+    // the plan box stays inside the screen (a long flat room opens zoomed in and scrolls inside it), the plan is tall enough
+    // to read, and labels are at a readable size
     const plan = page.getByRole('img', { name: /^ผังห้อง/ });
-    const pb = await plan.boundingBox();
-    expect(pb.x + pb.width).toBeLessThanOrEqual(390);
+    const box = await page.getByTestId('plan-zoom-inner').locator('xpath=..').boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect((await plan.boundingBox()).height).toBeGreaterThanOrEqual(150);
     const labelPx = await page.getByTestId('pin-label').first().evaluate((el) => el.getBoundingClientRect().height);
     expect(labelPx).toBeGreaterThanOrEqual(10); // target is 11px
   });
@@ -332,13 +334,17 @@ test.describe('phone 390x844', () => {
   test('zoom + widens the plan and it scrolls inside its own box; reset brings it back', async ({ page }) => {
     await page.goto('/floorplan');
     const inner = page.getByTestId('plan-zoom-inner');
+    // a long flat room opens zoomed in: start from the whole plan
+    const whole = page.getByRole('button', { name: 'ดูทั้งผัง' });
+    if (await whole.isEnabled()) await whole.click();
+    await expect(whole).toBeDisabled();
     const w0 = (await inner.boundingBox()).width;
     await page.getByRole('button', { name: 'ซูมเข้า' }).click();
     await page.getByRole('button', { name: 'ซูมเข้า' }).click();
     await expect.poll(async () => (await inner.boundingBox()).width).toBeGreaterThan(w0 * 1.9);
     // zooming scrolls the plan box, not the whole page sideways
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.getByRole('button', { name: 'รีเซ็ตซูม' }).click();
+    await page.getByRole('button', { name: 'ดูทั้งผัง' }).click();
     await expect.poll(async () => Math.round((await inner.boundingBox()).width)).toBe(Math.round(w0));
   });
 
