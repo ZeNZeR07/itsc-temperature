@@ -29,8 +29,10 @@ export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRo
   });
 
   // Can "แจ้งช่าง" reach the technician by Telegram? The detail page warns before the button is pressed when it cannot.
-  router.get('/notify-channel', staffOnly, (req, res) => {
-    res.json({ telegram: telegramConfigured() });
+  // ?id=<incident>: asks for that incident's rule (its destination may be "ไม่ส่ง Telegram"); without it: is any group set up at all
+  router.get('/notify-channel', staffOnly, validate({ query: z.object({ id: z.coerce.number().int().positive().optional() }) }), (req, res) => {
+    const type = req.valid.query.id ? incidents.get(req.valid.query.id)?.type : undefined;
+    res.json({ telegram: telegramConfigured(type) });
   });
 
   router.get('/:id', validate({ params: idParams }), (req, res) => {
@@ -69,7 +71,7 @@ export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRo
   // the answer is read once so the saved channel and the reply agree
   router.post('/:id/request-technician', staffOnly, validate({ params: idParams, body: actionBody }), (req, res) => {
     const { id } = req.valid.params;
-    const telegram = telegramConfigured();
+    const telegram = telegramConfigured(incidents.get(id)?.type);
     try {
       incidents.requestTechnician(id, req.user.id, req.valid.body.note, { telegram });
     } catch (err) {

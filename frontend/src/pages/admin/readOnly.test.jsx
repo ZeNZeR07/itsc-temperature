@@ -183,7 +183,7 @@ test('admin still gets the edit controls on the centre page', async () => {
 test('staff: rules page shows rules with disabled inputs and no save button', async () => {
   const { container } = renderAt('/admin/rules');
   expect(await screen.findByText('อุณหภูมินอกเกณฑ์')).toBeInTheDocument();
-  expect(screen.getByText('แบตเตอรี่เซนเซอร์ต่ำ')).toBeInTheDocument();
+  expect(screen.getByText('แบตเตอรี่เซนเซอร์ใกล้หมด')).toBeInTheDocument();
   noButton(/^บันทึก$/);
   noButton(/บันทึกเกณฑ์อุณหภูมิ/);
   const thresholds = await screen.findByTestId('thresholds-card');

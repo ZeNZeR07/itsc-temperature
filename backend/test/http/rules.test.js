@@ -101,3 +101,53 @@ test('g4: never_grace_min (sensor_offline) is editable 0-1440, audited, rejects 
   expect((await e.patch('admin', 'sensor_offline', { params: { never_grace_min: 1.5 } })).status).toBe(400);
   expect((await e.patch('admin', 'gateway_offline', { params: { never_grace_min: 10 } })).status).toBe(400);
 });
+
+// ---- g7-telegram-wording part 2: a Telegram destination per rule ----
+test('g7: every rule reports where its alerts go; defaults when nothing was chosen', async () => {
+  const e = await setup();
+  const res = await e.as('staff')(e.request().get('/api/rules'));
+  const by = Object.fromEntries(res.body.rules.map((r) => [r.rule_key, r.notify_to]));
+  expect(by).toEqual({
+    temp_out_of_range: 'main', ac_zone_hotter: 'main', ac_baseline_dev: 'main', ac_slow_cooldown: 'main',
+    gateway_offline: 'admin', sensor_offline: 'admin', low_battery: 'admin',
+  });
+  // it is a routing choice, not one of the tuning numbers: never listed among params
+  for (const r of res.body.rules) expect(r.params.notify_to).toBeUndefined();
+  expect(res.body.adminChatSet).toBe(false);
+});
+
+test('g7: the rules list says whether an admin group is set (a yes/no, never the id)', async () => {
+  const e = await setup();
+  e.services.settings.set('telegram_admin_chat_id', '-100777');
+  const res = await e.as('staff')(e.request().get('/api/rules'));
+  expect(res.body.adminChatSet).toBe(true);
+  expect(JSON.stringify(res.body)).not.toContain('100777');
+});
+
+test('g7: PATCH notify_to stores the choice inside params, keeps the other params, validates it, and audits', async () => {
+  const e = await setup();
+  const before = JSON.parse(e.stored('gateway_offline').params);
+  const r = await e.patch('admin', 'gateway_offline', { notify_to: 'both' });
+  expect(r.status).toBe(200);
+  expect(r.body.rule.notify_to).toBe('both');
+  expect(JSON.parse(e.stored('gateway_offline').params)).toEqual({ ...before, notify_to: 'both' });
+  for (const v of ['none', 'main', 'admin']) expect((await e.patch('admin', 'low_battery', { notify_to: v })).body.rule.notify_to).toBe(v);
+  expect((await e.patch('admin', 'low_battery', { notify_to: 'everyone' })).status).toBe(400);
+  expect((await e.patch('staff', 'low_battery', { notify_to: 'none' })).status).toBe(403);
+  expect((await e.patch('viewer', 'low_battery', { notify_to: 'none' })).status).toBe(403);
+  // editing the numbers afterwards keeps the choice; a partial params patch never drops it
+  await e.patch('admin', 'gateway_offline', { params: { after_s: 200 } });
+  expect(JSON.parse(e.stored('gateway_offline').params)).toMatchObject({ after_s: 200, notify_to: 'both' });
+  // notify_to is not accepted inside params (strict schema)
+  expect((await e.patch('admin', 'gateway_offline', { params: { notify_to: 'none' } })).status).toBe(400);
+  const audits = e.services.audit.list({ limit: 30 }).filter((a) => a.action === 'rules.update');
+  expect(audits.some((a) => a.detail.key === 'gateway_offline' && a.detail.notify_to === 'both')).toBe(true);
+});
+
+test('g7: a stored choice survives toggling the rule on / off', async () => {
+  const e = await setup();
+  await e.patch('admin', 'sensor_offline', { notify_to: 'none' });
+  await e.patch('admin', 'sensor_offline', { enabled: false });
+  expect(e.stored('sensor_offline').enabled).toBe(0);
+  expect(JSON.parse(e.stored('sensor_offline').params).notify_to).toBe('none');
+});

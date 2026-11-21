@@ -56,7 +56,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method, body: init.body ? JSON.parse(init.body) : undefined });
-    if (url === '/api/incidents/notify-channel') return res(200, { telegram: telegramOn });
+    if (url.startsWith('/api/incidents/notify-channel')) return res(200, { telegram: telegramOn });
     if (url.startsWith('/api/incidents?') || url === '/api/incidents') {
       // like the server: state=active | closed | <one state> narrows the list, no state = everything
       const st = new URL(url, 'http://x').searchParams.get('state');
@@ -706,7 +706,7 @@ test('P8 detail: Telegram is set up - the note before pressing is not shown; the
     </MemoryRouter>,
   );
   await screen.findByRole('button', { name: 'แจ้งช่าง' });
-  await waitFor(() => expect(calls.some((c) => c.url === '/api/incidents/notify-channel')).toBe(true));
+  await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/incidents/notify-channel'))).toBe(true));
   expect(screen.queryByTestId('telegram-missing')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'แจ้งช่าง' }));
   expect(await screen.findByRole('status')).toHaveTextContent('บันทึกการแจ้งช่างแล้ว');
@@ -779,7 +779,7 @@ test('P8 detail: a viewer is never asked about Telegram', async () => {
   renderDetail();
   await screen.findByText('โต๊ะกลาง');
   expect(screen.queryByTestId('telegram-missing')).not.toBeInTheDocument();
-  expect(calls.some((c) => c.url === '/api/incidents/notify-channel')).toBe(false);
+  expect(calls.some((c) => c.url.startsWith('/api/incidents/notify-channel'))).toBe(false);
 });
 
 // ---- g2-gateway-incidents P9: ask before closing something that is still abnormal ----
@@ -864,7 +864,7 @@ test('g4b detail: a never-reported sensor incident is titled "เซนเซอ
   incident = neverIncident();
   renderDetail();
   expect(await screen.findByRole('heading', { level: 1, name: 'เซนเซอร์ยังไม่เคยส่งข้อมูล' })).toBeInTheDocument();
-  expect(screen.queryByText('เซนเซอร์หยุดส่งข้อมูล')).not.toBeInTheDocument();
+  expect(screen.queryByText('เซนเซอร์ไม่ส่งข้อมูล')).not.toBeInTheDocument();
   // the chart card shows "loading" until the history answer arrives: wait for it, then the card must be gone
   await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/readings/history'))).toBe(true));
   await waitFor(() => expect(screen.queryByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).not.toBeInTheDocument());
@@ -891,7 +891,7 @@ test('g4b-fix detail: an open never-reported incident with no readings in the wi
 test('g4b detail: a sensor that has reported keeps the old title and its chart', async () => {
   incident = neverIncident({ detail: { offlineSince: Date.now() - 65 * 60000 } });
   renderDetail();
-  expect(await screen.findByRole('heading', { level: 1, name: 'เซนเซอร์หยุดส่งข้อมูล' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { level: 1, name: 'เซนเซอร์ไม่ส่งข้อมูล' })).toBeInTheDocument();
   expect(screen.getByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).toBeInTheDocument();
 });
 
@@ -902,17 +902,41 @@ test('g4b list: the row of a never-reported sensor incident has the never-report
   expect(await within(table).findByRole('link', { name: 'เซนเซอร์ยังไม่เคยส่งข้อมูล' })).toBeInTheDocument();
 });
 
-test('g1 part 4: a recovered temperature incident shows ONE box: the value it came back with and the opening value together (same wording as Telegram)', async () => {
-  incident = { ...base, state: 'auto_resolved', closed_at: Date.UTC(2026, 10, 3, 3, 30), trigger_value: 26.1, detail: { clearValue: 25.8 } };
+test('g7: a recovered temperature incident shows the opening value with the limits, the value it came back with, how long it was over and the peak (same wording as Telegram)', async () => {
+  incident = {
+    ...base, state: 'auto_resolved', opened_at: Date.UTC(2026, 10, 3, 5, 33), closed_at: Date.UTC(2026, 10, 3, 5, 56), trigger_value: 26.1,
+    detail: { clearValue: 25.8, direction: 'high' }, peak: { max: 26.4, min: 25.8 },
+  };
   renderDetail();
-  expect(await screen.findByText('ค่าตอนกลับสู่ปกติ')).toBeInTheDocument();
-  expect(screen.getByTestId('clear-value')).toHaveTextContent('25.8 °C (ตอนเปิด 26.1 °C)');
-  expect(screen.queryByText('ค่าที่ทำให้เกิดเหตุ')).not.toBeInTheDocument();
+  expect(await screen.findByText('อุณหภูมิตอนกลับเข้าเกณฑ์')).toBeInTheDocument();
+  expect(screen.getByTestId('clear-value')).toHaveTextContent('25.8 °C');
+  expect(screen.getByText('เกินเกณฑ์นาน')).toBeInTheDocument();
+  expect(screen.getByTestId('over-range')).toHaveTextContent('23 นาที (12:33–12:56 น.) · สูงสุด 26.4 °C');
+  expect(screen.getByText('อุณหภูมิที่ทำให้เกิดเหตุ')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'อุณหภูมิเกินเกณฑ์' })).toBeInTheDocument();
 });
 
-test('g1 part 4: no clear value (still open, or closed before it was recorded) = no "ค่าตอนกลับสู่ปกติ" box', async () => {
+test('g7: a low-temperature incident is titled "อุณหภูมิต่ำกว่าเกณฑ์" and says "ต่ำสุด"', async () => {
+  incident = {
+    ...base, state: 'auto_resolved', opened_at: Date.UTC(2026, 10, 3, 5, 33), closed_at: Date.UTC(2026, 10, 3, 5, 56), trigger_value: 17.4,
+    detail: { clearValue: 18.2, direction: 'low' }, peak: { max: 18.2, min: 16.9 },
+  };
+  renderDetail();
+  expect(await screen.findByRole('heading', { level: 1, name: 'อุณหภูมิต่ำกว่าเกณฑ์' })).toBeInTheDocument();
+  expect(screen.getByText('ต่ำกว่าเกณฑ์นาน')).toBeInTheDocument();
+  expect(screen.getByTestId('over-range')).toHaveTextContent('· ต่ำสุด 16.9 °C');
+});
+
+test('g7: a human-closed incident has no "เกินเกณฑ์นาน" (the close time is not when it came back)', async () => {
+  incident = { ...base, state: 'resolved', closed_at: Date.UTC(2026, 10, 3, 9, 0), trigger_value: 26.1, detail: { direction: 'high' }, peak: { max: 27, min: 26 } };
+  renderDetail();
+  await screen.findByText('อุณหภูมิที่ทำให้เกิดเหตุ');
+  expect(screen.queryByTestId('over-range')).not.toBeInTheDocument();
+});
+
+test('g1 part 4: no clear value (still open, or closed before it was recorded) = no "อุณหภูมิตอนกลับเข้าเกณฑ์" box', async () => {
   incident = { ...base, state: 'auto_resolved', closed_at: Date.UTC(2026, 10, 3, 3, 30), trigger_value: 26.1, detail: {} };
   renderDetail();
-  expect(await screen.findByText('ค่าที่ทำให้เกิดเหตุ')).toBeInTheDocument();
-  expect(screen.queryByText('ค่าตอนกลับสู่ปกติ')).not.toBeInTheDocument();
+  expect(await screen.findByText('อุณหภูมิที่ทำให้เกิดเหตุ')).toBeInTheDocument();
+  expect(screen.queryByText('อุณหภูมิตอนกลับเข้าเกณฑ์')).not.toBeInTheDocument();
 });

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { typeTitle } from '../../lib/incidents.js';
@@ -160,7 +161,11 @@ function repeatSentence(repeatMax, repeatInterval) {
   return `แจ้ง Telegram ซ้ำอีก ${n} ครั้ง ทุก ${repeatInterval} นาที จนกว่าจะกดแจ้งช่างหรือปิดเหตุการณ์`;
 }
 
+// Where a rule's Telegram alerts go (stored by the server in the rule's params; the server also knows each rule's default).
+const NOTIFY_TO = [['main', 'กลุ่มหลัก'], ['admin', 'กลุ่มผู้ดูแลระบบ'], ['both', 'ทั้งสองกลุ่ม'], ['none', 'ไม่ส่ง Telegram']];
+
 const toStrings = (rule) => ({
+  notifyTo: rule.notify_to ?? 'main',
   params: Object.fromEntries(Object.entries(rule.params).map(([k, v]) => [k, String(v)])),
   repeatMax: String(rule.repeat_max),
   repeatInterval: String(rule.repeat_interval_min),
@@ -172,6 +177,7 @@ function RuleCard({ rule, settings }) {
   const [params, setParams] = useState(saved0.params);
   const [repeatMax, setRepeatMax] = useState(saved0.repeatMax);
   const [repeatInterval, setRepeatInterval] = useState(saved0.repeatInterval);
+  const [notifyTo, setNotifyTo] = useState(saved0.notifyTo);
   const [enabled, setEnabled] = useState(!!rule.enabled);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
@@ -187,6 +193,7 @@ function RuleCard({ rule, settings }) {
   const noRepeat = num(repeatMax) && Number(repeatMax) === 0;
 
   const dirty =
+    notifyTo !== saved0.notifyTo ||
     repeatMax !== saved0.repeatMax ||
     repeatInterval !== saved0.repeatInterval ||
     Object.keys(params).some((k) => params[k] !== saved0.params[k]);
@@ -224,9 +231,11 @@ function RuleCard({ rule, settings }) {
       params: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, Number(v)])),
       repeat_max: Number(repeatMax),
       repeat_interval_min: Number(repeatInterval),
+      // only a CHANGED choice is sent: a rule nobody touched keeps following its default
+      ...(notifyTo !== saved0.notifyTo ? { notify_to: notifyTo } : {}),
     });
     if (ok) {
-      setSaved0({ params: { ...params }, repeatMax, repeatInterval });
+      setSaved0({ params: { ...params }, repeatMax, repeatInterval, notifyTo });
       toast(`บันทึกกฎ “${title}” แล้ว`);
     }
   }
@@ -269,6 +278,16 @@ function RuleCard({ rule, settings }) {
       </div>
       <div className="flex flex-wrap gap-4">
         {basicKeys.map(paramField)}
+        <Field
+          label="ส่งแจ้งเตือนไปที่"
+          className="max-w-[14rem]"
+          hint={notifyTo === 'none' ? 'ยังเปิดเหตุการณ์ในเว็บตามปกติ' : undefined}
+          srHint="เลือกกลุ่ม Telegram ที่จะรับข้อความของกฎนี้ รวมถึงข้อความกลับสู่ปกติและแจ้งช่าง"
+        >
+          <select disabled={!canEdit} value={notifyTo} onChange={(e) => setNotifyTo(e.target.value)} className="block w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 disabled:bg-slate-100 disabled:text-slate-500">
+            {NOTIFY_TO.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Field>
         <Field label="จำนวนครั้งที่แจ้งซ้ำ" hint={noRepeat ? NO_REPEAT : 'ครั้ง'} srHint={REPEAT_HELP} error={errors.repeat_max} className="max-w-[14rem]">
           <input type="number" min="0" max="10" disabled={!canEdit} value={repeatMax} onChange={(e) => setRepeatMax(e.target.value)} className={field} />
         </Field>
@@ -330,12 +349,16 @@ function ThresholdsCard({ settings, onSaved }) {
   const savedMin = loaded ? String(settings.temp_min) : '';
   const savedMax = loaded ? String(settings.temp_max) : '';
   const savedCov = loaded ? String(settings.coverage_min_pct ?? DEFAULT_COVERAGE_MIN_PCT) : '';
-  // (re)load the inputs whenever the saved range changes (first load, or after a successful save)
-  useEffect(() => {
+  // (re)load the inputs whenever the saved range changes (first load, or after a successful save). Done while rendering, not in an
+  // effect: an effect leaves one frame where the new saved value and the old inputs differ and the card would flash "edited".
+  const [seen, setSeen] = useState(null);
+  const seenKey = `${savedMin}|${savedMax}|${savedCov}`;
+  if (seen !== seenKey) {
+    setSeen(seenKey);
     setMinV(savedMin);
     setMaxV(savedMax);
     setCovV(savedCov);
-  }, [savedMin, savedMax, savedCov]);
+  }
   const dirty = loaded && (minV !== savedMin || maxV !== savedMax || covV !== savedCov);
 
   async function save(e) {
@@ -395,10 +418,11 @@ export default function RulesPage() {
   const [saved, setSaved] = useState(null);
   const settings = saved ?? fetched; // after a save the new range wins over the one fetched on mount
   const [rules, setRules] = useState(null);
+  const [adminChatSet, setAdminChatSet] = useState(false);
   const [error, setError] = useState(null);
   useEffect(() => {
     apiFetch('/api/rules')
-      .then((d) => setRules(d.rules ?? []))
+      .then((d) => { setRules(d.rules ?? []); setAdminChatSet(d.adminChatSet === true); })
       .catch((e) => setError(errorMessage(e)));
   }, []);
   return (
@@ -417,6 +441,13 @@ export default function RulesPage() {
         </ul>
       </details>
       <ThresholdsCard settings={settings} onSaved={setSaved} />
+      {/* said ONCE for the whole page (not under every rule): until the admin group is set its messages go to the main group */}
+      {rules !== null && !adminChatSet && rules.some((r) => r.notify_to === 'admin' || r.notify_to === 'both') && (
+        <Notice tone="info">
+          <span data-testid="admin-group-missing">ยังไม่ได้ตั้งกลุ่มผู้ดูแลระบบ — กฎที่เลือก “กลุ่มผู้ดูแลระบบ” จะส่งไปที่กลุ่มหลักแทน (ข้อความไม่หาย)</span>
+          {canEdit && <> · <Link to="/admin/telegram" className="underline">ตั้งกลุ่มผู้ดูแลระบบ</Link></>}
+        </Notice>
+      )}
       {error && <Notice tone="error">{error}</Notice>}
       {rules === null && !error && <LoadingState />}
       {(rules ?? []).map((r) => (

@@ -1,37 +1,21 @@
-import { typeTitle, formatDurationTh, offlineForText, recoveredValueText } from '../../../../shared/incidentText.js';
+import {
+  typeTitle, recoveredTitle, technicianTitle, FLAP_TITLE, formatDurationTh, tempDirection, tempWithRange, overRangeText, OVER_LABEL,
+  formatThaiDateTimeTh, formatThaiTimeTh, timeSpanText,
+} from '../../../../shared/incidentText.js';
+
+// Every Telegram text comes from here, built on the same shared helpers as the incident pages (shared/incidentText.js).
+// One fact per line, "หัวข้อ: ค่า", no "สถานะ:" line (the heading already says what happened).
 
 const ICONS = { opened: '🔴', reopened: '🔴', reminder: '🔁', recovered: '🟢', technician_requested: '🛠' };
+// the heading's own icon: a low temperature is blue, a battery is a battery
+const typeIcon = (incident, kind, direction) => {
+  if (kind !== 'opened' && kind !== 'reopened') return ICONS[kind] ?? ICONS.opened;
+  if (incident.type === 'low_battery') return '🔋';
+  if (incident.type === 'temp_out_of_range' && direction === 'low') return '🔵';
+  return ICONS.opened;
+};
 
 const TARGET_LABELS = { sensor: 'เซนเซอร์', gateway: 'Gateway', ac: 'แอร์', ac_zone: 'โซนแอร์' };
-
-const STATUS = { opened: 'เปิดอยู่', reopened: 'หลุดอีกครั้ง', reminder: 'ยังไม่แก้ไข', recovered: 'กลับสู่ปกติ', technician_requested: 'แจ้งช่างแล้ว' };
-
-export function formatThaiDateTime(ms, timezone = 'Asia/Bangkok') {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: timezone, year: 'numeric', month: 'numeric', day: 'numeric',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    }).formatToParts(new Date(ms)).map((p) => [p.type, p.value]),
-  );
-  return `${Number(parts.day)}/${Number(parts.month)}/${Number(parts.year) + 543} ${parts.hour}:${parts.minute}`;
-}
-
-function formatValue(incident) {
-  const v = incident.trigger_value;
-  if (v === null || v === undefined) return '-';
-  switch (incident.type) {
-    case 'low_battery': return `${Math.round(v)} %`;
-    default: return `${Number(v).toFixed(1)} °C`;
-  }
-}
-
-// AC units have no sensor of their own: their value is always an estimate from nearby sensors.
-const isAcRule = (type) => type.startsWith('ac_');
-function estimateLine(incident) {
-  const v = incident.trigger_value;
-  if (v === null || v === undefined) return 'ค่าประมาณ: ~ ข้อมูลไม่พอ';
-  return `ค่าประมาณ: ~${Number(v).toFixed(1)} °C (จากเซนเซอร์ใกล้เคียง)`;
-}
 
 export const incidentTitle = typeTitle;
 
@@ -39,6 +23,7 @@ export const incidentTitle = typeTitle;
 export const formatThaiDuration = formatDurationTh;
 
 export const isOfflineRule = (type) => type === 'gateway_offline' || type === 'sensor_offline';
+const isAcRule = (type) => type.startsWith('ac_');
 
 // Seconds the target has been (or was) offline, for the message of `kind`.
 function offlineSeconds(incident, kind, now) {
@@ -53,6 +38,9 @@ function offlineSeconds(incident, kind, now) {
   return end == null ? incident.trigger_value : incident.trigger_value + Math.max(0, (end - incident.opened_at) / 1000);
 }
 
+// "N นาที (…)" with the minutes left out when nothing measurable is known yet
+const secText = (sec) => (sec != null && Math.round(sec) > 0 ? formatDurationTh(sec) : null);
+
 // A gateway has no centre: "Gateway: <name> (<topic>)", or just the name when it equals the topic.
 function gatewayLine(target, incident) {
   const name = target?.name ?? incident.detail?.topic ?? '-';
@@ -60,47 +48,104 @@ function gatewayLine(target, incident) {
   return `Gateway: ${topic && topic !== name ? `${name} (${topic})` : name}`;
 }
 
-const linkTo = (baseUrl, incident) => `ดูรายละเอียด: ${baseUrl.replace(/\/$/, '')}/incidents/${incident.id}`;
+// What a gateway outage takes with it: "เซนเซอร์ 3 ตัวในศูนย์ X" / "เซนเซอร์ 5 ตัวใน 2 ศูนย์ (A, B)".
+function impactLine(target) {
+  const n = target?.impact?.sensors;
+  if (!(n > 0)) return null;
+  const rooms = target.impact.rooms ?? [];
+  const where = rooms.length === 1 ? `ในศูนย์ ${rooms[0]}` : rooms.length > 1 ? `ใน ${rooms.length} ศูนย์ (${rooms.join(', ')})` : '';
+  return `ผลกระทบ: เซนเซอร์ ${n} ตัว${where} จะไม่มีข้อมูลจนกว่า gateway กลับมา`;
+}
+
+const linkTo = (baseUrl, incident) => `ดูรายละเอียด: ${String(baseUrl).replace(/\/$/, '')}/incidents/${incident.id}`;
+
+// Where the message says the target is: "ศูนย์: …" + "เซนเซอร์: <full name as stored>" (a gateway: its own line).
+function whereLines(incident, target) {
+  if (incident.target_kind === 'gateway') return [gatewayLine(target, incident)];
+  const name = incident.target_kind === 'ac_zone' && incident.detail?.codes ? incident.detail.codes : (target?.name ?? '-');
+  return [...(target?.roomName ? [`ศูนย์: ${target.roomName}`] : []), `${TARGET_LABELS[incident.target_kind] ?? 'เป้าหมาย'}: ${name}`];
+}
 
 // Merged message for the Telegram rate limit: `count` drops inside `windowMin` minutes, `online` = the latest state.
 export function formatFlapSummary(incident, target, { count, windowMin, online }, { baseUrl }) {
-  const subject = incident.target_kind === 'gateway' ? `Gateway ${target?.name ?? incident.detail?.topic ?? '-'}` : `เซนเซอร์ ${target?.name ?? '-'}`;
-  const lines = [`🔁 ${subject} หลุด/กลับมา ${count} ครั้งใน ${windowMin} นาที (ล่าสุด: ${online ? 'ออนไลน์' : 'ออฟไลน์'})`];
-  if (incident.target_kind !== 'gateway' && target?.roomName) lines.push(`ศูนย์: ${target.roomName}`);
-  lines.push(linkTo(baseUrl, incident));
-  return lines.join('\n');
+  return [
+    `⚠️ ${FLAP_TITLE}`,
+    ...whereLines(incident, target),
+    `หลุดแล้วกลับมา: ${count} ครั้งใน ${windowMin} นาที`,
+    `ตอนนี้: ${online ? 'เชื่อมต่อได้แล้ว' : 'ยังหลุดอยู่'}`,
+    linkTo(baseUrl, incident),
+  ].join('\n');
 }
 
-// incident: row from incidents service (detail already parsed); target: { name, topic, roomName }.
-export function formatIncidentMessage(incident, target, kind, { baseUrl, timezone = 'Asia/Bangkok', now, note } = {}) {
-  const base = incidentTitle(incident.type, incident.detail);
-  // "กลับสู่ปกติ: เซนเซอร์ยังไม่เคยส่งข้อมูล" would contradict itself: the sensor has just sent data
-  const neverRecovered = kind === 'recovered' && incident.type === 'sensor_offline' && incident.detail?.neverReported === true;
-  const title = neverRecovered ? 'เซนเซอร์เริ่มส่งข้อมูลแล้ว' : kind === 'recovered' ? `กลับสู่ปกติ: ${base}` : kind === 'technician_requested' ? `แจ้งช่าง: ${base}` : base;
-  // reopened / reminder = the moment of this message; the incident's own opened_at belongs to the first drop
-  const at = kind === 'recovered' ? (incident.closed_at ?? incident.opened_at)
-    : kind === 'reminder' || kind === 'reopened' || kind === 'technician_requested' ? (now ?? incident.opened_at) : incident.opened_at;
-  const targetName = incident.target_kind === 'ac_zone' && incident.detail?.codes ? incident.detail.codes : (target?.name ?? '-');
-  const lines = [`${ICONS[kind] ?? ICONS.opened} ${title}`];
-  if (incident.target_kind === 'gateway') {
-    lines.push(gatewayLine(target, incident));
-  } else {
-    if (target?.roomName) lines.push(`ศูนย์: ${target.roomName}`);
-    lines.push(`${TARGET_LABELS[incident.target_kind] ?? 'เป้าหมาย'}: ${targetName}`);
-  }
-  if (isOfflineRule(incident.type)) {
+// incident: row from incidents service (detail already parsed, `peak` for temperature); target: { name, topic, roomName, impact }.
+// opts.bounds = { min, max } temperature limits from the settings; opts.by = who pressed แจ้งช่าง.
+export function formatIncidentMessage(incident, target, kind, { baseUrl, timezone = 'Asia/Bangkok', now, note, by, bounds } = {}) {
+  const tz = timezone;
+  const direction = incident.type === 'temp_out_of_range' ? tempDirection(incident, bounds) : null;
+  const detail = { ...(incident.detail ?? {}), ...(direction ? { direction } : {}) };
+  const base = typeTitle(incident.type, detail);
+  const recovered = kind === 'recovered';
+  const mark = kind === 'reminder' ? ' (ยังไม่แก้ไข)' : kind === 'reopened' ? ' (หลุดอีกครั้ง)' : '';
+  const title = recovered ? recoveredTitle(incident.type, detail) : kind === 'technician_requested' ? technicianTitle(incident.type, detail) : `${base}${mark}`;
+  const lines = [`${typeIcon(incident, kind, direction)} ${title}`, ...whereLines(incident, target)];
+  const at = (ms) => formatThaiDateTimeTh(ms, tz);
+  const never = incident.detail?.neverReported === true;
+  const closedAt = incident.closed_at ?? now ?? incident.opened_at;
+
+  if (incident.type === 'gateway_offline' || incident.type === 'sensor_offline') {
+    if (incident.type === 'gateway_offline' && !recovered) {
+      const impact = impactLine(target);
+      if (impact) lines.push(impact);
+    }
     const sec = offlineSeconds(incident, kind, now);
-    // nothing measurable yet (grace 0 / opened before t21): leave the line out instead of "0 วินาที"
-    const line = sec != null && Math.round(sec) > 0 ? offlineForText(sec, { ended: kind === 'recovered', never: incident.detail?.neverReported === true }) : null;
-    if (line) lines.push(line);
-  } else if (kind === 'recovered' && (incident.type === 'temp_out_of_range' || incident.type === 'low_battery')) {
-    // the value at opening is not what the target is now: say what it came back to
-    const line = recoveredValueText(incident.type, { triggerValue: incident.trigger_value, clearValue: incident.detail?.clearValue });
-    lines.push(line ?? 'ค่า: -');
-  } else {
-    lines.push(isAcRule(incident.type) ? estimateLine(incident) : `ค่า: ${formatValue(incident)}`);
+    const dur = secText(sec);
+    const since = typeof incident.detail?.offlineSince === 'number' ? incident.detail.offlineSince : (sec != null ? (recovered ? closedAt : (now ?? incident.opened_at)) - sec * 1000 : null);
+    const gw = incident.type === 'gateway_offline';
+    if (recovered) {
+      if (dur) lines.push(`${never ? 'ใช้เวลา' : gw ? 'ขาดไป' : 'ขาดหายไป'}: ${dur}${since != null ? ` (${timeSpanText(since, closedAt, tz)})` : ''}`);
+    } else if (never) {
+      if (dur) lines.push(`ยังไม่เคยส่งข้อมูลมา: ${dur}${since != null ? ` (นับจาก ${formatThaiTimeTh(since, tz)})` : ''}`);
+    } else if (dur) {
+      lines.push(`${gw ? 'ไม่ได้รับสัญญาณมา' : 'ไม่ได้รับข้อมูลมา'}: ${dur}${since != null ? ` (${gw ? 'ล่าสุด' : 'ค่าล่าสุด'} ${formatThaiTimeTh(since, tz)})` : ''}`);
+    } else if (since != null) {
+      lines.push(`${gw ? 'สัญญาณล่าสุด' : 'ค่าล่าสุด'}: ${formatThaiTimeTh(since, tz)}`);
+    }
+    if (!recovered && kind !== 'technician_requested') {
+      lines.push(gw ? 'ควรตรวจ: ปลั๊กไฟของ gateway และ Wi-Fi/hotspot ของเครื่อง server'
+        : never ? 'ควรตรวจ: ใส่ถ่านเซนเซอร์แล้วหรือยัง และเซนเซอร์อยู่ใกล้ gateway หรือไม่'
+          : 'ควรตรวจ: ถ่านเซนเซอร์ หรือเซนเซอร์อยู่ไกล gateway เกินไป');
+    }
+  } else if (incident.type === 'temp_out_of_range') {
+    const v = incident.trigger_value;
+    if (recovered) {
+      const clear = incident.detail?.clearValue;
+      lines.push(typeof clear === 'number' ? `อุณหภูมิตอนนี้: ${tempWithRange(clear, bounds)}`
+        : v != null ? `อุณหภูมิตอนเปิด: ${tempWithRange(v, bounds)}` : 'อุณหภูมิ: -');
+      const over = overRangeText({ direction, openedAt: incident.opened_at, closedAt, peak: incident.peak ?? null, timezone: tz });
+      if (over) lines.push(`${OVER_LABEL[direction] ?? 'อยู่นอกเกณฑ์นาน'}: ${over}`);
+    } else {
+      lines.push(`อุณหภูมิ: ${tempWithRange(v, bounds) ?? '-'}`, `เริ่ม: ${at(incident.opened_at)}`);
+    }
+  } else if (incident.type === 'low_battery') {
+    const clear = incident.detail?.clearValue;
+    if (recovered) lines.push(typeof clear === 'number' ? `แบตเตอรี่ตอนนี้: ${Math.round(clear)}%` : `แบตเหลือตอนเปิด: ${incident.trigger_value != null ? `${Math.round(incident.trigger_value)}%` : '-'}`);
+    else lines.push(`แบตเหลือ: ${incident.trigger_value != null ? `${Math.round(incident.trigger_value)}%` : '-'}`);
+    if (!recovered && kind !== 'technician_requested') lines.push('ควรตรวจ: เปลี่ยนถ่าน (CR2032)');
+  } else if (isAcRule(incident.type)) {
+    // AC units have no sensor of their own: the value is always an estimate from nearby sensors (never a confidence %)
+    if (recovered) {
+      const dur = formatDurationTh((closedAt - incident.opened_at) / 1000);
+      if (dur) lines.push(`ผิดปกตินาน: ${dur} (${timeSpanText(incident.opened_at, closedAt, tz)})`);
+    } else {
+      const v = incident.trigger_value;
+      lines.push(v === null || v === undefined ? 'ค่าประมาณ: ~ ข้อมูลไม่พอ' : `ค่าประมาณ: ~${Number(v).toFixed(1)} °C (จากเซนเซอร์ใกล้เคียง)`, `เริ่ม: ${at(incident.opened_at)}`);
+      if (kind !== 'technician_requested') lines.push('ควรตรวจ: ล้างแผ่นกรองแอร์ หรือแจ้งช่างแอร์');
+    }
   }
-  if (kind === 'technician_requested' && note) lines.push(`หมายเหตุ: ${note}`);
-  lines.push(`สถานะ: ${STATUS[kind] ?? STATUS.opened}`, `เวลา: ${formatThaiDateTime(at, timezone)}`, linkTo(baseUrl, incident));
+  if (kind === 'technician_requested') {
+    if (by) lines.push(`โดย: ${by}`);
+    if (note) lines.push(`หมายเหตุ: ${note}`);
+  }
+  lines.push(linkTo(baseUrl, incident));
   return lines.join('\n');
 }

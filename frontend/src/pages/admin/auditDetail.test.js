@@ -35,4 +35,12 @@ describe('audit detail text', () => {
     expect(formatDetail({ sensorId: 2, previousOffset: -0.5, discardedSessions: 3 }))
       .toBe('sensorId: 2 · offset เดิม (°C): -0.5 · รอบสอบเทียบที่ปิด: 3');
   });
+  it('g7: Telegram settings, rule destination and summary changes read in Thai', () => {
+    expect(formatDetail({ chatIdSet: true, adminChatIdSet: false })).toBe('กลุ่มหลัก: ตั้งค่าแล้ว · กลุ่มผู้ดูแลระบบ: ล้างแล้ว');
+    expect(formatDetail({ linkBaseUrl: 'http://192.168.137.1:5173' })).toBe('ที่อยู่เว็บในลิงก์: http://192.168.137.1:5173');
+    expect(formatDetail({ linkBaseUrl: 'default', summaryEnabled: true, summaryTime: '23:05', summaryTo: 'both' }))
+      .toBe('ที่อยู่เว็บในลิงก์: ใช้ค่าเริ่มต้นของโปรแกรม · สรุปประจำวัน: เปิด · เวลาส่งสรุป: 23:05 · ส่งสรุปไปที่: ทั้งสองกลุ่ม');
+    expect(formatDetail({ ok: true, target: 'admin' })).toBe('ผล: สำเร็จ · กลุ่มที่ทดสอบ: กลุ่มผู้ดูแลระบบ');
+    expect(formatDetail({ key: 'gateway_offline', fields: ['notify_to'], notify_to: 'none' })).toContain('ส่งแจ้งเตือนไปที่: ไม่ส่ง Telegram');
+  });
 });

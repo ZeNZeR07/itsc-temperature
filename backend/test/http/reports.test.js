@@ -114,7 +114,7 @@ test('g4b-fix summary.pdf: an incident of a never-reported sensor is titled "ย
   let text = '';
   for (let i = 1; i <= doc.numPages; i++) text += (await (await doc.getPage(i)).getTextContent()).items.map((it) => it.str).join('') + ' ';
   expect(text).toContain('เซนเซอร์ยังไม่เคยส่งข้อมูล');
-  expect(text).not.toContain('เซนเซอร์หยุดส่งข้อมูล');
+  expect(text).not.toContain('เซนเซอร์ไม่ส่งข้อมูล');
 });
 
 test('sensorIds outside the requested room are skipped', async () => {

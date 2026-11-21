@@ -10,10 +10,12 @@ import { useCanEdit } from '../../../auth/useCanEdit.js';
 const timeClass = 'rounded-md border border-slate-300 bg-white px-2 py-1 disabled:bg-slate-100 disabled:text-slate-400 aria-[invalid=true]:border-red-500';
 
 // 24-hour time picker (a native <input type="time"> shows 08:00 AM or mm/dd in the browser's own locale; the page is Thai, 24 h).
-// Every 15 minutes; a value outside that grid (saved earlier) is kept as an extra option.
-const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
-function TimeSelect({ value, ...rest }) {
-  const options = value && !TIMES.includes(value) ? [...TIMES, value].sort() : TIMES;
+// Every 15 minutes (`step` changes that); a value outside that grid (saved earlier) is kept as an extra option.
+const timesEvery = (step) => Array.from({ length: Math.floor(1440 / step) }, (_, i) => `${String(Math.floor((i * step) / 60)).padStart(2, '0')}:${String((i * step) % 60).padStart(2, '0')}`);
+const TIMES = timesEvery(15);
+export function TimeSelect({ value, step = 15, ...rest }) {
+  const grid = step === 15 ? TIMES : timesEvery(step);
+  const options = value && !grid.includes(value) ? [...grid, value].sort() : grid;
   return (
     <select value={value} {...rest}>
       {options.map((t) => <option key={t} value={t}>{t}</option>)}

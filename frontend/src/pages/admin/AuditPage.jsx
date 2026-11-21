@@ -56,6 +56,7 @@ const ACTION_LABEL = {
   'settings.thresholds': 'แก้ไขเกณฑ์อุณหภูมิ',
   'notifier.settings_update': 'ตั้งค่า Telegram',
   'notifier.test': 'ส่งข้อความทดสอบ Telegram',
+  'notifier.summary_test': 'ส่งสรุปประจำวันทดสอบ Telegram',
   'calibration.start': 'เริ่มสอบเทียบเซนเซอร์',
   'calibration.point': 'บันทึกจุดสอบเทียบ',
   'calibration.apply': 'นำค่า offset ไปใช้',
@@ -91,10 +92,20 @@ const DETAIL_KEY = {
   wifiSsid: 'Wi-Fi', wifiSsid2: 'Wi-Fi สำรอง', mqttHost: 'MQTT broker', mqttPort: 'พอร์ต MQTT',
   rawRows: 'ค่าดิบที่ลบ (แถว)', minuteRows: 'ค่ารายนาทีที่ลบ (แถว)', gateways: 'gateway ที่เคยได้ยิน', calibrations: 'รอบสอบเทียบที่ลบ',
   previousOffset: 'offset เดิม (°C)', discardedSessions: 'รอบสอบเทียบที่ปิด',
+  chatIdSet: 'กลุ่มหลัก', adminChatIdSet: 'กลุ่มผู้ดูแลระบบ', linkBaseUrl: 'ที่อยู่เว็บในลิงก์', notify_to: 'ส่งแจ้งเตือนไปที่', target: 'กลุ่มที่ทดสอบ',
+  summaryEnabled: 'สรุปประจำวัน', summaryTime: 'เวลาส่งสรุป', summaryTo: 'ส่งสรุปไปที่',
   gateway: 'gateway', seconds: 'รอบส่งค่า (วินาที)', ssid: 'Wi-Fi', keptOld: 'เก็บ Wi-Fi เดิมเป็นสำรอง', version: 'รุ่นเฟิร์มแวร์', ok: 'ผล', error: 'สาเหตุ',
 };
 const REMOTE_ERROR = { no_reply: 'gateway ไม่ตอบ', rejected: 'gateway ไม่รับค่า', rate_limited: 'ส่งคำสั่งถี่เกินไป', unavailable: 'ระบบไม่ได้ต่อ MQTT' };
+const TELEGRAM_GROUP = { main: 'กลุ่มหลัก', admin: 'กลุ่มผู้ดูแลระบบ', both: 'ทั้งสองกลุ่ม', none: 'ไม่ส่ง Telegram' };
 const DETAIL_VALUE = {
+  chatIdSet: (v) => (v ? 'ตั้งค่าแล้ว' : 'ล้างแล้ว'),
+  adminChatIdSet: (v) => (v ? 'ตั้งค่าแล้ว' : 'ล้างแล้ว'),
+  linkBaseUrl: (v) => (v === 'default' ? 'ใช้ค่าเริ่มต้นของโปรแกรม' : v),
+  summaryEnabled: (v) => (v ? 'เปิด' : 'ปิด'),
+  notify_to: (v) => TELEGRAM_GROUP[v] ?? detailValue(v),
+  summaryTo: (v) => TELEGRAM_GROUP[v] ?? detailValue(v),
+  target: (v) => TELEGRAM_GROUP[v] ?? detailValue(v),
   ok: (v) => (v ? 'สำเร็จ' : 'ไม่สำเร็จ'),
   keptOld: (v) => (v ? 'ใช่' : 'ไม่'),
   error: (v) => REMOTE_ERROR[v] ?? detailValue(v),

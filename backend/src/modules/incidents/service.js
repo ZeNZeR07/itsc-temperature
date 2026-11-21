@@ -1,4 +1,5 @@
 import { createMinConfidence } from '../analysis/min-confidence.js';
+import { tempDirection } from '../../../../shared/incidentText.js';
 
 const MIN = 60000;
 const ACTIVE = "('open','technician_requested')";
@@ -24,6 +25,13 @@ function parseDetail(row) {
   return { ...row, detail: row.detail ? JSON.parse(row.detail) : null };
 }
 
+// Incidents opened before the direction was stored (detail.direction) are told apart by the value that opened them.
+function withDirection(row, bounds) {
+  if (row.type !== 'temp_out_of_range') return row;
+  const direction = tempDirection(row, bounds);
+  return direction && row.detail?.direction !== direction ? { ...row, detail: { ...(row.detail ?? {}), direction } } : row;
+}
+
 export function createIncidentsService({ db, bus, clock }) {
   const q = {
     active: db.prepare(`SELECT * FROM incidents WHERE type = ? AND target_kind = ? AND target_id = ? AND state IN ${ACTIVE}`),
@@ -42,6 +50,12 @@ export function createIncidentsService({ db, bus, clock }) {
     roomById: db.prepare('SELECT id, name, archived_at FROM rooms WHERE id = ?'),
     activeOfRoom: db.prepare(`SELECT i.id FROM incidents i WHERE i.state IN ${ACTIVE} AND ${ROOM_OF} = ? ORDER BY i.id`),
     gateway: db.prepare('SELECT name, topic FROM gateways WHERE id = ?'),
+    // the sensors that go dark with a gateway (for the "ผลกระทบ" line of its message), and the centres they sit in
+    gatewaySensors: db.prepare(`SELECT s.id, r.name AS room_name FROM sensors s LEFT JOIN rooms r ON r.id = s.room_id AND r.archived_at IS NULL
+      WHERE s.gateway_id = ? AND s.state = 'active' AND s.deleted_at IS NULL ORDER BY s.id`),
+    // highest / lowest minute average of a sensor while its temperature incident lasted
+    peak: db.prepare('SELECT MAX(avg) AS max, MIN(avg) AS min FROM readings_1m WHERE sensor_id = ? AND ts_min >= ? AND ts_min <= ?'),
+    userName: db.prepare('SELECT display_name FROM users WHERE id = ?'),
     lastOfTarget: db.prepare('SELECT * FROM incidents WHERE type = ? AND target_kind = ? AND target_id = ? ORDER BY id DESC LIMIT 1'),
     reopen: db.prepare("UPDATE incidents SET state = 'open', closed_at = NULL, trigger_value = ?, notify_count = 1, last_notified_at = ?, detail = ? WHERE id = ?"),
     flapParams: db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?'),
@@ -60,6 +74,9 @@ export function createIncidentsService({ db, bus, clock }) {
       WHERE room_id = ? AND state = 'active' AND x_m IS NOT NULL AND y_m IS NOT NULL`),
   };
   const minConfidence = createMinConfidence(db);
+  const settingStmt = db.prepare('SELECT value FROM settings WHERE key = ?');
+  const setting = (key) => { const r = settingStmt.get(key); return r ? Number(JSON.parse(r.value)) : NaN; };
+  const tempBounds = () => ({ min: setting('temp_min'), max: setting('temp_max') });
   let timer = null;
   const unsubs = [];
 
@@ -238,7 +255,12 @@ export function createIncidentsService({ db, bus, clock }) {
       }
     } else if (inc.target_kind === 'gateway') {
       const g = q.gateway.get(inc.target_id);
-      if (g) { t.name = g.name; t.topic = g.topic; }
+      if (g) {
+        t.name = g.name;
+        t.topic = g.topic;
+        const sensors = q.gatewaySensors.all(inc.target_id);
+        t.impact = { sensors: sensors.length, rooms: [...new Set(sensors.map((x) => x.room_name).filter(Boolean))] };
+      }
     } else {
       const a = q.ac.get(inc.target_id);
       if (a) t = { name: inc.target_kind === 'ac_zone' && detail.codes ? detail.codes : a.code, roomId: a.room_id, roomName: a.room_name, roomArchived: a.archived_at != null };
@@ -334,7 +356,7 @@ export function createIncidentsService({ db, bus, clock }) {
     requestTechnician(id, userId, note, { telegram = true } = {}) {
       const r = transition(id, userId, ['open'], 'technician_requested', 'technician_requested', note, telegram ? 'telegram' : 'none');
       // one Telegram message that a human asked for a technician (with the staff note); no reminders follow, no flap throttle
-      if (telegram) bus.emit('incident.notify', { incidentId: id, kind: 'technician_requested', note: note ?? null });
+      if (telegram) bus.emit('incident.notify', { incidentId: id, kind: 'technician_requested', note: note ?? null, by: q.userName.get(userId)?.display_name ?? null });
       return r;
     },
     resolve: (id, userId, note) => transition(id, userId, ['open', 'technician_requested'], 'resolved', 'resolved', note),
@@ -358,12 +380,21 @@ export function createIncidentsService({ db, bus, clock }) {
       args.limit = Math.min(Math.max(1, limit), 200);
       const rows = db.prepare(`SELECT i.* FROM incidents i ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
         ORDER BY i.opened_at DESC, i.id DESC LIMIT @limit`).all(args);
-      return rows.map((r) => ({ ...parseDetail(r), target: targetInfo(r) }));
+      const bounds = tempBounds();
+      return rows.map((r) => ({ ...withDirection(parseDetail(r), bounds), target: targetInfo(r) }));
     },
     get(id) {
       const row = q.byId.get(id);
       if (!row) return null;
-      return { ...parseDetail(row), target: targetInfo(row), stillAbnormal: stillAbnormal(row), events: q.events.all(id) };
+      const inc = withDirection(parseDetail(row), tempBounds());
+      const out = { ...inc, target: targetInfo(row), stillAbnormal: stillAbnormal(row), events: q.events.all(id) };
+      // temperature: how high / low it went while the incident lasted (the recovery message and the page say it)
+      if (row.type === 'temp_out_of_range' && row.target_kind === 'sensor') {
+        const from = Math.floor(row.opened_at / MIN) * MIN;
+        const p = q.peak.get(row.target_id, from, row.closed_at ?? clock.now());
+        out.peak = p && p.max != null ? { max: p.max, min: p.min } : null;
+      }
+      return out;
     },
   };
 }

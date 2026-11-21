@@ -23,11 +23,10 @@ const GW_INC = (over = {}) => ({
 test('gateway offline message: how long, "Gateway: name (topic)", no room line, no "ค่า: 0 วินาที"', () => {
   const t = formatIncidentMessage(GW_INC(), { name: 'ห้องแล็บ', topic: 'lab', roomName: null }, 'opened', OPTS);
   expect(t.split('\n')).toEqual([
-    '🔴 Gateway ออฟไลน์',
+    '🔴 Gateway ขาดการเชื่อมต่อ',
     'Gateway: ห้องแล็บ (lab)',
-    'ออฟไลน์มาแล้ว 2 นาที',
-    'สถานะ: เปิดอยู่',
-    'เวลา: 3/11/2569 14:05',
+    'ไม่ได้รับสัญญาณมา: 2 นาที (ล่าสุด 14:03 น.)',
+    'ควรตรวจ: ปลั๊กไฟของ gateway และ Wi-Fi/hotspot ของเครื่อง server',
     'ดูรายละเอียด: https://x/incidents/5',
   ]);
   expect(t).not.toMatch(/ห้อง:|ค่า:/);
@@ -36,19 +35,19 @@ test('gateway offline message: how long, "Gateway: name (topic)", no room line, 
 
 test('recovered says how long the outage lasted; reminder counts up to now; reopened is marked', () => {
   const rec = formatIncidentMessage(GW_INC({ closed_at: OPENED + 60000 }), { name: 'lab', topic: 'lab' }, 'recovered', OPTS);
-  expect(rec).toContain('🟢 กลับสู่ปกติ: Gateway ออฟไลน์');
-  expect(rec).toContain('ออฟไลน์นาน 3 นาที');
-  expect(rec).not.toContain('ออฟไลน์มาแล้ว');
+  expect(rec).toContain('🟢 Gateway กลับมาเชื่อมต่อแล้ว');
+  expect(rec).toContain('ขาดไป: 3 นาที (14:03–14:06 น.)');
+  expect(rec).not.toContain('ไม่ได้รับสัญญาณมา');
   const rem = formatIncidentMessage(GW_INC(), { name: 'lab', topic: 'lab' }, 'reminder', { ...OPTS, now: OPENED + 28 * 60000 });
-  expect(rem).toContain('ออฟไลน์มาแล้ว 30 นาที');
+  expect(rem).toContain('ไม่ได้รับสัญญาณมา: 30 นาที (ล่าสุด 14:03 น.)');
   const re = formatIncidentMessage(GW_INC({ detail: { topic: 'lab', flaps: 2, offlineSince: OPENED - 130000 }, trigger_value: 130 }), { name: 'lab', topic: 'lab' }, 'reopened', OPTS);
-  expect(re).toContain('🔴 Gateway ออฟไลน์');
-  expect(re).toContain('สถานะ: หลุดอีกครั้ง');
+  expect(re).toContain('🔴 Gateway ขาดการเชื่อมต่อ (หลุดอีกครั้ง)');
+  expect(re).not.toContain('สถานะ:');
 });
 
 test('sensor offline keeps the room line when known and omits it when not', () => {
   const inc = { id: 6, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 200, opened_at: OPENED, closed_at: null, detail: { offlineSince: OPENED - 200000 } };
-  expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC' }, 'opened', OPTS)).toContain('ศูนย์: ITSC\nเซนเซอร์: โต๊ะกลาง\nออฟไลน์มาแล้ว 3 นาที');
+  expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC' }, 'opened', OPTS)).toContain('ศูนย์: ITSC\nเซนเซอร์: โต๊ะกลาง\nไม่ได้รับข้อมูลมา: 3 นาที (ค่าล่าสุด 14:01 น.)');
   expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: null }, 'opened', OPTS)).not.toContain('ศูนย์:');
   // any other incident without a known room also drops the line instead of printing "ห้อง: -"
   const temp = { id: 7, type: 'temp_out_of_range', target_kind: 'sensor', trigger_value: 27, opened_at: OPENED, detail: null };
@@ -84,7 +83,7 @@ test('Telegram: at most one message per target per window; the rest is merged in
   await e.clock.advance(10 * 60000); // the window ends
   const out = e.texts();
   expect(out).toHaveLength(1);
-  expect(out[0]).toContain('Gateway lab หลุด/กลับมา 7 ครั้งใน 10 นาที (ล่าสุด: ออนไลน์)');
+  expect(out[0]).toContain('สัญญาณไม่นิ่ง\nGateway: lab\nหลุดแล้วกลับมา: 7 ครั้งใน 10 นาที\nตอนนี้: เชื่อมต่อได้แล้ว');
   expect(out[0]).toContain('https://x/incidents/5');
   e.emit(5, 'reopened'); // a new window began when the summary went out
   expect(e.texts()).toHaveLength(0);
@@ -103,7 +102,7 @@ test('Telegram: a single held message is sent as itself; after a quiet window th
   await e.clock.advance(9 * 60000);
   const held = e.texts();
   expect(held).toHaveLength(1);
-  expect(held[0]).toContain('🟢 กลับสู่ปกติ');
+  expect(held[0]).toContain('🟢 Gateway กลับมาเชื่อมต่อแล้ว');
   await e.clock.advance(30 * 60000);
   e.emit(5, 'reopened');
   expect(e.texts()).toHaveLength(1);
@@ -172,7 +171,7 @@ test('offline 3 minutes -> 1 incident, 1 message; flap after the resolve within 
   await b.clock.advance(3 * 60000);
   expect(b.incidents.list()).toHaveLength(1);
   expect(b.notifier.queue.pendingCount()).toBe(1);
-  expect(b.notifier.queue.nextDue().text).toMatch(/ออฟไลน์มาแล้ว [23] นาที/);
+  expect(b.notifier.queue.nextDue().text).toMatch(/ไม่ได้รับสัญญาณมา: [23] นาที/);
   b.lwt(true); // the recovery is inside the 10-minute window: held back
   expect(b.notifier.queue.pendingCount()).toBe(1);
   await b.clock.advance(60000);
@@ -187,17 +186,17 @@ test('offline 3 minutes -> 1 incident, 1 message; flap after the resolve within 
   const summary = [];
   for (let r = b.notifier.queue.nextDue(); r; r = b.notifier.queue.nextDue()) { summary.push(r.text); b.notifier.queue.markSent(r.id); }
   expect(summary).toHaveLength(2); // the 1st message + one summary of the recovery and the 2nd drop
-  expect(summary[1]).toContain('Gateway lab หลุด/กลับมา 2 ครั้งใน 10 นาที (ล่าสุด: ออฟไลน์)');
+  expect(summary[1]).toContain('สัญญาณไม่นิ่ง\nGateway: lab\nหลุดแล้วกลับมา: 2 ครั้งใน 10 นาที\nตอนนี้: ยังหลุดอยู่');
   b.stop();
 });
 
 test('an incident opened before t21 (no offlineSince) still gets a sensible duration instead of 0 seconds', () => {
   const old = GW_INC({ trigger_value: 0, detail: { topic: 'lab' } });
   const t = { name: 'lab', topic: 'lab' };
-  expect(formatIncidentMessage(old, t, 'reminder', { ...OPTS, now: OPENED + 600000 })).toContain('ออฟไลน์มาแล้ว 10 นาที');
-  expect(formatIncidentMessage({ ...old, closed_at: OPENED + 300000 }, t, 'recovered', OPTS)).toContain('ออฟไลน์นาน 5 นาที');
+  expect(formatIncidentMessage(old, t, 'reminder', { ...OPTS, now: OPENED + 600000 })).toContain('ไม่ได้รับสัญญาณมา: 10 นาที');
+  expect(formatIncidentMessage({ ...old, closed_at: OPENED + 300000 }, t, 'recovered', OPTS)).toContain('ขาดไป: 5 นาที');
   // nothing measurable (grace 0 / pre-t21): the line is left out instead of "0 วินาที"
-  expect(formatIncidentMessage(old, t, 'opened', OPTS)).not.toMatch(/ออฟไลน์มาแล้ว|0 วินาที|ค่า:/);
+  expect(formatIncidentMessage(old, t, 'opened', OPTS)).not.toMatch(/ไม่ได้รับสัญญาณมา|0 วินาที|ค่า:/);
 });
 
 test('the Telegram line says "ศูนย์:" like the web, never "ห้อง:"', () => {
@@ -211,8 +210,9 @@ test('a re-opened message shows the time of the new drop, not the original opene
   const inc = GW_INC({ detail: { topic: 'lab', flaps: 1, offlineSince: OPENED + 3000000 }, trigger_value: 120 });
   const at = OPENED + 3600000; // 15:05 Bangkok
   const t = formatIncidentMessage(inc, { name: 'lab', topic: 'lab' }, 'reopened', { ...OPTS, now: at });
-  expect(t).toContain('เวลา: 3/11/2569 15:05');
-  expect(formatIncidentMessage(inc, { name: 'lab', topic: 'lab' }, 'opened', { ...OPTS, now: at })).toContain('เวลา: 3/11/2569 14:05');
+  // the line says when the signal was last heard (the new drop began at 15:00), not the original opening
+  expect(t).toContain('ไม่ได้รับสัญญาณมา: 2 นาที (ล่าสุด 14:55 น.)');
+  expect(t).not.toContain('14:05');
 });
 
 // Same chain for a SENSOR (readings -> minute.closed -> engine -> incidents -> notifier).
@@ -244,7 +244,7 @@ test('sensor chain: silent 4 min -> 1 incident + 1 message; back and silent agai
   expect(c.incidents.list({ type: 'sensor_offline' })).toHaveLength(1);
   const first = c.drain();
   expect(first).toHaveLength(1);
-  expect(first[0]).toMatch(/ออฟไลน์มาแล้ว [34] นาที/);
+  expect(first[0]).toMatch(/ไม่ได้รับข้อมูลมา: [34] นาที/);
   c.reading(); // it talks again
   await c.clock.advance(60000);
   expect(c.incidents.list({ type: 'sensor_offline' })[0].state).toBe('auto_resolved');
@@ -259,7 +259,8 @@ test('sensor chain: silent 4 min -> 1 incident + 1 message; back and silent agai
   await c.clock.advance(10 * 60000);
   const out = c.drain();
   expect(out).toHaveLength(1);
-  expect(out[0]).toContain('เซนเซอร์ โต๊ะกลาง หลุด/กลับมา 2 ครั้งใน 10 นาที (ล่าสุด: ออฟไลน์)');
+  expect(out[0]).toContain('สัญญาณไม่นิ่ง');
+  expect(out[0]).toContain('เซนเซอร์: โต๊ะกลาง\nหลุดแล้วกลับมา: 2 ครั้งใน 10 นาที\nตอนนี้: ยังหลุดอยู่');
   c.stop();
 });
 
@@ -274,7 +275,7 @@ test('sensor chain: a sensor that keeps reporting every 30 s never opens an inci
 test('long outages read "6 วัน 8 ชม." in Telegram messages (same wording as the web UI)', () => {
   const sec = (152 * 60 + 42) * 60;
   const inc = { id: 9, type: 'sensor_offline', target_kind: 'sensor', target_id: 1, trigger_value: sec, opened_at: OPENED, detail: {} };
-  expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC' }, 'opened', OPTS)).toContain('ออฟไลน์มาแล้ว 6 วัน 8 ชม.');
+  expect(formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC' }, 'opened', OPTS)).toContain('ไม่ได้รับข้อมูลมา: 6 วัน 8 ชม.');
 });
 
 test('g4 sensor chain: a sensor added but not heard yet opens nothing for 60 min; then one "never reported" incident + one message; it reports -> closes', async () => {
@@ -288,8 +289,8 @@ test('g4 sensor chain: a sensor added but not heard yet opens nothing for 60 min
   expect(incs[0].detail.neverReported).toBe(true);
   const out = c.drain();
   expect(out).toHaveLength(1);
-  expect(out[0]).toMatch(/ยังไม่เคยส่งข้อมูลมาแล้ว (1 ชม\.|[56]\d นาที)/);
-  expect(out[0]).not.toContain('ออฟไลน์มาแล้ว');
+  expect(out[0]).toMatch(/ยังไม่เคยส่งข้อมูลมา: (1 ชม\.|[56]\d นาที)/);
+  expect(out[0]).not.toContain('ไม่ได้รับข้อมูลมา');
   c.reading();
   await c.clock.advance(60000);
   expect(c.incidents.list({ type: 'sensor_offline' })[0].state).toBe('auto_resolved');

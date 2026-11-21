@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../core/http.js';
+import { NOTIFY_TO, notifyToOf, chatsOf } from '../notifier/routing.js';
 
 const pos = z.number().positive();
 const posInt = z.number().int().positive();
@@ -42,12 +43,18 @@ const patchBody = z
     params: z.record(z.string(), z.unknown()).optional(),
     repeat_max: z.number().int().min(0).max(10).optional(),
     repeat_interval_min: z.number().int().min(5).max(1440).optional(),
+    // which Telegram group gets this rule's alerts (kept inside params.notify_to; a rule without one uses its default, see notifier/routing.js)
+    notify_to: z.enum(NOTIFY_TO).optional(),
   })
   .refine((b) => Object.keys(b).length > 0, 'at least one field is required');
 
-const present = (row) => ({ ...row, enabled: row.enabled === 1, params: JSON.parse(row.params) });
+// params without notify_to (it is a routing choice, not a tuning number) + the choice the rule really uses
+const present = (row) => {
+  const { notify_to: _stored, ...params } = JSON.parse(row.params);
+  return { ...row, enabled: row.enabled === 1, params, notify_to: notifyToOf(JSON.parse(row.params), row.rule_key) };
+};
 
-export function createRulesRoutes({ db, audit, requireAuth, requireRole }) {
+export function createRulesRoutes({ db, audit, requireAuth, requireRole, settings }) {
   const router = Router();
   // staff may read (read-only admin pages); only admin may change rules
   router.use(requireAuth, requireRole('staff', 'admin'));
@@ -56,7 +63,8 @@ export function createRulesRoutes({ db, audit, requireAuth, requireRole }) {
   const update = db.prepare(`UPDATE alert_rules SET enabled = @enabled, params = @params,
     repeat_max = @repeat_max, repeat_interval_min = @repeat_interval_min WHERE rule_key = @key`);
 
-  router.get('/', (req, res) => res.json({ rules: list.all().map(present) }));
+  // adminChatSet: the rules page says "no admin group yet: these go to the main group" (a yes/no, never the id)
+  router.get('/', (req, res) => res.json({ rules: list.all().map(present), adminChatSet: Boolean(settings && chatsOf(settings).admin) }));
 
   router.patch('/:key', requireRole('admin'), validate({ params: keyParams, body: patchBody }), (req, res) => {
     const { key } = req.valid.params;
@@ -66,6 +74,8 @@ export function createRulesRoutes({ db, audit, requireAuth, requireRole }) {
     if (!row || !schema) return res.status(404).json({ error: 'not_found' });
 
     let params = JSON.parse(row.params);
+    const stored = params.notify_to;
+    delete params.notify_to; // the schemas below describe the tuning numbers only
     if (b.params !== undefined) {
       const r = schema.safeParse({ ...params, ...b.params });
       if (!r.success) {
@@ -74,6 +84,8 @@ export function createRulesRoutes({ db, audit, requireAuth, requireRole }) {
       }
       params = r.data;
     }
+    const notifyTo = b.notify_to ?? stored;
+    if (notifyTo !== undefined) params = { ...params, notify_to: notifyTo };
     update.run({
       key,
       enabled: (b.enabled ?? row.enabled === 1) ? 1 : 0,
@@ -81,7 +93,7 @@ export function createRulesRoutes({ db, audit, requireAuth, requireRole }) {
       repeat_max: b.repeat_max ?? row.repeat_max,
       repeat_interval_min: b.repeat_interval_min ?? row.repeat_interval_min,
     });
-    audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'rules.update', detail: { key, fields: Object.keys(b), ...(b.params ? { params: b.params } : {}) } });
+    audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'rules.update', detail: { key, fields: Object.keys(b), ...(b.params ? { params: b.params } : {}), ...(b.notify_to ? { notify_to: b.notify_to } : {}) } });
     res.json({ rule: present(get.get(key)) });
   });
 

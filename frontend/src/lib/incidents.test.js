@@ -81,10 +81,10 @@ test('lastReopenedAt: detail.lastReopenedAt, else the newest "reopened" event, e
   expect(lastReopenedAt({ detail: { flaps: 1 } })).toBeNull();
 });
 
-test('g1 part 4: recoveredValue = the value it came back with next to the opening value (same helper as Telegram), only for temperature / battery', async () => {
+test('g7: recoveredValue = the value it came back with, only for temperature / battery', async () => {
   const { recoveredValue } = await import('./incidents.js');
-  expect(recoveredValue({ type: 'temp_out_of_range', trigger_value: 26.14, detail: { clearValue: 25.83 } })).toBe('25.8 °C (ตอนเปิด 26.1 °C)');
-  expect(recoveredValue({ type: 'low_battery', trigger_value: 15, detail: { clearValue: 96 } })).toBe('96 % (ตอนเปิด 15 %)');
+  expect(recoveredValue({ type: 'temp_out_of_range', trigger_value: 26.14, detail: { clearValue: 25.83 } })).toEqual({ label: 'อุณหภูมิตอนกลับเข้าเกณฑ์', value: '25.8 °C' });
+  expect(recoveredValue({ type: 'low_battery', trigger_value: 15, detail: { clearValue: 96 } })).toEqual({ label: 'แบตเตอรี่ตอนกลับเป็นปกติ', value: '96%' });
   expect(recoveredValue({ type: 'temp_out_of_range', trigger_value: 26.1, detail: {} })).toBeNull();
   expect(recoveredValue({ type: 'sensor_offline', trigger_value: 300, detail: { clearValue: 300 } })).toBeNull();
 });

@@ -11,51 +11,7 @@ import { formatIncidentMessage } from '../../../src/modules/notifier/format.js';
 const silent = { info() {}, warn() {}, error() {}, debug() {} };
 const OPENED = Date.UTC(2026, 10, 3, 7, 5, 0); // 14:05 Bangkok
 
-test('opened message matches the template exactly', () => {
-  const inc = { id: 7, type: 'temp_out_of_range', target_kind: 'sensor', trigger_value: 27.34, opened_at: OPENED, detail: null };
-  const text = formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC Corner Co-Working' }, 'opened', { baseUrl: 'https://itsc.example/', timezone: 'Asia/Bangkok' });
-  expect(text).toBe([
-    '🔴 อุณหภูมินอกเกณฑ์',
-    'ศูนย์: ITSC Corner Co-Working',
-    'เซนเซอร์: โต๊ะกลาง',
-    'ค่า: 27.3 °C',
-    'สถานะ: เปิดอยู่',
-    'เวลา: 3/11/2569 14:05',
-    'ดูรายละเอียด: https://itsc.example/incidents/7',
-  ].join('\n'));
-});
-
-test('g1 part 4: the recovery message shows the value it came back with and the opening value (stf01 #45: not "ค่า: 26.1 °C")', () => {
-  const inc = { id: 45, type: 'temp_out_of_range', target_kind: 'sensor', trigger_value: 26.14, opened_at: OPENED, closed_at: OPENED + 600000, detail: { clearValue: 25.83 } };
-  const t = formatIncidentMessage(inc, { name: 'ประตูเล็ก', roomName: 'R' }, 'recovered', { baseUrl: 'https://x', timezone: 'Asia/Bangkok' });
-  expect(t.split('\n')).toContain('ค่าตอนกลับสู่ปกติ: 25.8 °C (ตอนเปิด 26.1 °C)');
-  expect(t).not.toMatch(/^ค่า: /m);
-  const bat = { id: 46, type: 'low_battery', target_kind: 'sensor', trigger_value: 14.6, opened_at: OPENED, closed_at: OPENED + 600000, detail: { clearValue: 96 } };
-  expect(formatIncidentMessage(bat, { name: 'S', roomName: 'R' }, 'recovered', { baseUrl: 'https://x' })).toContain('ค่าตอนกลับสู่ปกติ: 96 % (ตอนเปิด 15 %)');
-  // an incident closed before the clear value was recorded: say it is the opening value, never pretend it is current
-  const old = { ...inc, detail: null };
-  expect(formatIncidentMessage(old, { name: 'S', roomName: 'R' }, 'recovered', { baseUrl: 'https://x' })).toContain('ค่าตอนเปิด: 26.1 °C');
-  // opening / reminder messages are unchanged
-  expect(formatIncidentMessage(inc, { name: 'S', roomName: 'R' }, 'opened', { baseUrl: 'https://x' })).toContain('ค่า: 26.1 °C');
-});
-
-test('recovered/reminder icons, AC estimate value (~, no confidence %) and zone codes', () => {
-  const inc = {
-    id: 9, type: 'ac_zone_hotter', target_kind: 'ac_zone', trigger_value: 28, opened_at: OPENED, closed_at: OPENED + 3600000,
-    detail: { codes: 'AC-2–AC-3', confidence: 0.704 },
-  };
-  const t = formatIncidentMessage(inc, { name: 'AC-2', roomName: 'R' }, 'recovered', { baseUrl: 'https://x', timezone: 'Asia/Bangkok' });
-  expect(t.split('\n')).toEqual([
-    '🟢 กลับสู่ปกติ: โซนแอร์ร้อนกว่าโซนอื่น',
-    'ศูนย์: R',
-    'โซนแอร์: AC-2–AC-3',
-    'ค่าประมาณ: ~28.0 °C (จากเซนเซอร์ใกล้เคียง)',
-    'สถานะ: กลับสู่ปกติ',
-    'เวลา: 3/11/2569 15:05',
-    'ดูรายละเอียด: https://x/incidents/9',
-  ]);
-  expect(formatIncidentMessage(inc, null, 'reminder', { baseUrl: 'https://x' })).toMatch(/^🔁 /);
-});
+// the exact texts of every message type are in wording.test.js (g7-telegram-wording)
 
 test('every AC rule message shows the value as an estimate and never a percentage', () => {
   for (const type of ['ac_zone_hotter', 'ac_baseline_dev', 'ac_slow_cooldown']) {
@@ -181,7 +137,7 @@ test('queued rows survive a restart (new queue/sender on the same db)', async ()
 
 test('sendTest reports success, failure and missing config without leaking the token', async () => {
   const e = setup();
-  expect(await e.sender.sendTest()).toEqual({ ok: true });
+  expect(await e.sender.sendTest()).toMatchObject({ ok: true });
   e.responses.push({ status: 401, body: { ok: false, description: 'Unauthorized' } });
   expect(await e.sender.sendTest()).toEqual({ ok: false, error: 'Unauthorized' });
   e.fetch.mockRejectedValueOnce(new Error('boom T0KEN'));
@@ -200,8 +156,9 @@ test('g1 part 2: the Telegram test message warns when the links point to localho
   };
   const local = await sendTest('http://localhost:5173');
   expect(local).toContain('ทดสอบการแจ้งเตือน');
-  expect(local).toMatch(/localhost.*มือถือ|มือถือ.*PUBLIC_BASE_URL/s);
-  expect(await sendTest('http://192.168.137.1:5173')).toBe('✅ ทดสอบการแจ้งเตือน ITSC Temperature Monitoring');
+  expect(local).toMatch(/localhost.*มือถือ|มือถือ.*หน้า Telegram/s);
+  // a reachable address: no warning, and the message shows the link it would send (g7 part 4)
+  expect(await sendTest('http://192.168.137.1:5173')).toBe(['✅ ทดสอบการแจ้งเตือน ITSC Temperature Monitoring (กลุ่มหลัก)', 'ลิงก์ในข้อความจะเป็น: http://192.168.137.1:5173/incidents/…'].join('\n'));
 });
 
 test('createNotifier turns incident.notify into a queued formatted message', () => {
@@ -216,7 +173,7 @@ test('createNotifier turns incident.notify into a queued formatted message', () 
   bus.emit('incident.notify', { incidentId: 3, kind: 'opened' });
   bus.emit('incident.notify', { incidentId: 99, kind: 'opened' });
   expect(notifier.queue.pendingCount()).toBe(1);
-  expect(notifier.queue.nextDue().text).toContain('แบตเตอรี่เซนเซอร์ต่ำ');
+  expect(notifier.queue.nextDue().text).toContain('แบตเตอรี่เซนเซอร์ใกล้หมด');
   notifier.stop();
 });
 
@@ -297,12 +254,11 @@ test('queue.lastSentAt() is null for an empty queue and ignores unsent rows', ()
 test('แจ้งช่าง message: title, target, the staff note and the link; never a confidence %', () => {
   const inc = { id: 12, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 600, opened_at: OPENED, detail: null };
   const text = formatIncidentMessage(inc, { name: 'โต๊ะกลาง', roomName: 'ITSC Corner Co-Working' }, 'technician_requested', { baseUrl: 'https://itsc.example', timezone: 'Asia/Bangkok', note: 'ช่วยเช็คแบตเตอรี่', now: OPENED + 600000 });
-  expect(text.split('\n')[0]).toBe('🛠 แจ้งช่าง: เซนเซอร์หยุดส่งข้อมูล');
+  expect(text.split('\n')[0]).toBe('🛠 แจ้งช่างแล้ว: เซนเซอร์ไม่ส่งข้อมูล');
   expect(text).toContain('ศูนย์: ITSC Corner Co-Working');
   expect(text).toContain('เซนเซอร์: โต๊ะกลาง');
   expect(text).toContain('หมายเหตุ: ช่วยเช็คแบตเตอรี่');
-  expect(text).toContain('สถานะ: แจ้งช่างแล้ว');
-  expect(text).toContain('เวลา: 3/11/2569 14:15');
+  expect(text).not.toContain('สถานะ:');
   expect(text).toContain('ดูรายละเอียด: https://itsc.example/incidents/12');
   expect(text).not.toContain('%');
   expect(formatIncidentMessage(inc, { name: 'x' }, 'technician_requested', { baseUrl: 'https://x' })).not.toContain('หมายเหตุ');
@@ -327,19 +283,19 @@ test('แจ้งช่าง on an offline incident is queued at once: the fla
 test('g4: a never-reported sensor incident says "ยังไม่เคยส่งข้อมูลมาแล้ว N นาที" in Telegram, not "ออฟไลน์มาแล้ว"', () => {
   const inc = { id: 30, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 4000, opened_at: OPENED, detail: { offlineSince: OPENED - 3_600_000, neverReported: true } };
   const opened = formatIncidentMessage(inc, { name: 'โต๊ะใหม่', roomName: 'R' }, 'opened', { baseUrl: 'https://x', now: OPENED });
-  expect(opened).toContain('ยังไม่เคยส่งข้อมูลมาแล้ว');
+  expect(opened).toContain('ยังไม่เคยส่งข้อมูลมา: 1 ชม. 7 นาที');
   expect(opened).not.toContain('ออฟไลน์มาแล้ว');
   const reminder = formatIncidentMessage(inc, { name: 'โต๊ะใหม่' }, 'reminder', { baseUrl: 'https://x', now: OPENED + 600_000 });
-  expect(reminder).toContain('ยังไม่เคยส่งข้อมูลมาแล้ว 1 ชม. 10 นาที');
+  expect(reminder).toContain('ยังไม่เคยส่งข้อมูลมา: 1 ชม. 10 นาที');
 });
 
 test('g4b: the Telegram title of a never-reported sensor incident says "เซนเซอร์ยังไม่เคยส่งข้อมูล"', () => {
   const inc = { id: 31, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 4000, opened_at: OPENED, detail: { offlineSince: OPENED - 3_600_000, neverReported: true } };
   const first = (kind) => formatIncidentMessage(inc, { name: 'โต๊ะใหม่', roomName: 'R' }, kind, { baseUrl: 'https://x', now: OPENED }).split('\n')[0];
   expect(first('opened')).toBe('🔴 เซนเซอร์ยังไม่เคยส่งข้อมูล');
-  expect(first('technician_requested')).toContain('แจ้งช่าง: เซนเซอร์ยังไม่เคยส่งข้อมูล');
+  expect(first('technician_requested')).toContain('แจ้งช่างแล้ว: เซนเซอร์ยังไม่เคยส่งข้อมูล');
   expect(first('recovered')).toContain('เซนเซอร์เริ่มส่งข้อมูลแล้ว'); // it has just reported: not "กลับสู่ปกติ: ยังไม่เคยส่งข้อมูล"
   expect(first('recovered')).not.toContain('ยังไม่เคยส่งข้อมูล');
-  expect(formatIncidentMessage({ ...inc, detail: { offlineSince: OPENED } }, { name: 'x' }, 'recovered', { baseUrl: 'https://x', now: OPENED }).split('\n')[0]).toContain('กลับสู่ปกติ: เซนเซอร์หยุดส่งข้อมูล'); // an ordinary outage keeps the old wording
-  expect(formatIncidentMessage({ ...inc, detail: { offlineSince: OPENED } }, { name: 'x' }, 'opened', { baseUrl: 'https://x', now: OPENED })).toContain('เซนเซอร์หยุดส่งข้อมูล');
+  expect(formatIncidentMessage({ ...inc, detail: { offlineSince: OPENED } }, { name: 'x' }, 'recovered', { baseUrl: 'https://x', now: OPENED }).split('\n')[0]).toContain('เซนเซอร์กลับมาส่งข้อมูลแล้ว'); // an ordinary outage says it is back
+  expect(formatIncidentMessage({ ...inc, detail: { offlineSince: OPENED } }, { name: 'x' }, 'opened', { baseUrl: 'https://x', now: OPENED })).toContain('เซนเซอร์ไม่ส่งข้อมูล');
 });

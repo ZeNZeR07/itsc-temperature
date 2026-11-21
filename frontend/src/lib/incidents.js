@@ -1,8 +1,8 @@
 import { formatEstimate, formatTemp } from './format.js';
-import { ACTION_LABEL, offlineForText, recoveredValueBody } from '../../../shared/incidentText.js';
+import { ACTION_LABEL, OVER_LABEL, offlineForText, overRangeText } from '../../../shared/incidentText.js';
 
 // Type / state / action wording lives in shared/incidentText.js (also used by Telegram and the PDF report).
-export { RECOVERED_LABEL, TYPE_TITLE, STATE_LABEL, ACTION_LABEL, typeTitle, stateLabel, actionLabel } from '../../../shared/incidentText.js';
+export { TYPE_TITLE, STATE_LABEL, ACTION_LABEL, typeTitle, stateLabel, actionLabel } from '../../../shared/incidentText.js';
 
 const STATE_TONE = { open: 'danger', technician_requested: 'warning', auto_resolved: 'ok', resolved: 'ok' };
 export const stateTone = (s) => STATE_TONE[s] ?? 'neutral';
@@ -27,14 +27,23 @@ export function formatTriggerValue(type, v) {
   }
 }
 
-// Temperature / battery incidents that came back: '25.8 °C (ตอนเปิด 26.1 °C)' — the value it came back with (detail.clearValue) and the
-// opening value, built by the helper the Telegram recovery message uses (shared/incidentText.js). null for every other incident and
-// for ones closed before the value was recorded.
+// What the page says about a temperature / battery incident that came back, in the words of the Telegram recovery message
+// (shared/incidentText.js): the value when it came back, and for temperature how long it was out of range and how high / low it went.
+// null for every other incident and for ones closed before the value was recorded (detail.clearValue).
 export function recoveredValue(incident) {
-  if (incident.type !== 'temp_out_of_range' && incident.type !== 'low_battery') return null;
   const v = incident.detail?.clearValue;
   if (typeof v !== 'number') return null;
-  return recoveredValueBody(incident.type, { triggerValue: incident.trigger_value, clearValue: v });
+  if (incident.type === 'temp_out_of_range') return { label: 'อุณหภูมิตอนกลับเข้าเกณฑ์', value: formatTemp(v) };
+  if (incident.type === 'low_battery') return { label: 'แบตเตอรี่ตอนกลับเป็นปกติ', value: `${Math.round(v)}%` };
+  return null;
+}
+
+// '23 นาที (12:33–12:56 น.) · สูงสุด 26.4 °C' under "เกินเกณฑ์นาน" — only an incident the system closed itself (a human close time says nothing).
+export function overRangeLine(incident) {
+  if (incident.type !== 'temp_out_of_range' || incident.state !== 'auto_resolved' || incident.closed_at == null) return null;
+  const direction = incident.detail?.direction;
+  const text = overRangeText({ direction, openedAt: incident.opened_at, closedAt: incident.closed_at, peak: incident.peak ?? null });
+  return text === null ? null : { label: OVER_LABEL[direction] ?? 'อยู่นอกเกณฑ์นาน', value: text };
 }
 
 export const isOfflineIncident = (type) => type === 'sensor_offline' || type === 'gateway_offline';

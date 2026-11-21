@@ -2,10 +2,11 @@
 // and the PDF/CSV reports — so the same incident type / state / duration never reads two ways.
 
 export const TYPE_TITLE = {
+  // generic category (filters, the rules page); a real incident has a direction: TEMP_TITLE below
   temp_out_of_range: 'อุณหภูมินอกเกณฑ์',
-  sensor_offline: 'เซนเซอร์หยุดส่งข้อมูล',
-  gateway_offline: 'Gateway ออฟไลน์',
-  low_battery: 'แบตเตอรี่เซนเซอร์ต่ำ',
+  sensor_offline: 'เซนเซอร์ไม่ส่งข้อมูล',
+  gateway_offline: 'Gateway ขาดการเชื่อมต่อ',
+  low_battery: 'แบตเตอรี่เซนเซอร์ใกล้หมด',
   ac_zone_hotter: 'โซนแอร์ร้อนกว่าโซนอื่น',
   ac_baseline_dev: 'โซนแอร์ผิดจากค่าปกติ',
   ac_slow_cooldown: 'ห้องเย็นช้าหลังเปิดแอร์',
@@ -30,7 +31,73 @@ export const ACTION_LABEL = {
 
 // A sensor that never sent anything is not "stopped sending": its incident has its own title (pass the incident's `detail`).
 export const NEVER_REPORTED_TITLE = 'เซนเซอร์ยังไม่เคยส่งข้อมูล';
-export const typeTitle = (t, detail) => (t === 'sensor_offline' && detail?.neverReported === true ? NEVER_REPORTED_TITLE : TYPE_TITLE[t] ?? t);
+// A temperature incident says WHICH side of the limits it is on (detail.direction 'high' | 'low').
+export const TEMP_TITLE = { high: 'อุณหภูมิเกินเกณฑ์', low: 'อุณหภูมิต่ำกว่าเกณฑ์' };
+export const typeTitle = (t, detail) => {
+  if (t === 'sensor_offline' && detail?.neverReported === true) return NEVER_REPORTED_TITLE;
+  if (t === 'temp_out_of_range' && TEMP_TITLE[detail?.direction]) return TEMP_TITLE[detail.direction];
+  return TYPE_TITLE[t] ?? t;
+};
+
+// Headings of the "it is fine again" message, of the technician message and of the merged flap message.
+const RECOVERED_TITLE = {
+  temp_out_of_range: 'อุณหภูมิกลับเข้าเกณฑ์แล้ว',
+  sensor_offline: 'เซนเซอร์กลับมาส่งข้อมูลแล้ว',
+  gateway_offline: 'Gateway กลับมาเชื่อมต่อแล้ว',
+  low_battery: 'แบตเตอรี่เซนเซอร์กลับมาปกติแล้ว',
+};
+export const recoveredTitle = (t, detail) => {
+  // "back to normal: sensor never reported" would contradict itself: the sensor has just sent data
+  if (t === 'sensor_offline' && detail?.neverReported === true) return 'เซนเซอร์เริ่มส่งข้อมูลแล้ว';
+  return RECOVERED_TITLE[t] ?? `${typeTitle(t, detail)} — กลับสู่ปกติแล้ว`;
+};
+export const technicianTitle = (t, detail) => `แจ้งช่างแล้ว: ${typeTitle(t, detail)}`;
+export const FLAP_TITLE = 'สัญญาณไม่นิ่ง';
+
+// Which side of the limits an incident is on: stored when it opened; older incidents are told apart by the value that opened them.
+export function tempDirection(incident, { min, max } = {}) {
+  const d = incident?.detail?.direction;
+  if (d === 'high' || d === 'low') return d;
+  const v = incident?.trigger_value;
+  if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isFinite(min) || !Number.isFinite(max)) return null;
+  return v > max ? 'high' : v < min ? 'low' : null;
+}
+
+// ---- Thai dates / times: '21 พ.ย. 2569 12:33 น.' (Asia/Bangkok, Buddhist year) — the same on the web and in Telegram ----
+const MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+function bkkParts(ms, timezone = 'Asia/Bangkok') {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { y: Number(p.year), m: Number(p.month), d: Number(p.day), hh: p.hour, mm: p.minute };
+}
+export const formatThaiTimeTh = (ms, tz) => { const p = bkkParts(ms, tz); return `${p.hh}:${p.mm} น.`; };
+export const formatThaiDateTh = (ms, tz) => { const p = bkkParts(ms, tz); return `${p.d} ${MONTHS_SHORT[p.m - 1]} ${p.y + 543}`; };
+export const formatThaiDateTimeTh = (ms, tz) => `${formatThaiDateTh(ms, tz)} ${formatThaiTimeTh(ms, tz)}`;
+const sameDay = (a, b, tz) => { const x = bkkParts(a, tz); const y = bkkParts(b, tz); return x.y === y.y && x.m === y.m && x.d === y.d; };
+// '12:33–12:56 น.'; across midnight '21 พ.ย. 23:50 – 22 พ.ย. 00:10 น.'
+export function timeSpanText(from, to, tz) {
+  if (sameDay(from, to, tz)) return `${formatThaiTimeTh(from, tz).replace(' น.', '')}–${formatThaiTimeTh(to, tz)}`;
+  const part = (ms) => { const p = bkkParts(ms, tz); return `${p.d} ${MONTHS_SHORT[p.m - 1]} ${p.hh}:${p.mm}`; };
+  return `${part(from)} – ${part(to)} น.`;
+}
+
+// ---- temperature wording shared by the incident page and the Telegram messages ----
+const fmt1 = (v) => Number(v).toFixed(1);
+export const rangeText = (min, max) => `เกณฑ์ ${fmt1(min)}–${fmt1(max)} °C`;
+// '26.1 °C (เกณฑ์ 18.0–26.0 °C)' — the limits come from the settings; without them just the value
+export function tempWithRange(v, bounds) {
+  if (v === null || v === undefined || Number.isNaN(v)) return null;
+  return Number.isFinite(bounds?.min) && Number.isFinite(bounds?.max) ? `${fmt1(v)} °C (${rangeText(bounds.min, bounds.max)})` : `${fmt1(v)} °C`;
+}
+export const OVER_LABEL = { high: 'เกินเกณฑ์นาน', low: 'ต่ำกว่าเกณฑ์นาน' };
+// '23 นาที (12:33–12:56 น.) · สูงสุด 26.4 °C' — peak = { max, min } of the minute averages over the incident (null = unknown)
+export function overRangeText({ direction, openedAt, closedAt, peak, timezone }) {
+  const dur = formatDurationTh((closedAt - openedAt) / 1000);
+  if (dur === null) return null;
+  const extreme = direction === 'low' ? (peak?.min != null ? `ต่ำสุด ${fmt1(peak.min)} °C` : null) : (peak?.max != null ? `สูงสุด ${fmt1(peak.max)} °C` : null);
+  return `${dur} (${timeSpanText(openedAt, closedAt, timezone)})${extreme ? ` · ${extreme}` : ''}`;
+}
 export const stateLabel = (s) => STATE_LABEL[s] ?? s;
 export const actionLabel = (a) => ACTION_LABEL[a] ?? a;
 
@@ -60,27 +127,3 @@ export const offlineForText = (sec, { ended = false, never = false } = {}) => {
   if (never) return ended ? `ยังไม่เคยส่งข้อมูลนาน ${d}` : `ยังไม่เคยส่งข้อมูลมาแล้ว ${d}`;
   return ended ? `ออฟไลน์นาน ${d}` : `ออฟไลน์มาแล้ว ${d}`;
 };
-
-// A measured value (temperature / battery) as the people read it: '25.8 °C' / '15 %'. Offline and AC incidents have their own wording.
-export function valueText(type, v) {
-  if (v === null || v === undefined || Number.isNaN(v)) return null;
-  return type === 'low_battery' ? `${Math.round(v)} %` : `${Number(v).toFixed(1)} °C`;
-}
-
-// The recovery message / page line for temperature and battery: the value WHEN IT CAME BACK, not the one that opened the incident.
-// One wording for Telegram and the incident page (the page shows RECOVERED_LABEL as the box title and recoveredValueBody under it):
-//   'ค่าตอนกลับสู่ปกติ: 25.8 °C (ตอนเปิด 26.1 °C)'
-// An incident that closed before the clear value was recorded (detail.clearValue missing) only has the opening value: 'ค่าตอนเปิด: 26.1 °C'.
-export const RECOVERED_LABEL = 'ค่าตอนกลับสู่ปกติ';
-export function recoveredValueBody(type, { triggerValue, clearValue }) {
-  const opened = valueText(type, triggerValue);
-  const now = valueText(type, clearValue);
-  if (now === null) return null;
-  return opened === null ? now : `${now} (ตอนเปิด ${opened})`;
-}
-export function recoveredValueText(type, { triggerValue, clearValue }) {
-  const body = recoveredValueBody(type, { triggerValue, clearValue });
-  if (body !== null) return `${RECOVERED_LABEL}: ${body}`;
-  const opened = valueText(type, triggerValue);
-  return opened === null ? null : `ค่าตอนเปิด: ${opened}`;
-}

@@ -1,5 +1,5 @@
 // Telegram rate limit per target (t21-flap-protection): the first message of a window goes out at once; everything else for the same
-// target inside the window is held and, when the window ends, sent as ONE message (the held message itself when it is only one,
+// target (and group: the key the caller passes carries it) inside the window is held and, when the window ends, sent as ONE message (the held message itself when it is only one,
 // otherwise a "หลุด/กลับมา N ครั้ง" summary). State is in memory: a restart forgets held messages (the incident page keeps the history).
 export function createNotifyThrottle({ clock, send, summarize }) {
   // drops = how many drops (kind opened / reopened) the current window has seen, including the one already sent at its start
@@ -17,13 +17,13 @@ export function createNotifyThrottle({ clock, send, summarize }) {
     st.drops = 0; // a new window starts now
     st.lastSentAt = clock.now();
     const last = held.at(-1);
-    send(last.incidentId, held.length === 1 ? last.text : summarize(held, st.windowMs, drops));
+    send(last.incidentId, held.length === 1 ? last.text : summarize(held, st.windowMs, drops), last.dest);
   }
 
   return {
     // windowMs <= 0 -> not limited
     submit(key, ev, windowMs) {
-      if (!(windowMs > 0)) { send(ev.incidentId, ev.text); return; }
+      if (!(windowMs > 0)) { send(ev.incidentId, ev.text, ev.dest); return; }
       const now = clock.now();
       const st = states.get(key) ?? { lastSentAt: null, held: [], timer: null, windowMs, drops: 0 };
       states.set(key, st);
@@ -31,7 +31,7 @@ export function createNotifyThrottle({ clock, send, summarize }) {
       if (st.held.length === 0 && (st.lastSentAt === null || now - st.lastSentAt >= windowMs)) {
         st.lastSentAt = now;
         st.drops = isDrop(ev) ? 1 : 0;
-        send(ev.incidentId, ev.text);
+        send(ev.incidentId, ev.text, ev.dest);
         return;
       }
       if (isDrop(ev)) st.drops += 1;

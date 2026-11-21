@@ -9,5 +9,9 @@ export function isLocalBaseUrl(url) {
   }
 }
 
+// The address the links in the messages start with: the one chosen on the Telegram page (setting link_base_url), else PUBLIC_BASE_URL.
+// PUBLIC_BASE_URL itself stays what the origin check of the API uses (core/http.js): choosing a link address never loosens it.
+export const effectiveBaseUrl = (settings, config) => settings.get('link_base_url') || config.publicBaseUrl || '';
+
 // One short Thai warning, used in the Telegram test message (the web page words the same thing in its own box).
-export const LOCAL_LINK_WARNING = '⚠️ ลิงก์ในข้อความแจ้งเตือนชี้ไปที่ localhost จึงเปิดจากมือถือไม่ได้ — ตั้ง PUBLIC_BASE_URL ใน .env เป็นที่อยู่ที่มือถือเข้าถึงได้ (เช่น http://<IP ของเครื่อง server>:5173) แล้วรีสตาร์ท';
+export const LOCAL_LINK_WARNING = '⚠️ ลิงก์ในข้อความแจ้งเตือนชี้ไปที่ localhost จึงเปิดจากมือถือไม่ได้ — เลือกที่อยู่เว็บที่มือถือเข้าถึงได้ในหน้า Telegram (ที่อยู่เว็บสำหรับลิงก์ในข้อความ)';

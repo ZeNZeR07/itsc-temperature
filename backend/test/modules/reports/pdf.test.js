@@ -67,23 +67,23 @@ test('the threshold comes from the caller (coverageMinPct)', async () => {
 
 test('incident table uses the Thai type and state labels, never raw codes', async () => {
   const incidents = [
-    { id: 7, type: 'temp_out_of_range', target: 'เซนเซอร์ 1', state: 'open', opened_at: Date.UTC(2026, 9, 2), closed_at: null },
+    { id: 7, type: 'temp_out_of_range', target: 'เซนเซอร์ 1', state: 'open', opened_at: Date.UTC(2026, 9, 2), closed_at: null, detail: { direction: 'high' } },
     { id: 8, type: 'sensor_offline', target: 'เซนเซอร์ 2', state: 'auto_resolved', opened_at: Date.UTC(2026, 9, 3), closed_at: Date.UTC(2026, 9, 4) },
   ];
   const { text } = await extractText(await buildSummaryPdf({ ...input, incidents }));
-  expect(text).toContain('อุณหภูมินอกเกณฑ์');
-  expect(text).toContain('เซนเซอร์หยุดส่งข้อมูล');
+  expect(text).toContain('อุณหภูมิเกินเกณฑ์');
+  expect(text).toContain('เซนเซอร์ไม่ส่งข้อมูล');
   expect(text).toContain('กลับปกติเอง');
   expect(text).not.toContain('sensor_offline');
   expect(text).not.toContain('temp_out_of_range');
   expect(text).not.toContain('หายเอง');
 });
 
-test('g4b-fix: the incident table titles a never-reported sensor "ยังไม่เคยส่งข้อมูล", others keep "หยุดส่งข้อมูล"', async () => {
+test('g4b-fix: the incident table titles a never-reported sensor "ยังไม่เคยส่งข้อมูล", others keep "ไม่ส่งข้อมูล"', async () => {
   const mk = (id, detail) => ({ id, type: 'sensor_offline', target: 'เซนเซอร์ 1', state: 'open', opened_at: Date.UTC(2026, 9, 2), closed_at: null, detail });
   const { text } = await extractText(await buildSummaryPdf({ ...input, incidents: [mk(8, { neverReported: true }), mk(9, { offlineSince: 1 })] }));
   expect(text).toContain('เซนเซอร์ยังไม่เคยส่งข้อมูล');
-  expect(text).toContain('เซนเซอร์หยุดส่งข้อมูล');
+  expect(text).toContain('เซนเซอร์ไม่ส่งข้อมูล');
 });
 
 test('g3: a sensor whose centre was closed for the whole range prints "ศูนย์ปิด", not ข้อมูลไม่พอ / 0%', async () => {

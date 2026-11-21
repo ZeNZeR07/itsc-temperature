@@ -1,8 +1,8 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import RulesPage from './RulesPage.jsx';
-import TelegramPage from './TelegramPage.jsx';
 import { Toaster } from '../../components/Toast.jsx';
 
 // these pages are the admin view; read-only staff behaviour is covered in readOnly.test.jsx
@@ -39,13 +39,13 @@ afterEach(() => vi.unstubAllGlobals());
 test('RulesPage renders one card per rule with Thai titles', async () => {
   render(<RulesPage />);
   expect(await screen.findByText('อุณหภูมินอกเกณฑ์')).toBeInTheDocument();
-  expect(screen.getByText('แบตเตอรี่เซนเซอร์ต่ำ')).toBeInTheDocument();
+  expect(screen.getByText('แบตเตอรี่เซนเซอร์ใกล้หมด')).toBeInTheDocument();
 });
 
 test('toggling a rule sends PATCH enabled', async () => {
   const user = userEvent.setup();
   render(<RulesPage />);
-  const card = (await screen.findByText('แบตเตอรี่เซนเซอร์ต่ำ')).closest('[data-testid="rule-card"]');
+  const card = (await screen.findByText('แบตเตอรี่เซนเซอร์ใกล้หมด')).closest('[data-testid="rule-card"]');
   await user.click(within(card).getByRole('checkbox', { name: 'เปิดใช้กฎ' }));
   await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
   expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/rules/low_battery', body: { enabled: true } });
@@ -95,7 +95,7 @@ test('RulesPage explains each rule in plain Thai with the live values and thresh
 
 test('RulesPage shows units next to fields (seconds converted to minutes)', async () => {
   render(<RulesPage />);
-  const card = await cardOf('เซนเซอร์หยุดส่งข้อมูล');
+  const card = await cardOf('เซนเซอร์ไม่ส่งข้อมูล');
   expect(within(card).getByLabelText('ไม่มีข้อมูลเกิน (วินาที)')).toHaveAccessibleDescription(/= 3 นาที/);
   expect(within(card).getByLabelText('จำนวนครั้งที่แจ้งซ้ำ')).toHaveAccessibleDescription(/0 = แจ้งครั้งเดียว/);
 });
@@ -103,7 +103,7 @@ test('RulesPage shows units next to fields (seconds converted to minutes)', asyn
 test('RulesPage validates before saving and shows the error under the field', async () => {
   const user = userEvent.setup();
   render(<RulesPage />);
-  const card = await cardOf('แบตเตอรี่เซนเซอร์ต่ำ');
+  const card = await cardOf('แบตเตอรี่เซนเซอร์ใกล้หมด');
   const clear = within(card).getByLabelText('กลับสู่ปกติเมื่อแบตตั้งแต่ (%)');
   await user.clear(clear);
   await user.type(clear, '10');
@@ -127,73 +127,6 @@ test('RulesPage marks unsaved changes and toasts when a rule is switched', async
   expect(await screen.findByRole('status')).toHaveTextContent('ปิดกฎ “อุณหภูมินอกเกณฑ์” แล้ว');
 });
 
-test('TelegramPage title matches the menu item', async () => {
-  render(<TelegramPage />);
-  expect(await screen.findByRole('heading', { level: 1, name: 'Telegram' })).toBeInTheDocument();
-});
-
-test('TelegramPage shows token status, pending count and saves chat id', async () => {
-  const user = userEvent.setup();
-  render(<TelegramPage />);
-  expect(await screen.findByText('ตั้งค่า token แล้ว')).toBeInTheDocument();
-  expect(screen.getByText('ข้อความค้างในคิว: 3')).toBeInTheDocument();
-  const input = screen.getByLabelText('Chat ID');
-  expect(input).toHaveValue('-100123');
-  await user.clear(input);
-  await user.type(input, '-100999');
-  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
-  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeTruthy());
-  expect(calls.find((c) => c.method === 'PUT').body).toEqual({ chatId: '-100999' });
-});
-
-test('g5 final: TelegramPage save button follows the app-wide pattern (secondary until the Chat ID is edited, then primary)', async () => {
-  const user = userEvent.setup();
-  render(<TelegramPage />);
-  const input = await screen.findByLabelText('Chat ID');
-  await waitFor(() => expect(input).toHaveValue('-100123'));
-  expect(screen.getByRole('button', { name: 'บันทึก' }).className).not.toMatch(/bg-sky-600/);
-  await user.type(input, '9');
-  expect(screen.getByRole('button', { name: 'บันทึก' }).className).toMatch(/bg-sky-600/);
-});
-
-test('TelegramPage validates the chat id in Thai under the field and explains where to find it', async () => {
-  const user = userEvent.setup();
-  render(<TelegramPage />);
-  const input = await screen.findByLabelText('Chat ID');
-  expect(input).toHaveAccessibleDescription(/@userinfobot|getUpdates/);
-  await user.clear(input);
-  await user.type(input, 'my group');
-  await user.click(screen.getByRole('button', { name: 'บันทึก' }));
-  expect(input).toHaveAccessibleDescription(/ต้องเป็นตัวเลข/);
-  expect(calls.some((c) => c.method === 'PUT')).toBe(false);
-});
-
-test('TelegramPage translates known test-send errors to Thai', async () => {
-  const user = userEvent.setup();
-  overrides['POST /api/notifier/test'] = res(200, { ok: false, error: 'chat_id_missing' });
-  render(<TelegramPage />);
-  await screen.findByText('ตั้งค่า token แล้ว');
-  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
-  expect(await screen.findByText(/ส่งไม่สำเร็จ: ยังไม่ได้ตั้ง Chat ID/)).toBeInTheDocument();
-});
-
-test('TelegramPage disables the test button when the bot token is missing', async () => {
-  overrides['GET /api/notifier/settings'] = res(200, { chatId: '', tokenConfigured: false, pending: 0 });
-  render(<TelegramPage />);
-  expect(await screen.findByRole('button', { name: 'ส่งข้อความทดสอบ' })).toBeDisabled();
-});
-
-test('test message success and failure are both reported', async () => {
-  const user = userEvent.setup();
-  render(<TelegramPage />);
-  await screen.findByText('ตั้งค่า token แล้ว');
-  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
-  expect(await screen.findByText('ส่งข้อความทดสอบสำเร็จ')).toBeInTheDocument();
-  overrides['POST /api/notifier/test'] = res(200, { ok: false, error: 'no_chat_id' });
-  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
-  expect(await screen.findByText(/ส่งไม่สำเร็จ: no_chat_id/)).toBeInTheDocument();
-});
-
 test('RulesPage describes min_confidence in plain Thai (distance to a sensor), without percent jargon', async () => {
   overrides['GET /api/rules'] = res(200, { rules: [
     { rule_key: 'ac_zone_hotter', enabled: 1, params: { delta_c: 1.5, duration_min: 30, clear_delta_c: 1, clear_min: 10, min_confidence: 0.3 }, repeat_max: 0, repeat_interval_min: 30 },
@@ -208,12 +141,12 @@ test('RulesPage describes min_confidence in plain Thai (distance to a sensor), w
 
 test('RulesPage explains the shared values once (details block) and keeps only short unit hints under the fields', async () => {
   render(<RulesPage />);
-  const card = await cardOf('เซนเซอร์หยุดส่งข้อมูล');
+  const card = await cardOf('เซนเซอร์ไม่ส่งข้อมูล');
   expect(screen.getByText('อธิบายค่าที่ตั้งได้ (อ่านครั้งเดียว ใช้กับทุกกฎ)')).toBeInTheDocument();
   // the long explanation is for screen readers (sr-only) in the card, not a visible paragraph per field
   const repeatHelp = within(card).getByText('0 = แจ้งครั้งเดียว (สูงสุด 10 ครั้ง)');
   expect(repeatHelp).toHaveClass('sr-only');
-  const lowBattery = await cardOf('แบตเตอรี่เซนเซอร์ต่ำ'); // repeats 2 times → the interval field is there
+  const lowBattery = await cardOf('แบตเตอรี่เซนเซอร์ใกล้หมด'); // repeats 2 times → the interval field is there
   expect(within(lowBattery).getByLabelText('ระยะห่างการแจ้งซ้ำ (นาที)')).toHaveAccessibleDescription(/ระยะห่าง 5–1440 นาที/);
 });
 
@@ -240,7 +173,7 @@ test('g4 rule fields use plain Thai (no baseline / flap wording)', async () => {
     GATEWAY_RULE,
   ] });
   render(<RulesPage />);
-  await screen.findByText('Gateway ออฟไลน์');
+  await screen.findByText('Gateway ขาดการเชื่อมต่อ');
   expect(document.body.textContent).not.toMatch(/baseline|flap|grace|after_s/i);
 });
 
@@ -251,7 +184,7 @@ test('t21 the gateway rule has grace / re-open / Telegram-window fields, validat
   const user = userEvent.setup();
   overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
   render(<RulesPage />);
-  const card = await cardOf('Gateway ออฟไลน์');
+  const card = await cardOf('Gateway ขาดการเชื่อมต่อ');
   expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่องอีก 2 นาที (กลับมาก่อนก็ไม่แจ้ง) — รวมประมาณ 5 นาที ก่อนแจ้ง · หลุดซ้ำใน 10 นาที = เหตุการณ์เดิม · ส่ง Telegram ไม่เกิน 1 ครั้งต่อ 10 นาที');
   const grace = within(card).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
   expect(grace).toHaveValue(120);
@@ -274,7 +207,7 @@ test('t21 rule summary keeps seconds (150 s = 2 นาที 30 วินาท�
   const user = userEvent.setup();
   overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
   render(<RulesPage />);
-  const card = await cardOf('Gateway ออฟไลน์');
+  const card = await cardOf('Gateway ขาดการเชื่อมต่อ');
   const grace = within(card).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
   await user.clear(grace);
   await user.type(grace, '150');
@@ -295,7 +228,7 @@ test('t21 rule summary keeps seconds (150 s = 2 นาที 30 วินาท�
 test('review fix: the "ขั้นสูง ▸" summary hides the browser marker so only one arrow shows', async () => {
   overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
   render(<RulesPage />);
-  const card = await cardOf('Gateway ออฟไลน์');
+  const card = await cardOf('Gateway ขาดการเชื่อมต่อ');
   const sum = within(card).getByTestId('rule-advanced').querySelector('summary');
   expect(sum.className).toMatch(/list-none/);
   expect(sum.className).toMatch(/webkit-details-marker/);
@@ -316,7 +249,7 @@ test('g4: sensor_offline has an editable "ยังไม่เคยส่ง�
   const user = userEvent.setup();
   RULES[2] = { ...RULES[2], params: { after_s: 180, reopen_within_min: 10, notify_window_min: 10, never_grace_min: 60 } };
   render(<RulesPage />);
-  const card = await cardOf('เซนเซอร์หยุดส่งข้อมูล');
+  const card = await cardOf('เซนเซอร์ไม่ส่งข้อมูล');
   const field = within(card).getByLabelText('รอเซนเซอร์ใหม่ (นาที)');
   expect(field).toHaveValue(60);
   expect(field).toHaveAccessibleDescription(/นับตั้งแต่เพิ่มเข้าระบบ/);
@@ -332,7 +265,7 @@ test('g4: never_grace_min must be a whole number 0–1440', async () => {
   const user = userEvent.setup();
   RULES[2] = { ...RULES[2], params: { after_s: 180, never_grace_min: 60 } };
   render(<RulesPage />);
-  const card = await cardOf('เซนเซอร์หยุดส่งข้อมูล');
+  const card = await cardOf('เซนเซอร์ไม่ส่งข้อมูล');
   const field = within(card).getByLabelText('รอเซนเซอร์ใหม่ (นาที)');
   await user.clear(field);
   await user.type(field, '2000');
@@ -364,7 +297,7 @@ test('g5 P21: the gateway rule keeps after_s in front and folds the timing extra
   const user = userEvent.setup();
   overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
   render(<RulesPage />);
-  const card = await cardOf('Gateway ออฟไลน์');
+  const card = await cardOf('Gateway ขาดการเชื่อมต่อ');
   const adv = within(card).getByTestId('rule-advanced');
   expect(adv).not.toHaveAttribute('open');
   expect(within(adv).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)')).toBeInTheDocument();
@@ -384,36 +317,65 @@ test('g5 P21: the gateway rule keeps after_s in front and folds the timing extra
 test('g5 P21: the two gateway timers are explained in ONE line of the summary (silent → counted offline, then stays offline → notified)', async () => {
   overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
   render(<RulesPage />);
-  const card = await cardOf('Gateway ออฟไลน์');
+  const card = await cardOf('Gateway ขาดการเชื่อมต่อ');
   const summary = within(card).getByTestId('rule-summary');
   expect(summary).toHaveTextContent('แจ้งเมื่อ gateway ไม่ส่งข้อมูลเกิน 3 นาที แล้วยังออฟไลน์ต่อเนื่องอีก 2 นาที (กลับมาก่อนก็ไม่แจ้ง) — รวมประมาณ 5 นาที ก่อนแจ้ง');
 });
 
-test('g1 part 2: Telegram page shows the base URL of the links and a warning while it is localhost', async () => {
-  overrides['GET /api/notifier/settings'] = res(200, { chatId: '-100123', tokenConfigured: true, pending: 0, publicBaseUrl: 'http://localhost:5173', baseUrlIsLocal: true });
-  const user = userEvent.setup();
-  render(<><TelegramPage /><Toaster /></>);
-  expect(await screen.findByTestId('base-url')).toHaveTextContent('http://localhost:5173');
-  expect(screen.getByTestId('local-link-warning')).toHaveTextContent('เปิดจากมือถือไม่ได้');
-  expect(screen.getByTestId('local-link-fix')).toHaveTextContent('PUBLIC_BASE_URL');
-  // the steps are on the page itself (the file name alone cannot be opened from the browser) and say where the file is
-  expect(screen.getByTestId('local-link-fix')).toHaveTextContent('บนเครื่อง server');
-  expect(screen.getByTestId('local-link-fix')).toHaveTextContent('http://<IP ของเครื่อง server>:5173');
-  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
-  const warn = await screen.findByTestId('test-link-warning');
-  // its own yellow box, not a line inside the green success box
-  expect(warn.closest('div.bg-amber-50')).not.toBeNull();
-  expect(warn.closest('div.bg-green-50')).toBeNull();
-  expect(screen.getByRole('status').closest('div.bg-green-50')).not.toContainElement(warn);
+// ---- g7-telegram-wording part 2: every rule says which Telegram group gets its alerts ----
+test('g7: each rule card has "ส่งแจ้งเตือนไปที่" with the four choices, showing what the server says', async () => {
+  overrides['GET /api/rules'] = res(200, {
+    adminChatSet: true,
+    rules: [
+      { ...RULES[0], notify_to: 'main' },
+      { ...RULES[2], notify_to: 'admin' },
+    ],
+  });
+  render(<RulesPage />);
+  const temp = await cardOf('อุณหภูมินอกเกณฑ์');
+  const sensor = await cardOf('เซนเซอร์ไม่ส่งข้อมูล');
+  const tSel = within(temp).getByLabelText('ส่งแจ้งเตือนไปที่');
+  expect(tSel).toHaveValue('main');
+  expect(within(sensor).getByLabelText('ส่งแจ้งเตือนไปที่')).toHaveValue('admin');
+  expect(within(tSel).getAllByRole('option').map((o) => o.textContent)).toEqual(['กลุ่มหลัก', 'กลุ่มผู้ดูแลระบบ', 'ทั้งสองกลุ่ม', 'ไม่ส่ง Telegram']);
+  expect(within(sensor).queryByText(/ยังไม่ได้ตั้งกลุ่มผู้ดูแลระบบ/)).not.toBeInTheDocument();
 });
 
-test('g1 part 2: no warning once PUBLIC_BASE_URL is an address a phone can reach', async () => {
-  overrides['GET /api/notifier/settings'] = res(200, { chatId: '-100123', tokenConfigured: true, pending: 0, publicBaseUrl: 'http://192.168.137.1:5173', baseUrlIsLocal: false });
+test('g7: choosing a destination makes the card dirty and PATCHes notify_to (top level, next to the numbers)', async () => {
   const user = userEvent.setup();
-  render(<><TelegramPage /><Toaster /></>);
-  expect(await screen.findByTestId('base-url')).toHaveTextContent('http://192.168.137.1:5173');
-  expect(screen.queryByTestId('local-link-warning')).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
-  expect(await screen.findByText('ส่งข้อความทดสอบสำเร็จ')).toBeInTheDocument();
-  expect(screen.queryByTestId('test-link-warning')).not.toBeInTheDocument();
+  overrides['GET /api/rules'] = res(200, { adminChatSet: true, rules: [{ ...RULES[0], notify_to: 'main' }] });
+  render(<><RulesPage /><Toaster /></>);
+  const card = await cardOf('อุณหภูมินอกเกณฑ์');
+  await user.selectOptions(within(card).getByLabelText('ส่งแจ้งเตือนไปที่'), 'ทั้งสองกลุ่ม');
+  expect(within(card).getByText('มีการแก้ไขที่ยังไม่บันทึก')).toBeInTheDocument();
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
+  expect(calls.find((c) => c.method === 'PATCH').body).toMatchObject({ notify_to: 'both', params: { consecutive_min: 3 } });
+  expect(calls.find((c) => c.method === 'PATCH').body.params.notify_to).toBeUndefined();
+  expect(await screen.findByText('บันทึกกฎ “อุณหภูมินอกเกณฑ์” แล้ว')).toBeInTheDocument();
+});
+
+test('g7: with no admin group set, ONE page note says admin-routed rules go to the main group (not repeated in every card)', async () => {
+  const user = userEvent.setup();
+  overrides['GET /api/rules'] = res(200, { adminChatSet: false, rules: [{ ...RULES[2], notify_to: 'admin' }, { ...RULES[0], notify_to: 'main' }] });
+  render(<MemoryRouter><RulesPage /></MemoryRouter>);
+  const note = await screen.findByTestId('admin-group-missing');
+  expect(note).toHaveTextContent('ยังไม่ได้ตั้งกลุ่มผู้ดูแลระบบ');
+  expect(screen.getAllByText(/ยังไม่ได้ตั้งกลุ่มผู้ดูแลระบบ/)).toHaveLength(1);
+  expect(screen.getByRole('link', { name: 'ตั้งกลุ่มผู้ดูแลระบบ' })).toHaveAttribute('href', '/admin/telegram');
+  const temp = await cardOf('อุณหภูมินอกเกณฑ์');
+  await user.selectOptions(within(temp).getByLabelText('ส่งแจ้งเตือนไปที่'), 'ไม่ส่ง Telegram');
+  expect(within(temp).getByText('ยังเปิดเหตุการณ์ในเว็บตามปกติ')).toBeInTheDocument();
+});
+
+test('g7: no note once the admin group is set, or when no rule uses it', async () => {
+  overrides['GET /api/rules'] = res(200, { adminChatSet: true, rules: [{ ...RULES[2], notify_to: 'admin' }] });
+  const { unmount } = render(<MemoryRouter><RulesPage /></MemoryRouter>);
+  await cardOf('เซนเซอร์ไม่ส่งข้อมูล');
+  expect(screen.queryByTestId('admin-group-missing')).not.toBeInTheDocument();
+  unmount();
+  overrides['GET /api/rules'] = res(200, { adminChatSet: false, rules: [{ ...RULES[0], notify_to: 'main' }] });
+  render(<MemoryRouter><RulesPage /></MemoryRouter>);
+  await cardOf('อุณหภูมินอกเกณฑ์');
+  expect(screen.queryByTestId('admin-group-missing')).not.toBeInTheDocument();
 });

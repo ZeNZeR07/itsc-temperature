@@ -39,7 +39,7 @@ test('a flapping gateway opens no incident and queues no Telegram message', asyn
 
 test('the rules page lets an admin edit the flap-protection values of the gateway rule', async ({ page }) => {
   await page.goto('/admin/rules');
-  const card = page.getByTestId('rule-card').filter({ hasText: 'Gateway ออฟไลน์' });
+  const card = page.getByTestId('rule-card').filter({ hasText: 'Gateway ขาดการเชื่อมต่อ' });
   const grace = card.getByLabel('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
   await card.getByText('ขั้นสูง').click(); // g5: the timing extras are folded under "ขั้นสูง ▸"
   await expect(grace).toHaveValue('120');
@@ -47,7 +47,7 @@ test('the rules page lets an admin edit the flap-protection values of the gatewa
   await expect(card.getByLabel('ส่ง Telegram ไม่ถี่กว่าทุก (นาที)')).toHaveValue('10');
   await grace.fill('150');
   await card.getByRole('button', { name: 'บันทึก' }).click();
-  await expect(page.getByText('บันทึกกฎ “Gateway ออฟไลน์” แล้ว')).toBeVisible();
+  await expect(page.getByText('บันทึกกฎ “Gateway ขาดการเชื่อมต่อ” แล้ว')).toBeVisible();
   await page.reload();
   await card.getByText('ขั้นสูง').click();
   await expect(card.getByLabel('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)')).toHaveValue('150');

@@ -53,7 +53,7 @@ test('clear does not touch technician_requested; resolve closes it', () => {
   e.sig('clear');
   expect(svc.get(id).state).toBe('technician_requested');
   expect(e.notes.map((n) => n.kind)).toEqual(['opened', 'technician_requested']); // pressing แจ้งช่าง sends one message (with the note)
-  expect(e.notes[1]).toEqual({ incidentId: id, kind: 'technician_requested', note: 'โทรแล้ว' });
+  expect(e.notes[1]).toMatchObject({ incidentId: id, kind: 'technician_requested', note: 'โทรแล้ว' });
   svc.resolve(id, e.user);
   expect(svc.get(id).state).toBe('resolved');
   expect(svc.get(id).events.map((x) => x.action)).toEqual(['opened', 'technician_requested', 'resolved']);
@@ -343,4 +343,51 @@ test('g1 part 4: low_battery stores its clear value too; an offline clear (value
   e.sig('trigger', { ruleKey: 'sensor_offline', value: 240, detail: { offlineSince: 1 } });
   e.sig('clear', { ruleKey: 'sensor_offline', value: 300, detail: { offlineSince: 1 } });
   expect(svc.list({ type: 'sensor_offline' })[0].detail.clearValue).toBeUndefined();
+});
+
+// ---- g7-telegram-wording part 1: what the messages / the page need from the incidents service ----
+test('g7: the technician notice names who pressed the button', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger');
+  const [inc] = svc.list();
+  svc.requestTechnician(inc.id, e.user, 'โทรแล้ว', { telegram: true });
+  expect(e.notes.at(-1)).toEqual({ incidentId: inc.id, kind: 'technician_requested', note: 'โทรแล้ว', by: 'ช่าง' });
+});
+
+test('g7: get() gives the highest minute average while a temperature incident lasted; direction of old incidents comes from the limits', async () => {
+  const e = setup();
+  const svc = e.mk();
+  e.db.prepare("UPDATE settings SET value = '18' WHERE key = 'temp_min'").run();
+  e.db.prepare("UPDATE settings SET value = '26' WHERE key = 'temp_max'").run();
+  e.sig('trigger', { value: 26.1 }); // no detail.direction stored (an incident from before this change)
+  const [inc] = svc.list();
+  expect(inc.detail.direction).toBe('high');
+  const t0 = Math.floor(e.clock.now() / 60000) * 60000;
+  const ins = e.db.prepare('INSERT INTO readings_1m(ts_min, sensor_id, avg, min, max, samples) VALUES (?, ?, ?, ?, ?, 6)');
+  for (const [i, v] of [26.1, 26.4, 25.9, 26.2].entries()) ins.run(t0 + i * 60000, e.s.id, v, v - 0.1, v + 0.1);
+  await e.clock.advance(5 * 60000);
+  expect(svc.get(inc.id).peak).toEqual({ max: 26.4, min: 25.9 });
+  e.sig('clear', { value: 25.9 });
+  expect(svc.get(inc.id).peak.max).toBe(26.4);
+});
+
+test('g7: a low temperature reads "low"; an AC or offline incident has no peak', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger', { value: 17.2 });
+  expect(svc.list()[0].detail.direction).toBe('low');
+  e.sig('trigger', { ruleKey: 'sensor_offline', value: 300, detail: { offlineSince: 1 } });
+  const off = svc.list({ type: 'sensor_offline' })[0];
+  expect(svc.get(off.id).peak).toBeUndefined();
+});
+
+test('g7: a gateway incident knows how many sensors go dark with it and in which centres', () => {
+  const e = setup();
+  const svc = e.mk();
+  const gw = e.db.prepare('SELECT id FROM gateways LIMIT 1').get();
+  e.db.prepare('UPDATE sensors SET gateway_id = ? WHERE id = ?').run(gw.id, e.s.id);
+  e.bus.emit('rule.signal', { ruleKey: 'gateway_offline', targetKind: 'gateway', targetId: gw.id, signal: 'trigger', value: 120, detail: { offlineSince: 1 } });
+  const [inc] = svc.list({ type: 'gateway_offline' });
+  expect(inc.target.impact).toEqual({ sensors: 1, rooms: ['ITSC Corner Co-Working'] });
 });

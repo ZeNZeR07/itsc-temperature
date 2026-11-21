@@ -50,7 +50,7 @@ test('a just-added sensor with no data is "ยังไม่เคยส่ง�
 
     // the rule page offers the grace period
     await page.goto('/admin/rules');
-    const card = page.getByTestId('rule-card').filter({ hasText: 'เซนเซอร์หยุดส่งข้อมูล' });
+    const card = page.getByTestId('rule-card').filter({ hasText: 'เซนเซอร์ไม่ส่งข้อมูล' });
     await expect(card.getByLabel('รอเซนเซอร์ใหม่ (นาที)')).toHaveValue('60');
   } finally {
     await page.request.delete(`/api/sensors/${sensor.id}`);

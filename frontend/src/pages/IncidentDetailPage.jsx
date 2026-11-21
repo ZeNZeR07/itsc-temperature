@@ -8,7 +8,7 @@ import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { roomLabel } from '../lib/rooms.js';
 import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
-import { RECOVERED_LABEL, TELEGRAM_NOT_SENT, TELEGRAM_SENT, eventLabel, flapCount, formatTriggerValue, lastReopenedAt, incidentValueText, isAcIncident, isOfflineIncident, nextStep, recoveredValue, stateLabel, stateTone, stillAbnormalMessage, technicianChannel, typeTitle } from '../lib/incidents.js';
+import { TELEGRAM_NOT_SENT, TELEGRAM_SENT, eventLabel, flapCount, formatTriggerValue, lastReopenedAt, incidentValueText, isAcIncident, isOfflineIncident, nextStep, overRangeLine, recoveredValue, stateLabel, stateTone, stillAbnormalMessage, technicianChannel, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -16,6 +16,7 @@ import LoadingState from '../components/LoadingState.jsx';
 import Notice from '../components/Notice.jsx';
 import { toast } from '../components/Toast.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
+import { tempWithRange } from '../../../shared/incidentText.js';
 
 const HOUR = 3600 * 1000;
 const REFRESH_MS = 60 * 1000;
@@ -188,6 +189,7 @@ export default function IncidentDetailPage() {
   const [busy, setBusy] = useState(false);
   const [telegram, setTelegram] = useState(null); // can แจ้งช่าง reach the technician by Telegram? (null = unknown / not asked)
   const [confirm, confirmDialog] = useConfirm();
+  const settings = usePublicSettings(); // the limits shown next to the temperature
 
   const load = useCallback(
     () =>
@@ -206,11 +208,11 @@ export default function IncidentDetailPage() {
   useEffect(() => {
     if (!canAct) return undefined;
     let live = true;
-    apiFetch('/api/incidents/notify-channel')
+    apiFetch(`/api/incidents/notify-channel?id=${id}`)
       .then((d) => live && setTelegram(Boolean(d?.telegram)))
       .catch(() => {});
     return () => { live = false; };
-  }, [canAct]);
+  }, [canAct, id]);
 
   async function act(path, body) {
     setError(null);
@@ -266,6 +268,8 @@ export default function IncidentDetailPage() {
   const canResolve = incident.state === 'open' || incident.state === 'technician_requested';
   const stillActive = canResolve;
   const channel = incident.state === 'technician_requested' ? technicianChannel(incident) : null;
+  const recovered = recoveredValue(incident);
+  const overLine = overRangeLine(incident);
 
   return (
     <div className="space-y-4">
@@ -302,14 +306,22 @@ export default function IncidentDetailPage() {
             <p className="text-slate-500">{incident.detail?.neverReported === true ? 'ระยะเวลา' : 'ระยะเวลาที่ออฟไลน์'}</p>
             <p className="font-medium" data-testid="offline-duration">{incidentValueText(incident)}</p>
           </div>
-        ) : recoveredValue(incident) ? (
-          <div><p className="text-slate-500">{RECOVERED_LABEL}</p><p className="font-medium" data-testid="clear-value">{recoveredValue(incident)}</p></div>
         ) : (
           <div>
-            <p className="text-slate-500">{isAcIncident(incident.type) ? 'ค่าประมาณที่ทำให้เกิดเหตุ' : 'ค่าที่ทำให้เกิดเหตุ'}</p>
-            <p className="font-medium">{formatTriggerValue(incident.type, incident.trigger_value)}</p>
+            <p className="text-slate-500">{isAcIncident(incident.type) ? 'ค่าประมาณที่ทำให้เกิดเหตุ' : incident.type === 'temp_out_of_range' ? 'อุณหภูมิที่ทำให้เกิดเหตุ' : 'ค่าที่ทำให้เกิดเหตุ'}</p>
+            <p className="font-medium">
+              {incident.type === 'temp_out_of_range'
+                ? tempWithRange(incident.trigger_value, { min: settings?.temp_min, max: settings?.temp_max }) ?? '-'
+                : formatTriggerValue(incident.type, incident.trigger_value)}
+            </p>
             {isAcIncident(incident.type) && <p className="text-xs text-slate-500">{ESTIMATE_NOTE}</p>}
           </div>
+        )}
+        {!isOfflineIncident(incident.type) && recovered && (
+          <div><p className="text-slate-500">{recovered.label}</p><p className="font-medium" data-testid="clear-value">{recovered.value}</p></div>
+        )}
+        {!isOfflineIncident(incident.type) && overLine && (
+          <div className="col-span-2"><p className="text-slate-500">{overLine.label}</p><p className="font-medium" data-testid="over-range">{overLine.value}</p></div>
         )}
         {flapCount(incident) > 0 && (
           <div><p className="text-slate-500">หลุดซ้ำ</p><p className="font-medium" data-testid="flap-count">{flapCount(incident)} ครั้ง</p></div>
@@ -337,7 +349,7 @@ export default function IncidentDetailPage() {
           <p className="text-xs text-slate-500">หมายเหตุจะถูกบันทึกไปพร้อมกับปุ่มที่กด หรือกด “เพิ่มหมายเหตุ” เพื่อบันทึกอย่างเดียว</p>
           {canRequest && telegram === false && (
             <div data-testid="telegram-missing">
-              <Notice tone="warning">ยังไม่ได้ตั้งค่า Telegram — ปุ่ม “แจ้งช่าง” จะบันทึกไว้ในระบบเท่านั้น ไม่มีข้อความไปถึงช่าง ต้องโทรแจ้งช่างเอง{user.role === 'admin' && <> · <Link to="/admin/telegram" className="underline font-medium">ตั้งค่า Telegram</Link></>}</Notice>
+              <Notice tone="warning">ยังไม่ได้ตั้งค่า Telegram (หรือกฎนี้ตั้งเป็น “ไม่ส่ง Telegram”) — ปุ่ม “แจ้งช่าง” จะบันทึกไว้ในระบบเท่านั้น ไม่มีข้อความไปถึงช่าง ต้องโทรแจ้งช่างเอง{user.role === 'admin' && <> · <Link to="/admin/telegram" className="underline font-medium">ตั้งค่า Telegram</Link></>}</Notice>
             </div>
           )}
           <div className="flex flex-wrap gap-2">

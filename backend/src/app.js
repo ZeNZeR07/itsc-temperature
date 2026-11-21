@@ -23,6 +23,7 @@ import { createAcStatsRoutes } from './modules/analysis/acStats.js';
 import { createRulesRoutes } from './modules/rules/routes.js';
 import { createNotificationQueue } from './modules/notifier/queue.js';
 import { createNotifierRoutes } from './modules/notifier/routes.js';
+import { canSend, chatsOf, notifyToOf } from './modules/notifier/routing.js';
 
 import { createDevicesRoutes } from './modules/devices/routes.js';
 import { createRoomArchive } from './modules/devices/archive.js';
@@ -60,6 +61,9 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   // The queue is a stateless DB wrapper; the sender only exists once the runtime has started.
   const notifierQueue = createNotificationQueue({ db, clock });
   let notifierSender = null;
+  let notifierSummary = null;
+  const ruleParamsStmt = db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?');
+  const ruleParams = (type) => { const r = type ? ruleParamsStmt.get(type) : null; return r ? JSON.parse(r.params) : {}; };
   let runtimeServices = null;
   const readings = createReadingsRepo({ db, settings, clock, timezone: config.timezone });
   const calibration = createCalibrationService({ db, devices, clock });
@@ -93,14 +97,16 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   api.use('/settings', createSettingsRoutes({ settings, audit, requireAuth, requireRole }));
   api.use('/users', createUsersRoutes({ users, sessions, audit, requireAuth, requireRole }));
   api.use('/incidents', createIncidentsRoutes({
-    incidents, audit, requireAuth, requireRole, telegramConfigured: () => Boolean(config.telegramBotToken && settings.get('telegram_chat_id')),
+    incidents, audit, requireAuth, requireRole,
+    // can a message of this rule type really be sent? (bot token + a group the rule's destination resolves to; "ไม่ส่ง Telegram" = no)
+    telegramConfigured: (type) => canSend(notifyToOf(ruleParams(type), type), chatsOf(settings), config.telegramBotToken),
   }));
-  api.use('/rules', createRulesRoutes({ db, audit, requireAuth, requireRole }));
+  api.use('/rules', createRulesRoutes({ db, audit, requireAuth, requireRole, settings }));
   // Mounted on /rooms alongside other agents' room routers; Express falls through on unmatched paths.
   api.use('/rooms', createAnalysisRoutes({ db, devices, settings, clock, requireAuth }));
   api.use('/ac-units', createAcStatsRoutes({ db, devices, readings, clock, requireAuth }));
   api.use('/notifier', createNotifierRoutes({
-    settings, queue: notifierQueue, config, audit, getSender: () => notifierSender, requireAuth, requireRole,
+    settings, queue: notifierQueue, config, audit, getSender: () => notifierSender, getSummary: () => notifierSummary, requireAuth, requireRole,
   }));
   api.use(createReadingsRoutes({ readings, requireAuth, requireRole }));
   api.use(createFirmwareRoutes({ firmware }));
@@ -128,6 +134,6 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
 
   app.use(createErrorHandler(logger));
   return { app, services: { audit, settings, users, sessions, auth, requireAuth, requireRole, devices, incidents, bus, clock,
-      attachNotifier: ({ sender }) => { notifierSender = sender; },
+      attachNotifier: ({ sender, summary }) => { notifierSender = sender; notifierSummary = summary ?? null; },
       attachRuntime: (rt) => { runtimeServices = rt; } } };
 }

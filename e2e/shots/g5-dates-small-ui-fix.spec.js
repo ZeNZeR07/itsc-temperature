@@ -60,7 +60,7 @@ for (const role of ['admin', 'staff']) {
       // review item 3/4/5: rules page
       await go('/admin/rules');
       await snap('rules-resting', true);
-      const gw = page.getByTestId('rule-card').filter({ hasText: 'Gateway ออฟไลน์' });
+      const gw = page.getByTestId('rule-card').filter({ hasText: 'Gateway ขาดการเชื่อมต่อ' });
       await gw.getByTestId('rule-advanced').locator('summary').click();
       await snap('rules-gateway-advanced', true);
       if (role === 'admin') {

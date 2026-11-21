@@ -9,7 +9,7 @@ export function tempOutOfRange(prev, { avg }, params, ctx) {
   if (outside) { s.out += 1; s.in = 0; } else { s.in += 1; s.out = 0; }
   if (outside && s.out >= params.consecutive_min) {
     s.active = true;
-    return { state: s, signal: 'trigger', value: avg };
+    return { state: s, signal: 'trigger', value: avg, detail: { direction: avg > ctx.tempMax ? 'high' : 'low' } };
   }
   if (!outside && s.active && s.in >= params.consecutive_min) {
     s.active = false;

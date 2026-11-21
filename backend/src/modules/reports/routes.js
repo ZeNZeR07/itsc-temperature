@@ -4,6 +4,7 @@ import { validate } from '../../core/http.js';
 import { sensorIdList, isRangeError } from '../readings/routes.js';
 import { toCsv } from './csv.js';
 import { buildSummaryPdf } from './pdf.js';
+import { tempDirection } from '../../../../shared/incidentText.js';
 
 const ms = z.coerce.number().int().nonnegative();
 const csvQuery = z.object({
@@ -72,7 +73,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY day ORDER BY day`);
   // `@archived` = 1: the centre was deleted, so its (unassigned) sensors no longer point at it — match the centre
   // recorded in the incident detail when it opened.
-  const qInc = db.prepare(`SELECT i.id, i.type, i.state, i.opened_at, i.closed_at, i.detail,
+  const qInc = db.prepare(`SELECT i.id, i.type, i.state, i.opened_at, i.closed_at, i.trigger_value, i.detail,
       COALESCE(CASE WHEN s.deleted_at IS NOT NULL THEN s.name || ' (ลบแล้ว)' ELSE s.name END, a.name) AS target
     FROM incidents i
     LEFT JOIN sensors s ON i.target_kind = 'sensor' AND s.id = i.target_id
@@ -112,7 +113,12 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
       for (const d of qDaily.all({ id: s.id, from, to: end })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: label, avg: round1(d.avg), min: d.min, max: d.max });
     }
     daily.sort((a, b) => a.date.localeCompare(b.date) || a.sensorId - b.sensorId);
-    const incidents = qInc.all({ from, to, room: roomId, archived: archived ? 1 : 0 }).map((i) => ({ ...i, detail: parseDetail(i.detail) }));
+    const incidents = qInc.all({ from, to, room: roomId, archived: archived ? 1 : 0 }).map((i) => {
+      const detail = parseDetail(i.detail);
+      // "อุณหภูมิเกินเกณฑ์" / "ต่ำกว่าเกณฑ์": older incidents are told apart by the value that opened them
+      const direction = i.type === 'temp_out_of_range' ? tempDirection({ detail, trigger_value: i.trigger_value }, { min: tempMin, max: tempMax }) : null;
+      return { ...i, detail: direction ? { ...(detail ?? {}), direction } : detail };
+    });
     const buf = await buildSummaryPdf({ room, from, to, tempMin, tempMax, coverageMinPct: settings.get('coverage_min_pct'), perSensor, daily, incidents, generatedBy: req.user.username ?? String(req.user.id), timezone, now: clock.now() });
     audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'reports.export', detail: { kind: 'summary.pdf', roomId, from, to, sensors: perSensor.length, incidents: incidents.length } });
     res.set('Content-Type', 'application/pdf');

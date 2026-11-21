@@ -241,3 +241,19 @@ test('g2 fix: the timeline event of แจ้งช่าง keeps how it was se
   const d2 = await tg.as('viewer')(tg.request().get(`/api/incidents/${tg.id}`));
   expect(d2.body.incident.events.find((x) => x.action === 'technician_requested').channel).toBe('telegram');
 });
+
+// ---- g7-telegram-wording part 2: "can the technician message be sent?" follows the rule's destination ----
+test('g7: the technician channel follows the rule: "ไม่ส่ง Telegram" -> not sent; a main-only rule needs the main group; admin falls back to main', async () => {
+  const e = await withIncident({ telegramBotToken: 'T' });
+  const channel = async () => (await e.as('staff')(e.request().get(`/api/incidents/notify-channel?id=${e.id}`))).body.telegram;
+  expect(await channel()).toBe(false); // nothing configured
+  e.services.settings.set('telegram_admin_chat_id', '-100777'); // only the admin group: the temperature rule (main) still has nowhere to go
+  expect(await channel()).toBe(false);
+  e.services.settings.set('telegram_chat_id', '-100123');
+  expect(await channel()).toBe(true);
+  e.db.prepare("UPDATE alert_rules SET params = json_set(params, '$.notify_to', 'none') WHERE rule_key = 'temp_out_of_range'").run();
+  expect(await channel()).toBe(false);
+  const r = await e.as('staff')(e.request().post(`/api/incidents/${e.id}/request-technician`)).send({});
+  expect(r.body.notified).toEqual({ telegram: false }); // the web still records it; the timeline says nobody was messaged
+  expect(r.body.incident.events.at(-1).channel).toBe('none');
+});

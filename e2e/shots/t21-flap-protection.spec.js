@@ -109,7 +109,7 @@ for (const role of ['admin', 'staff']) {
       await shot(page, 'incidents-filter-focus', false);
 
       await page.goto('/admin/rules'); await settle(page);
-      const card = page.getByTestId('rule-card').filter({ hasText: 'Gateway ออฟไลน์' });
+      const card = page.getByTestId('rule-card').filter({ hasText: 'Gateway ขาดการเชื่อมต่อ' });
       await card.scrollIntoViewIfNeeded();
       await shot(page, 'rules-gateway-card', false);
       if (role === 'admin') {
@@ -128,7 +128,7 @@ for (const role of ['admin', 'staff']) {
         await card.getByRole('button', { name: 'บันทึก' }).click();
         await page.waitForTimeout(500);
         await shot(page, 'rules-gateway-saved-toast', false);
-        const sensorCard = page.getByTestId('rule-card').filter({ hasText: 'เซนเซอร์หยุดส่งข้อมูล' });
+        const sensorCard = page.getByTestId('rule-card').filter({ hasText: 'เซนเซอร์ไม่ส่งข้อมูล' });
         await sensorCard.scrollIntoViewIfNeeded();
         await shot(page, 'rules-sensor-card', false);
       }

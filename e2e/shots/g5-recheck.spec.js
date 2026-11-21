@@ -71,7 +71,7 @@ for (const role of ['admin', 'staff']) {
       // rules (P21)
       await go('/admin/rules');
       await snap('rules', true);
-      const gw = page.getByTestId('rule-card').filter({ hasText: 'Gateway ออฟไลน์' });
+      const gw = page.getByTestId('rule-card').filter({ hasText: 'Gateway ขาดการเชื่อมต่อ' });
       await gw.getByTestId('rule-advanced').locator('summary').click();
       await snap('rules-gw-advanced');
 
