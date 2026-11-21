@@ -132,7 +132,7 @@ export function HoursTable({ rows, onChange, errors = {}, idPrefix = 'hours', re
 function HoursNote() {
   return (
     <div className="text-xs text-slate-500 space-y-1">
-      <p>เวลาตามเวลาไทย ช่วงเวลาต้องจบภายในวันเดียวกัน · ไม่ตั้งเวลา = นับ 24 ชม.</p>
+      <p>เวลาตามเวลาไทย ช่วงเวลาต้องจบภายในวันเดียวกัน · ไม่ตั้งเวลา = นับ 24&nbsp;ชม.</p>
       <ul className="list-disc pl-4 space-y-0.5">
         <li>กฎ “อุณหภูมินอกเกณฑ์” และ “โซนแอร์ร้อนกว่าโซนอื่น” ตรวจเฉพาะช่วงเปิดทำการ</li>
         <li>กฎ “ห้องเย็นช้าหลังเปิดแอร์” นับเวลาจากเวลาเปิดของแต่ละวัน</li>

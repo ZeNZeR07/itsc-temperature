@@ -113,7 +113,8 @@ function validate(params, repeatMax, repeatInterval) {
 
 // One-sentence plain-Thai description built from the values currently in the form.
 // b8: the temperature rule is not evaluated while the centre is closed (a centre without opening hours counts as always open)
-const TEMP_HOURS_NOTE = 'ศูนย์ที่ไม่ตั้งเวลาเปิด-ปิด ตรวจตลอด 24 ชม.';
+const NBSP = String.fromCharCode(160); // keeps "24 ชม." on one line on a phone
+const TEMP_HOURS_NOTE = `ศูนย์ที่ไม่ตั้งเวลาเปิด-ปิด ตรวจตลอด 24${NBSP}ชม.`;
 
 function summarize(key, p, settings) {
   const band = settings?.temp_min != null && settings?.temp_max != null;

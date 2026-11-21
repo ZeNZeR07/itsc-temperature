@@ -13,3 +13,9 @@ test('the opening-hours note lists the temperature rule', () => {
   render(<HoursTable rows={[]} onChange={() => {}} readOnly />);
   expect(screen.getByText(/อุณหภูมินอกเกณฑ์/)).toHaveTextContent('ตรวจเฉพาะช่วงเปิดทำการ');
 });
+
+// b8-temp-hours: "24 ชม." stays on one line on a phone
+test('the opening-hours note keeps "24 ชม." together', () => {
+  const { container } = render(<HoursTable rows={[]} onChange={() => {}} readOnly />);
+  expect(container.textContent).toContain(`นับ 24${String.fromCharCode(160)}ชม.`);
+});

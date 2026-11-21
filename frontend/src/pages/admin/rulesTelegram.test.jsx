@@ -412,3 +412,12 @@ test('g7 fix: the destination select is in the same place on every card — the 
     expect(group.firstElementChild.contains(within(c).getByLabelText('ส่งแจ้งเตือนไปที่'))).toBe(true);
   }
 });
+
+// b8-temp-hours: one short line under the temperature rule only, and "24 ชม." never splits across lines on a phone
+test('only the temperature card carries the 24 h note, with "24 ชม." kept on one line', async () => {
+  render(<RulesPage />);
+  const card = await cardOf('อุณหภูมินอกเกณฑ์');
+  const note = within(card).getByTestId('rule-hours-note');
+  expect(note.textContent).toContain(`ตรวจตลอด 24${String.fromCharCode(160)}ชม.`);
+  expect(screen.getAllByTestId('rule-hours-note')).toHaveLength(1);
+});
