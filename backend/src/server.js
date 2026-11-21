@@ -24,6 +24,9 @@ export async function startServer(env = process.env, { logger } = {}) {
 
   const bus = createEventBus();
   const { app, services } = createAppContext({ db, config, logger, bus, clock: systemClock });
+  // old empty calibration sessions (never finished) are discarded at start; later on this runs before each calibration read/start
+  const cleaned = services.calibration.cleanup();
+  if (cleaned) logger.info({ cleaned }, 'calibration: empty stale sessions discarded');
   const server = await new Promise((resolve, reject) => {
     const s = http.createServer(app);
     s.once('error', reject);

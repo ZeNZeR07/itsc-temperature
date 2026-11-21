@@ -30,3 +30,36 @@ export function referenceWarning(reference, sensorTemp) {
   if (!Number.isFinite(r) || Math.abs(r - Number(sensorTemp)) <= REFERENCE_WARN_C) return null;
   return `ค่าห่างจากเซนเซอร์เกิน ${REFERENCE_WARN_C} °C — กรอกค่าที่อ่านได้จริง ไม่ใช่ผลต่าง?`;
 }
+
+// --- g8-calibration-flow ---
+export const MIN_GAP_MIN = 5; // points must be at least this many minutes apart (the server enforces it too)
+export const SPREAD_WARN_C = 0.3; // errors of the points spread wider than this -> readings not steady yet
+export const OFFSET_WARN_C = 2; // |offset| above this is unusual
+export const LIVE_AVG_LABEL = 'ค่าเฉลี่ยเซนเซอร์ 3 นาทีล่าสุด';
+
+// m:ss for the "next point in" countdown (rounds up, so 0:00 only shows when the button is free)
+export function formatCountdown(ms) {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+// Yellow warnings before "นำไปใช้" (applying is still allowed after a confirm). result = { suggestedOffset, spread } from the server.
+export function applyWarnings(result) {
+  const out = [];
+  if (!result) return out;
+  if (result.spread != null && result.spread > SPREAD_WARN_C) out.push('ค่ายังไม่นิ่ง — วางเครื่องวัดให้ติดเซนเซอร์แล้วรอเพิ่ม');
+  if (result.suggestedOffset != null && Math.abs(result.suggestedOffset) > OFFSET_WARN_C) out.push('offset สูงผิดปกติ — ตรวจว่ากรอกค่าที่อ่านได้จริง');
+  return out;
+}
+
+// "5 จุด · 25 นาที" for the history table (the span = first point to last point)
+export function formatPointsSpan(count, spanMs) {
+  if (!count) return 'ยังไม่มีจุด';
+  if (count === 1 || !spanMs) return `${count} จุด`;
+  const min = Math.round(spanMs / 60_000);
+  const span = min >= 60 ? `${Math.floor(min / 60)} ชม.${min % 60 ? ` ${min % 60} นาที` : ''}` : `${min} นาที`;
+  return `${count} จุด · ${span}`;
+}
+
+// "±0.15 °C" (half the spread of the points' errors) or "-" when there are fewer than 2 points
+export const formatSwing = (v) => (v == null ? '-' : `±${Number(v).toFixed(2)} °C`);

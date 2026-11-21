@@ -52,7 +52,7 @@ test('full flow: start, 5 points, apply -> offset set, audit written', async () 
 
   expect((await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25 })).status).toBe(422);
   for (let i = 0; i < 4; i++) {
-    const at = NOW - i * 600_000;
+    const at = NOW - 40 * 60_000 + i * 600_000;
     addRaw(db, sid, at, 25.4);
     r = await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25, at });
     expect(r.status).toBe(201);
@@ -61,8 +61,8 @@ test('full flow: start, 5 points, apply -> offset set, audit written', async () 
   expect(r.status).toBe(400);
   expect(r.body.error).toBe('not_enough_points');
 
-  addRaw(db, sid, NOW - 4 * 600_000, 25.4);
-  await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25, at: NOW - 4 * 600_000 });
+  addRaw(db, sid, NOW, 25.4);
+  await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25, at: NOW });
   r = await as(admin, 'get', `/api/calibration/sessions/${id}`);
   expect(r.body.session.result).toMatchObject({ n: 5, meanError: 0.4, suggestedOffset: -0.4 });
 
@@ -120,4 +120,37 @@ test('starting twice returns the same open session (no duplicates) and does not 
   const b = await as(admin, 'post', '/api/calibration/sessions', { sensorId: sid });
   expect(b.body.session.id).toBe(a.body.session.id);
   expect((await as(admin, 'get', `/api/calibration/sessions?sensorId=${sid}`)).body.sessions).toHaveLength(1);
+});
+
+test('a second point inside 5 minutes -> 409 too_soon with a Thai message and the seconds left', async () => {
+  const id = (await as(admin, 'post', '/api/calibration/sessions', { sensorId: sid })).body.session.id;
+  addRaw(db, sid, NOW, 25.4);
+  expect((await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25 })).status).toBe(201);
+  const r = await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25 });
+  expect(r.status).toBe(409);
+  expect(r.body).toMatchObject({ error: 'too_soon', secondsLeft: 300 });
+  expect(r.body.message).toMatch(/ห่างกันอย่างน้อย 5 นาที/);
+  const s = (await as(admin, 'get', `/api/calibration/sessions/${id}`)).body.session;
+  expect(s.points).toHaveLength(1);
+  expect(s.nextPointInMs).toBe(300_000);
+});
+
+test('live: staff may read the 3-minute mean of a sensor; unknown sensor -> 404', async () => {
+  addRaw(db, sid, NOW - 60_000, 24);
+  addRaw(db, sid, NOW - 30_000, 25);
+  const r = await as(staff, 'get', `/api/calibration/sensors/${sid}/live`);
+  expect(r.status).toBe(200);
+  expect(r.body).toEqual({ avg: 24.5, n: 2, latestTs: NOW - 30_000, latestRaw: 25 });
+  expect((await as(staff, 'get', '/api/calibration/sensors/9999/live')).status).toBe(404);
+  expect((await request(app).get(`/api/calibration/sensors/${sid}/live`)).status).toBe(401);
+});
+
+test('reading the sessions cleans up an empty session older than 24 h (audit says why) and lists the new fields', async () => {
+  const old = Number(db.prepare('INSERT INTO calibration_sessions(sensor_id, started_by, started_at) VALUES (?, NULL, ?)').run(sid, NOW - 25 * HOUR).lastInsertRowid);
+  const r = await as(staff, 'get', `/api/calibration/sessions?sensorId=${sid}`);
+  expect(r.body.sessions).toHaveLength(1);
+  expect(r.body.sessions[0]).toMatchObject({ id: old, status: 'discarded', point_count: 0, span_ms: 0, error_swing: null, reset_at: null });
+  const row = db.prepare("SELECT user_id, detail FROM audit_log WHERE action = 'calibration.discard'").get();
+  expect(row.user_id).toBeNull();
+  expect(JSON.parse(row.detail)).toEqual({ sessionId: old, sensorId: sid, reason: 'auto: ว่างเกิน 24 ชม.' });
 });

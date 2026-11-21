@@ -66,7 +66,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   const ruleParams = (type) => { const r = type ? ruleParamsStmt.get(type) : null; return r ? JSON.parse(r.params) : {}; };
   let runtimeServices = null;
   const readings = createReadingsRepo({ db, settings, clock, timezone: config.timezone });
-  const calibration = createCalibrationService({ db, devices, clock });
+  const calibration = createCalibrationService({ db, devices, clock, audit });
   const firmware = createFirmwareStore({ dir: path.join(config.dataDir ?? 'data', 'firmware') });
 
   const app = express();
@@ -135,7 +135,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   }
 
   app.use(createErrorHandler(logger));
-  return { app, services: { audit, settings, users, sessions, auth, requireAuth, requireRole, devices, incidents, bus, clock,
+  return { app, services: { audit, settings, users, sessions, auth, requireAuth, requireRole, devices, incidents, bus, clock, calibration,
       attachNotifier: ({ sender, summary }) => { notifierSender = sender; notifierSummary = summary ?? null; },
       attachRuntime: (rt) => { runtimeServices = rt; } } };
 }

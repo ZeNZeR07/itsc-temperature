@@ -91,7 +91,7 @@ const detailValue = (v) => {
 const DETAIL_KEY = {
   wifiSsid: 'Wi-Fi', wifiSsid2: 'Wi-Fi สำรอง', mqttHost: 'MQTT broker', mqttPort: 'พอร์ต MQTT',
   rawRows: 'ค่าดิบที่ลบ (แถว)', minuteRows: 'ค่ารายนาทีที่ลบ (แถว)', gateways: 'gateway ที่เคยได้ยิน', calibrations: 'รอบสอบเทียบที่ลบ',
-  previousOffset: 'offset เดิม (°C)', discardedSessions: 'รอบสอบเทียบที่ปิด',
+  previousOffset: 'offset เดิม (°C)', discardedSessions: 'รอบสอบเทียบที่ปิด', reason: 'เหตุผล',
   chatIdSet: 'กลุ่มหลัก', adminChatIdSet: 'กลุ่มผู้ดูแลระบบ', linkBaseUrl: 'ที่อยู่เว็บในลิงก์', notify_to: 'ส่งแจ้งเตือนไปที่', target: 'กลุ่มที่ทดสอบ',
   summaryEnabled: 'สรุปประจำวัน', summaryTime: 'เวลาส่งสรุป', summaryTo: 'ส่งสรุปไปที่',
   gateway: 'gateway', seconds: 'รอบส่งค่า (วินาที)', ssid: 'Wi-Fi', keptOld: 'เก็บ Wi-Fi เดิมเป็นสำรอง', version: 'รุ่นเฟิร์มแวร์', ok: 'ผล', error: 'สาเหตุ',

@@ -15,6 +15,7 @@ const MESSAGES = {
   ac_wall_required: 'แอร์ติดผนังต้องอยู่ชิดผนังห้อง',
   invalid_mount_height: 'ความสูงจากพื้นต้องอยู่ระหว่าง 0.3 ม. ถึงความสูงห้อง',
   invalid_facing: 'ทิศทางลมของแอร์ติดผนังต้องหันเข้าห้อง',
+  too_soon: 'แต่ละจุดต้องห่างกันอย่างน้อย 5 นาที',
   session_not_open: 'รอบสอบเทียบนี้ปิดไปแล้ว',
   no_reply: 'gateway ไม่ตอบภายในเวลาที่กำหนด — gateway อาจออฟไลน์',
   rate_limited: 'ส่งคำสั่งถี่เกินไป รอสักครู่แล้วลองใหม่',
@@ -26,6 +27,7 @@ const MESSAGES = {
 export function errorMessage(err) {
   if (err?.thai) return err.thai;
   const code = err?.body?.error;
+  if (code === 'too_soon' && err.body.message) return err.body.message; // says how long is left
   if (code && MESSAGES[code]) return MESSAGES[code];
   return 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง';
 }

@@ -1,8 +1,8 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, within, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
-import CalibrationPage from './CalibrationPage.jsx';
+import CalibrationPage, { Wizard } from './CalibrationPage.jsx';
 import { Toaster } from '../components/Toast.jsx';
 
 vi.mock('recharts', () => {
@@ -18,12 +18,17 @@ const calls = [];
 let points;
 let offset;
 let startReused;
+let openList; // sessions the GET list returns for sensor 2
+let nextPointInMs;
+let spread;
+let suggested;
 
 function session(status = 'open') {
   const n = points.length;
   return {
     id: 7, sensor_id: 2, status, points,
-    result: n ? { n, meanError: 0.5, sd: n > 1 ? 0.1 : null, suggestedOffset: -0.5 } : null,
+    result: n ? { n, meanError: 0.5, sd: n > 1 ? 0.1 : null, suggestedOffset: suggested, spread: n > 1 ? spread : null } : null,
+    nextPointInMs,
   };
 }
 
@@ -32,11 +37,18 @@ beforeEach(() => {
   points = [];
   offset = 0;
   startReused = false;
+  openList = [];
+  nextPointInMs = 0;
+  spread = 0.1;
+  suggested = -0.5;
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method, body: init.body ? JSON.parse(init.body) : undefined });
     if (url === '/api/sensors') return res(200, { sensors: [{ id: 2, mac: 'a4c138ea7953', name: 'โต๊ะกลาง', state: 'active', offset_c: offset, calibrated_at: offset ? 1 : null }] });
-    if (url === '/api/readings/latest') return res(200, { sensors: [{ sensorId: 2, ts: Date.now() - 5000, temp: 24.1, tempRaw: 24.6 }] });
+    if (url === '/api/calibration/sensors/2/live') return res(200, { avg: 24.6, n: 4, latestTs: Date.now() - 5000, latestRaw: 24.7 });
+    if (url === '/api/calibration/sessions?sensorId=2') return res(200, { sessions: openList });
+    if (url === '/api/calibration/sessions/7' && method === 'GET') return res(200, { session: session() });
+    if (url === '/api/calibration/sessions/7/discard' && method === 'POST') return res(200, { session: session('discarded') });
     if (url === '/api/calibration/sensors/2/reset' && method === 'POST') { const previousOffset = offset; offset = 0; return res(200, { previousOffset, discardedSessions: 0, sensor: { id: 2, offset_c: 0, calibrated_at: null } }); }
     if (url === '/api/calibration/sessions' && method === 'POST') return startReused ? res(200, { session: session(), reused: true }) : res(201, { session: session() });
     if (url === '/api/calibration/sessions/7/points') {
@@ -163,7 +175,8 @@ test('the reference field says what to type, shows the sensor raw value, warns o
   const user = userEvent.setup();
   await startWizard(user);
   expect(screen.getByText(/อ่านค่าจากเทอร์โมมิเตอร์ที่วางข้างเซนเซอร์ แล้วกรอกตามที่เห็น เช่น 24\.6/)).toBeInTheDocument();
-  expect(await screen.findByTestId('sensor-now')).toHaveTextContent('24.60 °C');
+  await waitFor(() => expect(screen.getByTestId('sensor-now')).toHaveTextContent('24.60 °C'));
+  expect(screen.getByTestId('sensor-now')).toHaveTextContent('ค่าเฉลี่ยเซนเซอร์ 3 นาทีล่าสุด');
   expect(screen.getByTestId('sensor-now')).toHaveTextContent(/ค่าดิบ/);
   const field = screen.getByLabelText('อุณหภูมิจากเครื่องวัดอ้างอิง (°C)');
   await user.type(field, '24.7');
@@ -229,4 +242,140 @@ test('reset: confirm, POST /sensors/:id/reset, the offset shows 0 and the button
   await waitFor(() => expect(calls.some((c) => c.url === '/api/calibration/sensors/2/reset' && c.method === 'POST')).toBe(true));
   expect(await screen.findByText('offset ปัจจุบัน: 0.00 °C')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' })).not.toBeInTheDocument();
+});
+
+// --- g8-calibration-flow ---
+const pick = async (user) => {
+  render(<CalibrationPage />);
+  await screen.findByRole('option', { name: 'โต๊ะกลาง' });
+  await user.selectOptions(screen.getByLabelText('เลือกเซนเซอร์'), '2');
+};
+
+test('an unfinished round shows a box with ทำต่อ / ยกเลิกรอบนี้ and no start button', async () => {
+  const user = userEvent.setup();
+  openList = [{ id: 7, sensor_id: 2, status: 'open', started_at: Date.now() - 3600_000, point_count: 3 }];
+  points = [1, 2, 3].map((i) => ({ id: i, at: Date.now() - i * 400_000, reference_temp: 25, sensor_temp: 25.5 }));
+  await pick(user);
+  const box = await screen.findByTestId('open-session');
+  expect(box).toHaveTextContent(/มีรอบที่ยังไม่เสร็จ — เริ่ม .+ · บันทึกแล้ว 3\/5 จุด/);
+  expect(screen.queryByRole('button', { name: 'เริ่มสอบเทียบ' })).not.toBeInTheDocument();
+  await user.click(within(box).getByRole('button', { name: 'ทำต่อ' }));
+  expect(await screen.findByText('3/5')).toBeInTheDocument(); // steps 2-4 are open on that round
+  expect(screen.queryByTestId('open-session')).not.toBeInTheDocument();
+  expect(calls.some((c) => c.url === '/api/calibration/sessions/7' && c.method === 'GET')).toBe(true);
+});
+
+test('ยกเลิกรอบนี้ asks first, then discards and brings the start button back', async () => {
+  const user = userEvent.setup();
+  openList = [{ id: 7, sensor_id: 2, status: 'open', started_at: Date.now() - 3600_000, point_count: 0 }];
+  await pick(user);
+  await user.click(await screen.findByRole('button', { name: 'ยกเลิกรอบนี้' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('จุดที่บันทึกไว้ 0 จุด');
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'กลับไปก่อน' }));
+  expect(calls.some((c) => c.url.endsWith('/discard'))).toBe(false);
+  await user.click(screen.getByRole('button', { name: 'ยกเลิกรอบนี้' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ยกเลิกรอบนี้' }));
+  await waitFor(() => expect(calls.some((c) => c.url === '/api/calibration/sessions/7/discard' && c.method === 'POST')).toBe(true));
+  expect(await screen.findByRole('button', { name: 'เริ่มสอบเทียบ' })).toBeInTheDocument();
+  expect(screen.queryByTestId('open-session')).not.toBeInTheDocument();
+});
+
+test('no unfinished round -> no box, the start button is there', async () => {
+  const user = userEvent.setup();
+  await pick(user);
+  expect(await screen.findByRole('button', { name: 'เริ่มสอบเทียบ' })).toBeInTheDocument();
+  expect(screen.queryByTestId('open-session')).not.toBeInTheDocument();
+});
+
+test('the save button counts down until the next point is allowed (5 min between points)', async () => {
+  const user = userEvent.setup();
+  nextPointInMs = 200_000;
+  points = [{ id: 1, at: Date.now() - 100_000, reference_temp: 25, sensor_temp: 25.5 }];
+  startReused = true;
+  await pick(user);
+  await user.click(await screen.findByRole('button', { name: 'เริ่มสอบเทียบ' }));
+  const btn = await screen.findByRole('button', { name: 'บันทึกจุดถัดไปได้ในอีก 3:20' });
+  expect(btn).toBeDisabled();
+  expect(screen.getByText(/ค่าเฉลี่ยเซนเซอร์ 3 นาทีล่าสุด/)).toBeInTheDocument();
+});
+
+test('countdown ends by itself and the button becomes usable again', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
+  try {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    nextPointInMs = 3000;
+    startReused = true;
+    await pick(user);
+    await user.click(await screen.findByRole('button', { name: 'เริ่มสอบเทียบ' }));
+    expect(await screen.findByRole('button', { name: /บันทึกจุดถัดไปได้ในอีก 0:0[23]/ })).toBeDisabled();
+    await act(async () => { vi.advanceTimersByTime(4000); });
+    expect(await screen.findByRole('button', { name: 'บันทึกจุด' })).toBeEnabled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('a 409 too_soon from the server shows its message and starts the countdown', async () => {
+  const user = userEvent.setup();
+  await startWizard(user);
+  const base = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init = {}) => (url === '/api/calibration/sessions/7/points'
+    ? res(409, { error: 'too_soon', secondsLeft: 125, message: 'บันทึกจุดต่อไปได้ในอีก 2:05 (แต่ละจุดต้องห่างกันอย่างน้อย 5 นาที)' })
+    : base(url, init)));
+  await addPoint(user);
+  expect(await screen.findByRole('alert')).toHaveTextContent('บันทึกจุดต่อไปได้ในอีก 2:05');
+  expect(screen.getByRole('button', { name: /บันทึกจุดถัดไปได้ในอีก 2:0[45]/ })).toBeDisabled();
+});
+
+test('an unsteady result (errors spread > 0.3 °C) warns in step 3 and asks again before นำไปใช้ — still allowed', async () => {
+  const user = userEvent.setup();
+  spread = 0.45;
+  await startWizard(user);
+  for (let i = 1; i <= 5; i += 1) {
+    await addPoint(user);
+    await screen.findByText(`${i}/5`);
+  }
+  expect(screen.getByTestId('apply-warnings')).toHaveTextContent('ค่ายังไม่นิ่ง — วางเครื่องวัดให้ติดเซนเซอร์แล้วรอเพิ่ม');
+  expect(screen.getByTestId('apply-warnings')).not.toHaveTextContent('offset สูงผิดปกติ');
+  await user.click(screen.getByRole('button', { name: 'นำไปใช้' }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent('ค่ายังไม่นิ่ง');
+  await user.click(within(dialog).getByRole('button', { name: 'กลับไปตรวจ' }));
+  expect(calls.some((c) => c.url.endsWith('/apply'))).toBe(false);
+  await user.click(screen.getByRole('button', { name: 'นำไปใช้' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'นำไปใช้ต่อ' }));
+  await waitFor(() => expect(calls.some((c) => c.url === '/api/calibration/sessions/7/apply' && c.method === 'POST')).toBe(true));
+});
+
+test('|offset| > 2 °C warns "offset สูงผิดปกติ"', async () => {
+  const user = userEvent.setup();
+  suggested = -2.4;
+  await startWizard(user);
+  await addPoint(user);
+  expect(await screen.findByTestId('apply-warnings')).toHaveTextContent('offset สูงผิดปกติ — ตรวจว่ากรอกค่าที่อ่านได้จริง');
+});
+
+test('a normal result: no warning and apply goes straight through', async () => {
+  const user = userEvent.setup();
+  await startWizard(user);
+  for (let i = 1; i <= 5; i += 1) {
+    await addPoint(user);
+    await screen.findByText(`${i}/5`);
+  }
+  expect(screen.queryByTestId('apply-warnings')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'นำไปใช้' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await waitFor(() => expect(calls.some((c) => c.url.endsWith('/apply'))).toBe(true));
+});
+
+test('the parent is told when a round starts and when a point is saved (so its history stays current)', async () => {
+  const user = userEvent.setup();
+  const onProgress = vi.fn();
+  render(<Wizard sensors={[{ id: 2, mac: 'a4c138ea7953', name: 'โต๊ะกลาง', state: 'active', offset_c: 0 }]} initialSensorId={2} onProgress={onProgress} />);
+  await user.click(await screen.findByRole('button', { name: 'เริ่มสอบเทียบ' }));
+  await screen.findByText('0/5');
+  expect(onProgress).toHaveBeenCalledTimes(1);
+  await addPoint(user);
+  await screen.findByText('1/5');
+  expect(onProgress).toHaveBeenCalledTimes(2);
 });

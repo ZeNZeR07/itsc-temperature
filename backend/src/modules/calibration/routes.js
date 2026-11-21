@@ -13,6 +13,7 @@ const pointBody = z.strictObject({
 });
 const compareQuery = historyQuery.omit({ bucket: true });
 
+const fmtLeft = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 const CONFLICT = new Set(['session_not_open']);
 const BAD = new Set(['not_enough_points']);
 
@@ -29,6 +30,9 @@ export function createCalibrationRoutes({ calibration, readings, audit, requireA
     } catch (err) {
       if (err.message === 'not_found') return res.status(404).json({ error: 'not_found' });
       if (CONFLICT.has(err.message)) return res.status(409).json({ error: err.message });
+      if (err.message === 'too_soon') {
+        return res.status(409).json({ error: 'too_soon', secondsLeft: err.secondsLeft, message: `บันทึกจุดต่อไปได้ในอีก ${fmtLeft(err.secondsLeft)} (แต่ละจุดต้องห่างกันอย่างน้อย 5 นาที)` });
+      }
       if (BAD.has(err.message)) return res.status(400).json({ error: err.message });
       if (err.message === 'no_sensor_data') return res.status(422).json({ error: err.message });
       next(err);
@@ -48,6 +52,11 @@ export function createCalibrationRoutes({ calibration, readings, audit, requireA
     const r = calibration.resetOffset(req.valid.params.id);
     log(req, 'calibration.reset', { sensorId: r.sensor.id, previousOffset: r.previousOffset, discardedSessions: r.discardedSessions });
     res.json(r);
+  }));
+
+  // What the sensor reads now: 3-minute mean of the raw readings (what the next point would store) + latest raw reading.
+  router.get('/sensors/:id/live', validate({ params: idParams }), guard((req, res) => {
+    res.json(calibration.live(req.valid.params.id));
   }));
 
   router.get('/sessions', validate({ query: listQuery }), (req, res) => {

@@ -35,6 +35,9 @@ describe('audit detail text', () => {
     expect(formatDetail({ sensorId: 2, previousOffset: -0.5, discardedSessions: 3 }))
       .toBe('sensorId: 2 · offset เดิม (°C): -0.5 · รอบสอบเทียบที่ปิด: 3');
   });
+  it('g8: an automatic calibration clean-up says why', () => {
+    expect(formatDetail({ sessionId: 6, sensorId: 2, reason: 'auto: ว่างเกิน 24 ชม.' })).toBe('sessionId: 6 · sensorId: 2 · เหตุผล: auto: ว่างเกิน 24 ชม.');
+  });
   it('g7: Telegram settings, rule destination and summary changes read in Thai', () => {
     expect(formatDetail({ chatIdSet: true, adminChatIdSet: false })).toBe('กลุ่มหลัก: ตั้งค่าแล้ว · กลุ่มผู้ดูแลระบบ: ล้างแล้ว');
     expect(formatDetail({ linkBaseUrl: 'http://192.168.137.1:5173' })).toBe('ที่อยู่เว็บในลิงก์: http://192.168.137.1:5173');
