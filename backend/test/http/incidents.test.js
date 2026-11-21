@@ -270,3 +270,13 @@ test('g7 fix: notify-channel names the one real reason: no_token (no bot) / rule
   e.db.prepare("UPDATE alert_rules SET params = json_set(params, '$.notify_to', 'none') WHERE rule_key = 'temp_out_of_range'").run();
   expect(await get()).toEqual({ telegram: false, reason: 'rule_none' });
 });
+
+test('a sensor incident says whether its target is a simulated sensor (MAC 02:51:4d…), without sending the MAC', async () => {
+  const e = await setup();
+  expect((await e.get('viewer', e.base)).body.incident.target.simulated).toBe(false);
+  e.db.prepare('UPDATE sensors SET mac = ? WHERE id = ?').run('02514d000001', e.sensor.id);
+  const d = await e.get('viewer', e.base);
+  expect(d.body.incident.target.simulated).toBe(true);
+  expect((await e.get('viewer', '/api/incidents')).body.incidents[0].target.simulated).toBe(true);
+  expect(JSON.stringify(d.body)).not.toMatch(/02514d/i);
+});

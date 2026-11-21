@@ -1,5 +1,6 @@
 import { NO_DATA, formatTemp } from '../lib/format.js';
 import { NEVER_REPORTED } from '../lib/sensorStatusText.js';
+import { isSimulated } from '../lib/mac.js';
 import { acEstimateText, hasNoEstimate } from './acLabel.js';
 import { acKindText } from './acKind.js';
 
@@ -7,7 +8,7 @@ import { acKindText } from './acKind.js';
 // tone: ok | bad | off (drives the colour; the status text always says the same thing in words).
 function sensorCard(s) {
   if (s.state === 'disabled') {
-    return { key: `sensor-${s.sensorId}`, kind: 'sensor', id: s.sensorId, x_m: s.x_m, title: s.name, subtitle: null, value: 'ปิดใช้', status: 'ปิดใช้', reason: null, tone: 'off', draft: !!s.draft, kindText: null };
+    return { key: `sensor-${s.sensorId}`, kind: 'sensor', id: s.sensorId, x_m: s.x_m, title: s.name, simulated: isSimulated(s), subtitle: null, value: 'ปิดใช้', status: 'ปิดใช้', reason: null, tone: 'off', draft: !!s.draft, kindText: null };
   }
   const never = s.neverReported === true;
   const offline = !s.online;
@@ -18,6 +19,7 @@ function sensorCard(s) {
     id: s.sensorId,
     x_m: s.x_m,
     title: s.name,
+    simulated: isSimulated(s),
     subtitle: null,
     value: never ? NEVER_REPORTED : offline ? 'ออฟไลน์' : formatTemp(s.temp ?? null),
     status: never ? NEVER_REPORTED : offline ? 'ออฟไลน์' : out ? 'นอกเกณฑ์' : s.inRange ? 'ในเกณฑ์' : NO_DATA,

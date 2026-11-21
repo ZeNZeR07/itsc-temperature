@@ -3,6 +3,7 @@ import { apiFetch } from '../api.js';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { postRoomFile, uploadErrorMessage } from '../floorplan/assetUploads.js';
 import { sortSensors } from '../lib/sensorOrder.js';
+import { isSimulated } from '../lib/mac.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import AcDetailPanel from '../floorplan/AcDetailPanel.jsx';
 import AcPlaceForm from '../floorplan/AcPlaceForm.jsx';
@@ -176,7 +177,7 @@ export default function FloorplanPage() {
     const info = allSensors.find((s) => s.id === id);
     const live = sensors.find((s) => s.sensorId === id);
     if (!info && !live) return undefined;
-    return { id, name: info?.name ?? live?.name, x_m: info?.x_m ?? live?.x_m ?? null, y_m: info?.y_m ?? live?.y_m ?? null, room_id: info?.room_id ?? roomId, state: info?.state ?? 'active' };
+    return { id, name: info?.name ?? live?.name, simulated: isSimulated(info) || isSimulated(live), x_m: info?.x_m ?? live?.x_m ?? null, y_m: info?.y_m ?? live?.y_m ?? null, room_id: info?.room_id ?? roomId, state: info?.state ?? 'active' };
   };
 
   const selectedItem = selected
@@ -494,7 +495,7 @@ export default function FloorplanPage() {
                   <option value="">-- เลือก --</option>
                   {pickable.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name}
+                      {s.name}{isSimulated(s) ? ' (จำลอง)' : ''}
                       {s.state === 'unassigned' && !placedIds.has(s.id) ? ' (ยังไม่ผูก)' : placedIds.has(s.id) ? ' (วางแล้ว)' : ' (ยังไม่วาง)'}
                     </option>
                   ))}

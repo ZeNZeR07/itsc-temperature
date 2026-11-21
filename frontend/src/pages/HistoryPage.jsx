@@ -10,6 +10,7 @@ import { pickRoomId } from '../lib/rooms.js';
 import { formatDateTime, formatDayTime, formatTemp } from '../lib/format.js';
 import { addDaysYmd, dayEndMs, dayStartMs, formatThaiDate, todayYmd } from '../lib/thaiDate.js';
 import PageHeader from '../components/PageHeader.jsx';
+import SimBadge from '../components/SimBadge.jsx';
 import Field from '../components/Field.jsx';
 import ThaiDatePicker from '../components/ThaiDatePicker.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -278,6 +279,7 @@ export default function HistoryPage() {
             <label key={s.id} className="flex items-center gap-1">
               <input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggle(s.id)} />
               {s.name}
+              <SimBadge sensor={s} />
             </label>
           ))}
         </fieldset>

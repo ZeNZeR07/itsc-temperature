@@ -1,3 +1,4 @@
+import { isSimulatedMac } from '../../../shared/simMac.js';
 // MAC address helpers for the sensor page. The backend stores 12 lower-case hex digits.
 export function normalizeMac(input) {
   const m = String(input ?? '').trim().replace(/[\s:.-]/g, '').toLowerCase();
@@ -28,4 +29,13 @@ export function sensorTitle(s) {
 export function gatewayLabel(s) {
   if (sensorTitle(s) === s.name) return null;
   return s.name && s.name.toLowerCase() !== `mi_${s.mac}` ? s.name : null;
+}
+
+// A simulated sensor (the dev simulator) has a MAC in the locally administered range 02:51:4d that real hardware can never have.
+// One helper for every page (the rule itself lives in shared/simMac.js, which the backend also uses).
+export { isSimulatedMac } from '../../../shared/simMac.js';
+
+// Lists for viewers do not carry the MAC: the server sends `simulated` there; admin lists have the MAC.
+export function isSimulated(sensor) {
+  return sensor?.simulated === true || isSimulatedMac(sensor?.mac);
 }

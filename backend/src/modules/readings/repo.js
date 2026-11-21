@@ -4,6 +4,7 @@ const MINUTE = 60_000;
 const WEEK = 7 * DAY;
 const WEEK_FULL_COVERAGE_PCT = 95;
 import { coverageMinPctOf, enoughCoverage } from '../../../../shared/coverage.js';
+import { isSimulatedMac } from '../../../../shared/simMac.js';
 import { openWindows } from '../devices/hours.js';
 
 export const MAX_POINTS = 10_000;
@@ -92,13 +93,13 @@ export function createReadingsRepo({ db, settings, clock, timezone = 'Asia/Bangk
     const sensors = sensorsOf(roomId).filter((s) => includeDisabled || s.state !== 'disabled').map((s) => {
       if (s.state === 'disabled') {
         return {
-          sensorId: s.id, name: s.name, roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m, addedAt: s.added_at ?? 0,
+          sensorId: s.id, name: s.name, simulated: isSimulatedMac(s.mac), roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m, addedAt: s.added_at ?? 0,
           ts: null, temp: null, tempRaw: null, humidity: null, battery: null, rssi: null, online: false, neverReported: false, inRange: null,
         };
       }
       const r = q.lastRaw.get(s.id);
       return {
-        sensorId: s.id, name: s.name, roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m, addedAt: s.added_at ?? 0,
+        sensorId: s.id, name: s.name, simulated: isSimulatedMac(s.mac), roomId: s.room_id, state: s.state, x_m: s.x_m, y_m: s.y_m, addedAt: s.added_at ?? 0,
         ts: r?.ts ?? null, temp: r?.temp ?? null, tempRaw: r?.temp_raw ?? null, humidity: r?.humidity ?? null,
         battery: r?.battery ?? null, rssi: r?.rssi ?? null,
         online: r ? now - r.ts <= offlineMs : false,

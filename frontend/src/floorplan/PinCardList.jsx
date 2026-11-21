@@ -1,3 +1,5 @@
+import SimBadge from '../components/SimBadge.jsx';
+
 const TONE = {
   ok: 'border-green-300 bg-green-50 text-green-900',
   bad: 'border-red-300 bg-red-50 text-red-900',
@@ -31,6 +33,7 @@ export default function PinCardList({ cards, selectableKinds = [], onSelect, sel
                 </span>
                 <span className="block break-words text-base font-semibold">
                   {c.title}
+                  {c.simulated && <SimBadge sensor={{ simulated: true }} className="ml-2 align-middle" />}
                   {c.subtitle && <span className="ml-1 text-sm font-normal text-slate-600">{c.subtitle}</span>}
                 </span>
                 {c.kindText && <span data-testid="pin-card-kind" className="block text-sm text-slate-600">{c.kindText}</span>}

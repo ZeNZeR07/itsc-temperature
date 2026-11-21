@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { formatMac, hasAutoName } from '../lib/mac.js';
+import SimBadge from './SimBadge.jsx';
 
 // The sensor name as a link to its detail page. A sensor in no centre that only has the gateway's label ("MI_C") is shown by
 // its MAC with that label in grey, the same on every page.
@@ -14,7 +15,10 @@ export default function SensorNameLink({ sensor, truncate = false, forceMac = fa
   ].join(' ');
   return (
     <div className="flex min-w-0 flex-col">
-      <Link to={`/admin/sensors/${sensor.id}`} title={text} aria-label={mac ? `รายละเอียด ${text}` : undefined} className={cls}>{text}</Link>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Link to={`/admin/sensors/${sensor.id}`} title={text} aria-label={mac ? `รายละเอียด ${text}` : undefined} className={cls}>{text}</Link>
+        <SimBadge sensor={sensor} />
+      </span>
       {label && <span className="block max-w-[13rem] truncate text-xs text-slate-500 max-sm:max-w-none" title={label}>{label}</span>}
     </div>
   );

@@ -27,6 +27,18 @@ test('all routes require auth', async () => {
   expect((await request(app).get('/api/dashboard/summary')).status).toBe(401);
 });
 
+test('latest: marks a simulated sensor (MAC 02:51:4d…) with simulated:true, a real one false — no MAC is sent', async () => {
+  const sim = addSensor(db, { mac: '02514d000001', name: 'จำลอง', x: 18 });
+  const real = addSensor(db, { mac: 'a4c1384167e1', name: 'จริง', x: 20 });
+  addRaw(db, sim, NOW - 10_000, 24);
+  const r = await get('/api/readings/latest?roomId=1');
+  const by = (id) => r.body.sensors.find((x) => x.sensorId === id);
+  expect(by(sim).simulated).toBe(true);
+  expect(by(real).simulated).toBe(false);
+  expect(by(s1).simulated).toBe(false);
+  expect(JSON.stringify(r.body)).not.toMatch(/02514d|a4c138/i);
+});
+
 test('latest: online / inRange flags use settings and sensor_offline.after_s', async () => {
   addRaw(db, s1, NOW - 10_000, 27.0); // online, out of range (18-26)
   addRaw(db, s2, NOW - 200_000, 24.0); // older than 180 s -> offline

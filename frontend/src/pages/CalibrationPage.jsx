@@ -3,10 +3,12 @@ import { useSearchParams } from 'react-router-dom';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../api.js';
 import { sortSensors } from '../lib/sensorOrder.js';
+import { isSimulated } from '../lib/mac.js';
 import { errorMessage } from '../lib/errors.js';
 import { formatAgo, formatDateTime, formatTemp, formatTime } from '../lib/format.js';
 import { offsetExplain, RESET_LABEL, formatOffset, hasOffset, referenceWarning } from '../lib/calibration.js';
 import PageHeader from '../components/PageHeader.jsx';
+import SimBadge from '../components/SimBadge.jsx';
 import Notice from '../components/Notice.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
@@ -148,7 +150,7 @@ export function Wizard({ sensors, initialSensorId, onChanged, blockedReason, hid
               <select value={sensorId} onChange={(e) => setSensorId(e.target.value)} disabled={!!session} className="block rounded border px-2 py-1">
                 <option value="">-- เลือก --</option>
                 {sensors.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
+                  <option key={s.id} value={s.id}>{s.name}{isSimulated(s) ? ' (จำลอง)' : ''}</option>
                 ))}
               </select>
             </label>
@@ -294,6 +296,7 @@ export function Compare({ sensors }) {
           <label key={s.id} className="flex items-center gap-1 text-sm">
             <input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggle(s.id)} />
             {s.name}
+            <SimBadge sensor={s} />
           </label>
         ))}
       </div>

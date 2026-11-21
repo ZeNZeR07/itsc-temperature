@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import SimBadge from '../components/SimBadge.jsx';
 import { ESTIMATE_NOTE, formatTemp } from '../lib/format.js';
 import { acEstimateText } from './acLabel.js';
 import { round2 } from './coords.js';
@@ -78,6 +79,7 @@ export default function PinPanel({ kind, item, room, existingCodes = [], onUpdat
       <div className="flex items-start justify-between gap-2">
         <h2 className="font-semibold">
           {isAc ? `แอร์ ${item.code}` : item.name}
+          {!isAc && <SimBadge sensor={item} className="ml-2 align-middle" />}
           {item.draft && <span className="ml-2 rounded border border-dashed border-fuchsia-500 px-1 text-xs font-normal text-fuchsia-700">ยังไม่บันทึก</span>}
         </h2>
         <button type="button" onClick={onClose} aria-label="ปิดรายละเอียด" className="rounded border px-2 text-sm">ปิด</button>

@@ -10,6 +10,7 @@ import Notice from '../../components/Notice.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
+import SimBadge from '../../components/SimBadge.jsx';
 import { gatewayPath, gwLabel } from '../../lib/gateways.js';
 import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
@@ -341,7 +342,7 @@ export default function SensorDetailPage() {
         <EmptyState title="ไม่พบเซนเซอร์นี้">อาจถูกลบหรือ id ไม่ถูกต้อง</EmptyState>
       ) : (
         <>
-          <PageHeader title={sensorTitle(sensor)} description={headerDescription(sensor, rooms)} />
+          <PageHeader title={<>{sensorTitle(sensor)}<SimBadge sensor={sensor} className="ml-2 align-middle" /></>} description={headerDescription(sensor, rooms)} />
           <div role="tablist" className="flex gap-2">
             {TABS.map((t) => (
               <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} className={tabClass(t.id)}

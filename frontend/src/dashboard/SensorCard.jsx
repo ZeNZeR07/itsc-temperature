@@ -1,4 +1,5 @@
 import StatusBadge from '../components/StatusBadge.jsx';
+import SimBadge from '../components/SimBadge.jsx';
 import { formatAgo, formatPercent, formatTemp, formatTime } from '../lib/format.js';
 import { BatteryLabel } from '../components/SensorHealth.jsx';
 import { NEVER_REPORTED } from '../lib/sensorStatusText.js';
@@ -29,7 +30,7 @@ export default function SensorCard({ sensor: s }) {
   return (
     <div data-testid="sensor-card" className={`rounded-xl shadow p-4 border ${style}`}>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-medium">{s.name}</h3>
+        <h3 className="flex min-w-0 items-center gap-1.5 font-medium"><span className="min-w-0 break-words">{s.name}</span><SimBadge sensor={s} /></h3>
         <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
       </div>
       {status === 'never' ? (

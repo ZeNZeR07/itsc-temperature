@@ -1,5 +1,6 @@
 import { createMinConfidence } from '../analysis/min-confidence.js';
 import { tempDirection } from '../../../../shared/incidentText.js';
+import { isSimulatedMac } from '../../../../shared/simMac.js';
 
 const MIN = 60000;
 const ACTIVE = "('open','technician_requested')";
@@ -46,7 +47,7 @@ export function createIncidentsService({ db, bus, clock }) {
     openForReminder: db.prepare("SELECT * FROM incidents WHERE state = 'open'"),
     rule: db.prepare('SELECT repeat_max, repeat_interval_min FROM alert_rules WHERE rule_key = ?'),
     bump: db.prepare('UPDATE incidents SET notify_count = notify_count + 1, last_notified_at = ? WHERE id = ?'),
-    sensor: db.prepare('SELECT s.name, s.deleted_at, s.room_id, r.name AS room_name, r.archived_at FROM sensors s LEFT JOIN rooms r ON r.id = s.room_id WHERE s.id = ?'),
+    sensor: db.prepare('SELECT s.name, s.mac, s.deleted_at, s.room_id, r.name AS room_name, r.archived_at FROM sensors s LEFT JOIN rooms r ON r.id = s.room_id WHERE s.id = ?'),
     roomById: db.prepare('SELECT id, name, archived_at FROM rooms WHERE id = ?'),
     activeOfRoom: db.prepare(`SELECT i.id FROM incidents i WHERE i.state IN ${ACTIVE} AND ${ROOM_OF} = ? ORDER BY i.id`),
     gateway: db.prepare('SELECT name, topic FROM gateways WHERE id = ?'),
@@ -247,7 +248,7 @@ export function createIncidentsService({ db, bus, clock }) {
     let t = { name: null, roomId: null, roomName: null, roomArchived: false };
     if (inc.target_kind === 'sensor') {
       const s = q.sensor.get(inc.target_id);
-      if (s) t = { name: s.deleted_at != null ? `${s.name} (ลบแล้ว)` : s.name, roomId: s.room_id, roomName: s.room_name, roomArchived: s.archived_at != null };
+      if (s) t = { name: s.deleted_at != null ? `${s.name} (ลบแล้ว)` : s.name, roomId: s.room_id, roomName: s.room_name, roomArchived: s.archived_at != null, simulated: isSimulatedMac(s.mac) };
       // unassigned when its centre was archived: the centre it belonged to when the incident opened
       if (s && s.room_id == null && detail.roomId != null) {
         const r = q.roomById.get(detail.roomId);
