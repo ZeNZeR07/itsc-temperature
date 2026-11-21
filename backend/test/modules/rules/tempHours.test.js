@@ -109,3 +109,15 @@ test('a centre without opening hours keeps the 24 h behaviour: hot at 02:00 open
   expect(temps(w)).toHaveLength(1);
   w.stop();
 });
+
+test('a centre without opening hours keeps reminding at night (24 h behaviour for the reminder too)', async () => {
+  const w = world({ hours: [], at: bkk(21, 1, 50) });
+  w.db.prepare("UPDATE alert_rules SET repeat_max = 5, repeat_interval_min = 30 WHERE rule_key = 'temp_out_of_range'").run();
+  w.setTemp(30);
+  await w.clock.advance(5 * MIN); // 01:55: incident open at night
+  expect(temps(w)).toHaveLength(1);
+  const inc = temps(w)[0];
+  await w.clock.advance(60 * MIN); // 02:55: no closing time, so the reminders keep going
+  expect(w.db.prepare('SELECT notify_count FROM incidents WHERE id = ?').get(inc.id).notify_count).toBeGreaterThan(1);
+  w.stop();
+});
