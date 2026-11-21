@@ -563,7 +563,7 @@ test('g4 P17: with no new and no switched-off sensors the two empty boxes become
   overrides['GET /api/sensors?state=disabled'] = res(200, { sensors: [MINE[1]] }); // only this centre's own switched-off sensor
   renderAt('/admin/rooms/1');
   await section('เซนเซอร์ของศูนย์');
-  expect(await screen.findByText(/^ไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้ — เมื่อเปิดเซนเซอร์ตัวใหม่ใกล้ gateway/)).toBeInTheDocument();
+  expect(await screen.findByText(/^ยังไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้ — เมื่อเปิดเซนเซอร์ตัวใหม่ใกล้ gateway/)).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'พบเซนเซอร์ใหม่', level: 2 })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'เซนเซอร์ที่ปิดใช้', level: 2 })).not.toBeInTheDocument();
 });
@@ -573,7 +573,7 @@ test('g4 P17: only the non-empty one of the two sections stays', async () => {
   renderAt('/admin/rooms/1');
   expect(await section('พบเซนเซอร์ใหม่')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'เซนเซอร์ที่ปิดใช้', level: 2 })).not.toBeInTheDocument();
-  expect(screen.queryByText(/^ไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/^ยังไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้/)).not.toBeInTheDocument();
 });
 
 test('g4 P17: the "เข้าศูนย์แล้ว" next-step box survives the list becoming empty after the last new sensor was added', async () => {

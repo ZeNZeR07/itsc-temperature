@@ -1,4 +1,5 @@
 import { formatDurationTh } from '../../../shared/incidentText.js';
+import { THAI_MONTHS_SHORT } from './thaiDate.js';
 
 const TZ = 'Asia/Bangkok';
 export const NO_DATA = 'ไม่มีข้อมูล';
@@ -40,11 +41,14 @@ function bkkParts(ms, opts) {
   return get;
 }
 
-// '3/11/2569 14:05' — Buddhist year, Asia/Bangkok.
+// Thai short date used everywhere (tables, cards, pickers): '3 พ.ย. 2569' — Buddhist year, Asia/Bangkok.
+const thaiDay = (get, withYear) => `${Number(get('day'))} ${THAI_MONTHS_SHORT[Number(get('month')) - 1]}${withYear ? ` ${get('year')}` : ''}`;
+
+// '3 พ.ย. 2569 14:05'
 export function formatDateTime(ms) {
   if (missing(ms)) return NO_DATA;
   const get = bkkParts(ms, { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return `${Number(get('day'))}/${Number(get('month'))}/${get('year')} ${get('hour')}:${get('minute')}`;
+  return `${thaiDay(get, true)} ${get('hour')}:${get('minute')}`;
 }
 
 // '14:05' — chart ticks and "read at" labels.
@@ -54,20 +58,19 @@ export function formatTime(ms) {
   return `${get('hour')}:${get('minute')}`;
 }
 
-// '3/11 14:05' — chart ticks spanning several days.
+// '3 พ.ย. 14:05' — chart ticks and rows spanning several days (no year).
 export function formatDayTime(ms) {
   if (missing(ms)) return NO_DATA;
   const get = bkkParts(ms, { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return `${Number(get('day'))}/${Number(get('month'))} ${get('hour')}:${get('minute')}`;
+  return `${thaiDay(get, false)} ${get('hour')}:${get('minute')}`;
 }
 
-// '3/11/2569'. Accepts epoch ms or a 'YYYY-MM-DD' calendar date (as produced by <input type="date">).
+// '3 พ.ย. 2569'. Accepts epoch ms or a 'YYYY-MM-DD' calendar date (as produced by <input type="date">).
 export function formatDate(v) {
   if (missing(v) || v === '') return NO_DATA;
   const ms = typeof v === 'string' ? Date.parse(`${v}T12:00:00+07:00`) : v;
   if (Number.isNaN(ms)) return NO_DATA;
-  const get = bkkParts(ms, { day: 'numeric', month: 'numeric', year: 'numeric' });
-  return `${Number(get('day'))}/${Number(get('month'))}/${get('year')}`;
+  return thaiDay(bkkParts(ms, { day: 'numeric', month: 'numeric', year: 'numeric' }), true);
 }
 
 // '5 นาทีที่แล้ว'

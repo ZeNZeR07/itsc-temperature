@@ -2,6 +2,7 @@ import { test, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render as rtlRender, screen, act, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import DashboardPage from './DashboardPage.jsx';
+import { formatTime } from '../lib/format.js';
 
 // The page links to /incidents, so it needs a router.
 const render = (ui) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
@@ -154,7 +155,8 @@ test('every sensor fine but incidents still open: yellow "เหตุการ�
   summary = { ...summary, openIncidents: 3 };
   render(<DashboardPage />);
   const bar = await screen.findByTestId('status-bar');
-  expect(bar).toHaveTextContent('เหตุการณ์ยังไม่ปิด 3 รายการ');
+  expect(bar).toHaveTextContent('มีเหตุการณ์ยังไม่ปิด');
+  expect(bar.textContent).not.toMatch(/\d/); // the count is in the KPI card only
   expect(bar.textContent).not.toContain('ศูนย์ปกติ');
   expect(bar).toHaveAttribute('data-tone', 'warning');
   expect(within(bar).getByRole('link', { name: 'เหตุการณ์' })).toHaveAttribute('href', '/incidents?state=active');
@@ -210,7 +212,8 @@ test('week card: 7-day in-range %, incident counts linking to the incidents page
   expect(within(card).queryByRole('note')).not.toBeInTheDocument();
   const link = within(card).getByRole('link', { name: /5/ });
   expect(link.getAttribute('href')).toBe(`/incidents?roomId=1&from=${NOW - 7 * 86400000}&state=all`);
-  expect(card).toHaveTextContent('ยังไม่ปิด 2');
+  expect(card).toHaveTextContent('ยังไม่ปิดบางรายการ');
+  expect(card.textContent).not.toMatch(/ยังไม่ปิด 2/); // the open count is on the KPI card, once
   expect(card).toHaveTextContent('แอร์หน้าห้อง (AC-2)'); // the name first, the code in brackets
   expect(card).not.toHaveTextContent('null');
   expect(card).toHaveTextContent('3 ครั้ง');
@@ -340,4 +343,21 @@ test('g4 pie: a centre whose only "missing" sensors are brand new (never reporte
 test('g4 pie: a really offline sensor still shows the incomplete-data note', async () => {
   render(<DashboardPage />);
   expect(await screen.findByText(/มีเซนเซอร์ออฟไลน์/)).toBeInTheDocument();
+});
+
+test('g4 "อัปเดตล่าสุด" shows the time once: the time as the value, only the date as the hint', async () => {
+  render(<DashboardPage />);
+  const kpi = (await screen.findByText('อัปเดตล่าสุด')).closest('[data-testid="kpi"]');
+  const time = formatTime(NOW);
+  expect(kpi.textContent.split(time).length - 1).toBe(1);
+  expect(kpi.textContent).toMatch(/\d+ \S+ 25\d\d/); // Thai short date, no clock
+});
+
+test('g4 the open-incident count is written once on the overview (KPI card), not in the bar or the week card', async () => {
+  render(<DashboardPage />);
+  await screen.findByText('อัปเดตล่าสุด');
+  const bar = screen.getByTestId('status-bar');
+  expect(bar.textContent).not.toMatch(/\d+ รายการ/);
+  const kpi = screen.getByText('เหตุการณ์ที่ยังไม่ปิด').closest('[data-testid="kpi"]');
+  expect(kpi).toHaveTextContent('1');
 });

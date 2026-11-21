@@ -31,13 +31,13 @@ const PARAMS = {
   },
   reopen_within_min: {
     label: 'หลุดซ้ำภายใน (นาที)', kind: 'int0', max: 1440,
-    hint: () => 'เปิดเหตุการณ์เดิมซ้ำ · 0 = ไม่ใช้',
+    hint: () => 'นับเป็นเหตุการณ์เดิม · 0 = ไม่ใช้',
     help: 'ถ้าหลุดอีกภายในเวลานี้หลังกลับมา ระบบเปิดเหตุการณ์เดิมซ้ำพร้อมนับจำนวนครั้ง แทนการสร้างเหตุการณ์ใหม่',
   },
   notify_window_min: {
-    label: 'จำกัด Telegram ต่อเป้าหมาย (นาที)', kind: 'int0', max: 1440,
-    hint: () => 'ไม่เกิน 1 ข้อความต่อช่วงนี้ · 0 = ไม่จำกัด',
-    help: 'ข้อความอื่นของเป้าหมายเดียวกันในช่วงนี้จะรวมเป็นข้อความสรุปเมื่อครบเวลา (การแจ้งซ้ำด้านล่างไม่ถูกจำกัด)',
+    label: 'ส่ง Telegram ไม่ถี่กว่าทุก (นาที)', kind: 'int0', max: 1440,
+    hint: () => 'ต่อเซนเซอร์/แอร์/gateway ตัวเดียวกัน · 0 = ไม่จำกัด',
+    help: 'ข้อความอื่นของเซนเซอร์/แอร์/gateway ตัวเดียวกันในช่วงนี้จะรวมเป็นข้อความสรุปเมื่อครบเวลา (การแจ้งซ้ำด้านล่างไม่ถูกจำกัด)',
   },
   below_pct: { label: 'แบตเตอรี่ต่ำกว่า (%)', kind: 'pct', hint: () => '%', help: 'แจ้งเมื่อแบตต่ำกว่าค่านี้' },
   clear_pct: { label: 'กลับสู่ปกติเมื่อแบตตั้งแต่ (%)', kind: 'pct', hint: () => '%', help: 'ควรสูงกว่าค่าแจ้งเล็กน้อย กันการแจ้งสลับไปมา' },
@@ -52,7 +52,7 @@ const PARAMS = {
     hint: (v) => (num(v) && Number(v) >= 0 && Number(v) <= 1 ? `${v} = เซนเซอร์ห่างจากแอร์ไม่เกิน ${maxSensorDistance(v)} ม.` : ''),
     help: 'ใช้กฎนี้เฉพาะแอร์ที่อยู่ใกล้เซนเซอร์พอ (ค่ามาก = ต้องใกล้มาก, 0 = ไม่จำกัดระยะ) แอร์ที่ไกลเซนเซอร์เกินไปจะไม่ถูกตรวจ เพราะค่าประมาณไม่น่าเชื่อถือ',
   },
-  baseline_days: { label: 'จำนวนวันย้อนหลังของ baseline', kind: 'int', hint: () => 'วัน', help: 'ใช้ค่าเฉลี่ยของวันก่อนหน้าเป็น “ค่าปกติ”' },
+  baseline_days: { label: 'จำนวนวันย้อนหลังที่ใช้หาค่าปกติ', kind: 'int', hint: () => 'วัน', help: 'ใช้ค่าเฉลี่ยของวันก่อนหน้าเป็น “ค่าปกติ”' },
   window_min: { label: 'ช่วงเวลารอบจุดเทียบ ± (นาที)', kind: 'int', hint: () => 'นาที', help: 'เทียบกับเวลาเดียวกันของวันก่อน ๆ ± ค่านี้' },
   min_days: { label: 'จำนวนวันขั้นต่ำที่ต้องมีข้อมูล', kind: 'int', hint: () => 'วัน', help: 'ถ้ามีข้อมูลน้อยกว่านี้จะยังไม่ตรวจ' },
   after_open_min: { label: 'ตรวจหลังเปิดศูนย์ (นาที)', kind: 'int', hint: () => 'นาที', help: 'ตรวจวันละครั้งหลังเวลาเปิดศูนย์' },
@@ -65,6 +65,7 @@ const ADVANCED = new Set([
 ]);
 
 const REPEAT_HELP = '0 = แจ้งครั้งเดียว (สูงสุด 10 ครั้ง)';
+const NO_REPEAT = 'ไม่ส่งซ้ำ';
 const INTERVAL_HELP = 'ระยะห่าง 5–1440 นาที';
 
 // Same scale as the backend estimator (analysis/idw.js confidence(): 1 − d / 6 m).
@@ -104,7 +105,8 @@ function validate(params, repeatMax, repeatInterval) {
   const rm = Number(repeatMax);
   if (!num(repeatMax) || !Number.isInteger(rm) || rm < 0 || rm > 10) e.repeat_max = 'ใส่จำนวนเต็ม 0–10';
   const ri = Number(repeatInterval);
-  if (!num(repeatInterval) || !Number.isInteger(ri) || ri < 5 || ri > 1440) e.repeat_interval_min = 'ใส่จำนวนเต็ม 5–1440 นาที';
+  // with "no repeat" the interval is not shown, so it is not checked either (the stored value is sent unchanged)
+  if (rm !== 0 && (!num(repeatInterval) || !Number.isInteger(ri) || ri < 5 || ri > 1440)) e.repeat_interval_min = 'ใส่จำนวนเต็ม 5–1440 นาที';
   return e;
 }
 
@@ -148,7 +150,7 @@ function totalSentence(p) {
 function flapSentence(p) {
   const parts = [];
   if (num(p.reopen_within_min) && Number(p.reopen_within_min) > 0) parts.push(`หลุดซ้ำใน ${p.reopen_within_min} นาที = เหตุการณ์เดิม`);
-  if (num(p.notify_window_min) && Number(p.notify_window_min) > 0) parts.push(`Telegram ≤1/${p.notify_window_min} นาที`);
+  if (num(p.notify_window_min) && Number(p.notify_window_min) > 0) parts.push(`ส่ง Telegram ไม่เกิน 1 ครั้งต่อ ${p.notify_window_min} นาที`);
   return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 
@@ -181,6 +183,8 @@ function RuleCard({ rule, settings }) {
   const shownRepeat = validate({}, repeatMax, repeatInterval);
   const shownMax = shownRepeat.repeat_max ? saved0.repeatMax : repeatMax;
   const shownInterval = shownRepeat.repeat_interval_min ? saved0.repeatInterval : repeatInterval;
+
+  const noRepeat = num(repeatMax) && Number(repeatMax) === 0;
 
   const dirty =
     repeatMax !== saved0.repeatMax ||
@@ -265,12 +269,14 @@ function RuleCard({ rule, settings }) {
       </div>
       <div className="flex flex-wrap gap-4">
         {basicKeys.map(paramField)}
-        <Field label="จำนวนครั้งที่แจ้งซ้ำ" srHint={REPEAT_HELP} error={errors.repeat_max} className="max-w-[14rem]">
+        <Field label="จำนวนครั้งที่แจ้งซ้ำ" hint={noRepeat ? NO_REPEAT : 'ครั้ง'} srHint={REPEAT_HELP} error={errors.repeat_max} className="max-w-[14rem]">
           <input type="number" min="0" max="10" disabled={!canEdit} value={repeatMax} onChange={(e) => setRepeatMax(e.target.value)} className={field} />
         </Field>
-        <Field label="ระยะห่างการแจ้งซ้ำ (นาที)" hint="นาที" srHint={INTERVAL_HELP} error={errors.repeat_interval_min} className="max-w-[14rem]">
-          <input type="number" min="5" max="1440" disabled={!canEdit} value={repeatInterval} onChange={(e) => setRepeatInterval(e.target.value)} className={field} />
-        </Field>
+        {!noRepeat && (
+          <Field label="ระยะห่างการแจ้งซ้ำ (นาที)" hint="นาที" srHint={INTERVAL_HELP} error={errors.repeat_interval_min} className="max-w-[14rem]">
+            <input type="number" min="5" max="1440" disabled={!canEdit} value={repeatInterval} onChange={(e) => setRepeatInterval(e.target.value)} className={field} />
+          </Field>
+        )}
       </div>
       {advancedKeys.length > 0 && (
         <details open={advOpen} onToggle={(e) => setAdvOpen(e.currentTarget.open)} data-testid="rule-advanced" className="border-t border-slate-100 pt-2">
@@ -406,7 +412,7 @@ export default function RulesPage() {
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li><strong>จำนวนครั้งที่แจ้งซ้ำ</strong> — {REPEAT_HELP}; <strong>ระยะห่างการแจ้งซ้ำ</strong> — {INTERVAL_HELP} (แจ้งซ้ำจนกว่าจะกดแจ้งช่างหรือปิดเหตุการณ์)</li>
           <li><strong>กลับสู่ปกติเมื่อ… / ต้องปกตินาน</strong> — เงื่อนไขที่ระบบใช้ปิดเหตุการณ์เอง เมื่อค่ากลับมาปกติต่อเนื่อง</li>
-          <li><strong>ออฟไลน์ต่อเนื่องก่อนแจ้ง / หลุดซ้ำภายใน / จำกัด Telegram ต่อเป้าหมาย</strong> — กันการแจ้งเตือนท่วมเมื่ออุปกรณ์หลุดสลับไปมา: {PARAMS.grace_s.help}; {PARAMS.reopen_within_min.help}; {PARAMS.notify_window_min.help}</li>
+          <li><strong>ออฟไลน์ต่อเนื่องก่อนแจ้ง / หลุดซ้ำภายใน / ส่ง Telegram ไม่ถี่กว่าทุก</strong> — กันการแจ้งเตือนท่วมเมื่ออุปกรณ์หลุดสลับไปมา: {PARAMS.grace_s.help}; {PARAMS.reopen_within_min.help}; {PARAMS.notify_window_min.help}</li>
           <li><strong>ความใกล้เซนเซอร์ขั้นต่ำ</strong> — {PARAMS.min_confidence.help}</li>
         </ul>
       </details>

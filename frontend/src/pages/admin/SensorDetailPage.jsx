@@ -275,7 +275,7 @@ function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
       )}
       <section className="bg-white rounded-xl shadow p-4">
         <h2 className="font-medium mb-2">ประวัติการสอบเทียบ</h2>
-        {sessions === null ? <LoadingState /> : visible.length === 0 ? <p className="text-sm text-slate-500">{sessions.length === 0 ? 'ยังไม่เคยสอบเทียบ' : 'ไม่มีรอบที่นำไปใช้ (มีเฉพาะรอบที่ยกเลิก)'}</p> : (
+        {sessions === null ? <LoadingState /> : visible.length === 0 ? <p className="text-sm text-slate-500">{sessions.length === 0 ? 'ยังไม่เคยสอบเทียบ' : 'ยังไม่มีรอบที่นำไปใช้ (มีเฉพาะรอบที่ยกเลิก)'}</p> : (
           <table className="w-full text-xs sm:text-sm whitespace-nowrap [&_td]:pr-2 [&_th]:pr-2 [&_td:last-child]:pr-0 [&_th:last-child]:pr-0">
             <thead><tr className="text-left text-slate-500"><th>เริ่มเมื่อ</th><th>ผล</th><th>offset</th><th>คลาดเคลื่อน</th></tr></thead>
             <tbody>

@@ -44,7 +44,7 @@ test('the rules page lets an admin edit the flap-protection values of the gatewa
   await card.getByText('ขั้นสูง').click(); // g5: the timing extras are folded under "ขั้นสูง ▸"
   await expect(grace).toHaveValue('120');
   await expect(card.getByLabel('หลุดซ้ำภายใน (นาที)')).toHaveValue('10');
-  await expect(card.getByLabel('จำกัด Telegram ต่อเป้าหมาย (นาที)')).toHaveValue('10');
+  await expect(card.getByLabel('ส่ง Telegram ไม่ถี่กว่าทุก (นาที)')).toHaveValue('10');
   await grace.fill('150');
   await card.getByRole('button', { name: 'บันทึก' }).click();
   await expect(page.getByText('บันทึกกฎ “Gateway ออฟไลน์” แล้ว')).toBeVisible();

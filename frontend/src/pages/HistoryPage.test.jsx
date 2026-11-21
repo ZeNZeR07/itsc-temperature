@@ -285,8 +285,8 @@ test('an empty range shows the "no data" message once, without an empty table he
     return res({ bucket: '1m', series: [] });
   });
   render(<HistoryPage />);
-  await screen.findAllByText('ไม่มีข้อมูลในช่วงที่เลือก');
-  expect(screen.getAllByText('ไม่มีข้อมูลในช่วงที่เลือก')).toHaveLength(1);
+  await screen.findAllByText('ยังไม่มีข้อมูลในช่วงที่เลือก');
+  expect(screen.getAllByText('ยังไม่มีข้อมูลในช่วงที่เลือก')).toHaveLength(1);
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });
 
@@ -370,7 +370,7 @@ test('g3 raw mode with nothing to show explains that no raw values are kept for 
     return res({ temp_min: 18, temp_max: 26 });
   });
   await user.selectOptions(screen.getByLabelText('ค่าที่แสดง'), 'raw');
-  expect(await screen.findByText('ไม่มีข้อมูลในช่วงที่เลือก')).toBeInTheDocument();
+  expect(await screen.findByText('ยังไม่มีข้อมูลในช่วงที่เลือก')).toBeInTheDocument();
   expect(screen.getByText(/ช่วงนี้ไม่มีค่าดิบเก็บไว้/)).toBeInTheDocument();
 });
 

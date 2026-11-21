@@ -15,7 +15,7 @@ function staleText(ageMs) {
 // "ศูนย์ปกติ" (yellow, counted); null = not loaded yet (no premature all-clear); undefined = ignore incidents.
 export function centreStatus(sensors, now = Date.now(), openIncidents = undefined) {
   const list = sensors ?? [];
-  const incidentsBar = { tone: 'warning', text: `เหตุการณ์ยังไม่ปิด ${openIncidents} รายการ`, problems: true };
+  const incidentsBar = { tone: 'warning', text: 'มีเหตุการณ์ยังไม่ปิด', problems: true };
   if (list.length === 0) return openIncidents > 0 ? incidentsBar : null;
   const out = list.filter((s) => sensorStatus(s) === 'out').length;
   const offline = list.filter((s) => sensorStatus(s) === 'offline');

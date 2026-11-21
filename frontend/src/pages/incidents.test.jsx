@@ -184,7 +184,7 @@ test('list: the state filter can come from the URL (dashboard link)', async () =
 test('g2 fix: the dashboard link ?state=active is the default view - an empty list says "ทุกเรื่องปิดแล้ว", not "เปลี่ยนตัวกรอง"', async () => {
   listBody = { incidents: listBody.incidents.filter((i) => i.state === 'resolved') };
   render(<MemoryRouter initialEntries={['/incidents?state=active']}><IncidentsPage /></MemoryRouter>);
-  expect(await screen.findByText('ไม่มีเหตุการณ์ที่ยังไม่ปิด')).toBeInTheDocument();
+  expect(await screen.findByText('ยังไม่มีเหตุการณ์ค้าง')).toBeInTheDocument();
   expect(screen.getByText(/ทุกเรื่องปิดแล้ว ดูย้อนหลังได้ที่/)).toBeInTheDocument();
   expect(screen.queryByText(/ลองเปลี่ยนตัวกรอง/)).not.toBeInTheDocument();
 });
@@ -195,10 +195,12 @@ test('list: the from filter comes from the URL (dashboard 7-day link) and is sen
   expect(await screen.findByText(/แสดงเฉพาะเหตุการณ์ตั้งแต่/)).toBeInTheDocument();
 });
 
-test('review fix: a from= that is not a day start shows only the "ตั้งแต่ … เวลา" line; the picker stays empty (one filter, one reading)', async () => {
+test('g4 a from= that is not a day start (dashboard link) fills the picker with its Bangkok day and keeps the exact start time in a note', async () => {
+  // 1800000000000 = 2027-01-15 08:00 UTC = 15:00 Asia/Bangkok
   render(<MemoryRouter initialEntries={['/incidents?from=1800000000000']}><IncidentsPage /></MemoryRouter>);
-  await screen.findByText(/แสดงเฉพาะเหตุการณ์ตั้งแต่/);
-  expect(screen.getByLabelText('ตั้งแต่วันที่')).toHaveTextContent('เลือกวันที่');
+  await screen.findByText(/แสดงเฉพาะเหตุการณ์ตั้งแต่ 15 ม\.ค\. 2570 15:00/);
+  expect(screen.getByLabelText('ตั้งแต่วันที่')).toHaveTextContent('15 ม.ค. 2570');
+  expect(screen.getByLabelText('ตั้งแต่วันที่')).not.toHaveTextContent('เลือกวันที่');
 });
 
 test('review fix: a from= that IS a Bangkok day start fills the picker and shows no extra line', async () => {
@@ -262,7 +264,7 @@ test('list: loading state before the first response', () => {
 test('list: empty result explains itself', async () => {
   listBody = { incidents: [] };
   render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
-  expect(await screen.findByText('ไม่มีเหตุการณ์ที่ยังไม่ปิด')).toBeInTheDocument();
+  expect(await screen.findByText('ยังไม่มีเหตุการณ์ค้าง')).toBeInTheDocument();
   expect(screen.getByText('เมื่อระบบตรวจพบความผิดปกติ เหตุการณ์จะแสดงที่นี่')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /ปิดแล้ว/ })).not.toBeInTheDocument(); // nothing closed either
 });
@@ -430,7 +432,7 @@ test('detail: an AC incident with no estimates in the window says so', async () 
   incident = { ...acIncident, id: 5 };
   stubAcGraph({ ...acGraphBody, acs: [{ acId: 2, code: 'AC-2', name: null, points: [] }], sensors: [] });
   renderDetail();
-  expect(await screen.findByText('ไม่มีข้อมูลค่าประมาณของแอร์ในช่วงนี้')).toBeInTheDocument();
+  expect(await screen.findByText('ยังไม่มีข้อมูลค่าประมาณของแอร์ในช่วงนี้')).toBeInTheDocument();
 });
 
 test('detail: a sensor incident does not call the ac-graph endpoint', async () => {
@@ -445,7 +447,7 @@ test('detail: an AC graph whose estimates are all withheld says "~ ข้อม�
   renderDetail();
   expect(await screen.findByTestId('ac-graph-not-enough')).toHaveTextContent('~ ข้อมูลไม่พอ');
   expect(screen.queryByTestId('ac-graph')).not.toBeInTheDocument();
-  expect(screen.queryByText('ไม่มีข้อมูลค่าประมาณของแอร์ในช่วงนี้')).not.toBeInTheDocument();
+  expect(screen.queryByText('ยังไม่มีข้อมูลค่าประมาณของแอร์ในช่วงนี้')).not.toBeInTheDocument();
 });
 
 test('detail: withheld points leave a gap with a "~ ข้อมูลไม่พอ" note while enough points still draw', async () => {
@@ -489,8 +491,8 @@ test('detail: marker times include the day when the graph spans more than a day'
   stubAcGraph({ ...acGraphBody, to: T0 + 30 * 3600000 });
   renderDetail();
   const markers = await screen.findByTestId('ac-graph-markers');
-  expect(markers).toHaveTextContent(/เปิดเหตุการณ์ \d+\/\d+ \d\d:\d\d/);
-  expect(markers).toHaveTextContent(/ซ่อมแล้ว \d+\/\d+ \d\d:\d\d/);
+  expect(markers).toHaveTextContent(/เปิดเหตุการณ์ \d+ \S+ \d\d:\d\d/);
+  expect(markers).toHaveTextContent(/ซ่อมแล้ว \d+ \S+ \d\d:\d\d/);
 });
 
 test('detail: an active AC incident refreshes its graph every minute; a closed one does not', async () => {
@@ -657,7 +659,7 @@ test('P10 list: "ปิดแล้ว (N) ▸" opens the closed incidents (ก�
 test('P10 list: nothing left open says so, and the closed ones are still one click away', async () => {
   listBody = { incidents: listBody.incidents.filter((i) => i.state === 'resolved') };
   render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
-  expect(await screen.findByText('ไม่มีเหตุการณ์ที่ยังไม่ปิด')).toBeInTheDocument();
+  expect(await screen.findByText('ยังไม่มีเหตุการณ์ค้าง')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /ปิดแล้ว \(1\)/ })).toBeInTheDocument();
 });
 
@@ -866,7 +868,7 @@ test('g4b detail: a never-reported sensor incident is titled "เซนเซอ
   // the chart card shows "loading" until the history answer arrives: wait for it, then the card must be gone
   await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/readings/history'))).toBe(true));
   await waitFor(() => expect(screen.queryByText('กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์')).not.toBeInTheDocument());
-  expect(screen.queryByText('ไม่มีข้อมูลอุณหภูมิในช่วงนี้')).not.toBeInTheDocument();
+  expect(screen.queryByText('ยังไม่มีข้อมูลอุณหภูมิในช่วงนี้')).not.toBeInTheDocument();
 });
 
 test('g4b-fix detail: a closed never-reported incident whose window has readings (it started reporting) keeps its chart', async () => {

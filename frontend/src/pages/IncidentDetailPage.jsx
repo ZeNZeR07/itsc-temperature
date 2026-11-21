@@ -67,7 +67,7 @@ function AcIncidentChart({ incident }) {
   const markers = incidentMarkers(incident);
   if (graph === null) return <LoadingState />;
   const acs = graph.acs.filter((a) => a.points.length);
-  if (acs.length === 0) return <p className="text-slate-500">ไม่มีข้อมูลค่าประมาณของแอร์ในช่วงนี้</p>;
+  if (acs.length === 0) return <p className="text-slate-500">ยังไม่มีข้อมูลค่าประมาณของแอร์ในช่วงนี้</p>;
   // Points the server marked `enough: false` have no value: the line breaks there and the UI says "~ ข้อมูลไม่พอ".
   const estOf = (p) => (p.enough === false || p.est === null || p.est === undefined ? null : p.est);
   const anyEnough = acs.some((a) => a.points.some((p) => estOf(p) !== null));
@@ -153,7 +153,7 @@ function AroundChart({ incident }) {
   if (points === null) return card(<LoadingState />);
   // a never-reported sensor with nothing in the window: no empty chart card (once it has reported, the window may hold data and the chart shows)
   if (points.length === 0 && incident.detail?.neverReported === true) return null;
-  if (points.length === 0) return card(<p className="text-slate-500">ไม่มีข้อมูลอุณหภูมิในช่วงนี้</p>);
+  if (points.length === 0) return card(<p className="text-slate-500">ยังไม่มีข้อมูลอุณหภูมิในช่วงนี้</p>);
   return card(
     <div style={{ width: '100%', height: 240 }}>
       <ResponsiveContainer>

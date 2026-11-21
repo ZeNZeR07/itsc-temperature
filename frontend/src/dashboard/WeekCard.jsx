@@ -51,7 +51,7 @@ export default function WeekCard({ week, roomId, error = false }) {
             </p>
             {opened > 0 && (
               <p className="text-xs text-slate-500 mt-0.5">
-                {week.incidentsStillOpen > 0 ? `ยังไม่ปิด ${week.incidentsStillOpen}` : 'ปิดครบแล้ว'}
+                {week.incidentsStillOpen > 0 ? 'ยังไม่ปิดบางรายการ' : 'ปิดครบแล้ว'}
               </p>
             )}
           </div>

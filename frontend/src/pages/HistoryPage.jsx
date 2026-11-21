@@ -318,7 +318,7 @@ export default function HistoryPage() {
 
       <section className="bg-white rounded-xl shadow p-4">
         {!loading && rows.length === 0 ? (
-          <EmptyState title="ไม่มีข้อมูลในช่วงที่เลือก">
+          <EmptyState title="ยังไม่มีข้อมูลในช่วงที่เลือก">
             {values === 'raw' ? 'ช่วงนี้ไม่มีค่าดิบเก็บไว้ ลองเลือกช่วงที่ใหม่กว่า หรือเปลี่ยนเป็นค่าหลังสอบเทียบ' : 'ลองเปลี่ยนช่วงวันที่ เซนเซอร์ หรือสถานะ'}
           </EmptyState>
         ) : (<>

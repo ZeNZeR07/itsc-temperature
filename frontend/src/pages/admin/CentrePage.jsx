@@ -122,7 +122,7 @@ export default function CentrePage() {
 
       {/* nothing new and nothing switched off: one line instead of two empty boxes */}
       {noNew && noIgnored && (
-        <p id="new-sensors" className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-500">{canEdit ? 'ไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้ — เมื่อเปิดเซนเซอร์ตัวใหม่ใกล้ gateway ระบบจะแสดง MAC ที่นี่ภายในไม่กี่นาที' : 'ไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้'}</p>
+        <p id="new-sensors" className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-500">{canEdit ? 'ยังไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้ — เมื่อเปิดเซนเซอร์ตัวใหม่ใกล้ gateway ระบบจะแสดง MAC ที่นี่ภายในไม่กี่นาที' : 'ยังไม่มีเซนเซอร์ใหม่หรือที่ปิดใช้'}</p>
       )}
 
       {!noNew && (

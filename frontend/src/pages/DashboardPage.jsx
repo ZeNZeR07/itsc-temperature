@@ -6,7 +6,7 @@ import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { centreStatus } from '../lib/centreStatus.js';
-import { formatDateTime, formatPercent, formatRange, formatTemp, formatTime, NO_DATA } from '../lib/format.js';
+import { formatDate, formatDateTime, formatPercent, formatRange, formatTemp, formatTime, NO_DATA } from '../lib/format.js';
 import { pickRoomId } from '../lib/rooms.js';
 import KpiCard from '../dashboard/KpiCard.jsx';
 import SensorCard, { STATUS_BADGE, sensorStatus } from '../dashboard/SensorCard.jsx';
@@ -262,7 +262,7 @@ export default function DashboardPage() {
         <KpiCard
           label="อัปเดตล่าสุด"
           value={summary?.lastUpdate ? formatTime(summary.lastUpdate) : NO_DATA}
-          hint={summary?.lastUpdate ? formatDateTime(summary.lastUpdate) : undefined}
+          hint={summary?.lastUpdate ? formatDate(summary.lastUpdate) : undefined}
         />
       </div>
 

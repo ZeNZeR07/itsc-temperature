@@ -89,10 +89,10 @@ export default function IncidentsPage() {
   // only opened-from filter: the dashboard's 7-day card links with from=<ms>
   const from = /^\d{1,15}$/.test(params.get('from') ?? '') ? params.get('from') : '';
   const to = /^\d{1,15}$/.test(params.get('to') ?? '') ? params.get('to') : '';
-  // the pickers show Asia/Bangkok calendar days. A from= that is not a day start (dashboard link) is shown ONLY as its own
-  // "ตั้งแต่ <วันที่ เวลา>" line and the picker stays empty, so one filter never reads two ways
+  // the pickers show Asia/Bangkok calendar days. A from= that is not a day start (dashboard link: "7 days ago, now") still fills
+  // the picker with its day; the exact time is kept (the count on the dashboard card matches it) and shown in a note line.
   const fromIsDayStart = from !== '' && dayStartMs(bkkYmd(Number(from))) === Number(from);
-  const fromDay = fromIsDayStart ? bkkYmd(Number(from)) : '';
+  const fromDay = from ? bkkYmd(Number(from)) : '';
   const toDay = to ? bkkYmd(Number(to)) : '';
   const dateError = from && to && Number(to) < Number(from) ? 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น' : null;
   const [incidents, setIncidents] = useState(null);
@@ -220,7 +220,7 @@ export default function IncidentsPage() {
       {incidents !== null && (
         <section className="bg-white rounded-xl shadow p-4">
           {incidents.length === 0 ? (
-            <EmptyState title={grouped ? 'ไม่มีเหตุการณ์ที่ยังไม่ปิด' : 'ไม่มีเหตุการณ์ตามตัวกรองนี้'}>
+            <EmptyState title={grouped ? 'ยังไม่มีเหตุการณ์ค้าง' : 'ไม่พบเหตุการณ์ตามตัวกรองนี้'}>
               {emptyHint}
             </EmptyState>
           ) : (

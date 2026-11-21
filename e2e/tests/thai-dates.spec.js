@@ -24,7 +24,7 @@ test('incidents: Thai date filters narrow the list and can be cleared', async ({
   await page.goto('/incidents?state=all');
   await expect(page.locator('input[type="date"]')).toHaveCount(0);
   await pickThaiDate(page, 'ตั้งแต่วันที่', '2027-12-31'); // far future: nothing opened that late
-  await expect(page.getByText('ไม่มีเหตุการณ์ตามตัวกรองนี้')).toBeVisible();
+  await expect(page.getByText('ไม่พบเหตุการณ์ตามตัวกรองนี้')).toBeVisible();
   await page.getByLabel('ตั้งแต่วันที่', { exact: true }).click();
   await page.getByRole('button', { name: 'ล้าง' }).click();
   await expect(page.getByLabel('ตั้งแต่วันที่', { exact: true })).toHaveText('เลือกวันที่');

@@ -220,7 +220,7 @@ test('banner names the problem cards as links that scroll to and highlight the c
 test('MQTT card labels the counters "ตั้งแต่เปิดระบบ (time)"', async () => {
   renderPage();
   await screen.findByText('MQTT', { selector: 'h2' });
-  expect(within(cardOf('MQTT')).getByText(/ตั้งแต่เปิดระบบ \(3\/11\/2569 10:00\)/)).toBeInTheDocument();
+  expect(within(cardOf('MQTT')).getByText(/ตั้งแต่เปิดระบบ \(3 พ\.ย\. 2569 10:00\)/)).toBeInTheDocument();
 });
 
 test('Telegram card: last successful send, last error with a short reason, warning level when the last attempt failed', async () => {

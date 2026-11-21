@@ -71,7 +71,7 @@ export default function AcDetailPanel({ ac, refreshKey = null, onClose }) {
           <div className="text-sm">
             <h3 className="font-medium">เซนเซอร์ใกล้เคียง</h3>
             {data.nearestSensors.length === 0 ? (
-              <p className="text-slate-500">ไม่มีเซนเซอร์ที่วางบนผัง</p>
+              <p className="text-slate-500">ยังไม่มีเซนเซอร์ที่วางบนผัง</p>
             ) : (
               <ul className="space-y-0.5">
                 {data.nearestSensors.map((s) => (

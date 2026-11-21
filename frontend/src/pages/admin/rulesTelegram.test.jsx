@@ -213,7 +213,35 @@ test('RulesPage explains the shared values once (details block) and keeps only s
   // the long explanation is for screen readers (sr-only) in the card, not a visible paragraph per field
   const repeatHelp = within(card).getByText('0 = แจ้งครั้งเดียว (สูงสุด 10 ครั้ง)');
   expect(repeatHelp).toHaveClass('sr-only');
-  expect(within(card).getByLabelText('ระยะห่างการแจ้งซ้ำ (นาที)')).toHaveAccessibleDescription(/ระยะห่าง 5–1440 นาที/);
+  const lowBattery = await cardOf('แบตเตอรี่เซนเซอร์ต่ำ'); // repeats 2 times → the interval field is there
+  expect(within(lowBattery).getByLabelText('ระยะห่างการแจ้งซ้ำ (นาที)')).toHaveAccessibleDescription(/ระยะห่าง 5–1440 นาที/);
+});
+
+// ---- g4 part 2.1: repeat count 0 = no interval field ----
+test('g4 repeat count 0 hides the interval field and says "ไม่ส่งซ้ำ"; raising it brings the field back; saving keeps the stored interval', async () => {
+  const user = userEvent.setup();
+  render(<RulesPage />);
+  const card = await cardOf('อุณหภูมินอกเกณฑ์'); // repeat_max 0, interval 30
+  expect(within(card).queryByLabelText('ระยะห่างการแจ้งซ้ำ (นาที)')).not.toBeInTheDocument();
+  expect(within(card).getByText('ไม่ส่งซ้ำ')).toBeInTheDocument();
+  await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeTruthy());
+  expect(calls.find((c) => c.method === 'PATCH').body).toMatchObject({ repeat_max: 0, repeat_interval_min: 30 });
+  const count = within(card).getByLabelText('จำนวนครั้งที่แจ้งซ้ำ');
+  await user.clear(count);
+  await user.type(count, '2');
+  expect(within(card).getByLabelText('ระยะห่างการแจ้งซ้ำ (นาที)')).toHaveValue(30);
+  expect(within(card).queryByText('ไม่ส่งซ้ำ')).not.toBeInTheDocument();
+});
+
+test('g4 rule fields use plain Thai (no baseline / flap wording)', async () => {
+  overrides['GET /api/rules'] = res(200, { rules: [
+    { rule_key: 'ac_baseline_dev', enabled: 1, params: { delta_c: 2, duration_min: 30, baseline_days: 7, window_min: 15, min_days: 3 }, repeat_max: 0, repeat_interval_min: 30 },
+    GATEWAY_RULE,
+  ] });
+  render(<RulesPage />);
+  await screen.findByText('Gateway ออฟไลน์');
+  expect(document.body.textContent).not.toMatch(/baseline|flap|grace|after_s/i);
 });
 
 // ---- t21-flap-protection ----
@@ -224,7 +252,7 @@ test('t21 the gateway rule has grace / re-open / Telegram-window fields, validat
   overrides['GET /api/rules'] = res(200, { rules: [GATEWAY_RULE] });
   render(<RulesPage />);
   const card = await cardOf('Gateway ออฟไลน์');
-  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่องอีก 2 นาที (กลับมาก่อนก็ไม่แจ้ง) — รวมประมาณ 5 นาที ก่อนแจ้ง · หลุดซ้ำใน 10 นาที = เหตุการณ์เดิม · Telegram ≤1/10 นาที');
+  expect(within(card).getByTestId('rule-summary')).toHaveTextContent('ออฟไลน์ต่อเนื่องอีก 2 นาที (กลับมาก่อนก็ไม่แจ้ง) — รวมประมาณ 5 นาที ก่อนแจ้ง · หลุดซ้ำใน 10 นาที = เหตุการณ์เดิม · ส่ง Telegram ไม่เกิน 1 ครั้งต่อ 10 นาที');
   const grace = within(card).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)');
   expect(grace).toHaveValue(120);
   await user.clear(grace);
@@ -234,7 +262,7 @@ test('t21 the gateway rule has grace / re-open / Telegram-window fields, validat
   expect(calls.find((c) => c.method === 'PATCH')).toBeUndefined();
   await user.clear(grace);
   await user.type(grace, '0');
-  const win = within(card).getByLabelText('จำกัด Telegram ต่อเป้าหมาย (นาที)');
+  const win = within(card).getByLabelText('ส่ง Telegram ไม่ถี่กว่าทุก (นาที)');
   await user.clear(win);
   await user.type(win, '15');
   await user.click(within(card).getByRole('button', { name: 'บันทึก' }));
@@ -341,7 +369,7 @@ test('g5 P21: the gateway rule keeps after_s in front and folds the timing extra
   expect(adv).not.toHaveAttribute('open');
   expect(within(adv).getByLabelText('ออฟไลน์ต่อเนื่องก่อนแจ้ง (วินาที)')).toBeInTheDocument();
   expect(within(adv).getByLabelText('หลุดซ้ำภายใน (นาที)')).toBeInTheDocument();
-  expect(within(adv).getByLabelText('จำกัด Telegram ต่อเป้าหมาย (นาที)')).toBeInTheDocument();
+  expect(within(adv).getByLabelText('ส่ง Telegram ไม่ถี่กว่าทุก (นาที)')).toBeInTheDocument();
   // the main threshold and the repeat settings stay outside
   expect(adv.contains(within(card).getByLabelText('ไม่มีข้อมูลเกิน (วินาที)'))).toBe(false);
   expect(adv.contains(within(card).getByLabelText('จำนวนครั้งที่แจ้งซ้ำ'))).toBe(false);

@@ -144,9 +144,9 @@ test('"เพิ่มเข้าระบบ" on a discovered sensor pre-fills
 
 test('wipe note: the same day is written once and the minute count is always shown', () => {
   const same = historySummary({ from: Date.UTC(2026, 10, 9, 7, 32), to: Date.UTC(2026, 10, 9, 7, 32), rawRows: 3, minuteRows: 0, calibrations: 0 });
-  expect(same).toBe('9/11/2569 14:32 → 14:32 · ค่าดิบ 3 แถว · รายนาที 0 นาที');
+  expect(same).toBe('9 พ.ย. 2569 14:32 → 14:32 · ค่าดิบ 3 แถว · รายนาที 0 นาที');
   const days = historySummary({ from: Date.UTC(2026, 10, 3, 3, 0), to: Date.UTC(2026, 10, 9, 6, 18), rawRows: 1200, minuteRows: 340, calibrations: 1 });
-  expect(days).toBe('3/11/2569 10:00 → 9/11/2569 13:18 · ค่าดิบ 1,200 แถว · รายนาที 340 นาที · สอบเทียบ 1 รอบ');
+  expect(days).toBe('3 พ.ย. 2569 10:00 → 9 พ.ย. 2569 13:18 · ค่าดิบ 1,200 แถว · รายนาที 340 นาที · สอบเทียบ 1 รอบ');
 });
 
 test('the pre-filled label does not warn "ชื่อซ้ำ" about the sensor itself (or other not-yet-added ones); a real duplicate still warns', async () => {

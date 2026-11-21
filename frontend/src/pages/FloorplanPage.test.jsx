@@ -209,7 +209,7 @@ test('a room without sensors: the plan label is the short ~ ข้อมูล�
   const pin = await screen.findByTestId('ac-pin');
   await waitFor(() => expect(within(pin).getByTestId('pin-label')).toHaveTextContent(/^~ ข้อมูลไม่พอ$/));
   expect(screen.getByText('ห้องนี้ยังไม่มีเซนเซอร์')).toBeInTheDocument(); // once: the heatmap note
-  expect(screen.queryByText('ไม่มีข้อมูล heatmap')).not.toBeInTheDocument();
+  expect(screen.queryByText('ยังไม่มีข้อมูล heatmap')).not.toBeInTheDocument();
 });
 
 

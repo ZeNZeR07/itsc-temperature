@@ -12,10 +12,10 @@ test('formatTime is HH:mm in Asia/Bangkok', () => {
   expect(formatTime(null)).toBe('ไม่มีข้อมูล');
 });
 
-test('formatDayTime is d/m HH:mm and formatDate is d/m/พ.ศ.', () => {
-  expect(formatDayTime(T)).toBe('3/11 14:05');
-  expect(formatDate(T)).toBe('3/11/2569');
-  expect(formatDate('2026-11-02')).toBe('2/11/2569');
+test('formatDayTime is "d เดือนย่อ HH:mm" and formatDate is "d เดือนย่อ พ.ศ." (same style as the date picker)', () => {
+  expect(formatDayTime(T)).toBe('3 พ.ย. 14:05');
+  expect(formatDate(T)).toBe('3 พ.ย. 2569');
+  expect(formatDate('2026-11-02')).toBe('2 พ.ย. 2569');
 });
 
 test('formatPercent rounds to whole numbers by default, never shows 0 for missing', () => {
@@ -69,7 +69,7 @@ test('formatTemp(null) is ไม่มีข้อมูล, never 0', () => {
 
 test('formatDateTime uses Buddhist year in Asia/Bangkok', () => {
   // 2026-11-03T07:05:00Z = 14:05 Bangkok
-  expect(formatDateTime(Date.UTC(2026, 10, 3, 7, 5))).toBe('3/11/2569 14:05');
+  expect(formatDateTime(Date.UTC(2026, 10, 3, 7, 5))).toBe('3 พ.ย. 2569 14:05');
 });
 
 test('roleLabel', () => {
