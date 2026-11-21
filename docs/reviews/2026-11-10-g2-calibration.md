@@ -41,3 +41,10 @@ Checks: lint ✓ · npm test ✓ (699+957+89) · build ✓ · E2E 106/106 ✓ (�
 - เทสต์: unit (calibration.test, CalibrationPage.test, sensors.test), E2E calibration-reset, สคริปต์ภาพ e2e/shots/g2-calibration.spec.js · ภาพ: G:\ITSC\_runs\shots\g2-calibration-fix\
 - แก้ระหว่างทาง: ป้ายถูกคืนค่าแรกเป็น badge ยาวทำให้หน้ามือถือเลื่อนข้าง (93 px) → เปลี่ยนเป็นข้อความเล็กใต้ป้ายสถานะ
 - Checks: lint ✓ · npm test ✓ (699+960+89) · build ✓ · E2E 106/106 ✓
+
+## ตรวจซ้ำ (Opus)
+- ไล่ครบทุกข้อใน "ขาด / ต้องแก้ 1–6 / UI 1–4" ทั้งในโค้ดและภาพใหม่ (G:\ITSC\_runs\shots\g2-calibration\final\, admin+staff, 1280+390): แก้แล้วทุกข้อ — ซ่อนแค่ปุ่มเริ่มเมื่อเซนเซอร์ปิดใช้ (ยังมี reset+ประวัติ), preview มี "(ต้องครบ 5 จุดก่อน)", "+/-" และประโยคบวก/ลบชัด, ใช้คำว่า offset+formatOffset ทุกที่, ปุ่ม "ยกเลิก" ใน dialog, ป้าย "ถูกคืนค่าแล้ว", ไม่มี toast ซ้อน, ใช้ "รอบสอบเทียบ", ซ่อนรอบที่ยกเลิกไว้ก่อน, การ์ดมือถือมีบรรทัด offset
+- Opus แก้เพิ่ม (fix(g2-calibration): final): staff เปิดแท็บสอบเทียบแล้วไม่เห็น offset ปัจจุบันและความหมาย (มีแต่ประวัติ) → เพิ่มกล่องอ่านอย่างเดียว "offset ปัจจุบัน: … · ระบบจะบวก/ลบ …" (data-testid offset-now) + unit test 2 อัน
+- สคริปต์ภาพ: เมนู ⋯ ถูกปิดเพราะ fullPage screenshot ทำให้ resize → เปลี่ยนเป็นถ่ายเฉพาะ viewport; เพิ่มภาพเมนูแถวแรก, เมนูแถวสุดท้ายหน้าศูนย์, หน้าศูนย์ของ staff — เมนูไม่ถูกตัด ไม่มีสกรอลล์ข้าง
+- Checks: lint ✓ · npm test ✓ (699+962+89) · build ✓ · E2E 106/106 ✓ · ภาพ g2 2/2 ✓
+FINAL: OK

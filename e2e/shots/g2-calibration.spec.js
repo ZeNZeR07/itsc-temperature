@@ -25,6 +25,12 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
       if (over > 0) hscroll.push(`${role}:${name}:${over}`);
       await page.screenshot({ path: path.join(OUT, `${name}-${role}-${sizeName}.png`), fullPage: true });
     };
+    // an open ⋯ menu closes on resize: a fullPage shot would close it, so menus are shot at the viewport (button scrolled into view)
+    const snapMenu = async (page, role, name) => {
+      await expect(page.getByRole('menu')).toBeVisible();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(OUT, `${name}-${role}-${sizeName}.png`) });
+    };
     const a = admin.page;
     const snapA = snapOf(a, 'admin');
     const snapS = snapOf(staff.page, 'staff');
@@ -80,15 +86,28 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
     await snapA('8-sensors-list-offset-column');
     const rows = a.getByRole('row');
     await rows.last().getByRole('button', { name: /^เมนูเพิ่มเติม/ }).click();
-    await snapA('9-sensors-list-last-row-menu');
+    await snapMenu(a, 'admin', '9-sensors-list-last-row-menu');
+    await a.keyboard.press('Escape');
+    await rows.nth(1).getByRole('button', { name: /^เมนูเพิ่มเติม/ }).click();
+    await snapMenu(a, 'admin', '9b-sensors-list-first-row-menu');
     await a.keyboard.press('Escape');
     await a.goto('/admin/rooms/1');
     await expect(a.getByRole('heading', { name: 'เซนเซอร์ของศูนย์', level: 2 })).toBeVisible();
     await snapA('10-centre-sensors-with-offset');
+    const centreRows = a.locator('table.sensor-cards').first().getByRole('row');
+    if (await centreRows.count() > 1) {
+      await centreRows.last().getByRole('button', { name: /^เมนูเพิ่มเติม/ }).click();
+      await snapMenu(a, 'admin', '10b-centre-sensors-last-row-menu');
+      await a.keyboard.press('Escape');
+    }
+    await staff.page.goto('/admin/rooms/1');
+    await expect(staff.page.getByRole('heading', { name: 'เซนเซอร์ของศูนย์', level: 2 })).toBeVisible();
+    await snapS('10c-centre-sensors-with-offset');
 
     // staff: read-only views of the same sensor while it carries an offset
     await staff.page.goto(url);
     await expect(staff.page.getByRole('heading', { name: 'ประวัติการสอบเทียบ' })).toBeVisible();
+    await expect(staff.page.getByTestId('offset-now')).toContainText('offset ปัจจุบัน');
     await snapS('11-calibration-tab-readonly');
     await staff.page.goto(`/admin/sensors/${sensor.id}`);
     await expect(staff.page.getByText('offset', { exact: true })).toBeVisible();

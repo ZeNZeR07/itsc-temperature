@@ -14,7 +14,7 @@ import { gatewayPath, gwLabel } from '../../lib/gateways.js';
 import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { Wizard, Compare } from '../CalibrationPage.jsx';
-import { formatOffset, isCalibrated } from '../../lib/calibration.js';
+import { formatOffset, isCalibrated, offsetExplain } from '../../lib/calibration.js';
 import { SensorStatus } from './SensorsPage.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 import { btnPrimary, btnSecondary } from '../../components/buttons.js';
@@ -266,6 +266,13 @@ function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
       {canEdit && <Wizard sensors={[sensor]} initialSensorId={sensor.id} onChanged={() => { loadSessions(); onApplied(); }}
         hideStart={disabled}
         blockedReason={disabled ? 'เซนเซอร์นี้ปิดใช้ชั่วคราวอยู่ — เปิดใช้ก่อนจึงจะสอบเทียบได้ (ยังคืนค่า offset เป็นข้อมูลดิบได้)' : hasData === false ? 'ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้ — ใส่แบตเตอรี่และวางใกล้ gateway รอให้มีค่าเข้ามาก่อน แล้วค่อยสอบเทียบ' : null} />}
+      {!canEdit && (
+        <section data-testid="offset-now" className="bg-white rounded-xl shadow p-4">
+          {/* read-only: the same "offset ปัจจุบัน" line + plain-Thai meaning the admin sees on the calibration page */}
+          <p className="text-sm">{`offset ปัจจุบัน: ${formatOffset(sensor.offset_c)}`}</p>
+          <p className="text-xs text-slate-500 mt-1">{offsetExplain(sensor.offset_c)}</p>
+        </section>
+      )}
       <section className="bg-white rounded-xl shadow p-4">
         <h2 className="font-medium mb-2">ประวัติการสอบเทียบ</h2>
         {sessions === null ? <LoadingState /> : visible.length === 0 ? <p className="text-sm text-slate-500">{sessions.length === 0 ? 'ยังไม่เคยสอบเทียบ' : 'ไม่มีรอบที่นำไปใช้ (มีเฉพาะรอบที่ยกเลิก)'}</p> : (

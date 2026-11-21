@@ -123,6 +123,21 @@ test('staff: calibration tab shows history but no wizard and no start/apply butt
   expect(writes()).toEqual([]);
 });
 
+test('staff: calibration tab states the current offset in plain Thai (same wording as the calibration page)', async () => {
+  renderAt('/admin/sensors/2?tab=calibration');
+  const now = await screen.findByTestId('offset-now');
+  expect(now).toHaveTextContent('offset ปัจจุบัน: -0.30 °C');
+  expect(now).toHaveTextContent('ระบบจะลบ 0.30 °C ให้ทุกค่าใหม่ของเซนเซอร์');
+  noButton(/คืนค่าเป็นข้อมูลดิบ/);
+});
+
+test('staff: calibration tab of an uncalibrated sensor says it uses the raw reading', async () => {
+  sensorsMine = [{ ...MINE[0], offset_c: 0, calibrated_at: null }, ...MINE.slice(1)];
+  renderAt('/admin/sensors/2?tab=calibration');
+  expect(await screen.findByTestId('offset-now')).toHaveTextContent('offset ปัจจุบัน: 0.00 °C');
+  expect(screen.getByTestId('offset-now')).toHaveTextContent('ระบบจะไม่ปรับค่าของเซนเซอร์');
+});
+
 test('staff: centre list has no "เพิ่มศูนย์ใหม่" button', async () => {
   renderAt('/admin/rooms');
   expect(await screen.findByText('ITSC Corner Co-Working')).toBeInTheDocument();
