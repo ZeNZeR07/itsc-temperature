@@ -276,7 +276,9 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       const detail = { roomId: sensor.room_id };
       if (rules.temp) {
         const row = q.minuteAvg.get(sensor.id, tsMin);
-        apply('temp_out_of_range', 'sensor', sensor.id, tempOutOfRange, { avg: row ? row.avg : null }, rules.temp.params, ctx, detail);
+        // only checked while the centre is open (a centre without opening hours works 24 h)
+        const closed = !hoursGate(rooms.get(sensor.room_id), tsMin).open;
+        apply('temp_out_of_range', 'sensor', sensor.id, tempOutOfRange, { avg: row ? row.avg : null, closed }, rules.temp.params, ctx, detail);
       }
       const last = q.lastRaw.get(sensor.id);
       if (rules.offline) {

@@ -1,6 +1,7 @@
 import { createMinConfidence } from '../analysis/min-confidence.js';
 import { tempDirection } from '../../../../shared/incidentText.js';
 import { isSimulatedMac } from '../../../../shared/simMac.js';
+import { isOpenAt } from '../devices/hours.js';
 
 const MIN = 60000;
 const ACTIVE = "('open','technician_requested')";
@@ -33,7 +34,7 @@ function withDirection(row, bounds) {
   return direction && row.detail?.direction !== direction ? { ...row, detail: { ...(row.detail ?? {}), direction } } : row;
 }
 
-export function createIncidentsService({ db, bus, clock }) {
+export function createIncidentsService({ db, bus, clock, timezone = 'Asia/Bangkok' }) {
   const q = {
     active: db.prepare(`SELECT * FROM incidents WHERE type = ? AND target_kind = ? AND target_id = ? AND state IN ${ACTIVE}`),
     insert: db.prepare(`INSERT INTO incidents(type, target_kind, target_id, state, opened_at, trigger_value, notify_count, last_notified_at, detail)
@@ -64,6 +65,8 @@ export function createIncidentsService({ db, bus, clock }) {
     activeOfTarget: db.prepare(`SELECT id FROM incidents WHERE state IN ${ACTIVE} AND target_kind = ? AND target_id = ? ORDER BY id`),
     activeOfAcMember: db.prepare(`SELECT i.id FROM incidents i WHERE i.state IN ${ACTIVE} AND i.target_kind = 'ac_zone' AND json_valid(i.detail)
       AND EXISTS (SELECT 1 FROM json_each(i.detail, '$.acIds') WHERE value = ?) ORDER BY i.id`),
+    // opening hours for the reminder loop (b8: a temperature incident never reminds while its centre is closed)
+    hoursOf: db.prepare('SELECT weekday, open_time, close_time FROM room_hours WHERE room_id = ? ORDER BY weekday'),
     // target liveness for the reminder loop
     ruleState: db.prepare('SELECT state FROM rule_state WHERE rule_key = ? AND target_kind = ? AND target_id = ?'),
     sensorLive: db.prepare("SELECT 1 FROM sensors s JOIN rooms r ON r.id = s.room_id WHERE s.id = ? AND s.state = 'active' AND s.deleted_at IS NULL AND r.archived_at IS NULL"),
@@ -188,12 +191,22 @@ export function createIncidentsService({ db, bus, clock }) {
     return true;
   }
 
+  // The temperature rule is checked only while the centre is open: no reminder while it is closed (no opening hours = 24 h).
+  function closedNow(inc, now) {
+    if (inc.type !== 'temp_out_of_range' || inc.target_kind !== 'sensor') return false;
+    const s = q.sensor.get(inc.target_id);
+    if (!s || s.room_id == null) return false;
+    const hours = q.hoursOf.all(s.room_id);
+    return hours.length > 0 && !isOpenAt(hours, now, timezone);
+  }
+
   function tickReminders() {
     const now = clock.now();
     for (const inc of q.openForReminder.all()) {
       const rule = q.rule.get(inc.type);
       if (!rule) continue;
       if (!targetLive(inc)) continue;
+      if (closedNow(inc, now)) continue;
       if (inc.notify_count - 1 >= rule.repeat_max) continue;
       if (now - (inc.last_notified_at ?? inc.opened_at) < rule.repeat_interval_min * MIN) continue;
       q.bump.run(now, inc.id);

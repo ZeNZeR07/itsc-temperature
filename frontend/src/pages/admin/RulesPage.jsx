@@ -112,13 +112,16 @@ function validate(params, repeatMax, repeatInterval) {
 }
 
 // One-sentence plain-Thai description built from the values currently in the form.
+// b8: the temperature rule is not evaluated while the centre is closed (a centre without opening hours counts as always open)
+const OPEN_HOURS_ONLY = ' (ตรวจเฉพาะในเวลาเปิดศูนย์)';
+
 function summarize(key, p, settings) {
   const band = settings?.temp_min != null && settings?.temp_max != null;
   switch (key) {
     case 'temp_out_of_range':
       return band
-        ? `แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีต่ำกว่า ${Number(settings.temp_min).toFixed(1)} °C หรือสูงกว่า ${Number(settings.temp_max).toFixed(1)} °C ติดต่อกัน ${p.consecutive_min} นาที`
-        : `แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีอยู่นอกเกณฑ์ติดต่อกัน ${p.consecutive_min} นาที`;
+        ? `แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีต่ำกว่า ${Number(settings.temp_min).toFixed(1)} °C หรือสูงกว่า ${Number(settings.temp_max).toFixed(1)} °C ติดต่อกัน ${p.consecutive_min} นาที${OPEN_HOURS_ONLY}`
+        : `แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีอยู่นอกเกณฑ์ติดต่อกัน ${p.consecutive_min} นาที${OPEN_HOURS_ONLY}`;
     case 'sensor_offline':
       return `แจ้งเมื่อเซนเซอร์ไม่ส่งข้อมูลนานเกิน ${durText(p.after_s)}${neverSentence(p)}${flapSentence(p)}`;
     case 'gateway_offline':

@@ -27,7 +27,7 @@ export async function startRuntime({ db, config, logger, bus, clock }) {
   const backup = createBackupJob({
     db, clock, dir: path.join(config.dataDir, 'backups'), timezone: config.timezone, logger,
   });
-  const incidents = createIncidentsService({ db, bus, clock });
+  const incidents = createIncidentsService({ db, bus, clock, timezone: config.timezone });
   const rules = createRulesEngine({ db, bus, clock, settings, devices, timezone: config.timezone });
   const notifier = createNotifier({ db, bus, clock, settings, config, logger, incidents });
   const estimator = createEstimator({ db, bus, devices, settings });

@@ -2,12 +2,19 @@
 // `trigger` is emitted on every evaluation while the condition holds (the incidents service
 // de-duplicates), `clear` only on the transition back to normal.
 
-export function tempOutOfRange(prev, { avg }, params, ctx) {
+// `closed` (engine: the centre's opening hours say it is closed): nothing opens and the out-of-range counter starts over, so minutes
+// before opening never add to minutes after it. An incident that is already open can still clear on in-range readings, but never
+// emits a `trigger` while closed.
+export function tempOutOfRange(prev, { avg, closed = false }, params, ctx) {
   const s = { out: 0, in: 0, active: false, ...(prev ?? {}) };
   if (avg === null || avg === undefined) return { state: s, signal: null };
   const outside = avg < ctx.tempMin || avg > ctx.tempMax;
+  if (closed) {
+    if (!s.active) { s.out = 0; s.in = 0; return { state: s, signal: null, value: avg }; }
+    if (outside) { s.in = 0; return { state: s, signal: null, value: avg }; }
+  }
   if (outside) { s.out += 1; s.in = 0; } else { s.in += 1; s.out = 0; }
-  if (outside && s.out >= params.consecutive_min) {
+  if (!closed && outside && s.out >= params.consecutive_min) {
     s.active = true;
     return { state: s, signal: 'trigger', value: avg, detail: { direction: avg > ctx.tempMax ? 'high' : 'low' } };
   }

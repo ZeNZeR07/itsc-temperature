@@ -341,3 +341,19 @@ test('g4 engine: a gateway link (sensor_gateways.last_seen) alone also counts as
   expect(last).toMatchObject({ targetId: e.s.id, signal: 'trigger' });
   expect(last.detail.neverReported).toBeUndefined();
 });
+
+// b8-temp-hours: the temperature rule is checked only while the centre is open
+test('b8 tempOutOfRange closed: nothing opens, counters reset, so closed minutes never add to opening minutes', () => {
+  let st = null;
+  const feed = (avg, closed) => { const r = tempOutOfRange(st, { avg, closed }, T, ctx); st = r.state; return r.signal; };
+  expect([28, 28, 28, 28].map((a) => feed(a, true))).toEqual([null, null, null, null]);
+  expect([28, 28, 28].map((a) => feed(a, false))).toEqual([null, null, 'trigger']); // needs the full 3 open minutes
+});
+
+test('b8 tempOutOfRange closed: an incident already open may still clear, never triggers (= no reminder trigger) while closed', () => {
+  let st = null;
+  const feed = (avg, closed) => { const r = tempOutOfRange(st, { avg, closed }, T, ctx); st = r.state; return r.signal; };
+  expect([28, 28, 28].map((a) => feed(a, false))).toEqual([null, null, 'trigger']);
+  expect([28, 28].map((a) => feed(a, true))).toEqual([null, null]);
+  expect([24, 24, 24].map((a) => feed(a, true))).toEqual([null, null, 'clear']);
+});

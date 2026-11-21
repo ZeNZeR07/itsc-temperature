@@ -85,7 +85,7 @@ test('RulesPage explains each rule in plain Thai with the live values and thresh
   render(<RulesPage />);
   const card = await cardOf('อุณหภูมินอกเกณฑ์');
   const summary = within(card).getByTestId('rule-summary');
-  await waitFor(() => expect(summary).toHaveTextContent('แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีต่ำกว่า 18.0 °C หรือสูงกว่า 26.0 °C ติดต่อกัน 3 นาที'));
+  await waitFor(() => expect(summary).toHaveTextContent('แจ้งเมื่ออุณหภูมิเฉลี่ยรายนาทีต่ำกว่า 18.0 °C หรือสูงกว่า 26.0 °C ติดต่อกัน 3 นาที (ตรวจเฉพาะในเวลาเปิดศูนย์)'));
   expect(summary).toHaveTextContent('แจ้ง Telegram ครั้งเดียว');
   const p = within(card).getByLabelText('จำนวนนาทีติดต่อกัน');
   await user.clear(p);

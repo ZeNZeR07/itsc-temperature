@@ -55,7 +55,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   const { requireAuth, requireRole } = createAuthMiddleware({ users, sessions });
   const devices = createDevicesRepo(db, { clock });
   // Not started here: the runtime owns the rule/reminder subscriptions, routes only use transitions.
-  const incidents = createIncidentsService({ db, bus, clock });
+  const incidents = createIncidentsService({ db, bus, clock, timezone: config.timezone });
   const roomArchive = createRoomArchive({ db, devices, incidents, clock });
   const lifecycle = createDeviceLifecycle({ db, devices, incidents });
   // The queue is a stateless DB wrapper; the sender only exists once the runtime has started.
