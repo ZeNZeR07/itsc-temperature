@@ -86,6 +86,7 @@ export function createDevicesRepo(db, { clock }) {
         OR EXISTS (SELECT 1 FROM calibration_sessions WHERE sensor_id = @id)
         OR EXISTS (SELECT 1 FROM room_archive_sensors WHERE sensor_id = @id)) AS has`),
     sensorGw: db.prepare('UPDATE sensors SET gateway_id = ? WHERE id = ?'),
+    sensorOffsetReset: db.prepare('UPDATE sensors SET offset_c = 0, calibrated_at = NULL WHERE id = ?'),
     sensorOffset: db.prepare('UPDATE sensors SET offset_c = ?, calibrated_at = ? WHERE id = ?'),
     roomById: db.prepare('SELECT * FROM rooms WHERE id = ?'),
     roomList: db.prepare('SELECT * FROM rooms WHERE archived_at IS NULL ORDER BY id'),
@@ -354,6 +355,9 @@ export function createDevicesRepo(db, { clock }) {
     },
     setSensorOffset(id, offsetC, at) {
       q.sensorOffset.run(offsetC, at, id);
+    },
+    resetSensorOffset(id) {
+      q.sensorOffsetReset.run(id);
     },
 
     // Live centres only (deleted/archived ones are never listed).

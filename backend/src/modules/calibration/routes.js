@@ -36,9 +36,18 @@ export function createCalibrationRoutes({ calibration, readings, audit, requireA
   };
 
   router.post('/sessions', adminOnly, validate({ body: startBody }), guard((req, res) => {
+    const existing = calibration.findOpenSession(req.valid.body.sensorId);
     const session = calibration.startSession(req.valid.body.sensorId, req.user.id);
+    if (existing) return res.json({ session: calibration.getSession(session.id), reused: true }); // already open: nothing new started, nothing new to audit
     log(req, 'calibration.start', { sessionId: session.id, sensorId: session.sensor_id });
-    res.status(201).json({ session });
+    res.status(201).json({ session: calibration.getSession(session.id) });
+  }));
+
+  // Back to raw (offset 0). Needs no body; the old offset goes to the audit log.
+  router.post('/sensors/:id/reset', adminOnly, validate({ params: idParams, body: z.strictObject({}) }), guard((req, res) => {
+    const r = calibration.resetOffset(req.valid.params.id);
+    log(req, 'calibration.reset', { sensorId: r.sensor.id, previousOffset: r.previousOffset, discardedSessions: r.discardedSessions });
+    res.json(r);
   }));
 
   router.get('/sessions', validate({ query: listQuery }), (req, res) => {

@@ -13,6 +13,8 @@ export function createCalibrationService({ db, devices, clock }) {
     insertPoint: db.prepare('INSERT INTO calibration_points(session_id, at, reference_temp, sensor_temp) VALUES (?, ?, ?, ?)'),
     point: db.prepare('SELECT * FROM calibration_points WHERE id = ?'),
     points: db.prepare('SELECT * FROM calibration_points WHERE session_id = ? ORDER BY at, id'),
+    openOf: db.prepare("SELECT * FROM calibration_sessions WHERE sensor_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1"),
+    discardOpen: db.prepare("UPDATE calibration_sessions SET status = 'discarded', result_offset = NULL, result_error = NULL WHERE sensor_id = ? AND status = 'open'"),
     finish: db.prepare('UPDATE calibration_sessions SET status = ?, result_offset = ?, result_error = ? WHERE id = ?'),
   };
 
@@ -31,9 +33,14 @@ export function createCalibrationService({ db, devices, clock }) {
   }
 
   return {
+    findOpenSession: (sensorId) => q.openOf.get(sensorId),
+
     startSession(sensorId, userId) {
       const sensor = devices.getSensor(sensorId);
       if (!sensor || sensor.deleted_at != null) throw new Error('not_found');
+      // one open session per sensor: starting again goes back to the one already open instead of piling up another
+      const open = q.openOf.get(sensorId);
+      if (open) return open;
       const info = q.insertSession.run(sensorId, userId ?? null, clock.now());
       return q.session.get(Number(info.lastInsertRowid));
     },
@@ -64,6 +71,18 @@ export function createCalibrationService({ db, devices, clock }) {
       requireOpen(sessionId);
       q.finish.run('discarded', null, null, sessionId);
       return getSession(sessionId);
+    },
+
+    // Back to the raw reading: offset 0, "not calibrated", open sessions closed as discarded. Applied sessions stay as history and
+    // readings already stored are NOT recalculated (only new readings are affected).
+    resetOffset(sensorId) {
+      const sensor = devices.getSensor(sensorId);
+      if (!sensor || sensor.deleted_at != null) throw new Error('not_found');
+      return db.transaction(() => {
+        const discardedSessions = q.discardOpen.run(sensorId).changes;
+        devices.resetSensorOffset(sensorId);
+        return { previousOffset: sensor.offset_c ?? 0, discardedSessions, sensor: devices.getSensor(sensorId) };
+      })();
     },
 
     listSessions(sensorId) {

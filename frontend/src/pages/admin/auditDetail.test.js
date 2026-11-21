@@ -31,4 +31,8 @@ describe('audit detail text', () => {
     // rows written before the coverage setting existed
     expect(formatDetail({ from: { temp_min: 18, temp_max: 26 }, to: { temp_min: 19, temp_max: 26 } })).toBe('เดิม: 18–26 °C · ใหม่: 19–26 °C');
   });
+  it('calibration reset (g2) keeps the old offset readable', () => {
+    expect(formatDetail({ sensorId: 2, previousOffset: -0.5, discardedSessions: 3 }))
+      .toBe('sensorId: 2 · offset เดิม (°C): -0.5 · session ที่ปิด: 3');
+  });
 });

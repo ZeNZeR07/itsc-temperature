@@ -138,3 +138,34 @@ test('startSession on a soft-deleted sensor is not_found', () => {
   db.prepare('UPDATE sensors SET deleted_at = ? WHERE id = ?').run(NOW, sensorId);
   expect(() => svc.startSession(sensorId, null)).toThrow('not_found');
 });
+
+test('startSession reuses the sensor\'s open session instead of piling up another', () => {
+  const a = svc.startSession(sensorId, null);
+  const b = svc.startSession(sensorId, null);
+  expect(b.id).toBe(a.id);
+  expect(svc.listSessions(sensorId)).toHaveLength(1);
+  svc.discard(a.id);
+  const c = svc.startSession(sensorId, null);
+  expect(c.id).not.toBe(a.id);
+  // another sensor is independent
+  const gw = devices.touchGateway('gw_1');
+  const other = devices.ensureSensor({ mac: 'bb', gatewayId: gw.id, label: 'y' }).id;
+  expect(svc.startSession(other, null).id).not.toBe(c.id);
+});
+
+test('resetOffset puts the sensor back to raw, closes open sessions as discarded, keeps applied history', () => {
+  const s = svc.startSession(sensorId, null);
+  fillPoints(s.id, 5);
+  svc.apply(s.id, 1);
+  expect(devices.getSensor(sensorId).offset_c).toBe(-0.5);
+  const open = svc.startSession(sensorId, null);
+  const r = svc.resetOffset(sensorId);
+  expect(r.previousOffset).toBe(-0.5);
+  expect(r.discardedSessions).toBe(1);
+  const sensor = devices.getSensor(sensorId);
+  expect(sensor.offset_c).toBe(0);
+  expect(sensor.calibrated_at).toBeNull();
+  expect(svc.getSession(open.id).status).toBe('discarded');
+  expect(svc.getSession(s.id).status).toBe('applied'); // history is not rewritten
+  expect(() => svc.resetOffset(9999)).toThrow('not_found');
+});

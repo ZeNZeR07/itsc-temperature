@@ -226,3 +226,10 @@ test('latest?includeDisabled=1 lists a switched-off sensor at its place without 
   const sum = await request(app).get('/api/dashboard/summary?roomId=1').set('Cookie', cookie);
   expect(sum.body.totalSensors).toBe(2); // s1 + s2 only: the disabled one is not counted
 });
+
+test('latest also carries tempRaw (the reading before the offset) for the calibration page', async () => {
+  addRaw(db, s1, NOW - 10_000, 24.1, { raw: 24.6 });
+  const r = await get('/api/readings/latest?roomId=1');
+  expect(r.body.sensors[0]).toMatchObject({ sensorId: s1, temp: 24.1, tempRaw: 24.6 });
+  expect(r.body.sensors[1].tempRaw).toBeNull();
+});

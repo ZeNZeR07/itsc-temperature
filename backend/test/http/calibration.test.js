@@ -27,6 +27,7 @@ test('calibration: staff reads, only admin writes', async () => {
     ['post', '/api/calibration/sessions/1/points', { referenceTemp: 25 }],
     ['post', '/api/calibration/sessions/1/apply', {}],
     ['post', '/api/calibration/sessions/1/discard', {}],
+    ['post', '/api/calibration/sensors/1/reset', {}],
   ];
   const reads = [
     '/api/calibration/sessions',
@@ -95,4 +96,28 @@ test('compare returns raw series for several sensors, limited to 24 h', async ()
   const big = await as(admin, 'get', `/api/calibration/compare?sensorIds=${sid}&from=${NOW - 25 * HOUR}&to=${NOW}`);
   expect(big.status).toBe(400);
   expect(big.body.error).toBe('range_too_large_for_raw');
+});
+
+test('reset: admin only, offset back to 0, open sessions discarded, audit keeps the old offset', async () => {
+  const url = `/api/calibration/sensors/${sid}/reset`;
+  expect((await request(app).post(url)).status).toBe(401);
+  expect((await as(staff, 'post', url, {})).status).toBe(403);
+  db.prepare('UPDATE sensors SET offset_c = -0.5, calibrated_at = ? WHERE id = ?').run(NOW, sid);
+  const open = (await as(admin, 'post', '/api/calibration/sessions', { sensorId: sid })).body.session.id;
+  const r = await as(admin, 'post', url, {});
+  expect(r.status).toBe(200);
+  expect(r.body).toMatchObject({ previousOffset: -0.5, sensor: { id: sid, offset_c: 0, calibrated_at: null } });
+  expect(db.prepare('SELECT offset_c, calibrated_at FROM sensors WHERE id = ?').get(sid)).toEqual({ offset_c: 0, calibrated_at: null });
+  expect(db.prepare('SELECT status FROM calibration_sessions WHERE id = ?').get(open).status).toBe('discarded');
+  const row = db.prepare("SELECT detail FROM audit_log WHERE action = 'calibration.reset'").get();
+  expect(JSON.parse(row.detail)).toMatchObject({ sensorId: sid, previousOffset: -0.5 });
+  expect((await as(admin, 'post', '/api/calibration/sensors/9999/reset', {})).status).toBe(404);
+  expect((await as(admin, 'post', url, { x: 1 })).status).toBe(400);
+});
+
+test('starting twice returns the same open session (no duplicates) and does not log a second start', async () => {
+  const a = await as(admin, 'post', '/api/calibration/sessions', { sensorId: sid });
+  const b = await as(admin, 'post', '/api/calibration/sessions', { sensorId: sid });
+  expect(b.body.session.id).toBe(a.body.session.id);
+  expect((await as(admin, 'get', `/api/calibration/sessions?sensorId=${sid}`)).body.sessions).toHaveLength(1);
 });
