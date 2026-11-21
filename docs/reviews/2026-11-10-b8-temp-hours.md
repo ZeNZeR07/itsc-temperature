@@ -37,3 +37,11 @@ Commit `31d2fb5` fix(b8-temp-hours): review items
 Screenshot spec (`e2e/shots/b8-temp-hours.spec.js`) เพิ่มหน้าศูนย์ (admin/staff × 1280/390) → `G:\ITSC\_runs\shots\b8-temp-hours\fix\`
 
 Checks: lint ✅ · npm test ✅ 788 + 1030 + 96 · build ✅ · e2e ✅ 114 passed (รันก่อนแก้ spec ภาพ ซึ่งไม่อยู่ใน e2e ปกติ; lint รันซ้ำหลังแก้ ✅)
+
+## ตรวจซ้ำ (Opus)
+- ขาด/ต้องแก้ 3 (test แจ้งซ้ำของศูนย์ไม่ตั้งเวลา) ✅ · ต้องแก้ 1 (prefix "ในเวลาเปิดศูนย์ …" + บรรทัด "ตรวจตลอด 24 ชม.") ✅ · ต้องแก้ 2 (bullet หน้าศูนย์มี "อุณหภูมินอกเกณฑ์") ✅ — ตรวจ diff `31d2fb5` แล้ว
+- Backend ไม่เปลี่ยนจากที่ review รอบแรกยืนยันแล้ว (ปิดศูนย์ = ไม่เปิดเหตุการณ์/รีเซ็ตตัวนับ, ไม่แจ้งซ้ำ, ไม่มีเวลา = 24 ชม.) · ไม่มี migration/dependency ใหม่
+- Opus แก้ `21a440b` fix(b8-temp-hours): final — "24 ชม." ตัดบรรทัดที่ 390px (หน้ากฎ + หมายเหตุหน้าศูนย์) → ใช้ non-breaking space + unit test (บรรทัด 24 ชม. อยู่ใต้กฎอุณหภูมิกฎเดียว และ "24 ชม." ไม่แยกบรรทัด)
+- ภาพ `G:\ITSC\_runs\shots\b8-temp-hours\recheck\` (ก่อนแก้) + `final\` (หลังแก้): /admin/rules ทั้งหน้า + การ์ดอุณหภูมิ (admin กำลังแก้ค่า, staff อ่านอย่างเดียว), /admin/rooms/1 ส่วนเวลาเปิด-ปิด, /incidents — admin+staff × 1280/390 ไม่มี scroll แนวนอน ข้อความสอดคล้องกับกฎโซนแอร์
+- Checks: lint ✅ · npm test ✅ 788 + 1032 + 96 · build ✅ · e2e ✅ 114 passed
+FINAL: OK
