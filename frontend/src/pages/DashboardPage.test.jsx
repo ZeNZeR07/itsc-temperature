@@ -225,7 +225,7 @@ test('week card: incomplete data shows a note; no data shows ไม่มีข�
   week = { ...week, inRangePct7d: null, coveragePct: 0, incomplete: true, incidentsOpened: 0, incidentsStillOpen: 0, topAc: [] };
   render(<DashboardPage />);
   const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
-  await within(card).findByText('ยังไม่มีเหตุการณ์');
+  await within(card).findByText('ยังไม่มีเหตุการณ์ของแอร์');
   expect(within(card).getAllByText('ไม่มีข้อมูล').length).toBeGreaterThan(0);
   // one line says it: not three (ไม่มีข้อมูล + ความครบถ้วน 0% + ข้อมูลไม่ครบ all meaning the same)
   expect(within(card).queryByRole('note')).not.toBeInTheDocument();
@@ -234,6 +234,14 @@ test('week card: incomplete data shows a note; no data shows ไม่มีข�
   expect(card.textContent).not.toContain('ข้อมูลไม่ครบ');
   expect(card.textContent).not.toContain('0.0%');
   expect(within(card).queryByRole('link')).not.toBeInTheDocument();
+});
+
+test('g4 week card: sensor incidents but none on an AC → the AC cell says "no AC incidents", never a bare "no incidents" next to "1 ครั้ง"', async () => {
+  week = { ...week, incidentsOpened: 1, incidentsStillOpen: 1, topAc: [] };
+  render(<DashboardPage />);
+  const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
+  await within(card).findByText('ยังไม่มีเหตุการณ์ของแอร์');
+  expect(within(card).queryByText('ยังไม่มีเหตุการณ์')).not.toBeInTheDocument();
 });
 
 test('week card: partial data keeps the percentage but warns', async () => {
