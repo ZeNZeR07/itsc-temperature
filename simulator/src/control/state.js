@@ -12,8 +12,11 @@ export const LIMITS = {
   maxSensors: 12,
 };
 
-// MACs of devices seen as REAL sensors at ITSC: the simulator must never impersonate them.
-export const REAL_MACS = ['a4c138ea7953', 'a4c138bfe154', 'a4c1384167e2'];
+// Simulated sensors live in the locally administered range 02:51:4d (bit 0x02 of the first byte set) that real hardware can never have.
+// Real Xiaomi LYWSD03 sensors are always a4:c1:38 — the simulator must never impersonate them.
+export const SIM_PREFIX = '02514d';
+const REAL_PREFIX = 'a4c138';
+const SIM_PREFIX_TEXT = '02:51:4D';
 
 export const PRESETS = {
   hot: { temp: 30 },
@@ -35,13 +38,25 @@ export class ControlError extends Error {
   }
 }
 
+const hexOf = (input) => (typeof input === 'string' ? input.trim().toLowerCase().replace(/[:-]/g, '') : '');
+
+// 12 lower-case hex digits of a SIMULATED MAC (02:51:4d:xx:xx:xx), else null.
 export function normalizeMac(input) {
-  if (typeof input !== 'string') return null;
-  const hex = input.trim().toLowerCase().replace(/[:-]/g, '');
-  return /^a4c138[0-9a-f]{6}$/.test(hex) ? hex : null;
+  const hex = hexOf(input);
+  return /^02514d[0-9a-f]{6}$/.test(hex) ? hex : null;
 }
 
 export const formatMac = (mac) => mac.match(/.{2}/g).join(':');
+
+// The next free 02:51:4d:00:00:NN (with colons) — pre-filled in the add form.
+export function nextFreeSimMac(state) {
+  const used = new Set(state.sensors.map((s) => s.mac));
+  for (let n = 1; n <= 0xffffff; n++) {
+    const mac = SIM_PREFIX + n.toString(16).padStart(6, '0');
+    if (!used.has(mac)) return formatMac(mac);
+  }
+  return null;
+}
 
 const round = (x, decimals) => {
   const f = 10 ** decimals;
@@ -155,9 +170,9 @@ export function reduce(state, action) {
     }
 
     case 'addSensor': {
+      if (hexOf(action.mac).startsWith(REAL_PREFIX)) throw new ControlError('MAC ขึ้นต้นด้วย A4:C1:38 เป็นของอุปกรณ์จริง ห้ามใช้ในตัวจำลอง — เซนเซอร์จำลองต้องใช้ MAC ที่ขึ้นต้นด้วย 02:51:4D');
       const mac = normalizeMac(action.mac);
-      if (!mac) throw new ControlError('MAC ต้องอยู่ในรูปแบบ a4:c1:38:xx:xx:xx (เลขฐานสิบหก)');
-      if (REAL_MACS.includes(mac)) throw new ControlError(`MAC นี้เป็นของเซนเซอร์จริง (${formatMac(mac)}) ห้ามใช้ในตัวจำลอง`);
+      if (!mac) throw new ControlError(`เซนเซอร์จำลองต้องใช้ MAC ที่ขึ้นต้นด้วย ${SIM_PREFIX_TEXT} — ช่วงนี้อุปกรณ์จริงไม่มีทางใช้`);
       if (state.sensors.some((s) => s.mac === mac)) throw new ControlError('เซนเซอร์ MAC นี้มีอยู่แล้ว');
       if (state.sensors.length >= LIMITS.maxSensors) throw new ControlError(`เพิ่มเซนเซอร์ได้สูงสุด ${LIMITS.maxSensors} ตัว`);
       return { ...state, sensors: [...state.sensors, makeSensor(mac)] };
@@ -200,6 +215,7 @@ export function toPublicState(state) {
   return {
     gateway: { online: g.online, intervalSec: g.intervalSec, scenario: g.scenario, flapEnabled: g.flapEnabled, flapPeriodSec: g.flapPeriodMs / 1000 },
     sensors: state.sensors.map((s) => ({ mac: formatMac(s.mac), label: s.label, mode: s.mode, send: s.send, manual: { ...s.manual }, last: s.last ? { ...s.last } : null, hiddenBy: s.hiddenBy })),
+    nextMac: nextFreeSimMac(state),
     scenarios: Object.keys(SCENARIOS),
     limits: LIMITS,
   };

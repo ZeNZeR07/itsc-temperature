@@ -273,13 +273,24 @@ function renderSensors() {
   }
 }
 
+// the add form is pre-filled with the next free 02:51:4d:00:00:NN, unless the user is typing / has typed something else
+let suggestedMac = '';
+function renderAdd() {
+  const input = $('add-mac');
+  if (idle(input) && (input.value === '' || input.value === suggestedMac)) input.value = state.nextMac ?? '';
+  suggestedMac = state.nextMac ?? '';
+}
+
 function wireAdd() {
   const err = $('add-error');
   $('add-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = $('add-mac');
     const ok = await act(err, () => call('POST', '/api/sensors', { mac: input.value }), input);
-    if (ok) input.value = '';
+    if (ok) {
+      input.value = state.nextMac ?? '';
+      suggestedMac = input.value;
+    }
   });
 }
 
@@ -289,6 +300,7 @@ function render() {
   renderStatus(state.meta, state.gateway);
   renderGateway();
   renderSensors();
+  renderAdd();
 }
 
 async function poll() {

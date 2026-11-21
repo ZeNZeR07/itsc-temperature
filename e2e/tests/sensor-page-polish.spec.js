@@ -29,8 +29,8 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['mo
       const row = sec.getByRole('row').filter({ hasText: 'เซนเซอร์ 1' });
       await expect(row.getByRole('link', { name: 'เซนเซอร์ 1', exact: true })).toHaveAttribute('href', /\/admin\/sensors\/\d+$/);
       await expect(sec.getByRole('textbox')).toHaveCount(0);
-      if (viewport.width > 640) await expect(row).toContainText('a4:c1:38:41:67:e1');
-      await expect(sec).not.toContainText('a4c1384167e1');
+      if (viewport.width > 640) await expect(row).toContainText('02:51:4d:00:00:01');
+      await expect(sec).not.toContainText('02514d000001');
       for (const h of HELP) await expect(sec).not.toContainText(h);
       await expect(sec.getByRole('button', { name: /ลบเซนเซอร์/ })).toHaveCount(0);
       await expect(row.getByRole('link', { name: /^(วาง|ย้าย)บนผัง/ })).toBeVisible();

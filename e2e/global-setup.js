@@ -74,7 +74,7 @@ async function seed(dbPath) {
     const devices = createDevicesRepo(db, { clock: systemClock });
     const gw = devices.touchGateway('sim_gw');
     devices.setGatewayMqttPassword(gw.id, SIM_GW_PASSWORD);
-    const macs = ['a4c1384167e1', 'a4c138000202', 'a4c138000003'];
+    const macs = ['02514d000001', '02514d000002', '02514d000003'];
     const xs = [6, 12, 18];
     const sensors = macs.map((mac, i) => {
       const s = devices.ensureSensor({ mac, gatewayId: gw.id, label: `MI_${mac.toUpperCase()}` });

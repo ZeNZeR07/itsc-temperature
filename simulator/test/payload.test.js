@@ -4,9 +4,9 @@ import { buildSensorPayload } from '../src/payload.js';
 import { SCENARIOS, DEFAULT_SENSORS } from '../src/scenarios.js';
 
 const states = [
-  { mac: 'a4c1384167e1', label: 'MI_A4C1384167E1', temp: 24.7, humidity: 55.1, battery: 88, rssi: -71 },
-  { mac: 'a4c138000202', label: 'MI_A4C138000202', temp: 25.3, humidity: 50.2, battery: 76, rssi: -64 },
-  { mac: 'a4c138000003', label: 'MI_A4C138000003', temp: 22.1, humidity: 60, battery: 90, rssi: -80 },
+  { mac: '02514d000001', label: 'MI_02514D000001', temp: 24.7, humidity: 55.1, battery: 88, rssi: -71 },
+  { mac: '02514d000002', label: 'MI_02514D000002', temp: 25.3, humidity: 50.2, battery: 76, rssi: -64 },
+  { mac: '02514d000003', label: 'MI_02514D000003', temp: 22.1, humidity: 60, battery: 90, rssi: -80 },
 ];
 
 test('payload parses back into all 3 readings with the same values', () => {
@@ -23,12 +23,12 @@ test('payload parses back into all 3 readings with the same values', () => {
 test('Time is local ISO without Z; value keys match Tasmota format', () => {
   const obj = JSON.parse(buildSensorPayload(states, new Date(2026, 6, 30, 10, 5, 9)));
   expect(obj.Time).toBe('2026-07-30T10:05:09');
-  expect(obj.MI_A4C1384167E1).toEqual({ mac: 'a4c1384167e1', Temperature: 24.7, Humidity: 55.1, Battery: 88, RSSI: -71 });
+  expect(obj.MI_02514D000001).toEqual({ mac: '02514d000001', Temperature: 24.7, Humidity: 55.1, Battery: 88, RSSI: -71 });
 });
 
 test('default sensors are the three from the plan', () => {
   expect(DEFAULT_SENSORS.map((s) => [s.mac, s.label])).toEqual([
-    ['a4c1384167e1', 'MI_A4C1384167E1'], ['a4c138000202', 'MI_A4C138000202'], ['a4c138000003', 'MI_A4C138000003']]);
+    ['02514d000001', 'MI_02514D000001'], ['02514d000002', 'MI_02514D000002'], ['02514d000003', 'MI_02514D000003']]);
 });
 
 test('normal stays within 23–25 °C', () => {
@@ -51,7 +51,7 @@ test('sensor_offline drops index 1 after minute 2', () => {
   expect(SCENARIOS.sensor_offline(2, DEFAULT_SENSORS)).toHaveLength(3);
   const after = SCENARIOS.sensor_offline(3, DEFAULT_SENSORS);
   expect(after).toHaveLength(2);
-  expect(after.map((s) => s.mac)).not.toContain('a4c138000202');
+  expect(after.map((s) => s.mac)).not.toContain('02514d000002');
 });
 
 test('low_battery sets battery of index 0 to 15', () => {

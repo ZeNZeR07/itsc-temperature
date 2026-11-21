@@ -25,7 +25,7 @@ test('--duplicate-gateway: a second gateway publishes the same measurements with
   try {
     await Promise.race([done, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))]);
     expect(got.lwtB).toBe('Online');
-    const key = 'MI_A4C1384167E1';
+    const key = 'MI_02514D000001';
     expect(got.b[key].Temperature).toBe(got.a[key].Temperature);
     expect(got.b[key].mac).toBe(got.a[key].mac);
     expect(got.b[key].RSSI).not.toBe(got.a[key].RSSI);

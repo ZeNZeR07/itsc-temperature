@@ -6,7 +6,7 @@ import { Aedes } from 'aedes';
 import { startSimulator } from '../src/index.js';
 
 const GW = 'ctl_gw';
-const MAC1 = 'MI_A4C1384167E1';
+const MAC1 = 'MI_02514D000001';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let aedes, server, url, sub, msgs, sim, base;
@@ -67,24 +67,24 @@ describe('control API', () => {
   beforeEach(async () => { await boot(); });
 
   test('MANUAL temp 30.0 shows up in the next SENSOR payload; the others stay AUTO', async () => {
-    const r = await api('/api/sensors/a4:c1:38:41:67:e1', 'PATCH', { mode: 'manual', manual: { temp: 30.0 } });
+    const r = await api('/api/sensors/02:51:4d:00:00:01', 'PATCH', { mode: 'manual', manual: { temp: 30.0 } });
     expect(r.status).toBe(200);
     expect(r.json.sensors[0]).toMatchObject({ mode: 'manual' });
     const payload = await publishNow();
     expect(payload[MAC1].Temperature).toBe(30);
-    expect(payload[MAC1].mac).toBe('a4c1384167e1');
+    expect(payload[MAC1].mac).toBe('02514d000001');
     expect(Object.keys(payload).filter((k) => k.startsWith('MI_'))).toHaveLength(3);
     // another sensor is still generated automatically (a sine wave around 24)
-    expect(Math.abs(payload.MI_A4C138000202.Temperature - 24)).toBeLessThanOrEqual(1.01);
+    expect(Math.abs(payload.MI_02514D000002.Temperature - 24)).toBeLessThanOrEqual(1.01);
   });
 
   test('AUTO -> MANUAL pre-fills the fields with the last auto values; GET shows the values actually sent', async () => {
     const first = sensors()[0];
     const state0 = (await api('/api/state')).json;
     expect(state0.sensors[0].last.temp).toBe(first[MAC1].Temperature);
-    const r = await api('/api/sensors/a4c1384167e1', 'PATCH', { mode: 'manual' });
+    const r = await api('/api/sensors/02514d000001', 'PATCH', { mode: 'manual' });
     expect(r.json.sensors[0].manual).toMatchObject({ temp: first[MAC1].Temperature, humidity: first[MAC1].Humidity, battery: first[MAC1].Battery, rssi: first[MAC1].RSSI });
-    await api('/api/sensors/a4c1384167e1', 'PATCH', { manual: { battery: 15, rssi: -90, humidity: 40 } });
+    await api('/api/sensors/02514d000001', 'PATCH', { manual: { battery: 15, rssi: -90, humidity: 40 } });
     const p = await publishNow();
     expect(p[MAC1]).toMatchObject({ Battery: 15, RSSI: -90, Humidity: 40, Temperature: first[MAC1].Temperature });
     const state = (await api('/api/state')).json;
@@ -93,22 +93,22 @@ describe('control API', () => {
   });
 
   test('sensor "ส่งข้อมูล" off -> missing from the payload; back on -> returns', async () => {
-    await api('/api/sensors/a4c138000202', 'PATCH', { send: false });
+    await api('/api/sensors/02514d000002', 'PATCH', { send: false });
     const p = await publishNow();
-    expect(p.MI_A4C138000202).toBeUndefined();
+    expect(p.MI_02514D000002).toBeUndefined();
     expect(p[MAC1]).toBeDefined();
-    expect(p.MI_A4C138000003).toBeDefined();
+    expect(p.MI_02514D000003).toBeDefined();
     expect((await api('/api/state')).json.sensors[1].last).toBeNull();
-    await api('/api/sensors/a4c138000202', 'PATCH', { send: true });
-    expect((await publishNow()).MI_A4C138000202).toBeDefined();
+    await api('/api/sensors/02514d000002', 'PATCH', { send: true });
+    expect((await publishNow()).MI_02514D000002).toBeDefined();
   });
 
   test('presets switch to MANUAL with the preset value', async () => {
-    const r = await api('/api/sensors/a4c138000003/preset', 'POST', { preset: 'hot' });
+    const r = await api('/api/sensors/02514d000003/preset', 'POST', { preset: 'hot' });
     expect(r.json.sensors[2]).toMatchObject({ mode: 'manual' });
-    expect((await publishNow()).MI_A4C138000003.Temperature).toBe(30);
-    await api('/api/sensors/a4c138000003/preset', 'POST', { preset: 'weakSignal' });
-    expect((await publishNow()).MI_A4C138000003).toMatchObject({ Temperature: 30, RSSI: -90 });
+    expect((await publishNow()).MI_02514D000003.Temperature).toBe(30);
+    await api('/api/sensors/02514d000003/preset', 'POST', { preset: 'weakSignal' });
+    expect((await publishNow()).MI_02514D000003).toMatchObject({ Temperature: 30, RSSI: -90 });
   });
 
   test('gateway offline -> LWT Offline and no SENSOR; online -> LWT Online again', async () => {
@@ -129,39 +129,39 @@ describe('control API', () => {
   });
 
   test('auto scenario applies live to AUTO sensors only', async () => {
-    await api('/api/sensors/a4c1384167e1', 'PATCH', { mode: 'manual', manual: { battery: 77 } });
+    await api('/api/sensors/02514d000001', 'PATCH', { mode: 'manual', manual: { battery: 77 } });
     await api('/api/gateway', 'PATCH', { scenario: 'low_battery' });
     const p = await publishNow();
     expect(p[MAC1].Battery).toBe(77); // MANUAL wins over the scenario
-    await api('/api/sensors/a4c1384167e1', 'PATCH', { mode: 'auto' });
+    await api('/api/sensors/02514d000001', 'PATCH', { mode: 'auto' });
     expect((await publishNow())[MAC1].Battery).toBe(15);
   });
 
   test('add a sim sensor, then remove it', async () => {
-    const added = await api('/api/sensors', 'POST', { mac: 'a4:c1:38:aa:bb:cc' });
+    const added = await api('/api/sensors', 'POST', { mac: '02:51:4d:aa:bb:cc' });
     expect(added.status).toBe(200);
-    expect(added.json.sensors.at(-1)).toMatchObject({ mac: 'a4:c1:38:aa:bb:cc', label: 'MI_A4C138AABBCC', mode: 'auto', send: true });
-    expect((await publishNow()).MI_A4C138AABBCC.mac).toBe('a4c138aabbcc');
-    const removed = await api('/api/sensors/a4:c1:38:aa:bb:cc', 'DELETE');
+    expect(added.json.sensors.at(-1)).toMatchObject({ mac: '02:51:4d:aa:bb:cc', label: 'MI_02514DAABBCC', mode: 'auto', send: true });
+    expect((await publishNow()).MI_02514DAABBCC.mac).toBe('02514daabbcc');
+    const removed = await api('/api/sensors/02:51:4d:aa:bb:cc', 'DELETE');
     expect(removed.status).toBe(200);
-    expect((await publishNow()).MI_A4C138AABBCC).toBeUndefined();
+    expect((await publishNow()).MI_02514DAABBCC).toBeUndefined();
   });
 
-  test('refuses the MACs of real sensors with a clear message', async () => {
-    for (const mac of ['a4c138ea7953', 'a4:c1:38:bf:e1:54', 'A4C1384167E2']) {
+  test('refuses real a4:c1:38 MACs with a clear message', async () => {
+    for (const mac of ['a4c138ea7953', 'a4:c1:38:bf:e1:54', 'A4C1384167E1', 'a4:c1:38:74:6c:f9']) {
       const r = await api('/api/sensors', 'POST', { mac });
       expect(r.status).toBe(400);
-      expect(r.json.error).toMatch(/เซนเซอร์จริง/);
+      expect(r.json.error).toMatch(/อุปกรณ์จริง/);
     }
     expect((await api('/api/state')).json.sensors).toHaveLength(3);
   });
 
   test('bad input -> 400 with a Thai error, state unchanged', async () => {
-    const r = await api('/api/sensors/a4c1384167e1', 'PATCH', { manual: { temp: 99 } });
+    const r = await api('/api/sensors/02514d000001', 'PATCH', { manual: { temp: 99 } });
     expect(r.status).toBe(400);
     expect(r.json.error).toMatch(/อุณหภูมิ/);
     expect((await api('/api/gateway', 'PATCH', { intervalSec: 1 })).status).toBe(400);
-    expect((await api('/api/sensors/a4c138ffffff', 'PATCH', { send: false })).status).toBe(404);
+    expect((await api('/api/sensors/02514dffffff', 'PATCH', { send: false })).status).toBe(404);
     expect((await api('/api/nope')).status).toBe(404);
     const bad = await fetch(`${base}/api/gateway`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{oops' });
     expect(bad.status).toBe(400);
@@ -172,20 +172,20 @@ describe('control API', () => {
     await api('/api/gateway', 'PATCH', { scenario: 'sensor_offline' });
     let p;
     for (let i = 0; i < 4; i++) p = await publishNow(); // simulated time passes minute 2 -> sensor #2 disappears
-    expect(p.MI_A4C138000202).toBeUndefined();
+    expect(p.MI_02514D000002).toBeUndefined();
     const st = (await api('/api/state')).json;
     expect(st.sensors[1]).toMatchObject({ send: true, mode: 'auto', last: null, hiddenBy: 'sensor_offline' });
     expect(st.sensors[0].hiddenBy).toBeNull();
     // a sensor switched off by hand is not "hidden by the scenario"
-    await api('/api/sensors/a4c1384167e1', 'PATCH', { send: false });
+    await api('/api/sensors/02514d000001', 'PATCH', { send: false });
     await publishNow();
     expect((await api('/api/state')).json.sensors[0].hiddenBy).toBeNull();
   });
 
   test('reset puts everything back to the start state (and the gateway back online)', async () => {
     await api('/api/gateway', 'PATCH', { online: false, scenario: 'ac_fault' });
-    await api('/api/sensors/a4c1384167e1', 'PATCH', { mode: 'manual', send: false });
-    await api('/api/sensors', 'POST', { mac: 'a4c138aabbcc' });
+    await api('/api/sensors/02514d000001', 'PATCH', { mode: 'manual', send: false });
+    await api('/api/sensors', 'POST', { mac: '02514daabbcc' });
     await until(() => lwts().at(-1) === 'Offline');
     const r = await api('/api/reset', 'POST', {});
     expect(r.json.gateway).toMatchObject({ online: true, scenario: 'normal', intervalSec: 60 });

@@ -1,8 +1,8 @@
-// Fake MACs (a4:c1:38 + 00:..): the 2nd was a4c138ea7953 until 9 Nov, which turned out to be a REAL sensor's MAC at ITSC.
+// Simulated sensors use the locally administered prefix 02:51:4d (bit 0x02 of the first byte set): real hardware can never have such a MAC.
 export const DEFAULT_SENSORS = [
-  { mac: 'a4c1384167e1', label: 'MI_A4C1384167E1' },
-  { mac: 'a4c138000202', label: 'MI_A4C138000202' },
-  { mac: 'a4c138000003', label: 'MI_A4C138000003' },
+  { mac: '02514d000001', label: 'MI_02514D000001' },
+  { mac: '02514d000002', label: 'MI_02514D000002' },
+  { mac: '02514d000003', label: 'MI_02514D000003' },
 ];
 
 const round1 = (x) => Math.round(x * 10) / 10;
