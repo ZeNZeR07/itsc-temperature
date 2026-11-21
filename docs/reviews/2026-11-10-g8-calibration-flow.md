@@ -25,3 +25,15 @@ VERDICT: NEEDS_FIXES
 - ไม่มี — ไม่พบส่วนที่ใช้งานไม่ได้
 
 Checks: lint ✓ · npm test ✓ (800+1047+96) · build ✓ · E2E 118/118 ✓
+
+## Sonnet แก้แล้ว
+- ต้องแก้ 1 (`at` ใน body) → ตัด `at` ออกจาก `pointBody` (strictObject → ส่ง `at` ได้ 400) เซิร์ฟเวอร์ใช้ `clock.now()` เสมอ · เทส HTTP ใหม่ + แก้เทส full-flow ให้เลื่อน fake clock แทน `at` · E2E ตรวจว่า `at` ถูกปฏิเสธ
+- ต้องแก้ 2 (`spread` n<2) → `computeCalibration` คืน `spread: null` เมื่อมี < 2 จุด (ขั้น 3 ไม่แสดง "ค่าแกว่ง" แล้ว) · เทส math + เทส frontend จุดเดียว
+- ต้องแก้ 3 (`formatPointsSpan`) → ช่วง < 1 นาที แสดง "5 จุด · ไม่ถึง 1 นาที"
+- ต้องแก้ 4 (ต่อไป/ถัดไป) → ข้อความ 409 ใช้ "บันทึกจุดถัดไปได้ในอีก …" เหมือนปุ่ม (เทส HTTP + mock ฝั่ง frontend)
+- ต้องแก้ 5 → `sessionsBySensor`/`sessions` เรียง `started_at DESC, id DESC` · `resetsBySession` นับ audit `calibration.apply` เฉพาะที่ `at >= started_at` ของรอบนั้น (กัน id ซ้ำหลังล้างประวัติ) · เทสทั้งสองข้อ (เทสเดิมต้องตั้ง `audit.at` ให้อยู่บน fake clock)
+- UI 1 (ชื่อปุ่มยกเลิก) → ขั้น 4 ปุ่ม/หัวข้อ dialog/ปุ่มยืนยัน/ข้อความช่วย ใช้ "ยกเลิกรอบนี้" ทั้งหมด (เลิกใช้ "ยกเลิกรอบสอบเทียบ", "ทิ้งรอบนี้") · แก้เทส frontend + E2E + shots
+- UI 2 (±0.00 จุดเดียว) → เหมือนต้องแก้ 2
+- UI 3 (audit แสดง id ดิบ) → backend `audit.list` เติม `sensor_name` (ชื่อ หรือ MAC) ให้แถวที่มี `detail.sensorId` · หน้า audit แสดง "รอบสอบเทียบ: #19 · เซนเซอร์: เซนเซอร์ 3" (ไม่มีชื่อ → "เซนเซอร์: #2") · audit ของ `calibration.point` และ `calibration.discard` (มือ) บันทึก `sensorId` เพิ่ม เพื่อให้ขึ้นชื่อเซนเซอร์เหมือนกัน · เทส backend + `auditDetail.test.js` + E2E
+
+Checks: lint ✓ · npm test ✓ (806+1048+96) · build ✓ · E2E 119/119 ✓ · ภาพหน้าจอใหม่: `G:\ITSC\_runs\shots\g8-calibration-flow` (เปิดดู 04/05/10/13 ทั้ง 1280 และ 390 แล้ว ไม่พบ scroll แนวนอน/popup ถูกตัด)
