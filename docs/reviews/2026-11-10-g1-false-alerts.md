@@ -31,3 +31,12 @@ Checks (หลัง f125153): lint ✓ · npm test ✓ (691 + 948 + 89) · buil
 - **UI 2** — TelegramPage.jsx: เปลี่ยนจาก "ดู docs/run-guide.md" เป็นขั้นตอน 1 บรรทัดบนหน้า (เปิด .env บนเครื่อง server แก้ PUBLIC_BASE_URL เป็น http://<IP ของเครื่อง server>:5173 แล้วรีสตาร์ท) + บอกว่าคู่มืออยู่บนเครื่อง server
 - ภาพใหม่: `G:\ITSC\_runs\shots\g1-false-alerts` (admin+staff × 1280/390, ไม่มี scroll แนวนอน)
 - Checks: lint ✓ · npm test ✓ (694 + 948 + 89) · build ✓ · e2e 105/105 ✓ · ไม่มี migration
+
+## ตรวจซ้ำ (Opus)
+- ขาด 1 / ต้องแก้ 3 ✓ engine.js gatewayGate: offlineSince = เวลาเปิดศูนย์ (08:30) ส่วนการหน่วงยังเป็น after_s + grace_s (~08:35) · เทส falseOffline:276 + เทส "08:23 / 08:44" ตรวจ 08:30
+- ต้องแก้ 2 ✓ sensorGate.sinceFloor + `since` ใน sensorOffline: การกลับมาของ gateway เลื่อนแค่เวลาเปิด incident ส่วน offlineSince/ระยะเวลา = max(อ่านล่าสุด, เวลาเปิดศูนย์) · เทส falseOffline:289, :312
+- ต้องแก้ 4 / UI 3 ✓ shared/incidentText.js recoveredValueBody/recoveredValueText ตัวเดียว → Telegram "ค่าตอนกลับสู่ปกติ: 25.8 °C (ตอนเปิด 26.1 °C)" และหน้าเหตุการณ์เป็นกล่องเดียวคำเดียวกัน (ภาพ incident-recovered-* ทั้ง 4 ขนาด/บทบาท)
+- UI 1 ✓ คำเตือนหลังส่งทดสอบเป็นกล่องเหลืองแยกใต้กล่องเขียว (telegram-test-sent-warning-admin-*) · UI 2 ✓ บอกขั้นตอนแก้ .env บนหน้าแทนชื่อไฟล์ (telegram-warning-*) · telegram-ok ไม่มีคำเตือน · staff เข้า /admin/telegram ไม่ได้
+- ภาพใหม่ G:\ITSC\_runs\shots\g1-false-alerts (admin+staff × 1280/390) ไม่มี scroll แนวนอนทุกหน้า
+- Checks: lint ✓ · npm test ✓ (694 + 948 + 89) · build ✓ · e2e 105/105 ✓ · ไม่มี migration · ไม่ต้องแก้โค้ดเพิ่ม
+FINAL: OK
