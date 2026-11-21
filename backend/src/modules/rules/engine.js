@@ -1,7 +1,13 @@
 import { tempOutOfRange, sensorOffline, gatewayOffline, lowBattery } from './evaluators.js';
 import { acZoneHotter, acBaselineDev, acSlowCooldown } from './acEvaluators.js';
 import { zonedParts } from '../../core/time.js';
-import { isOpenAt, minutesSinceOpen } from '../devices/hours.js';
+import { isOpenAt, minutesSinceOpen, getOpenWindow } from '../devices/hours.js';
+
+// A gateway that heard the sensor within this long before its last reading still counts as one that carried it (= devices/repo HEARD_WINDOW_MS).
+const HEARD_WINDOW_MS = 10 * 60_000;
+// A sensor and its gateway fall silent together, but the gateway's last message can be a little newer than the sensor's last reading:
+// call the gateway "down" this much before its own offline rule would, so the sensor never opens its incident one tick earlier.
+const GW_MARGIN_MS = 60_000;
 
 export function createRulesEngine({ db, bus, clock, settings, devices, timezone = 'Asia/Bangkok' }) {
   const clockTz = timezone;
@@ -16,7 +22,13 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
     lastEver: db.prepare('SELECT MAX(ts) AS ts FROM (SELECT ts_min AS ts FROM readings_1m WHERE sensor_id = @id UNION ALL SELECT last_seen AS ts FROM sensor_gateways WHERE sensor_id = @id)'),
     lastBattery: db.prepare('SELECT battery FROM readings_raw WHERE sensor_id = ? AND battery IS NOT NULL ORDER BY ts DESC LIMIT 1'),
     gateway: db.prepare('SELECT * FROM gateways WHERE id = ?'),
+    heard: db.prepare('SELECT gateway_id FROM sensor_gateways WHERE sensor_id = ? AND last_seen >= ?'),
+    gwSensors: db.prepare("SELECT id, room_id FROM sensors WHERE gateway_id = ? AND state = 'active' AND deleted_at IS NULL"),
   };
+  // False offline alerts (see docs/reviews + CLAUDE.md G1): the engine remembers when it started and which gateways were down.
+  let startedAt = clock.now();
+  const gwWasDown = new Map(); // gateway id -> was down at the last look
+  const gwBackAt = new Map(); // gateway id -> when it was last seen coming back
   const unsubs = [];
   const graceTimers = new Map(); // gateway id -> timer that re-checks the gateway when its grace period ends
 
@@ -155,11 +167,71 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
     if (rules.C) emitGroups('ac_slow_cooldown', room, acs, estById);
   }
 
+  // Opening hours of a centre at `ms`: { open, floorTs } — floorTs = today's opening time while it is open and has opening hours.
+  // A centre without any opening hours (no room_hours rows) works 24 h: always open, no floor.
+  function hoursGate(room, ms) {
+    if (!room?.hours?.length) return { open: true, floorTs: null };
+    const w = getOpenWindow(room.hours, ms, clockTz);
+    if (!w || ms < w.openMs || ms >= w.closeMs) return { open: false, floorTs: null };
+    return { open: true, floorTs: w.openMs };
+  }
+  const roomsById = () => new Map(devices.listRooms().map((r) => [r.id, r]));
+
+  // Which live gateways are down right now, and when each one last came back (memory only; a restart is covered by `startedAt`).
+  function refreshGateways(now, gwRule) {
+    const info = new Map();
+    for (const gw of devices.listGateways()) {
+      if (gw.last_seen == null) continue; // never connected: still being installed
+      const down = gw.online !== 1 || now - gw.last_seen > gwRule.params.after_s * 1000 - GW_MARGIN_MS;
+      if (gwWasDown.get(gw.id) === true && !down) gwBackAt.set(gw.id, now);
+      gwWasDown.set(gw.id, down);
+      info.set(gw.id, { down, backAt: gwBackAt.get(gw.id) ?? null });
+    }
+    return info;
+  }
+
+  // Can a NEW sensor_offline open, and from when is the silence counted? (never applied to an incident that is already open)
+  function sensorGate(sensor, lastTs, now, params, rooms, gwInfo) {
+    const gate = hoursGate(rooms.get(sensor.room_id), now);
+    let hold = !gate.open || now - startedAt < params.after_s * 1000;
+    let floor = gate.floorTs ?? 0;
+    if (gwInfo.size) {
+      const ids = new Set();
+      if (sensor.gateway_id != null) ids.add(sensor.gateway_id);
+      for (const r of q.heard.all(sensor.id, (lastTs ?? now) - HEARD_WINDOW_MS)) ids.add(r.gateway_id);
+      const carriers = [...ids].map((id) => gwInfo.get(id)).filter(Boolean);
+      if (carriers.length && carriers.every((c) => c.down)) hold = true; // the gateway incident covers it
+      for (const c of carriers) if (c.backAt != null) floor = Math.max(floor, c.backAt); // after_s to start reporting again
+    }
+    return { hold, floor };
+  }
+
+  // Same for a gateway: closed while every centre with active sensors on it is closed; after opening it gets after_s (+ grace_s).
+  function gatewayGate(gw, now, params) {
+    let hold = now - startedAt < params.after_s * 1000;
+    let floor = null;
+    const live = roomsById();
+    const gates = q.gwSensors.all(gw.id).filter((s) => live.has(s.room_id)).map((s) => hoursGate(live.get(s.room_id), now));
+    if (gates.length) {
+      const open = gates.filter((g) => g.open);
+      if (!open.length) hold = true;
+      else if (open.every((g) => g.floorTs != null)) {
+        const opened = Math.min(...open.map((g) => g.floorTs));
+        if (now < opened + params.after_s * 1000) hold = true;
+        floor = opened + (params.grace_s ?? 0) * 1000;
+      }
+    }
+    return { hold, floor };
+  }
+
   function evaluateGateway(gw, now) {
     const rule = loadRule('gateway_offline');
     if (!rule) return;
+    const open = readState('gateway_offline', 'gateway', gw.id)?.active === true;
+    const gate = open ? { hold: false, floor: null } : gatewayGate(gw, now, rule.params);
+    const lastSeen = gw.last_seen != null && gate.floor != null ? Math.max(gw.last_seen, gate.floor) : gw.last_seen;
     apply('gateway_offline', 'gateway', gw.id, gatewayOffline,
-      { online: gw.online === 1, lastSeen: gw.last_seen, now }, rule.params, {}, { topic: gw.topic });
+      { online: gw.online === 1, lastSeen, now, holdOpen: gate.hold }, rule.params, {}, { topic: gw.topic });
   }
 
   // An LWT "Offline" opens nothing by itself: re-check exactly when grace_s has passed (the minute tick would be up to 60 s late).
@@ -187,9 +259,11 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       offline: loadRule('sensor_offline'),
       battery: loadRule('low_battery'),
     };
-    const liveRooms = new Set(devices.listRooms().map((r) => r.id));
+    const rooms = roomsById();
+    const gwRule = loadRule('gateway_offline');
+    const gwInfo = gwRule ? refreshGateways(now, gwRule) : new Map();
     for (const sensor of devices.listSensors({ state: 'active' })) {
-      if (!liveRooms.has(sensor.room_id)) continue; // a sensor of an archived centre is not evaluated
+      if (!rooms.has(sensor.room_id)) continue; // a sensor of an archived centre is not evaluated
       const detail = { roomId: sensor.room_id };
       if (rules.temp) {
         const row = q.minuteAvg.get(sensor.id, tsMin);
@@ -197,7 +271,16 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
       }
       const last = q.lastRaw.get(sensor.id);
       if (rules.offline) {
-        apply('sensor_offline', 'sensor', sensor.id, sensorOffline, { lastTs: last ? last.ts : (q.lastEver.get({ id: sensor.id })?.ts ?? null), now, addedAt: sensor.added_at }, rules.offline.params, ctx, detail);
+        const lastTs = last ? last.ts : (q.lastEver.get({ id: sensor.id })?.ts ?? null);
+        const input = { lastTs, now, addedAt: sensor.added_at, holdOpen: false };
+        if (readState('sensor_offline', 'sensor', sensor.id)?.active !== true) {
+          const gate = sensorGate(sensor, lastTs, now, rules.offline.params, rooms, gwInfo);
+          input.holdOpen = gate.hold;
+          // the silence is counted from the opening time / the gateway's return 
+          if (lastTs != null) input.lastTs = Math.max(lastTs, gate.floor);
+          else input.addedAt = Number.isFinite(sensor.added_at) && sensor.added_at > 0 ? Math.max(sensor.added_at, gate.floor) : (gate.floor || null);
+        }
+        apply('sensor_offline', 'sensor', sensor.id, sensorOffline, input, rules.offline.params, ctx, detail);
       }
       if (rules.battery) {
         const b = q.lastBattery.get(sensor.id);
@@ -214,11 +297,14 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
     apply,
     loadRule,
     start() {
+      startedAt = clock.now();
       unsubs.push(bus.on('minute.closed', ({ tsMin }) => evaluateMinute(tsMin)));
       unsubs.push(bus.on('estimates.updated', evaluateEstimates));
       unsubs.push(bus.on('gateway.status', ({ gatewayId }) => {
         const gw = q.gateway.get(gatewayId);
         if (!gw || gw.deleted_at != null) return;
+        const gwRule = loadRule('gateway_offline');
+        if (gwRule) refreshGateways(clock.now(), gwRule);
         evaluateGateway(gw, clock.now());
         scheduleGraceCheck(gw);
       }));

@@ -23,7 +23,9 @@ export function tempOutOfRange(prev, { avg }, params, ctx) {
 // A sensor that has NEVER reported (lastTs null) is still being installed: it counts as offline only once never_grace_min minutes
 // have passed since `addedAt` (the moment it was added to the system); the incident then says "never reported" (detail.neverReported).
 // An unknown addedAt (old row) counts as long past. A sensor that reported before uses after_s from its last reading as always.
-export function sensorOffline(prev, { lastTs, now, addedAt }, params) {
+// `holdOpen` (set by the engine: centre closed, server just started, the sensor's gateway is down) forbids OPENING a new incident;
+// an incident that is already open is never held (and clearing always works).
+export function sensorOffline(prev, { lastTs, now, addedAt, holdOpen = false }, params) {
   const s = { active: false, ...(prev ?? {}) };
   const never = lastTs === null || lastTs === undefined;
   const knownAdded = Number.isFinite(addedAt) && addedAt > 0;
@@ -35,6 +37,7 @@ export function sensorOffline(prev, { lastTs, now, addedAt }, params) {
   const detail = { offlineSince: Number.isFinite(silentMs) ? (never ? addedAt : lastTs) : (s.since ?? now) };
   if (never) detail.neverReported = true;
   if (offline) {
+    if (holdOpen && !s.active) return { state: s, signal: null, value };
     s.active = true;
     s.since = detail.offlineSince;
     return { state: s, signal: 'trigger', value, detail };
@@ -50,11 +53,13 @@ export function sensorOffline(prev, { lastTs, now, addedAt }, params) {
 
 // A gateway is offline when its LWT said so or it has been silent longer than after_s. An incident needs the outage to last
 // CONTINUOUSLY for grace_s: coming back earlier resets the clock and signals nothing (not even a clear).
-export function gatewayOffline(prev, { online, lastSeen, now }, params) {
+export function gatewayOffline(prev, { online, lastSeen, now, holdOpen = false }, params) {
   const s = { active: false, since: null, ...(prev ?? {}) };
   const noSeen = lastSeen === null || lastSeen === undefined;
   const stale = noSeen || now - lastSeen > params.after_s * 1000;
   if (!online || stale) {
+    // held (centre closed / server just started): nothing opens and the grace clock starts over once the hold ends
+    if (holdOpen && !s.active) { s.since = null; return { state: s, signal: null }; }
     // silent gateway: down since its last message; LWT "Offline": down since we noticed
     if (s.since == null) s.since = stale && !noSeen ? lastSeen : now;
     const downMs = now - s.since;

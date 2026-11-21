@@ -92,6 +92,8 @@ test('t21 sensorOffline reports when the silence started', () => {
 });
 
 const MIN = 60000;
+// The engine waits one grace period (after_s = 3 min) after it starts before it opens any offline incident.
+const WARM = 4 * MIN;
 test('g4 sensorOffline: a sensor that never reported waits never_grace_min after added_at (default 60), then triggers "never reported"', () => {
   const p = { after_s: 180, never_grace_min: 60 };
   const addedAt = 1_000_000;
@@ -146,7 +148,9 @@ function setup() {
   const mk = () => createRulesEngine({ db, bus, clock, settings, devices });
   const addMinute = (tsMin, avg) => db.prepare('INSERT OR REPLACE INTO readings_1m(ts_min, sensor_id, avg, min, max, samples) VALUES (?,?,?,?,?,1)').run(tsMin, s.id, avg, avg, avg);
   const addRaw = (ts, battery = 80) => db.prepare('INSERT INTO readings_raw(ts, sensor_id, temp_raw, temp, battery) VALUES (?,?,?,?,?)').run(ts, s.id, 24, 24, battery);
-  return { db, bus, clock, devices, gw, s, signals, mk, addMinute, addRaw };
+  // the gateway has just talked (a stale gateway suppresses its sensors' offline incidents, see g1)
+  const gwAlive = () => devices.touchGateway('gw1');
+  return { db, bus, clock, devices, gw, s, signals, mk, addMinute, addRaw, gwAlive };
 }
 
 test('engine emits temp_out_of_range trigger after 3 minutes, only for active sensors', () => {
@@ -199,9 +203,11 @@ test('counters survive an engine restart (Review Focus 2)', () => {
   expect(e.signals.filter((x) => x.ruleKey === 'temp_out_of_range' && x.signal === 'trigger')).toHaveLength(1);
 });
 
-test('low battery and sensor offline come from the latest raw row', () => {
+test('low battery and sensor offline come from the latest raw row', async () => {
   const e = setup();
   const eng = e.mk();
+  await e.clock.advance(4 * 60000); // past the start-up grace
+  e.gwAlive();
   e.addRaw(e.clock.now() - 400000, 12);
   eng.evaluateMinute(e.clock.now());
   const keys = e.signals.map((x) => `${x.ruleKey}:${x.signal}`);
@@ -213,6 +219,7 @@ test('t21 gateway.status: an LWT Offline signals only after grace_s (timer), Onl
   const e = setup();
   const eng = e.mk();
   eng.start();
+  await e.clock.advance(4 * 60000); // past the start-up grace
   const gwSignals = () => e.signals.filter((x) => x.ruleKey === 'gateway_offline');
   const lwt = (online) => { e.devices.touchGateway('gw1'); e.devices.setGatewayOnline('gw1', online); e.bus.emit('gateway.status', { gatewayId: e.gw.id, topic: 'gw1', online }); };
   lwt(false);
@@ -244,10 +251,12 @@ test('t21 a gateway flapping every second for 10 minutes never signals (even wit
   eng.stop();
 });
 
-test('minute.closed drives evaluateMinute once started', () => {
+test('minute.closed drives evaluateMinute once started', async () => {
   const e = setup();
   const eng = e.mk();
   eng.start();
+  await e.clock.advance(4 * 60000); // past the start-up grace
+  e.gwAlive();
   e.addRaw(e.clock.now() - 400000);
   e.bus.emit('minute.closed', { tsMin: e.clock.now() });
   expect(e.signals.some((x) => x.ruleKey === 'sensor_offline')).toBe(true);
@@ -286,9 +295,11 @@ test('g4 engine: a sensor added minutes ago with no data opens nothing; after th
   eng.evaluateMinute(e.clock.now());
   expect(offline()).toHaveLength(0);
   await e.clock.advance(59 * MIN);
+  e.gwAlive();
   eng.evaluateMinute(e.clock.now());
   expect(offline()).toHaveLength(0);
   await e.clock.advance(2 * MIN); // 61 min after added_at
+  e.gwAlive();
   eng.evaluateMinute(e.clock.now());
   expect(offline().at(-1)).toMatchObject({ targetId: e.s.id, signal: 'trigger', detail: { neverReported: true, offlineSince: e.s.added_at } });
 });
@@ -298,6 +309,7 @@ test('g4 engine: the grace is the sensor_offline rule param never_grace_min', as
   e.db.prepare("UPDATE alert_rules SET params = json_set(params, '$.never_grace_min', 10) WHERE rule_key = 'sensor_offline'").run();
   const eng = e.mk();
   await e.clock.advance(11 * MIN);
+  e.gwAlive();
   eng.evaluateMinute(e.clock.now());
   expect(e.signals.some((x) => x.ruleKey === 'sensor_offline' && x.signal === 'trigger')).toBe(true);
 });
@@ -308,11 +320,13 @@ test('g4 engine: raw data purged after 30 days does not turn a sensor back into 
   const offline = () => e.signals.filter((x) => x.ruleKey === 'sensor_offline');
   const base = e.clock.now();
   e.addMinute(base - 40 * 86400000, 24); // only the 1-minute history is left
-  await e.clock.advance(2 * MIN);
+  await e.clock.advance(4 * MIN);
+  e.gwAlive();
   eng.evaluateMinute(e.clock.now());
   expect(offline().at(-1)).toMatchObject({ targetId: e.s.id, signal: 'trigger' });
   expect(offline().at(-1).detail.neverReported).toBeUndefined();
-  expect(offline().at(-1).detail.offlineSince).toBe(base - 40 * 86400000);
+  // the default centre opens 08:00 (01:00 UTC): the silence is counted from today's opening, not from 40 days ago
+  expect(offline().at(-1).detail.offlineSince).toBe(Date.UTC(2026, 10, 3, 1, 0, 0));
 });
 
 test('g4 engine: a gateway link (sensor_gateways.last_seen) alone also counts as "has reported"', async () => {
@@ -320,7 +334,8 @@ test('g4 engine: a gateway link (sensor_gateways.last_seen) alone also counts as
   const eng = e.mk();
   const base = e.clock.now();
   e.db.prepare('INSERT OR REPLACE INTO sensor_gateways(sensor_id, gateway_id, rssi, last_seen) VALUES (?,?,?,?)').run(e.s.id, e.gw.id, -60, base - 40 * 86400000);
-  await e.clock.advance(2 * MIN);
+  await e.clock.advance(4 * MIN);
+  e.gwAlive();
   eng.evaluateMinute(e.clock.now());
   const last = e.signals.filter((x) => x.ruleKey === 'sensor_offline').at(-1);
   expect(last).toMatchObject({ targetId: e.s.id, signal: 'trigger' });

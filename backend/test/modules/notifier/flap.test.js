@@ -150,7 +150,9 @@ function chain() {
   incidents.start(); rules.start(); notifier.start();
   clock.setInterval(() => bus.emit('minute.closed', { tsMin: clock.now() }), 60000);
   const lwt = (online) => { devices.touchGateway('lab'); devices.setGatewayOnline('lab', online); bus.emit('gateway.status', { gatewayId: gw.id, topic: 'lab', online }); };
-  return { clock, incidents, notifier, lwt, stop: () => { incidents.stop(); rules.stop(); notifier.stop(); } };
+  // the rules engine opens nothing in its first after_s (3 min); the gateway keeps talking meanwhile
+  const warm = async () => { for (let i = 0; i < 4; i++) { devices.touchGateway('lab'); await clock.advance(60000); } };
+  return { clock, incidents, notifier, lwt, warm, stop: () => { incidents.stop(); rules.stop(); notifier.stop(); } };
 }
 
 test('1-second flap loop for 10 minutes -> 0 incidents and 0 Telegram messages', async () => {
@@ -165,6 +167,7 @@ test('1-second flap loop for 10 minutes -> 0 incidents and 0 Telegram messages',
 
 test('offline 3 minutes -> 1 incident, 1 message; flap after the resolve within 10 min -> the same incident, re-opened with a counter', async () => {
   const b = chain();
+  await b.warm();
   b.lwt(false);
   await b.clock.advance(3 * 60000);
   expect(b.incidents.list()).toHaveLength(1);
