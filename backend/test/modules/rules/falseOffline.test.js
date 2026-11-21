@@ -244,3 +244,31 @@ test('N1: a sensor heard by two gateways is still reported while only ONE of the
   expect(open(w, 'sensor_offline').map((i) => i.target_id)).toEqual([w.ids[0]]);
   w.stop();
 });
+
+// review fix: the "gateway is down" check must not depend on the gateway rule alone. With gateway after_s 90 (allowed by the rules page)
+// a gateway that talks once a minute was taken as down at every tick -> a dead sensor behind it was never reported.
+const setGwAfter = (w, s) => w.db.prepare("UPDATE alert_rules SET params = json_set(params, '$.after_s', ?) WHERE rule_key = 'gateway_offline'").run(s);
+
+test('review: gateway after_s 90 — a dead sensor behind a working gateway is still reported', async () => {
+  const w = world();
+  setGwAfter(w, 90);
+  boot(w, bkk(19, 14, 0));
+  await w.clock.advance(10 * MIN);
+  w.alive.sensors.delete(w.ids[2]);
+  await w.clock.advance(10 * MIN);
+  expect(open(w, 'sensor_offline').map((i) => i.target_id)).toEqual([w.ids[2]]);
+  expect(open(w, 'gateway_offline')).toHaveLength(0);
+  w.stop();
+});
+
+test('review: gateway after_s 600 (longer than the sensor after_s 180) — a gateway drop still opens no sensor incident', async () => {
+  const w = world();
+  setGwAfter(w, 600);
+  boot(w, bkk(19, 14, 0));
+  await w.clock.advance(10 * MIN);
+  w.alive.gateway = false; // silent, no LWT
+  await w.clock.advance(15 * MIN);
+  expect(open(w, 'sensor_offline')).toHaveLength(0);
+  expect(open(w, 'gateway_offline')).toHaveLength(1);
+  w.stop();
+});

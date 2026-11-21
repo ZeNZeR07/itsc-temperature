@@ -6,8 +6,11 @@ import { isOpenAt, minutesSinceOpen, getOpenWindow } from '../devices/hours.js';
 // A gateway that heard the sensor within this long before its last reading still counts as one that carried it (= devices/repo HEARD_WINDOW_MS).
 const HEARD_WINDOW_MS = 10 * 60_000;
 // A sensor and its gateway fall silent together, but the gateway's last message can be a little newer than the sensor's last reading:
-// call the gateway "down" this much before its own offline rule would, so the sensor never opens its incident one tick earlier.
+// call the gateway "down" this much before the SENSOR rule (or its own rule, if shorter) would fire, so the sensor never opens its
+// incident one tick earlier — but never after less silence than GW_MIN_DOWN_MS: a gateway talks about once a minute (TelePeriod 60),
+// and one taken as down at every tick would hide every dead sensor behind it (gateway after_s 90 did).
 const GW_MARGIN_MS = 60_000;
+const GW_MIN_DOWN_MS = 90_000;
 
 export function createRulesEngine({ db, bus, clock, settings, devices, timezone = 'Asia/Bangkok' }) {
   const clockTz = timezone;
@@ -180,9 +183,11 @@ export function createRulesEngine({ db, bus, clock, settings, devices, timezone 
   // Which live gateways are down right now, and when each one last came back (memory only; a restart is covered by `startedAt`).
   function refreshGateways(now, gwRule) {
     const info = new Map();
+    const sensorAfterS = loadRule('sensor_offline')?.params.after_s ?? Infinity;
+    const downAfterMs = Math.max(Math.min(gwRule.params.after_s, sensorAfterS) * 1000 - GW_MARGIN_MS, GW_MIN_DOWN_MS);
     for (const gw of devices.listGateways()) {
       if (gw.last_seen == null) continue; // never connected: still being installed
-      const down = gw.online !== 1 || now - gw.last_seen > gwRule.params.after_s * 1000 - GW_MARGIN_MS;
+      const down = gw.online !== 1 || now - gw.last_seen > downAfterMs;
       if (gwWasDown.get(gw.id) === true && !down) gwBackAt.set(gw.id, now);
       gwWasDown.set(gw.id, down);
       info.set(gw.id, { down, backAt: gwBackAt.get(gw.id) ?? null });
