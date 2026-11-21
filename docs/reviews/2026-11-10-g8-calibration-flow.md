@@ -37,3 +37,10 @@ Checks: lint ✓ · npm test ✓ (800+1047+96) · build ✓ · E2E 118/118 ✓
 - UI 3 (audit แสดง id ดิบ) → backend `audit.list` เติม `sensor_name` (ชื่อ หรือ MAC) ให้แถวที่มี `detail.sensorId` · หน้า audit แสดง "รอบสอบเทียบ: #19 · เซนเซอร์: เซนเซอร์ 3" (ไม่มีชื่อ → "เซนเซอร์: #2") · audit ของ `calibration.point` และ `calibration.discard` (มือ) บันทึก `sensorId` เพิ่ม เพื่อให้ขึ้นชื่อเซนเซอร์เหมือนกัน · เทส backend + `auditDetail.test.js` + E2E
 
 Checks: lint ✓ · npm test ✓ (806+1048+96) · build ✓ · E2E 119/119 ✓ · ภาพหน้าจอใหม่: `G:\ITSC\_runs\shots\g8-calibration-flow` (เปิดดู 04/05/10/13 ทั้ง 1280 และ 390 แล้ว ไม่พบ scroll แนวนอน/popup ถูกตัด)
+
+## ตรวจซ้ำ (Opus)
+- ต้องแก้ 1–5 และ UI 1–3 แก้จริงครบ: `at` ถูกตัดจาก body (ส่งมา = 400) · จุดเดียวไม่แสดง "ค่าแกว่ง" · "ไม่ถึง 1 นาที" · 409 ใช้ "บันทึกจุดถัดไปได้ในอีก" · เรียง `started_at DESC` + กรอง audit ตาม `started_at` · dialog/ปุ่มใช้ "ยกเลิกรอบนี้" ทั้งหมด · audit แสดงชื่อเซนเซอร์แทน id
+- ภาพใหม่ `G:\ITSC\_runs\shots\g8-calibration-flow\recheck` (admin+staff, 1280/390, กล่องรอบค้าง, นับถอยหลัง, คำเตือน, dialog, ประวัติซ่อน/แสดงรอบยกเลิก, audit) ไม่มี scroll แนวนอน
+- Opus แก้เอง (c0e7c3e): audit ของ `calibration.point` แสดง "จุดที่: 27" ซึ่งเป็น id ของระเบียน ไม่ใช่ลำดับจุด → "จุด: #27" (+เทส) · `incidents.test.jsx` 2 เทสพังเมื่อรันหลังเที่ยงคืน (นาฬิกาจริง) → ตรึงเวลาเป็นเที่ยงวัน · สคริปต์ภาพ g8 รันทั้ง 2 ขนาดในรอบเดียวได้แล้ว
+- Checks หลังแก้: lint ✓ · npm test ✓ (806+1049+96) · build ✓ · E2E 119/119 ✓
+FINAL: OK
