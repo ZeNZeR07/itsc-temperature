@@ -373,3 +373,59 @@ test('g3 raw mode with nothing to show explains that no raw values are kept for 
   expect(await screen.findByText('ไม่มีข้อมูลในช่วงที่เลือก')).toBeInTheDocument();
   expect(screen.getByText(/ช่วงนี้ไม่มีค่าดิบเก็บไว้/)).toBeInTheDocument();
 });
+
+test('g3 raw mode: the status filter and column are off (status is judged on calibrated values), headers and chart say raw', async () => {
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  // calibrated mode: filter + status column exist, headers plain
+  expect(screen.getByLabelText('สถานะ')).toBeEnabled();
+  expect(within(screen.getByRole('table')).getByRole('columnheader', { name: 'สถานะ' })).toBeInTheDocument();
+  expect(screen.queryByText('ค่าดิบจากเซนเซอร์', { selector: 'p, span' })).not.toBeInTheDocument();
+  // pick a status filter first, then go raw: the filter must stop applying
+  await user.selectOptions(screen.getByLabelText('สถานะ'), 'out');
+  await screen.findByText('หน้า 1/2');
+  await user.selectOptions(screen.getByLabelText('ค่าที่แสดง'), 'raw');
+  await screen.findByText('หน้า 1/3'); // all 120 rows again, not only out-of-range ones
+  const status = screen.getByLabelText('สถานะ');
+  expect(status).toBeDisabled();
+  expect(screen.getByText('สถานะดูได้เฉพาะค่าหลังสอบเทียบ')).toBeInTheDocument();
+  const table = screen.getByRole('table');
+  expect(within(table).queryByRole('columnheader', { name: 'สถานะ' })).not.toBeInTheDocument();
+  expect(table.textContent).not.toMatch(/นอกเกณฑ์|ในเกณฑ์/);
+  expect(within(table).getByRole('columnheader', { name: 'เฉลี่ย (ค่าดิบ)' })).toBeInTheDocument();
+  expect(within(table).getByRole('columnheader', { name: 'ต่ำสุด (ค่าดิบ)' })).toBeInTheDocument();
+  expect(within(table).getByRole('columnheader', { name: 'สูงสุด (ค่าดิบ)' })).toBeInTheDocument();
+  expect(within(table).getAllByRole('row')[1].querySelector('td[data-label="เฉลี่ย (ค่าดิบ)"]')).not.toBeNull();
+  expect(screen.getByTestId('chart-values-label')).toHaveTextContent('ค่าดิบจากเซนเซอร์');
+  // back to calibrated: everything returns
+  await user.selectOptions(screen.getByLabelText('ค่าที่แสดง'), 'calibrated');
+  expect(screen.getByLabelText('สถานะ')).toBeEnabled();
+  expect(within(screen.getByRole('table')).getByRole('columnheader', { name: 'สถานะ' })).toBeInTheDocument();
+});
+
+test('g3 raw mode says from when raw values exist when the first one is much later than the chosen start', async () => {
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  const first = Date.now() + 5 * 24 * 3600 * 1000; // far after the chosen start, whatever the range
+  fetch.mockImplementation(async (url) => {
+    if (url.startsWith('/api/readings/history')) {
+      return res({ bucket: '1m', values: 'raw', series: [{ sensorId: 1, points: [{ ts: first, avg: 24, min: 24, max: 24 }, { ts: first + 60000, avg: 24, min: 24, max: 24 }] }] });
+    }
+    if (url === '/api/rooms') return res({ rooms: [{ id: 1, name: 'ห้อง 1' }] });
+    if (url === '/api/sensors') return res({ sensors: [{ id: 1, name: 'โต๊ะกลาง', room_id: 1, state: 'active' }] });
+    return res({ temp_min: 18, temp_max: 26 });
+  });
+  await user.selectOptions(screen.getByLabelText('ค่าที่แสดง'), 'raw');
+  expect(await screen.findByText(/มีค่าดิบตั้งแต่/)).toBeInTheDocument();
+});
+
+test('g3 raw mode shows no "มีค่าดิบตั้งแต่" note when raw values start at the beginning of the range', async () => {
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  await user.selectOptions(screen.getByLabelText('ค่าที่แสดง'), 'raw');
+  await screen.findByText('หน้า 1/3');
+  expect(screen.queryByText(/มีค่าดิบตั้งแต่/)).not.toBeInTheDocument();
+});

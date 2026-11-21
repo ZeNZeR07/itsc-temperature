@@ -107,24 +107,28 @@ export default function HistoryPage() {
 
   const names = useMemo(() => Object.fromEntries(sensors.map((s) => [s.id, s.name])), [sensors]);
 
+  // Raw mode shows what the sensor reported before the offset; rules/incidents judge the calibrated value, so an in/out label
+  // on a raw number would contradict them: the status filter and column only exist for calibrated values.
+  const isRaw = values === 'raw';
+  const effStatus = isRaw ? 'all' : status;
   const statusOf = (avg) => {
-    if (!settings || avg == null) return null;
+    if (!settings || avg == null || isRaw) return null;
     return avg >= settings.temp_min && avg <= settings.temp_max ? 'in' : 'out';
   };
 
   const rows = useMemo(() => {
     const all = series.flatMap((s) => s.points.map((p) => ({ ...p, sensorId: s.sensorId, st: statusOf(p.avg) })));
     all.sort((a, b) => b.ts - a.ts);
-    return status === 'all' ? all : all.filter((r) => r.st === status);
+    return effStatus === 'all' ? all : all.filter((r) => r.st === effStatus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [series, status, settings]);
+  }, [series, effStatus, settings, isRaw]);
 
   // The chart follows the same status filter as the table.
   const chartRows = useMemo(() => {
     const m = new Map();
     for (const s of series) {
       for (const p of s.points) {
-        if (status !== 'all' && statusOf(p.avg) !== status) continue;
+        if (effStatus !== 'all' && statusOf(p.avg) !== effStatus) continue;
         const row = m.get(p.ts) ?? { ts: p.ts };
         row[`s${s.sensorId}`] = p.avg;
         m.set(p.ts, row);
@@ -132,7 +136,18 @@ export default function HistoryPage() {
     }
     return [...m.values()].sort((a, b) => a.ts - b.ts);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [series, status, settings]);
+  }, [series, effStatus, settings, isRaw]);
+
+  // Minutes older than the raw backfill have no raw value and are left out: when the first raw point is well after the chosen
+  // start, say from when raw values really exist (the chart's category axis would otherwise hide the gap).
+  const firstRawTs = useMemo(() => {
+    if (!isRaw || truncated) return null;
+    let min = null;
+    for (const s of series) for (const p of s.points) if (min === null || p.ts < min) min = p.ts;
+    return min;
+  }, [isRaw, truncated, series]);
+  const rawStartsLate = firstRawTs !== null && !dateError && firstRawTs - from >= DAY_MS;
+  const colLabel = (name) => (isRaw ? `${name} (ค่าดิบ)` : name);
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const shown = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
@@ -200,7 +215,7 @@ export default function HistoryPage() {
             </select>
           </label>
           <label className="text-sm font-medium text-slate-700">สถานะ
-            <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} className={`mt-1 font-normal ${input}`}>
+            <select value={effStatus} disabled={isRaw} title={isRaw ? 'สถานะดูได้เฉพาะค่าหลังสอบเทียบ' : undefined} onChange={(e) => { setStatus(e.target.value); setPage(0); }} className={`mt-1 font-normal ${input} disabled:opacity-50`}>
               <option value="all">ทั้งหมด</option>
               <option value="in">ในเกณฑ์</option>
               <option value="out">นอกเกณฑ์</option>
@@ -243,8 +258,12 @@ export default function HistoryPage() {
             );
           })}
         </div>
-        {values === 'raw' && (
-          <p className="text-sm text-slate-600">ค่าดิบจากเซนเซอร์ก่อนปรับค่า (offset) · นาทีที่ไม่มีค่าดิบเก็บไว้จะแสดงเป็นไม่มีข้อมูล · รายงาน PDF ใช้ค่าหลังสอบเทียบเสมอ</p>
+        {isRaw && (
+          <div className="space-y-1 text-sm text-slate-600">
+            <p>ค่าดิบจากเซนเซอร์ก่อนปรับค่า (offset) · นาทีที่ไม่มีค่าดิบเก็บไว้จะแสดงเป็นไม่มีข้อมูล · รายงาน PDF ใช้ค่าหลังสอบเทียบเสมอ</p>
+            <p>สถานะดูได้เฉพาะค่าหลังสอบเทียบ</p>
+            {rawStartsLate && <p className="text-amber-700">{`มีค่าดิบตั้งแต่ ${formatDateTime(firstRawTs)}`}</p>}
+          </div>
         )}
         {!dateError && (
           <p className="text-sm text-slate-600">{`ช่วงที่เลือก: ${formatThaiDate(fromDate)} – ${formatThaiDate(toDate)} (${days} วัน)`}</p>
@@ -269,8 +288,11 @@ export default function HistoryPage() {
       {truncated && <Notice tone="warning">ข้อมูลมากเกินไป แสดงเฉพาะช่วงล่าสุด ลองเลือกช่วงวันที่ให้สั้นลง</Notice>}
 
       {(loading || chartRows.length > 0) && <section className="bg-white rounded-xl shadow p-4">
-        {status !== 'all' && !loading && chartRows.length > 0 && (
-          <p className="text-xs text-slate-500 mb-2">{`กราฟแสดงเฉพาะค่าที่${status === 'in' ? 'ในเกณฑ์' : 'นอกเกณฑ์'}ตามตัวกรองสถานะ`}</p>
+        {isRaw && !loading && chartRows.length > 0 && (
+          <p data-testid="chart-values-label" className="text-xs font-medium text-slate-600 mb-2">ค่าดิบจากเซนเซอร์</p>
+        )}
+        {effStatus !== 'all' && !loading && chartRows.length > 0 && (
+          <p className="text-xs text-slate-500 mb-2">{`กราฟแสดงเฉพาะค่าที่${effStatus === 'in' ? 'ในเกณฑ์' : 'นอกเกณฑ์'}ตามตัวกรองสถานะ`}</p>
         )}
         {loading ? (
           <LoadingState />
@@ -280,13 +302,13 @@ export default function HistoryPage() {
               <LineChart data={chartRows}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="ts" tickFormatter={formatDayTime} minTickGap={24} />
-                <YAxis domain={['auto', 'auto']} unit="°C" width={56} />
+                <YAxis domain={['auto', 'auto']} unit="°C" width={64} tickFormatter={(v) => (typeof v === 'number' ? v.toFixed(1) : v)} />
                 <Tooltip labelFormatter={formatDateTime} formatter={(v) => formatTemp(v)} />
                 <Legend />
                 {settings && <ReferenceLine y={settings.temp_min} stroke="#2563eb" strokeDasharray="4 4" />}
                 {settings && <ReferenceLine y={settings.temp_max} stroke="#dc2626" strokeDasharray="4 4" />}
                 {series.map((s, i) => (
-                  <Line key={s.sensorId} dataKey={`s${s.sensorId}`} name={names[s.sensorId] ?? `เซนเซอร์ ${s.sensorId}`} stroke={COLORS[i % COLORS.length]} dot={status !== 'all'} connectNulls={status === 'all'} />
+                  <Line key={s.sensorId} dataKey={`s${s.sensorId}`} name={names[s.sensorId] ?? `เซนเซอร์ ${s.sensorId}`} stroke={COLORS[i % COLORS.length]} dot={effStatus !== 'all'} connectNulls={effStatus === 'all'} />
                 ))}
               </LineChart>
             </ResponsiveContainer>
@@ -302,25 +324,27 @@ export default function HistoryPage() {
         ) : (<>
         <table className="data-table table-stack">
           <thead>
-            <tr><th>เวลา</th><th>เซนเซอร์</th><th>เฉลี่ย</th><th>ต่ำสุด</th><th>สูงสุด</th><th>สถานะ</th></tr>
+            <tr><th>เวลา</th><th>เซนเซอร์</th><th>{colLabel('เฉลี่ย')}</th><th>{colLabel('ต่ำสุด')}</th><th>{colLabel('สูงสุด')}</th>{!isRaw && <th>สถานะ</th>}</tr>
           </thead>
           <tbody>
             {shown.map((r) => (
               <tr key={`${r.sensorId}-${r.ts}`} className={r.st === 'out' ? 'bg-red-50/60' : undefined}>
                 <td data-label="เวลา">{formatDateTime(r.ts)}</td>
                 <td data-label="เซนเซอร์">{names[r.sensorId] ?? r.sensorId}</td>
-                <td data-label="เฉลี่ย">{formatTemp(r.avg)}</td>
-                <td data-label="ต่ำสุด">{formatTemp(r.min)}</td>
-                <td data-label="สูงสุด">{formatTemp(r.max)}</td>
-                <td data-label="สถานะ">
-                  {r.st === 'out' ? (
-                    <StatusBadge tone="danger">นอกเกณฑ์</StatusBadge>
-                  ) : r.st === 'in' ? (
-                    <StatusBadge tone="ok">ในเกณฑ์</StatusBadge>
-                  ) : (
-                    '-'
-                  )}
-                </td>
+                <td data-label={colLabel('เฉลี่ย')}>{formatTemp(r.avg)}</td>
+                <td data-label={colLabel('ต่ำสุด')}>{formatTemp(r.min)}</td>
+                <td data-label={colLabel('สูงสุด')}>{formatTemp(r.max)}</td>
+                {!isRaw && (
+                  <td data-label="สถานะ">
+                    {r.st === 'out' ? (
+                      <StatusBadge tone="danger">นอกเกณฑ์</StatusBadge>
+                    ) : r.st === 'in' ? (
+                      <StatusBadge tone="ok">ในเกณฑ์</StatusBadge>
+                    ) : (
+                      '-'
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

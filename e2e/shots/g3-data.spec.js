@@ -74,6 +74,27 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
       await page.screenshot({ path: path.join(OUT, `3b-history-raw-empty-top-${role}-${sizeName}.png`) });
       await page.getByRole('button', { name: 'วันนี้' }).click();
       await page.waitForTimeout(800);
+      // review round: raw mode has no status filter/column, headers say raw, and 7 days says from when raw values exist
+      await expect(page.getByLabel('สถานะ')).toBeDisabled();
+      await expect(page.getByRole('columnheader', { name: 'เฉลี่ย (ค่าดิบ)' })).toBeVisible();
+      await expect(page.getByRole('columnheader', { name: 'สถานะ' })).toHaveCount(0);
+      await expect(page.getByTestId('chart-values-label')).toBeVisible();
+      await snap('5-history-raw-headers');
+      await page.getByRole('button', { name: '7 วัน' }).click();
+      await page.waitForTimeout(900);
+      await expect(page.getByText(/มีค่าดิบตั้งแต่/)).toBeVisible();
+      await page.evaluate(() => globalThis.scrollTo(0, 0));
+      await page.screenshot({ path: path.join(OUT, `6-history-raw-7d-top-${role}-${sizeName}.png` ) });
+      await page.getByRole('button', { name: 'วันนี้' }).click();
+      await page.waitForTimeout(800);
+      // calibrated with the status filter (y-axis labels must not be clipped)
+      await page.getByLabel('ค่าที่แสดง').selectOption('calibrated');
+      await page.getByLabel('สถานะ').selectOption('out');
+      await page.waitForTimeout(800);
+      await snap('7-history-calibrated-out');
+      await page.getByLabel('สถานะ').selectOption('all');
+      await page.getByLabel('ค่าที่แสดง').selectOption('raw');
+      await page.waitForTimeout(800);
       // CSV export in raw mode
       const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'ส่งออก CSV' }).click()]);
       const file = path.join(OUT, `csv-raw-${role}-${sizeName}.csv`);

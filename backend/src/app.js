@@ -61,7 +61,7 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
   const notifierQueue = createNotificationQueue({ db, clock });
   let notifierSender = null;
   let runtimeServices = null;
-  const readings = createReadingsRepo({ db, settings, clock });
+  const readings = createReadingsRepo({ db, settings, clock, timezone: config.timezone });
   const calibration = createCalibrationService({ db, devices, clock });
   const firmware = createFirmwareStore({ dir: path.join(config.dataDir ?? 'data', 'firmware') });
 

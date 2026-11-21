@@ -102,3 +102,21 @@ test('a room without opening hours keeps the 24 h basis', async () => {
   const r = (await get('/api/dashboard/summary?roomId=1')).body;
   expect(r.coveragePct24h).toBe(50); // s1 full, s2 empty
 });
+
+test('coverage uses the configured business timezone (same as the rules engine), not the default one', async () => {
+  const now = bkk(7, 23, 30);
+  clock = createFakeClock(now);
+  let users;
+  ({ app, db, users } = makeApp({ timezone: 'Asia/Tokyo' }, undefined, clock)); // UTC+9: 08:00-10:00 local = 06:00-08:00 Bangkok
+  await seedUsers(users);
+  cookie = await loginCookie(app, 'viewer');
+  s1 = addSensor(db, { mac: 'aa' });
+  db.prepare('DELETE FROM room_hours WHERE room_id = 1').run();
+  const ins = db.prepare('INSERT INTO room_hours(room_id, weekday, open_time, close_time) VALUES (1, ?, ?, ?)');
+  for (let wd = 1; wd <= 7; wd++) ins.run(wd, '08:00', '10:00');
+  // data every minute only while the centre is open in Tokyo: 08:00-10:00 Tokyo on 2026-11-07 = 2026-11-06 23:00 UTC .. 01:00 UTC
+  const open = Date.UTC(2026, 10, 6, 23, 0);
+  for (let m = open; m < open + 2 * HOUR; m += MIN) addMinute(db, s1, m, 24);
+  const r = (await get('/api/dashboard/summary?roomId=1')).body;
+  expect(r.coveragePct24h).toBe(100);
+});

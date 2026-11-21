@@ -10,7 +10,7 @@ export const MAX_POINTS = 10_000;
 export const MAX_RAW_RANGE_MS = DAY;
 export const MAX_RANGE_MS = 400 * DAY;
 
-export function createReadingsRepo({ db, settings, clock }) {
+export function createReadingsRepo({ db, settings, clock, timezone = 'Asia/Bangkok' }) {
   const q = {
     sensors: db.prepare('SELECT * FROM sensors WHERE deleted_at IS NULL ORDER BY COALESCE(added_at, 0), id'),
     sensorsByRoom: db.prepare('SELECT * FROM sensors WHERE room_id = ? AND deleted_at IS NULL ORDER BY COALESCE(added_at, 0), id'),
@@ -63,7 +63,7 @@ export function createReadingsRepo({ db, settings, clock }) {
     let n = 0;
     let ok = 0;
     let expected = 0;
-    for (const w of openWindows(hours, from, to)) {
+    for (const w of openWindows(hours, from, to, timezone)) {
       const r = q.inRangeBetween.get({ id: sensorId, lo, hi, from: w.from, to: w.to === to ? to + 1 : w.to });
       n += r.n;
       ok += r.ok ?? 0;
