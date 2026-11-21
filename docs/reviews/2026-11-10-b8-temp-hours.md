@@ -1,0 +1,24 @@
+VERDICT: NEEDS_FIXES
+
+# Review b8-temp-hours (Opus) — 2029aee..8fc0f37
+
+Backend logic is correct: `hoursGate(tsMin)` → `closed` → evaluator resets counters / opens nothing; an incident that is already open still clears on in-range minutes; `tickReminders` skips `temp_out_of_range` while closed; no hours = 24 h. No migration and no new dependencies. Checked against the real DB copy (stf01): all 12 temp incidents on 19–20/11 opened between 11:51 and 16:52 (room 1 is open 08:30–23:00, consecutive_min=3), so all of them still open. Sensor 7 (#30, #31, #34) is unassigned now, so its room at that time cannot be checked.
+
+## ขาด
+- No test for the reminder of a centre **without** opening hours at night (in `closedNow`, `hours.length === 0` → reminder still sent). `tempHours.test.js` only tests the engine for this case, not the reminder.
+
+## ต้องแก้
+1. `frontend/src/pages/admin/RulesPage.jsx:116` — the text is a suffix "(ตรวจเฉพาะในเวลาเปิดศูนย์)", but the AC rule on the same page uses the prefix "ในเวลาเปิดศูนย์ แจ้งเมื่อ…" (inconsistent). It also doesn't say that a centre without opening hours is checked 24 h. Fix: use the same style as ac_zone_hotter → "ในเวลาเปิดศูนย์ แจ้งเมื่ออุณหภูมิ…" + a short line/hint "ศูนย์ที่ไม่ตั้งเวลาเปิด-ปิด ตรวจตลอด 24 ชม." (task item 4 asks for a short line under the rule).
+2. `frontend/src/pages/admin/centre/HoursEditor.jsx:135` (HoursNote, centre page) — lists the rules that use opening hours but leaves out "อุณหภูมินอกเกณฑ์", so admins on the centre page don't learn that the opening hours now control the temperature alert. Fix: add "กฎ “อุณหภูมินอกเกณฑ์” ตรวจเฉพาะช่วงเปิดทำการ" (keep it short; the sentence is already long, so consider splitting it into a short bullet list).
+3. `backend/test/modules/rules/tempHours.test.js` — add the reminder test for a room without hours (see ขาด).
+
+## UI (ภาพหน้าจอ) — `G:\ITSC\_runs\shots\b8-temp-hours\` + `review\`
+Checked: /admin/rules (full page + temp card, resting + while typing), /admin/rooms/1 (hours section), /incidents, /incidents/:id (seeded temp incident) — admin + staff, 1280 + 390. No page scrolls sideways.
+1. `review/rules-tempcard-staff-phone.png`, `rules-edited-admin-phone.png` — at 390 the parenthesis breaks mid-phrase "(ตรวจเฉพาะใน / เวลาเปิดศูนย์)", which reads badly → fixed by ต้องแก้ 1 (prefix or its own line).
+2. `review/centre-hours-admin-desktop.png` — the note under the hours table doesn't mention the temperature rule → ต้องแก้ 2.
+3. `review/incident-*.png` — the temp incident page shows nothing different (fine). Nothing to fix there.
+
+## Opus แก้แล้ว
+- `77a881f` fix(b8-temp-hours): `e2e/shots/b8-temp-hours.spec.js` failed `npm run lint` (`document`/`window` no-undef) → switched to `globalThis.*`. The implementer committed it without lint passing.
+
+Checks: lint ✅ (after 77a881f) · npm test ✅ 787 + 1029 + 96 · build ✅ · e2e ✅ 114 passed.
