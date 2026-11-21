@@ -30,6 +30,32 @@ export function minutesSinceOpen(hours, atMs, timezone = 'Asia/Bangkok') {
   return w ? Math.floor((atMs - w.openMs) / MIN) : null;
 }
 
+// The open stretches of [from, to) as [{ from, to }] (clipped to the period), oldest first. No hours at all = always open
+// (the whole period), which keeps a centre without opening hours on a 24 h basis. Used to count data coverage only
+// while the centre is open.
+export function openWindows(hours, from, to, timezone = 'Asia/Bangkok') {
+  if (!(to > from)) return [];
+  if (!hours || hours.length === 0) return [{ from, to }];
+  const out = [];
+  // one probe per local day, the probe moved to noon so a window is found whatever the time of `from`
+  let probe = from;
+  while (probe < to + 24 * 3600_000) {
+    const w = getOpenWindow(hours, probe, timezone);
+    if (w) {
+      const a = Math.max(w.openMs, from);
+      const b = Math.min(w.closeMs, to);
+      if (b > a && !out.some((o) => o.from === a)) out.push({ from: a, to: b });
+    }
+    probe += 24 * 3600_000;
+  }
+  return out.sort((x, y) => x.from - y.from);
+}
+
+// Whole minutes the centre is open inside [from, to).
+export function openMinutesBetween(hours, from, to, timezone = 'Asia/Bangkok') {
+  return openWindows(hours, from, to, timezone).reduce((a, w) => a + Math.floor((w.to - w.from) / MIN), 0);
+}
+
 // Returns null when valid, otherwise an error code. Used by the repo as a last line of defence.
 export function validateHours(hours) {
   const seen = new Set();

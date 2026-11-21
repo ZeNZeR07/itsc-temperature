@@ -123,3 +123,27 @@ test('sensorIds outside the requested room are skipped', async () => {
   const r = await request(app).get(url(`&sensorIds=${s1},${other}`)).set('Cookie', admin);
   expect(r.text.split('\r\n').filter(Boolean)).toHaveLength(2);
 });
+
+async function pdfText(r) {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await getDocument({ data: new Uint8Array(r.body), useSystemFonts: false }).promise;
+  let text = '';
+  for (let i = 1; i <= doc.numPages; i++) text += (await (await doc.getPage(i)).getTextContent()).items.map((it) => it.str).join('') + ' ';
+  return text;
+}
+
+test('g3 summary.pdf: coverage counts only the hours the centre is open (full open day = 100%, night data ignored)', async () => {
+  // Saturday 2026-11-07 (Asia/Bangkok), centre open Mon-Sat 08:30-23:00
+  const bkk = (hh, mm = 0) => Date.UTC(2026, 10, 7, hh - 7, mm);
+  db.prepare('DELETE FROM room_hours WHERE room_id = 1').run();
+  for (let wd = 1; wd <= 6; wd++) db.prepare('INSERT INTO room_hours(room_id, weekday, open_time, close_time) VALUES (1, ?, ?, ?)').run(wd, '08:30', '23:00');
+  db.transaction(() => {
+    for (let m = bkk(8, 30); m < bkk(23); m += 60_000) addMinute(db, s1, m, 24);
+    for (let m = bkk(1); m < bkk(3); m += 60_000) addMinute(db, s1, m, 40); // closed: must not count
+  })();
+  const r = await request(app).get(`/api/reports/summary.pdf?roomId=1&from=${bkk(0)}&to=${bkk(24)}`).set('Cookie', staff).buffer(true).parse(binary);
+  expect(r.status).toBe(200);
+  const text = await pdfText(r);
+  expect(text).toContain('100%');
+  expect(text).not.toContain('ข้อมูลไม่พอ');
+});

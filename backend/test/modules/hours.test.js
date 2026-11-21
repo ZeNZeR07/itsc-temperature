@@ -63,3 +63,19 @@ test('validateHours: HH:MM, open before close, unique weekdays 1-7', () => {
     { weekday: 1, open_time: '09:00', close_time: '10:00' },
   ])).toBe('duplicate_weekday');
 });
+
+// ---- openWindows: the open stretches of a period (coverage counts only these minutes)
+import { openWindows, openMinutesBetween } from '../../src/modules/devices/hours.js';
+
+test('openWindows: clips to the period, skips closed weekdays, 24 h without hours', () => {
+  // Fri 3 Nov 2026 is... use the Monday-Saturday HOURS above: Sunday (8 Nov) is closed
+  const w = openWindows(HOURS, bkk(7, 12), bkk(9, 12)); // Sat 12:00 -> Mon 12:00
+  expect(w).toEqual([
+    { from: bkk(7, 12), to: bkk(7, 13) }, // Sat: 09-13 clipped at the start
+    { from: bkk(9, 8), to: bkk(9, 12) }, // Sun closed; Mon 08-20 clipped at the end
+  ]);
+  expect(openMinutesBetween(HOURS, bkk(7, 12), bkk(9, 12))).toBe(60 + 240);
+  expect(openWindows([], 1000, 5000)).toEqual([{ from: 1000, to: 5000 }]); // no hours = always open
+  expect(openMinutesBetween([], 0, 3600_000)).toBe(60);
+  expect(openMinutesBetween(HOURS, bkk(8, 0), bkk(8, 23))).toBe(0);
+});

@@ -63,8 +63,8 @@ const round2 = (v) => Math.round(v * 100) / 100; // coverage keeps 2 decimals: 3
 export function createReportsRoutes({ readings, devices, audit, requireAuth, requireRole, db, settings, clock = { now: () => Date.now() }, timezone = 'Asia/Bangkok' }) {
   const router = Router();
   // coverage = minutes with data / minutes of the period (to the minute): "in range" of 4% of the period is not a verdict
-  const qPer = db.prepare(`SELECT SUM(avg * samples) / SUM(samples) AS avg, MIN(min) AS min, MAX(max) AS max,
-    COUNT(*) AS n, SUM(CASE WHEN avg >= @lo AND avg <= @hi THEN 1 ELSE 0 END) AS ok
+  // avg / min / max cover the whole period; the coverage and in-range figures count only the minutes the centre is open (readings.coverage)
+  const qPer = db.prepare(`SELECT SUM(avg * samples) / SUM(samples) AS avg, MIN(min) AS min, MAX(max) AS max, COUNT(*) AS n
     FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to`);
   const qDaily = db.prepare(`SELECT (ts_min + 25200000) / 86400000 AS day, SUM(avg * samples) / SUM(samples) AS avg, MIN(min) AS min, MAX(max) AS max
     FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min <= @to GROUP BY day ORDER BY day`);
@@ -101,11 +101,12 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     const daily = [];
     for (const s of sensors) {
       const end = members ? Math.min(to, members.get(s.id)) : to;
-      const r = qPer.get({ id: s.id, from, to: end, lo: tempMin, hi: tempMax });
+      const r = qPer.get({ id: s.id, from, to: end });
       if (s.deleted_at != null && !r.n) continue;
+      const cov = end > from ? readings.coverage({ sensorId: s.id, hours: found.hours, from, to: end, lo: tempMin, hi: tempMax }) : { n: 0, ok: 0, expected: 0 };
       const label = s.deleted_at != null ? `${s.name} (ลบแล้ว)` : s.name;
-      perSensor.push({ sensorId: s.id, name: label, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: r.n ? round1((r.ok / r.n) * 100) : null,
-        coveragePct: end > from ? Math.min(100, round2((r.n / ((end - from) / 60_000)) * 100)) : 0 });
+      perSensor.push({ sensorId: s.id, name: label, avg: r.n ? round1(r.avg) : null, min: r.min, max: r.max, inRangePct: cov.n ? round1((cov.ok / cov.n) * 100) : null,
+        coveragePct: cov.expected > 0 ? Math.min(100, round2((cov.n / cov.expected) * 100)) : 0 });
       for (const d of qDaily.all({ id: s.id, from, to: end })) daily.push({ date: fmtDay(d.day), sensorId: s.id, name: label, avg: round1(d.avg), min: d.min, max: d.max });
     }
     daily.sort((a, b) => a.date.localeCompare(b.date) || a.sensorId - b.sensorId);

@@ -4,6 +4,7 @@ const MINUTE = 60_000;
 const WEEK = 7 * DAY;
 const WEEK_FULL_COVERAGE_PCT = 95;
 import { coverageMinPctOf, enoughCoverage } from '../../../../shared/coverage.js';
+import { openWindows } from '../devices/hours.js';
 
 export const MAX_POINTS = 10_000;
 export const MAX_RAW_RANGE_MS = DAY;
@@ -22,8 +23,9 @@ export function createReadingsRepo({ db, settings, clock }) {
     h1: db.prepare(`SELECT (ts_min / ${HOUR}) * ${HOUR} AS ts, SUM(avg * samples) / SUM(samples) AS avg, MIN(min) AS min, MAX(max) AS max
       FROM readings_1m WHERE sensor_id = ? AND ts_min >= ? AND ts_min <= ?
       GROUP BY ts_min / ${HOUR} ORDER BY ts DESC LIMIT ?`),
-    inRange24: db.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN avg >= ? AND avg <= ? THEN 1 ELSE 0 END) AS ok
-      FROM readings_1m WHERE sensor_id = ? AND ts_min >= ?`),
+    inRangeBetween: db.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN avg >= @lo AND avg <= @hi THEN 1 ELSE 0 END) AS ok
+      FROM readings_1m WHERE sensor_id = @id AND ts_min >= @from AND ts_min < @to`),
+    hoursOf: db.prepare('SELECT weekday, open_time, close_time FROM room_hours WHERE room_id = ? ORDER BY weekday'),
     openIncidents: db.prepare("SELECT COUNT(*) AS n FROM incidents WHERE state IN ('open','technician_requested')"),
     openIncidentsRoom: db.prepare(`SELECT COUNT(*) AS n FROM incidents i WHERE i.state IN ('open','technician_requested') AND (
       (i.target_kind = 'sensor' AND i.target_id IN (SELECT id FROM sensors WHERE room_id = @room))
@@ -41,6 +43,25 @@ export function createReadingsRepo({ db, settings, clock }) {
   };
 
   const round2 = (v) => Math.round(v * 100) / 100;
+
+  // Opening hours of a centre ([] = none set = 24 h). A sensor without a centre has none either.
+  const hoursOfRoom = (roomId) => (roomId == null ? [] : q.hoursOf.all(roomId));
+
+  // Coverage figures of one sensor over [from, to] counting ONLY the minutes the centre is open (the centre is closed at
+  // night on purpose, so those minutes are neither expected nor counted): n = minutes with data, ok = of those in range,
+  // expected = minutes the sensor could have reported. With no hours the whole period counts (24 h). `to` is inclusive.
+  function coverage({ sensorId, hours, from, to, lo, hi }) {
+    let n = 0;
+    let ok = 0;
+    let expected = 0;
+    for (const w of openWindows(hours, from, to)) {
+      const r = q.inRangeBetween.get({ id: sensorId, lo, hi, from: w.from, to: w.to === to ? to + 1 : w.to });
+      n += r.n;
+      ok += r.ok ?? 0;
+      expected += (w.to - w.from) / MINUTE;
+    }
+    return { n, ok, expected };
+  }
 
   function offlineAfterMs() {
     const row = q.rule.get('sensor_offline');
@@ -111,13 +132,17 @@ export function createReadingsRepo({ db, settings, clock }) {
     const avgTemp = online.length ? round2(online.reduce((a, s) => a + s.temp, 0) / online.length) : null;
     let n = 0;
     let ok = 0;
+    let expected = 0;
+    const hoursCache = new Map();
     for (const s of sensors) {
-      const r = q.inRange24.get(tMin, tMax, s.sensorId, now - DAY);
+      if (!hoursCache.has(s.roomId)) hoursCache.set(s.roomId, hoursOfRoom(s.roomId));
+      const r = coverage({ sensorId: s.sensorId, hours: hoursCache.get(s.roomId), from: now - DAY, to: now, lo: tMin, hi: tMax });
       n += r.n;
-      ok += r.ok ?? 0;
+      ok += r.ok;
+      expected += r.expected;
     }
-    // share of the minutes we could have recorded (sensors x 24 h) that actually have data; decides whether the % may be shown big
-    const expected = sensors.length * (DAY / MINUTE);
+    // share of the minutes we could have recorded (sensors x the hours the centre is open in the last 24 h) that actually
+    // have data; decides whether the % may be shown big
     const coveragePct24h = expected ? Math.min(100, round2((n / expected) * 100)) : 0;
     const coverageMinPct = coverageMinPctOf(settings.get('coverage_min_pct'));
     const stamps = sensors.map((s) => s.ts).filter((t) => t != null);
@@ -138,7 +163,7 @@ export function createReadingsRepo({ db, settings, clock }) {
   }
 
   // Last 7 days of one centre: in-range share (from readings_1m), incidents opened and the noisiest AC units.
-  // coveragePct = share of the minutes we could have recorded (sensors x 7 days) that actually have data;
+  // coveragePct = share of the minutes we could have recorded (sensors x the hours the centre is open in 7 days) that actually have data;
   // below WEEK_FULL_COVERAGE_PCT the UI warns that the percentage is based on incomplete data.
   function week({ roomId } = {}) {
     const to = clock.now();
@@ -148,12 +173,15 @@ export function createReadingsRepo({ db, settings, clock }) {
     const sensors = sensorsOf(roomId).filter((s) => s.state !== 'disabled');
     let n = 0;
     let ok = 0;
+    let expected = 0;
+    const hoursCache = new Map();
     for (const s of sensors) {
-      const r = q.inRange24.get(tMin, tMax, s.id, from);
+      if (!hoursCache.has(s.room_id)) hoursCache.set(s.room_id, hoursOfRoom(s.room_id));
+      const r = coverage({ sensorId: s.id, hours: hoursCache.get(s.room_id), from, to, lo: tMin, hi: tMax });
       n += r.n;
-      ok += r.ok ?? 0;
+      ok += r.ok;
+      expected += r.expected;
     }
-    const expected = sensors.length * (WEEK / MINUTE);
     const coveragePct = expected ? Math.min(100, round2((n / expected) * 100)) : 0;
     const room = roomId ?? null;
     const coverageMinPct = coverageMinPctOf(settings.get('coverage_min_pct'));
@@ -182,5 +210,5 @@ export function createReadingsRepo({ db, settings, clock }) {
     return { rows: rows.slice(0, RAW_LIMIT), truncated: rows.length > RAW_LIMIT };
   }
 
-  return { latest, history, summary, week, rawRows };
+  return { latest, history, summary, week, rawRows, coverage };
 }

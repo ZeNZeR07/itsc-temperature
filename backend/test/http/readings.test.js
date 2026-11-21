@@ -14,6 +14,7 @@ beforeEach(async () => {
   ({ app, db, users } = makeApp({}, undefined, clock));
   await seedUsers(users);
   cookie = await loginCookie(app, 'viewer');
+  db.prepare('DELETE FROM room_hours WHERE room_id = 1').run(); // these tests count on a 24 h basis; opening-hours coverage is in readingsHours.test.js
   s1 = addSensor(db, { mac: 'aa', name: 'โต๊ะซ้าย', x: 6 });
   s2 = addSensor(db, { mac: 'bb', name: 'โต๊ะขวา', x: 12 });
 });
