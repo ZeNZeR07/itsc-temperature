@@ -205,13 +205,13 @@ test('request-technician says "telegram: false" when Telegram is not set up (not
   expect(r.status).toBe(200);
   expect(r.body.notified).toEqual({ telegram: false });
   expect(r.body.incident.state).toBe('technician_requested');
-  expect((await e.as('staff')(e.request().get('/api/incidents/notify-channel'))).body).toEqual({ telegram: false });
+  expect((await e.as('staff')(e.request().get('/api/incidents/notify-channel'))).body).toEqual({ telegram: false, reason: 'no_token' });
 });
 
 test('request-technician says "telegram: true" when the bot token and chat id are set; notify-channel is staff/admin only', async () => {
   const e = await withIncident({ telegramBotToken: 'T' });
   e.services.settings.set('telegram_chat_id', '-100123');
-  expect((await e.as('staff')(e.request().get('/api/incidents/notify-channel'))).body).toEqual({ telegram: true });
+  expect((await e.as('staff')(e.request().get('/api/incidents/notify-channel'))).body).toEqual({ telegram: true, reason: null });
   expect((await e.as('admin')(e.request().get('/api/incidents/notify-channel'))).status).toBe(200);
   expect((await e.as('viewer')(e.request().get('/api/incidents/notify-channel'))).status).toBe(403);
   expect((await e.request().get('/api/incidents/notify-channel')).status).toBe(401);
@@ -246,14 +246,27 @@ test('g2 fix: the timeline event of แจ้งช่าง keeps how it was se
 test('g7: the technician channel follows the rule: "ไม่ส่ง Telegram" -> not sent; a main-only rule needs the main group; admin falls back to main', async () => {
   const e = await withIncident({ telegramBotToken: 'T' });
   const channel = async () => (await e.as('staff')(e.request().get(`/api/incidents/notify-channel?id=${e.id}`))).body.telegram;
+  const reason = async () => (await e.as('staff')(e.request().get(`/api/incidents/notify-channel?id=${e.id}`))).body.reason;
   expect(await channel()).toBe(false); // nothing configured
+  expect(await reason()).toBe('no_chat'); // the token is there; no group yet
   e.services.settings.set('telegram_admin_chat_id', '-100777'); // only the admin group: the temperature rule (main) still has nowhere to go
   expect(await channel()).toBe(false);
+  expect(await reason()).toBe('no_chat');
   e.services.settings.set('telegram_chat_id', '-100123');
   expect(await channel()).toBe(true);
+  expect(await reason()).toBeNull();
   e.db.prepare("UPDATE alert_rules SET params = json_set(params, '$.notify_to', 'none') WHERE rule_key = 'temp_out_of_range'").run();
   expect(await channel()).toBe(false);
+  expect(await reason()).toBe('rule_none'); // a deliberate choice of the rule, not a missing setup
   const r = await e.as('staff')(e.request().post(`/api/incidents/${e.id}/request-technician`)).send({});
   expect(r.body.notified).toEqual({ telegram: false }); // the web still records it; the timeline says nobody was messaged
   expect(r.body.incident.events.at(-1).channel).toBe('none');
+});
+
+test('g7 fix: notify-channel names the one real reason: no_token (no bot) / rule_none beats a missing token', async () => {
+  const e = await withIncident({});
+  const get = async () => (await e.as('staff')(e.request().get(`/api/incidents/notify-channel?id=${e.id}`))).body;
+  expect(await get()).toEqual({ telegram: false, reason: 'no_token' });
+  e.db.prepare("UPDATE alert_rules SET params = json_set(params, '$.notify_to', 'none') WHERE rule_key = 'temp_out_of_range'").run();
+  expect(await get()).toEqual({ telegram: false, reason: 'rule_none' });
 });

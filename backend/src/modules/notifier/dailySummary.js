@@ -1,6 +1,6 @@
 import { createReadingsRepo } from '../readings/repo.js';
 import { zonedParts, startOfBusinessDay } from '../../core/time.js';
-import { typeTitle, formatDurationTh, formatThaiDateTh } from '../../../../shared/incidentText.js';
+import { typeTitle, formatDurationTh, formatThaiDateTh, tempDirection } from '../../../../shared/incidentText.js';
 import { coveragePctText } from '../../../../shared/coverage.js';
 import { effectiveBaseUrl } from './baseUrl.js';
 import { chatsOf, destinationsFor } from './routing.js';
@@ -30,6 +30,7 @@ export function createDailySummary({ db, clock, settings, config, queue, sender,
     sensors: db.prepare("SELECT id, name FROM sensors WHERE room_id = ? AND state = 'active' AND deleted_at IS NULL ORDER BY COALESCE(added_at, 0), id"),
     battery: db.prepare('SELECT battery FROM readings_raw WHERE sensor_id = ? AND battery IS NOT NULL ORDER BY ts DESC LIMIT 1'),
     rule: db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?'),
+    peak: db.prepare('SELECT MAX(avg) AS max, MIN(avg) AS min FROM readings_1m WHERE sensor_id = ? AND ts_min >= ? AND ts_min <= ?'),
   };
   let timer = null;
 
@@ -58,6 +59,21 @@ export function createDailySummary({ db, clock, settings, config, queue, sender,
     return { count: rows.filter((i) => i.opened_at >= from).length, minutes: Math.round(ms / MIN) };
   }
 
+  // The heading of an incident. An old temperature incident that never stored its side (and whose value no longer tells, the limits
+  // having changed) is placed by what its sensor measured, then by the nearer limit — so "นอกเกณฑ์" is never a third, separate heading.
+  function headingOf(i) {
+    if (i.type !== 'temp_out_of_range') return typeTitle(i.type, i.detail);
+    const lo = settings.get('temp_min');
+    const hi = settings.get('temp_max');
+    let dir = tempDirection(i, { min: lo, max: hi });
+    if (!dir && i.target_kind === 'sensor') {
+      const p = q.peak.get(i.target_id, Math.floor(i.opened_at / MIN) * MIN, i.closed_at ?? clock.now());
+      if (p?.max != null) dir = p.max > hi ? 'high' : p.min < lo ? 'low' : null;
+    }
+    if (!dir && Number.isFinite(i.trigger_value) && Number.isFinite(lo) && Number.isFinite(hi)) dir = i.trigger_value >= (lo + hi) / 2 ? 'high' : 'low';
+    return typeTitle(i.type, { ...(i.detail ?? {}), ...(dir ? { direction: dir } : {}) });
+  }
+
   // The figures of one centre for [from, to].
   function roomFigures(room, from, to, dayIncidents) {
     const hours = q.hours.all(room.id);
@@ -84,7 +100,7 @@ export function createDailySummary({ db, clock, settings, config, queue, sender,
       if (typeof b === 'number' && b < below) lowBattery.push({ name: s.name, pct: Math.round(b) });
     }
     const byType = new Map();
-    for (const i of dayIncidents) byType.set(typeTitle(i.type, i.detail), (byType.get(typeTitle(i.type, i.detail)) ?? 0) + 1);
+    for (const i of dayIncidents) { const h = headingOf(i); byType.set(h, (byType.get(h) ?? 0) + 1); }
     return {
       room, n, expected, coverage: expected > 0 ? Math.min(100, (n / expected) * 100) : null,
       incidents: dayIncidents.length, byType, outOfRange, gaps, lowBattery,

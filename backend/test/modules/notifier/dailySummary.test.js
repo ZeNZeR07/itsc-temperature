@@ -207,3 +207,25 @@ test('sendNow sends today\'s summary at once to the chosen group, reports failur
   const none = setup({ start: bkk(20, 14, 0) });
   expect(await none.make().summary.sendNow()).toMatchObject({ ok: false, error: 'chat_id_missing', sent: 0 });
 });
+
+// review fix: an old temperature incident that does not say which side it was on is placed by what the sensor measured,
+// so the summary never lists "อุณหภูมินอกเกณฑ์" next to "อุณหภูมิเกินเกณฑ์" as if they were two different things
+test('old temperature incidents without a direction are counted under เกินเกณฑ์ / ต่ำกว่าเกณฑ์ from the readings', () => {
+  const e = setup({ start: bkk(20, 23, 5) });
+  const a = addSensor(e);
+  e.db.prepare("UPDATE settings SET value = '18' WHERE key = 'temp_min'").run();
+  e.db.prepare("UPDATE settings SET value = '26' WHERE key = 'temp_max'").run();
+  e.incidents.start();
+  const sig = (value) => e.bus.emit('rule.signal', { ruleKey: 'temp_out_of_range', targetKind: 'sensor', targetId: a.id, signal: 'trigger', value, detail: {} });
+  // trigger values inside the limits (limits were changed since): direction unknown from the value alone
+  for (let i = 0; i < 3; i++) { sig(22); e.db.prepare("UPDATE incidents SET state = 'auto_resolved', closed_at = opened_at + 1000, detail = NULL").run(); } // one at a time: an open incident absorbs a repeat
+  const at = [[13, 0, 13, 30], [15, 0, 15, 30], [17, 0, 17, 30]];
+  at.forEach(([h, m, h2, m2], i) => e.db.prepare("UPDATE incidents SET opened_at = ?, closed_at = ?, state = 'auto_resolved' WHERE id = ?").run(bkk(20, h, m), bkk(20, h2, m2), i + 1));
+  minute(e, a.id, bkk(20, 13, 10), 27.2); // incident 1 went above
+  minute(e, a.id, bkk(20, 15, 10), 16.4); // incident 2 went below
+  minute(e, a.id, bkk(20, 17, 10), 22.0); // incident 3: nothing in the readings tells; the value 22 is nearer the middle -> still one of the two headings
+  const text = createDailySummary({ db: e.db, clock: e.clock, settings: e.settings, config: CONFIG, queue: null, sender: null, incidents: e.incidents }).build(bkk(20, 23, 5));
+  expect(text).not.toContain('อุณหภูมินอกเกณฑ์ ');
+  expect(text).toMatch(/• อุณหภูมิเกินเกณฑ์ [12] เรื่อง/);
+  expect(text).toContain('• อุณหภูมิต่ำกว่าเกณฑ์ 1 เรื่อง');
+});

@@ -379,3 +379,36 @@ test('g7: no note once the admin group is set, or when no rule uses it', async (
   await cardOf('อุณหภูมินอกเกณฑ์');
   expect(screen.queryByTestId('admin-group-missing')).not.toBeInTheDocument();
 });
+
+// review fix: "ไม่ส่ง Telegram" says so in the card summary and switches the repeat fields off
+test('g7 fix: choosing "ไม่ส่ง Telegram" rewrites the summary and disables the repeat fields; choosing a group brings them back', async () => {
+  const user = userEvent.setup();
+  overrides['GET /api/rules'] = res(200, { adminChatSet: true, rules: [{ ...RULES[0], notify_to: 'main' }] });
+  render(<RulesPage />);
+  const card = await cardOf('อุณหภูมินอกเกณฑ์');
+  const sel = within(card).getByLabelText('ส่งแจ้งเตือนไปที่');
+  await user.selectOptions(sel, 'ไม่ส่ง Telegram');
+  const summary = within(card).getByTestId('rule-summary');
+  expect(summary).toHaveTextContent('ไม่ส่ง Telegram (เปิดเหตุการณ์ในเว็บเท่านั้น)');
+  expect(summary).not.toHaveTextContent('แจ้ง Telegram ครั้งเดียว');
+  expect(summary).not.toHaveTextContent('แจ้ง Telegram ซ้ำ');
+  expect(within(card).getByLabelText('จำนวนครั้งที่แจ้งซ้ำ')).toBeDisabled();
+  await user.selectOptions(sel, 'กลุ่มหลัก');
+  expect(within(card).getByLabelText('จำนวนครั้งที่แจ้งซ้ำ')).toBeEnabled();
+  expect(summary).toHaveTextContent(/แจ้ง Telegram/);
+});
+
+test('g7 fix: the destination select is in the same place on every card — the Telegram group, after the rule numbers', async () => {
+  overrides['GET /api/rules'] = res(200, { adminChatSet: true, rules: RULES.map((r) => ({ ...r, notify_to: 'main' })) });
+  render(<RulesPage />);
+  await cardOf('อุณหภูมินอกเกณฑ์');
+  const cards = screen.getAllByTestId('rule-card');
+  expect(cards.length).toBeGreaterThan(1);
+  for (const c of cards) {
+    const group = within(c).getByTestId('rule-telegram');
+    // the destination is the FIRST field of the group, next to "จำนวนครั้งที่แจ้งซ้ำ" — not mixed in with the rule's own numbers
+    expect(within(group).getByLabelText('ส่งแจ้งเตือนไปที่')).toBeInTheDocument();
+    expect(within(group).getByLabelText('จำนวนครั้งที่แจ้งซ้ำ')).toBeInTheDocument();
+    expect(group.firstElementChild.contains(within(c).getByLabelText('ส่งแจ้งเตือนไปที่'))).toBe(true);
+  }
+});

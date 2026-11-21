@@ -27,6 +27,7 @@ const calls = [];
 let incident;
 let listBody;
 let telegramOn;
+let telegramReason; // why not, as /api/incidents/notify-channel says: 'rule_none' | 'no_token' | 'no_chat'
 let historyPoints = []; // readings returned for the incident chart window
 const ACTIVE = ['open', 'technician_requested'];
 const CLOSED = ['auto_resolved', 'resolved'];
@@ -47,6 +48,7 @@ beforeEach(() => {
   authUser = { id: 2, role: 'staff' };
   incident = { ...base };
   telegramOn = true;
+  telegramReason = null;
   listBody = { incidents: [
     { ...base, id: 5, state: 'open' },
     { ...base, id: 4, state: 'technician_requested', target: { name: 'ประตู', roomName: 'ห้อง 1' } },
@@ -56,7 +58,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method, body: init.body ? JSON.parse(init.body) : undefined });
-    if (url.startsWith('/api/incidents/notify-channel')) return res(200, { telegram: telegramOn });
+    if (url.startsWith('/api/incidents/notify-channel')) return res(200, { telegram: telegramOn, reason: telegramOn ? null : telegramReason ?? 'no_chat' });
     if (url.startsWith('/api/incidents?') || url === '/api/incidents') {
       // like the server: state=active | closed | <one state> narrows the list, no state = everything
       const st = new URL(url, 'http://x').searchParams.get('state');
@@ -580,8 +582,9 @@ const gwIncident = (over = {}) => ({
 test('t21 detail page: an offline gateway shows how long it is offline, its topic and the flap counter — and no centre box', async () => {
   incident = gwIncident();
   renderDetail();
-  expect(await screen.findByText('ระยะเวลาที่ออฟไลน์')).toBeInTheDocument();
-  expect(screen.getByText('ออฟไลน์มาแล้ว 3 นาที')).toBeInTheDocument();
+  // the same line as the Telegram message: "ไม่ได้รับสัญญาณมา: 3 นาที (ล่าสุด HH:MM น.)"
+  expect(await screen.findByText('ไม่ได้รับสัญญาณมา')).toBeInTheDocument();
+  expect(screen.getByTestId('offline-duration')).toHaveTextContent(/^3 นาที \(ล่าสุด \d\d:\d\d น\.\)$/);
   expect(screen.getByText('(lab)')).toBeInTheDocument();
   expect(screen.getByText('หลุดซ้ำ')).toBeInTheDocument();
   expect(screen.getByText('2 ครั้ง')).toBeInTheDocument();
@@ -594,8 +597,27 @@ test('t21 detail page: a sensor offline incident keeps its centre box', async ()
   incident = gwIncident({ type: 'sensor_offline', target_kind: 'sensor', target: { name: 'โต๊ะกลาง', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 240000 } });
   renderDetail();
   expect(await screen.findByText('ศูนย์')).toBeInTheDocument();
-  expect(screen.getByText('ออฟไลน์มาแล้ว 4 นาที')).toBeInTheDocument();
+  expect(screen.getByText('ไม่ได้รับข้อมูลมา')).toBeInTheDocument();
+  expect(screen.getByTestId('offline-duration')).toHaveTextContent(/^4 นาที \(ค่าล่าสุด \d\d:\d\d น\.\)$/);
+  expect(screen.getByTestId('check-hint')).toHaveTextContent('ถ่านเซนเซอร์ หรือเซนเซอร์อยู่ไกล gateway เกินไป');
+  expect(screen.queryByTestId('gateway-impact')).not.toBeInTheDocument();
   expect(screen.queryByText('หลุดซ้ำ')).not.toBeInTheDocument();
+});
+
+test('g7 fix detail page: a gateway shows ผลกระทบ + ควรตรวจ like Telegram while it is offline, neither once it is back', async () => {
+  incident = gwIncident({ target: { name: 'ห้องแล็บ', topic: 'lab', roomId: null, roomName: null, impact: { sensors: 3, rooms: ['ห้อง 1'] } } });
+  const first = renderDetail();
+  expect(await screen.findByTestId('gateway-impact')).toHaveTextContent('เซนเซอร์ 3 ตัวในศูนย์ ห้อง 1 จะไม่มีข้อมูลจนกว่า gateway กลับมา');
+  expect(screen.getByTestId('check-hint')).toHaveTextContent('ปลั๊กไฟของ gateway และ Wi-Fi/hotspot ของเครื่อง server');
+  first?.unmount?.();
+});
+
+test('g7 fix detail page: a recovered gateway says ขาดไป and has no ผลกระทบ / ควรตรวจ', async () => {
+  incident = gwIncident({ state: 'auto_resolved', closed_at: Date.now(), target: { name: 'ห้องแล็บ', topic: 'lab', roomId: null, roomName: null, impact: { sensors: 3, rooms: ['ห้อง 1'] } } });
+  renderDetail();
+  expect(await screen.findByText('ขาดไป')).toBeInTheDocument();
+  expect(screen.queryByTestId('gateway-impact')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('check-hint')).not.toBeInTheDocument();
 });
 
 test('t21 list: offline value in Thai minutes, flap count under it', async () => {
@@ -603,7 +625,8 @@ test('t21 list: offline value in Thai minutes, flap count under it', async () =>
   render(<MemoryRouter initialEntries={['/incidents?state=all']}><IncidentsPage /></MemoryRouter>);
   const table = await screen.findByRole('table');
   await waitFor(() => expect(within(table).getAllByRole('row').length).toBe(3));
-  expect(within(table).getByText(/ออฟไลน์นาน 3 นาที/)).toBeInTheDocument(); // the row is closed: the outage is over
+  expect(within(table).getByText('ขาดไป')).toBeInTheDocument(); // the row is closed: the outage is over
+  expect(within(table).getByText(/^3 นาที \(\d\d:\d\d–\d\d:\d\d น\.\)$/)).toBeInTheDocument();
   expect(within(table).getByText('หลุดซ้ำ 2 ครั้ง')).toBeInTheDocument();
 });
 
@@ -726,7 +749,7 @@ test('P8 detail: Telegram is NOT set up - a yellow note before pressing, and the
     </MemoryRouter>,
   );
   const warn = await screen.findByTestId('telegram-missing');
-  expect(warn).toHaveTextContent('ยังไม่ได้ตั้งค่า Telegram');
+  expect(warn).toHaveTextContent('ยังไม่ได้ใส่ Chat ID ของกลุ่ม Telegram');
   expect(warn).toHaveTextContent('โทรแจ้งช่างเอง');
   await user.click(screen.getByRole('button', { name: 'แจ้งช่าง' }));
   const result = await screen.findByTestId('notify-result');
@@ -845,17 +868,18 @@ test.each([
 test('g4 detail page: a never-reported sensor incident says "ยังไม่เคยส่งข้อมูลมาแล้ว N นาที"', async () => {
   incident = gwIncident({ type: 'sensor_offline', target_kind: 'sensor', target: { name: 'โต๊ะใหม่', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 65 * 60000, neverReported: true } });
   renderDetail();
-  expect(await screen.findByTestId('offline-duration')).toHaveTextContent('ยังไม่เคยส่งข้อมูลมาแล้ว 1 ชม. 5 นาที');
-  expect(screen.queryByText(/ออฟไลน์มาแล้ว/)).not.toBeInTheDocument();
-  expect(screen.getByText('ระยะเวลา')).toBeInTheDocument(); // short label: the value already says "ยังไม่เคยส่งข้อมูลมาแล้ว" (no 3x repetition, no wrap)
-  expect(screen.queryByText('ระยะเวลาที่ออฟไลน์')).not.toBeInTheDocument(); // and never "ออฟไลน์" above a never-reported text
+  // same line as Telegram: "ยังไม่เคยส่งข้อมูลมา: 1 ชม. 5 นาที (นับจาก HH:MM น.)"
+  expect(await screen.findByTestId('offline-duration')).toHaveTextContent(/^1 ชม\. 5 นาที \(นับจาก \d\d:\d\d น\.\)$/);
+  expect(screen.getByText('ยังไม่เคยส่งข้อมูลมา')).toBeInTheDocument();
+  expect(screen.queryByText(/ออฟไลน์/)).not.toBeInTheDocument(); // never "ออฟไลน์" for a sensor that never reported
 });
 
 test('g4 list: a closed never-reported incident reads "ยังไม่เคยส่งข้อมูลนาน …"', async () => {
   listBody = { incidents: [gwIncident({ type: 'sensor_offline', target_kind: 'sensor', state: 'auto_resolved', closed_at: Date.now(), target: { name: 'โต๊ะใหม่', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 70 * 60000, neverReported: true } }), { ...base, id: 4 }] };
   render(<MemoryRouter initialEntries={['/incidents?state=all']}><IncidentsPage /></MemoryRouter>);
   const table = await screen.findByRole('table');
-  expect(await within(table).findByText(/ยังไม่เคยส่งข้อมูลนาน 1 ชม. 10 นาที/)).toBeInTheDocument();
+  expect(await within(table).findByText('ใช้เวลา')).toBeInTheDocument();
+  expect(within(table).getByText(/^1 ชม\. 10 นาที \(\d\d:\d\d–\d\d:\d\d น\.\)$/)).toBeInTheDocument();
 });
 
 const neverIncident = (over = {}) => gwIncident({ type: 'sensor_offline', target_kind: 'sensor', target: { name: 'โต๊ะใหม่', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 65 * 60000, neverReported: true }, ...over });
@@ -939,4 +963,20 @@ test('g1 part 4: no clear value (still open, or closed before it was recorded) =
   renderDetail();
   expect(await screen.findByText('อุณหภูมิที่ทำให้เกิดเหตุ')).toBeInTheDocument();
   expect(screen.queryByText('อุณหภูมิตอนกลับเข้าเกณฑ์')).not.toBeInTheDocument();
+});
+
+test('g7 fix: the yellow note names the one real reason (bot not set / rule says ไม่ส่ง / no group)', async () => {
+  for (const [reason, text, not] of [
+    ['rule_none', 'กฎของเหตุการณ์นี้ตั้งเป็น “ไม่ส่ง Telegram”', 'ยังไม่ได้ตั้งค่า'],
+    ['no_token', 'ยังไม่ได้ตั้งค่าบอท Telegram', 'ไม่ส่ง Telegram'],
+    ['no_chat', 'ยังไม่ได้ใส่ Chat ID ของกลุ่ม Telegram', 'ไม่ส่ง Telegram'],
+  ]) {
+    telegramOn = false;
+    telegramReason = reason;
+    const view = render(<MemoryRouter initialEntries={['/incidents/5']}><Routes><Route path="/incidents/:id" element={<IncidentDetailPage />} /></Routes></MemoryRouter>);
+    const warn = await screen.findByTestId('telegram-missing');
+    expect(warn).toHaveTextContent(text);
+    expect(warn).not.toHaveTextContent(not); // one reason, not "A (or B)"
+    view.unmount();
+  }
 });

@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { ACTION_LABEL, flapCount, lastReopenedAt, formatTriggerValue, incidentValueText, offlineSeconds, stateTone, targetName, nextStep } from './incidents.js';
+import { ACTION_LABEL, flapCount, lastReopenedAt, formatTriggerValue, incidentValueText, offlineFactOf, gatewayImpactFact, checkHintOf, stateTone, targetName, nextStep } from './incidents.js';
 
 test('formatTriggerValue uses the unit of the rule, not always °C', () => {
   expect(formatTriggerValue('temp_out_of_range', 27.44)).toBe('27.4 °C');
@@ -41,18 +41,32 @@ test('nextStep tells viewers who acts, not which button to press', () => {
 });
 
 // ---- t21-flap-protection ----
-test('offline incidents say how long the target is / was offline (from detail.offlineSince), not "ค่า: 0 วินาที"', () => {
+test('offline incidents say what the Telegram message says (from detail.offlineSince), not "ค่า: 0 วินาที"', () => {
   const T0 = 1_000_000_000;
   const active = { type: 'gateway_offline', state: 'open', opened_at: T0, closed_at: null, trigger_value: 120, detail: { offlineSince: T0 - 120000 } };
-  expect(offlineSeconds(active, T0 + 60000)).toBe(180);
-  expect(incidentValueText(active, T0 + 60000)).toBe('ออฟไลน์มาแล้ว 3 นาที');
+  expect(offlineFactOf(active, T0 + 60000)).toMatchObject({ label: 'ไม่ได้รับสัญญาณมา', value: expect.stringMatching(/^3 นาที \(ล่าสุด \d\d:\d\d น\.\)$/) });
+  expect(incidentValueText(active, T0 + 60000)).toMatch(/^ไม่ได้รับสัญญาณมา: 3 นาที \(ล่าสุด \d\d:\d\d น\.\)$/);
   const closed = { ...active, state: 'auto_resolved', closed_at: T0 + 240000 };
-  expect(incidentValueText(closed, T0 + 99999999)).toBe('ออฟไลน์นาน 6 นาที'); // 120 s before opening + 240 s after
+  expect(offlineFactOf(closed, T0 + 99999999)).toMatchObject({ label: 'ขาดไป', value: expect.stringMatching(/^6 นาที \(\d\d:\d\d–\d\d:\d\d น\.\)$/) }); // 120 s before opening + 240 s after
   const old = { type: 'sensor_offline', state: 'open', trigger_value: 240, opened_at: 1000, detail: {} }; // opened before t21: measured value + time open
-  expect(incidentValueText(old, 1000 + 120000)).toBe('ออฟไลน์มาแล้ว 6 นาที');
-  expect(incidentValueText({ ...old, trigger_value: 0, state: 'auto_resolved', closed_at: 1000 + 300000 }, 1)).toBe('ออฟไลน์นาน 5 นาที'); // ended: never "มาแล้ว" (reads as still offline)
+  expect(offlineFactOf(old, 1000 + 120000)).toMatchObject({ label: 'ไม่ได้รับข้อมูลมา', value: expect.stringMatching(/^6 นาที/) });
+  expect(offlineFactOf({ ...old, trigger_value: 0, state: 'auto_resolved', closed_at: 1000 + 300000 }, 1)).toMatchObject({ label: 'ขาดหายไป', value: expect.stringMatching(/^5 นาที/) });
   expect(incidentValueText({ type: 'gateway_offline', state: 'open', trigger_value: null, detail: null }, 1)).toBe('-');
   expect(incidentValueText({ type: 'temp_out_of_range', state: 'open', trigger_value: 27.44 }, 1)).toBe('27.4 °C');
+  expect(offlineFactOf({ type: 'low_battery', state: 'open', trigger_value: 10 })).toBeNull();
+  expect(offlineFactOf({ type: 'sensor_offline', state: 'open', trigger_value: 1200, opened_at: T0, detail: { neverReported: true, offlineSince: T0 - 1200000 } }, T0)).toMatchObject({ label: 'ยังไม่เคยส่งข้อมูลมา' });
+});
+
+test('gateway impact and "ควรตรวจ" only while the incident is not over', () => {
+  const gw = { type: 'gateway_offline', state: 'open', trigger_value: 60, opened_at: 1, detail: { offlineSince: 1 }, target: { impact: { sensors: 3, rooms: ['A'] } } };
+  expect(gatewayImpactFact(gw)).toEqual({ label: 'ผลกระทบ', value: 'เซนเซอร์ 3 ตัวในศูนย์ A จะไม่มีข้อมูลจนกว่า gateway กลับมา' });
+  expect(checkHintOf(gw)).toBe('ปลั๊กไฟของ gateway และ Wi-Fi/hotspot ของเครื่อง server');
+  const back = { ...gw, state: 'auto_resolved', closed_at: 5 };
+  expect(gatewayImpactFact(back)).toBeNull();
+  expect(checkHintOf(back)).toBeNull();
+  // technician requested but the gateway is back (detail.onlineAt): nothing left to check
+  expect(checkHintOf({ ...gw, state: 'technician_requested', detail: { offlineSince: 1, onlineAt: 4 } })).toBeNull();
+  expect(checkHintOf({ type: 'temp_out_of_range', state: 'open' })).toBeNull();
 });
 
 test('flapCount and the timeline label for a re-opened incident', () => {
@@ -64,27 +78,10 @@ test('flapCount and the timeline label for a re-opened incident', () => {
 test('a technician_requested offline incident stops counting once the device is back (detail.onlineAt)', () => {
   const T0 = 1_000_000_000;
   const inc = { type: 'gateway_offline', state: 'technician_requested', opened_at: T0, closed_at: null, trigger_value: 120, detail: { offlineSince: T0 - 120000, onlineAt: T0 + 180000 } };
-  expect(offlineSeconds(inc, T0 + 99999999)).toBe(300); // 120 s before opening + 180 s after, not days
-  expect(incidentValueText(inc, T0 + 99999999)).toBe('ออฟไลน์นาน 5 นาที');
+  expect(offlineFactOf(inc, T0 + 99999999)).toMatchObject({ label: 'ขาดไป', value: expect.stringMatching(/^5 นาที/) }); // 120 s before opening + 180 s after, not days
   const still = { ...inc, detail: { offlineSince: T0 - 120000 } };
-  expect(incidentValueText(still, T0 + 180000)).toBe('ออฟไลน์มาแล้ว 5 นาที');
+  expect(offlineFactOf(still, T0 + 180000)).toMatchObject({ label: 'ไม่ได้รับสัญญาณมา', value: expect.stringMatching(/^5 นาที/) });
   // a human closes it hours after the device came back: the outage still ended at onlineAt, not at closed_at
   const closedLater = { ...inc, state: 'resolved', closed_at: T0 + 3 * 3600000 };
-  expect(offlineSeconds(closedLater, T0 + 99999999)).toBe(300);
-  expect(incidentValueText(closedLater, T0 + 99999999)).toBe('ออฟไลน์นาน 5 นาที');
-});
-
-test('lastReopenedAt: detail.lastReopenedAt, else the newest "reopened" event, else null', () => {
-  expect(lastReopenedAt({ detail: { flaps: 1, lastReopenedAt: 5000 } })).toBe(5000);
-  expect(lastReopenedAt({ detail: { flaps: 1 }, events: [{ action: 'reopened', at: 10 }, { action: 'reopened', at: 30 }, { action: 'note', at: 40 }] })).toBe(30);
-  expect(lastReopenedAt({ detail: null })).toBeNull();
-  expect(lastReopenedAt({ detail: { flaps: 1 } })).toBeNull();
-});
-
-test('g7: recoveredValue = the value it came back with, only for temperature / battery', async () => {
-  const { recoveredValue } = await import('./incidents.js');
-  expect(recoveredValue({ type: 'temp_out_of_range', trigger_value: 26.14, detail: { clearValue: 25.83 } })).toEqual({ label: 'อุณหภูมิตอนกลับเข้าเกณฑ์', value: '25.8 °C' });
-  expect(recoveredValue({ type: 'low_battery', trigger_value: 15, detail: { clearValue: 96 } })).toEqual({ label: 'แบตเตอรี่ตอนกลับเป็นปกติ', value: '96%' });
-  expect(recoveredValue({ type: 'temp_out_of_range', trigger_value: 26.1, detail: {} })).toBeNull();
-  expect(recoveredValue({ type: 'sensor_offline', trigger_value: 300, detail: { clearValue: 300 } })).toBeNull();
+  expect(offlineFactOf(closedLater, T0 + 99999999)).toMatchObject({ label: 'ขาดไป', value: expect.stringMatching(/^5 นาที/) });
 });

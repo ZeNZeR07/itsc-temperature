@@ -8,7 +8,7 @@ import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { roomLabel } from '../lib/rooms.js';
 import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
-import { TELEGRAM_NOT_SENT, TELEGRAM_SENT, eventLabel, flapCount, formatTriggerValue, lastReopenedAt, incidentValueText, isAcIncident, isOfflineIncident, nextStep, overRangeLine, recoveredValue, stateLabel, stateTone, stillAbnormalMessage, technicianChannel, typeTitle } from '../lib/incidents.js';
+import { TELEGRAM_NOT_SENT, TELEGRAM_SENT, checkHintOf, eventLabel, flapCount, formatTriggerValue, gatewayImpactFact, lastReopenedAt, offlineFactOf, isAcIncident, isOfflineIncident, nextStep, overRangeLine, recoveredValue, stateLabel, stateTone, stillAbnormalMessage, technicianChannel, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -173,6 +173,13 @@ function AroundChart({ incident }) {
   );
 }
 
+// Why the technician message cannot go out: the one real reason (from /api/incidents/notify-channel)
+const NOT_SENT_REASON = {
+  rule_none: 'กฎของเหตุการณ์นี้ตั้งเป็น “ไม่ส่ง Telegram”',
+  no_token: 'ยังไม่ได้ตั้งค่าบอท Telegram',
+  no_chat: 'ยังไม่ได้ใส่ Chat ID ของกลุ่ม Telegram',
+};
+
 const DONE_MESSAGE = {
   'request-technician': 'บันทึกการแจ้งช่างแล้ว',
   resolve: 'ปิดเหตุการณ์แล้ว (ซ่อมแล้ว)',
@@ -187,7 +194,7 @@ export default function IncidentDetailPage() {
   const [note, setNote] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [telegram, setTelegram] = useState(null); // can แจ้งช่าง reach the technician by Telegram? (null = unknown / not asked)
+  const [telegram, setTelegram] = useState(null); // can แจ้งช่าง reach the technician by Telegram? { ok, reason } (null = unknown / not asked)
   const [confirm, confirmDialog] = useConfirm();
   const settings = usePublicSettings(); // the limits shown next to the temperature
 
@@ -209,7 +216,7 @@ export default function IncidentDetailPage() {
     if (!canAct) return undefined;
     let live = true;
     apiFetch(`/api/incidents/notify-channel?id=${id}`)
-      .then((d) => live && setTelegram(Boolean(d?.telegram)))
+      .then((d) => live && setTelegram({ ok: Boolean(d?.telegram), reason: d?.reason ?? null }))
       .catch(() => {});
     return () => { live = false; };
   }, [canAct, id]);
@@ -222,7 +229,7 @@ export default function IncidentDetailPage() {
       setNote('');
       await load();
       // how it was sent is saved on the timeline event and shown in the "ต้องทำอะไรต่อ" box (too important for a 4-second toast)
-      if (path === 'request-technician') setTelegram(r?.notified?.telegram === true);
+      if (path === 'request-technician') setTelegram({ ok: r?.notified?.telegram === true, reason: null });
       toast(DONE_MESSAGE[path]);
     } catch (err) {
       setError(errorMessage(err));
@@ -270,6 +277,9 @@ export default function IncidentDetailPage() {
   const channel = incident.state === 'technician_requested' ? technicianChannel(incident) : null;
   const recovered = recoveredValue(incident);
   const overLine = overRangeLine(incident);
+  const offlineFact = offlineFactOf(incident);
+  const impact = gatewayImpactFact(incident);
+  const checkHint = checkHintOf(incident);
 
   return (
     <div className="space-y-4">
@@ -302,10 +312,12 @@ export default function IncidentDetailPage() {
         {/* a gateway belongs to no centre: no empty "ศูนย์" box */}
         {incident.target_kind !== 'gateway' && <div><p className="text-slate-500">ศูนย์</p><p>{roomLabel(incident.target)}</p></div>}
         {isOfflineIncident(incident.type) ? (
-          <div>
-            <p className="text-slate-500">{incident.detail?.neverReported === true ? 'ระยะเวลา' : 'ระยะเวลาที่ออฟไลน์'}</p>
-            <p className="font-medium" data-testid="offline-duration">{incidentValueText(incident)}</p>
-          </div>
+          offlineFact && (
+            <div>
+              <p className="text-slate-500">{offlineFact.label}</p>
+              <p className="font-medium" data-testid="offline-duration">{offlineFact.value}</p>
+            </div>
+          )
         ) : (
           <div>
             <p className="text-slate-500">{isAcIncident(incident.type) ? 'ค่าประมาณที่ทำให้เกิดเหตุ' : incident.type === 'temp_out_of_range' ? 'อุณหภูมิที่ทำให้เกิดเหตุ' : 'ค่าที่ทำให้เกิดเหตุ'}</p>
@@ -320,17 +332,26 @@ export default function IncidentDetailPage() {
         {!isOfflineIncident(incident.type) && recovered && (
           <div><p className="text-slate-500">{recovered.label}</p><p className="font-medium" data-testid="clear-value">{recovered.value}</p></div>
         )}
-        {!isOfflineIncident(incident.type) && overLine && (
-          <div className="col-span-2"><p className="text-slate-500">{overLine.label}</p><p className="font-medium" data-testid="over-range">{overLine.value}</p></div>
-        )}
         {flapCount(incident) > 0 && (
           <div><p className="text-slate-500">หลุดซ้ำ</p><p className="font-medium" data-testid="flap-count">{flapCount(incident)} ครั้ง</p></div>
         )}
-        <div><p className="text-slate-500">เปิดเมื่อ</p><p>{formatDateTime(incident.opened_at)}</p></div>
-        {flapCount(incident) > 0 && lastReopenedAt(incident) !== null && (
-          <div><p className="text-slate-500">หลุดอีกครั้งล่าสุด</p><p data-testid="last-reopened">{formatDateTime(lastReopenedAt(incident))}</p></div>
+        {/* opened / closed together on one row, on the same 4 columns as the row above; the longer lines (เกินเกณฑ์นาน, impact, what to check) follow */}
+        <div className="col-span-2 md:col-span-4 grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="incident-times">
+          <div><p className="text-slate-500">เปิดเมื่อ</p><p>{formatDateTime(incident.opened_at)}</p></div>
+          {incident.closed_at && <div><p className="text-slate-500">ปิดเมื่อ</p><p>{formatDateTime(incident.closed_at)}</p></div>}
+          {flapCount(incident) > 0 && lastReopenedAt(incident) !== null && (
+            <div><p className="text-slate-500">หลุดอีกครั้งล่าสุด</p><p data-testid="last-reopened">{formatDateTime(lastReopenedAt(incident))}</p></div>
+          )}
+        </div>
+        {!isOfflineIncident(incident.type) && overLine && (
+          <div className="col-span-2 md:col-span-4"><p className="text-slate-500">{overLine.label}</p><p className="font-medium" data-testid="over-range">{overLine.value}</p></div>
         )}
-        {incident.closed_at && <div><p className="text-slate-500">ปิดเมื่อ</p><p>{formatDateTime(incident.closed_at)}</p></div>}
+        {impact && (
+          <div className="col-span-2 md:col-span-4"><p className="text-slate-500">{impact.label}</p><p className="font-medium" data-testid="gateway-impact">{impact.value}</p></div>
+        )}
+        {checkHint && (
+          <div className="col-span-2 md:col-span-4"><p className="text-slate-500">ควรตรวจ</p><p className="font-medium" data-testid="check-hint">{checkHint}</p></div>
+        )}
       </section>
 
       {canAct && (
@@ -347,9 +368,9 @@ export default function IncidentDetailPage() {
             />
           </label>
           <p className="text-xs text-slate-500">หมายเหตุจะถูกบันทึกไปพร้อมกับปุ่มที่กด หรือกด “เพิ่มหมายเหตุ” เพื่อบันทึกอย่างเดียว</p>
-          {canRequest && telegram === false && (
+          {canRequest && telegram?.ok === false && (
             <div data-testid="telegram-missing">
-              <Notice tone="warning">ยังไม่ได้ตั้งค่า Telegram (หรือกฎนี้ตั้งเป็น “ไม่ส่ง Telegram”) — ปุ่ม “แจ้งช่าง” จะบันทึกไว้ในระบบเท่านั้น ไม่มีข้อความไปถึงช่าง ต้องโทรแจ้งช่างเอง{user.role === 'admin' && <> · <Link to="/admin/telegram" className="underline font-medium">ตั้งค่า Telegram</Link></>}</Notice>
+              <Notice tone="warning">{NOT_SENT_REASON[telegram.reason] ?? NOT_SENT_REASON.no_chat} — ปุ่ม “แจ้งช่าง” จะบันทึกไว้ในระบบเท่านั้น ไม่มีข้อความไปถึงช่าง ต้องโทรแจ้งช่างเอง{user.role === 'admin' && <> · <Link to="/admin/telegram" className="underline font-medium">ตั้งค่า Telegram</Link></>}</Notice>
             </div>
           )}
           <div className="flex flex-wrap gap-2">

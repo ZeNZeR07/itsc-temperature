@@ -1,5 +1,5 @@
 import { formatEstimate, formatTemp } from './format.js';
-import { ACTION_LABEL, OVER_LABEL, offlineForText, overRangeText } from '../../../shared/incidentText.js';
+import { ACTION_LABEL, OVER_LABEL, checkHintText, impactFact, offlineFact, offlineForText, overRangeText } from '../../../shared/incidentText.js';
 
 // Type / state / action wording lives in shared/incidentText.js (also used by Telegram and the PDF report).
 export { TYPE_TITLE, STATE_LABEL, ACTION_LABEL, typeTitle, stateLabel, actionLabel } from '../../../shared/incidentText.js';
@@ -48,32 +48,32 @@ export function overRangeLine(incident) {
 
 export const isOfflineIncident = (type) => type === 'sensor_offline' || type === 'gateway_offline';
 
-// How long the target was / has been offline: from the start of the outage recorded in detail.offlineSince
-// (to the close time, or to `now` while still active); older incidents only have the value measured when they opened.
-export function offlineSeconds(incident, now = Date.now()) {
-  const since = incident.detail?.offlineSince;
-  const closed = incident.state === 'auto_resolved' || incident.state === 'resolved';
-  // a technician_requested incident is never auto-closed, but the device may be back: detail.onlineAt ends the outage
-  // (also after a human closes it later — the device was already online then)
-  const onlineAt = incident.detail?.onlineAt;
-  const end = typeof onlineAt === 'number' ? onlineAt : closed && incident.closed_at ? incident.closed_at : now;
-  if (typeof since === 'number') return Math.max(0, (end - since) / 1000);
-  // opened before the outage start was recorded: the silence measured at opening + the time the incident has been open
-  if (incident.trigger_value === null || incident.trigger_value === undefined) return null;
-  return incident.trigger_value + Math.max(0, (end - (incident.opened_at ?? end)) / 1000);
-}
-
 // The outage is over: the incident is closed, or the device is back (detail.onlineAt) while a technician was requested.
 export const isOfflineEnded = (incident) =>
   incident.state === 'auto_resolved' || incident.state === 'resolved' || typeof incident.detail?.onlineAt === 'number';
 
+// The outage facts of an offline incident in the words of the Telegram message (shared/incidentText.js): { label, value } or null.
+// Still offline -> "ไม่ได้รับข้อมูลมา: 17 นาที (ค่าล่าสุด 08:40 น.)"; ended -> "ขาดหายไป: 5 นาที (08:40–08:45 น.)".
+// A technician_requested incident is never auto-closed, but the device may be back: detail.onlineAt ends the outage (also after a human closes it later).
+export function offlineFactOf(incident, now = Date.now()) {
+  if (!isOfflineIncident(incident.type)) return null;
+  const ended = isOfflineEnded(incident);
+  const onlineAt = incident.detail?.onlineAt;
+  const endAt = ended ? (typeof onlineAt === 'number' ? onlineAt : incident.closed_at ?? now) : now;
+  return offlineFact(incident, { ended, endAt });
+}
+
+// "ผลกระทบ: …" of a gateway that is still offline, and "ควรตรวจ: …" of an incident that is not over — null when they do not apply.
+export const gatewayImpactFact = (incident) => (incident.type === 'gateway_offline' && !isOfflineEnded(incident) && isActiveState(incident.state) ? impactFact(incident.target) : null);
+// (the Telegram message of a technician_requested incident leaves it out: somebody is already on it)
+export const checkHintOf = (incident) => (incident.state === 'open' && !isOfflineEnded(incident) ? checkHintText(incident) : null);
+const isActiveState = (s) => s === 'open' || s === 'technician_requested';
+
 // What the "ค่า" cell / box shows for an incident: offline incidents say how long the target is (was) offline.
-// Still offline -> "ออฟไลน์มาแล้ว X"; ended -> "ออฟไลน์นาน X".
 export function incidentValueText(incident, now = Date.now()) {
   if (!isOfflineIncident(incident.type)) return formatTriggerValue(incident.type, incident.trigger_value);
-  const sec = offlineSeconds(incident, now);
-  if (sec === null || sec === undefined) return '-';
-  return offlineForText(sec, { ended: isOfflineEnded(incident), never: incident.detail?.neverReported === true }) ?? '-';
+  const f = offlineFactOf(incident, now);
+  return f ? `${f.label}: ${f.value}` : '-';
 }
 
 // How many times the target dropped again after its incident had auto-resolved (the incident was re-opened, not duplicated).

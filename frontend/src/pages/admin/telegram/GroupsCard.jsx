@@ -46,7 +46,7 @@ function GroupForm({ target, label, hint, field, info, onInfo, setResult }) {
 
   return (
     <form noValidate onSubmit={save} data-testid={`group-${target}`} className="flex flex-wrap items-start gap-3">
-      <Field label={label} className="w-full sm:w-80" error={fieldError} hint={hint}>
+      <Field label={label} className="w-full sm:w-[26rem]" error={fieldError} hint={hint}>
         <input value={value} onChange={(e) => setValue(e.target.value)} placeholder="-1001234567890" className={inputClass} />
       </Field>
       <div className="flex flex-wrap gap-2 sm:pt-6">
@@ -78,11 +78,11 @@ export default function GroupsCard({ info, onInfo }) {
       </div>
       <GroupForm
         target="main" field="chatId" label="กลุ่มหลัก (เจ้าหน้าที่)" info={info} onInfo={onInfo} setResult={setResult}
-        hint="อุณหภูมิและแอร์ผิดปกติ ส่งมาที่นี่ · เว้นว่างเพื่อปิดการส่ง"
+        hint="อุณหภูมิและแอร์ผิดปกติ · เว้นว่าง = ไม่ส่ง"
       />
       <GroupForm
         target="admin" field="adminChatId" label="กลุ่มผู้ดูแลระบบ" info={info} onInfo={onInfo} setResult={setResult}
-        hint="gateway / เซนเซอร์ไม่ส่งข้อมูล และแบตเตอรี่ต่ำ ส่งมาที่นี่ · ถ้ายังไม่ตั้ง ข้อความของกลุ่มนี้จะส่งไปที่กลุ่มหลักแทน (ไม่หาย)"
+        hint="gateway · เซนเซอร์ · แบตต่ำ — ถ้ายังไม่ตั้ง ข้อความของกลุ่มนี้จะส่งไปที่กลุ่มหลักแทน"
       />
       {!info.tokenConfigured && <p className="text-sm text-slate-600">ปุ่ม “ส่งข้อความทดสอบ” ใช้ไม่ได้ — ต้องตั้ง token ก่อน</p>}
       {result && (

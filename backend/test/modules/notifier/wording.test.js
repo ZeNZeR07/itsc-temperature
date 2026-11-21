@@ -195,3 +195,16 @@ test('no message has the old "สถานะ:" line, the old dd/mm/yyyy date or
     expect(t).not.toMatch(/สถานะ:|\d+\/\d+\/25\d\d|นอกเกณฑ์|ค่า: /);
   }
 });
+
+// review fix: the technician message of an offline incident counts the silence up to NOW (like the reminder), not up to the opening
+test('technician message of an offline sensor/gateway counts the outage until now', () => {
+  const inc = { id: 50, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 240, opened_at: at(8, 44), detail: { offlineSince: at(8, 40) } };
+  const t = formatIncidentMessage(inc, sensor, 'technician_requested', { ...opts, now: at(9, 0), by: 'พี่นุ่น' });
+  expect(lines(t)).toContain('ไม่ได้รับข้อมูลมา: 20 นาที (ค่าล่าสุด 08:40 น.)');
+  expect(t).not.toContain('4 นาที');
+  // an incident from before the outage start was recorded: silence at opening + time since
+  const old = { id: 50, type: 'sensor_offline', target_kind: 'sensor', trigger_value: 240, opened_at: at(8, 44), detail: {} };
+  expect(formatIncidentMessage(old, sensor, 'technician_requested', { ...opts, now: at(9, 0) })).toContain('ไม่ได้รับข้อมูลมา: 20 นาที');
+  const gw = { id: 60, type: 'gateway_offline', target_kind: 'gateway', trigger_value: 120, opened_at: at(8, 42), detail: { offlineSince: at(8, 40) } };
+  expect(formatIncidentMessage(gw, { name: 'GW', topic: 'GW' }, 'technician_requested', { ...opts, now: at(8, 50) })).toContain('ไม่ได้รับสัญญาณมา: 10 นาที (ล่าสุด 08:40 น.)');
+});

@@ -1,6 +1,6 @@
 import {
   typeTitle, recoveredTitle, technicianTitle, FLAP_TITLE, formatDurationTh, tempDirection, tempWithRange, overRangeText, OVER_LABEL,
-  formatThaiDateTimeTh, formatThaiTimeTh, timeSpanText,
+  formatThaiDateTimeTh, timeSpanText, offlineFact, impactFact, checkHintText,
 } from '../../../../shared/incidentText.js';
 
 // Every Telegram text comes from here, built on the same shared helpers as the incident pages (shared/incidentText.js).
@@ -25,36 +25,11 @@ export const formatThaiDuration = formatDurationTh;
 export const isOfflineRule = (type) => type === 'gateway_offline' || type === 'sensor_offline';
 const isAcRule = (type) => type.startsWith('ac_');
 
-// Seconds the target has been (or was) offline, for the message of `kind`.
-function offlineSeconds(incident, kind, now) {
-  const since = incident.detail?.offlineSince;
-  if (typeof since === 'number') {
-    if (kind === 'recovered') return ((incident.closed_at ?? now ?? incident.opened_at) - since) / 1000;
-    if (kind === 'reminder') return ((now ?? incident.opened_at) - since) / 1000;
-  }
-  if (incident.trigger_value === null || incident.trigger_value === undefined) return null;
-  // no recorded outage start (opened before t21): measured silence + the time the incident has been open
-  const end = kind === 'recovered' ? (incident.closed_at ?? now) : kind === 'reminder' ? now : null;
-  return end == null ? incident.trigger_value : incident.trigger_value + Math.max(0, (end - incident.opened_at) / 1000);
-}
-
-// "N นาที (…)" with the minutes left out when nothing measurable is known yet
-const secText = (sec) => (sec != null && Math.round(sec) > 0 ? formatDurationTh(sec) : null);
-
 // A gateway has no centre: "Gateway: <name> (<topic>)", or just the name when it equals the topic.
 function gatewayLine(target, incident) {
   const name = target?.name ?? incident.detail?.topic ?? '-';
   const topic = target?.topic ?? incident.detail?.topic;
   return `Gateway: ${topic && topic !== name ? `${name} (${topic})` : name}`;
-}
-
-// What a gateway outage takes with it: "เซนเซอร์ 3 ตัวในศูนย์ X" / "เซนเซอร์ 5 ตัวใน 2 ศูนย์ (A, B)".
-function impactLine(target) {
-  const n = target?.impact?.sensors;
-  if (!(n > 0)) return null;
-  const rooms = target.impact.rooms ?? [];
-  const where = rooms.length === 1 ? `ในศูนย์ ${rooms[0]}` : rooms.length > 1 ? `ใน ${rooms.length} ศูนย์ (${rooms.join(', ')})` : '';
-  return `ผลกระทบ: เซนเซอร์ ${n} ตัว${where} จะไม่มีข้อมูลจนกว่า gateway กลับมา`;
 }
 
 const linkTo = (baseUrl, incident) => `ดูรายละเอียด: ${String(baseUrl).replace(/\/$/, '')}/incidents/${incident.id}`;
@@ -89,32 +64,15 @@ export function formatIncidentMessage(incident, target, kind, { baseUrl, timezon
   const title = recovered ? recoveredTitle(incident.type, detail) : kind === 'technician_requested' ? technicianTitle(incident.type, detail) : `${base}${mark}`;
   const lines = [`${typeIcon(incident, kind, direction)} ${title}`, ...whereLines(incident, target)];
   const at = (ms) => formatThaiDateTimeTh(ms, tz);
-  const never = incident.detail?.neverReported === true;
   const closedAt = incident.closed_at ?? now ?? incident.opened_at;
 
   if (incident.type === 'gateway_offline' || incident.type === 'sensor_offline') {
-    if (incident.type === 'gateway_offline' && !recovered) {
-      const impact = impactLine(target);
-      if (impact) lines.push(impact);
-    }
-    const sec = offlineSeconds(incident, kind, now);
-    const dur = secText(sec);
-    const since = typeof incident.detail?.offlineSince === 'number' ? incident.detail.offlineSince : (sec != null ? (recovered ? closedAt : (now ?? incident.opened_at)) - sec * 1000 : null);
-    const gw = incident.type === 'gateway_offline';
-    if (recovered) {
-      if (dur) lines.push(`${never ? 'ใช้เวลา' : gw ? 'ขาดไป' : 'ขาดหายไป'}: ${dur}${since != null ? ` (${timeSpanText(since, closedAt, tz)})` : ''}`);
-    } else if (never) {
-      if (dur) lines.push(`ยังไม่เคยส่งข้อมูลมา: ${dur}${since != null ? ` (นับจาก ${formatThaiTimeTh(since, tz)})` : ''}`);
-    } else if (dur) {
-      lines.push(`${gw ? 'ไม่ได้รับสัญญาณมา' : 'ไม่ได้รับข้อมูลมา'}: ${dur}${since != null ? ` (${gw ? 'ล่าสุด' : 'ค่าล่าสุด'} ${formatThaiTimeTh(since, tz)})` : ''}`);
-    } else if (since != null) {
-      lines.push(`${gw ? 'สัญญาณล่าสุด' : 'ค่าล่าสุด'}: ${formatThaiTimeTh(since, tz)}`);
-    }
-    if (!recovered && kind !== 'technician_requested') {
-      lines.push(gw ? 'ควรตรวจ: ปลั๊กไฟของ gateway และ Wi-Fi/hotspot ของเครื่อง server'
-        : never ? 'ควรตรวจ: ใส่ถ่านเซนเซอร์แล้วหรือยัง และเซนเซอร์อยู่ใกล้ gateway หรือไม่'
-          : 'ควรตรวจ: ถ่านเซนเซอร์ หรือเซนเซอร์อยู่ไกล gateway เกินไป');
-    }
+    const fact = (f) => f && lines.push(`${f.label}: ${f.value}`);
+    if (incident.type === 'gateway_offline' && !recovered) fact(impactFact(target));
+    // the outage runs to now for a reminder / the technician message, to the close time once it is over, and the silence measured at opening otherwise
+    const endAt = recovered ? closedAt : kind === 'reminder' || kind === 'technician_requested' ? (now ?? incident.opened_at) : null;
+    fact(offlineFact(incident, { ended: recovered, endAt, timezone: tz }));
+    if (!recovered && kind !== 'technician_requested') lines.push(`ควรตรวจ: ${checkHintText(incident)}`);
   } else if (incident.type === 'temp_out_of_range') {
     const v = incident.trigger_value;
     if (recovered) {
@@ -130,7 +88,7 @@ export function formatIncidentMessage(incident, target, kind, { baseUrl, timezon
     const clear = incident.detail?.clearValue;
     if (recovered) lines.push(typeof clear === 'number' ? `แบตเตอรี่ตอนนี้: ${Math.round(clear)}%` : `แบตเหลือตอนเปิด: ${incident.trigger_value != null ? `${Math.round(incident.trigger_value)}%` : '-'}`);
     else lines.push(`แบตเหลือ: ${incident.trigger_value != null ? `${Math.round(incident.trigger_value)}%` : '-'}`);
-    if (!recovered && kind !== 'technician_requested') lines.push('ควรตรวจ: เปลี่ยนถ่าน (CR2032)');
+    if (!recovered && kind !== 'technician_requested') lines.push(`ควรตรวจ: ${checkHintText(incident)}`);
   } else if (isAcRule(incident.type)) {
     // AC units have no sensor of their own: the value is always an estimate from nearby sensors (never a confidence %)
     if (recovered) {
@@ -139,7 +97,7 @@ export function formatIncidentMessage(incident, target, kind, { baseUrl, timezon
     } else {
       const v = incident.trigger_value;
       lines.push(v === null || v === undefined ? 'ค่าประมาณ: ~ ข้อมูลไม่พอ' : `ค่าประมาณ: ~${Number(v).toFixed(1)} °C (จากเซนเซอร์ใกล้เคียง)`, `เริ่ม: ${at(incident.opened_at)}`);
-      if (kind !== 'technician_requested') lines.push('ควรตรวจ: ล้างแผ่นกรองแอร์ หรือแจ้งช่างแอร์');
+      if (kind !== 'technician_requested') lines.push(`ควรตรวจ: ${checkHintText(incident)}`);
     }
   }
   if (kind === 'technician_requested') {

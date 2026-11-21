@@ -40,5 +40,13 @@ export function destinationsFor(notifyTo, chats) {
   }
 }
 
+// Why a message of this choice cannot be sent now: 'rule_none' (the rule says "ไม่ส่ง Telegram"), 'no_token' (no bot token),
+// 'no_chat' (no group it resolves to), or null when it can be sent. Exactly one reason, so the page can say the true one.
+export function sendBlocker(notifyTo, chats, tokenSet) {
+  if (notifyTo === 'none') return 'rule_none';
+  if (!tokenSet) return 'no_token';
+  return destinationsFor(notifyTo, chats).some((d) => chatFor(d, chats)) ? null : 'no_chat';
+}
+
 // Can a message of this choice really be sent now (bot token + a chat it resolves to)?
-export const canSend = (notifyTo, chats, tokenSet) => Boolean(tokenSet) && destinationsFor(notifyTo, chats).some((d) => chatFor(d, chats));
+export const canSend = (notifyTo, chats, tokenSet) => sendBlocker(notifyTo, chats, tokenSet) === null;

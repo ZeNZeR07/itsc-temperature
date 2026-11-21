@@ -223,6 +223,8 @@ test('part 3: the daily summary is OFF by default; the settings are saved togeth
   await user.selectOptions(screen.getByLabelText('เวลาที่ส่ง'), '22:30');
   await user.selectOptions(screen.getByLabelText('ส่งไปที่'), 'ทั้งสองกลุ่ม');
   expect(screen.getByRole('button', { name: 'ส่งสรุปของวันนี้ตอนนี้ (ทดสอบ)' })).toBeDisabled(); // unsaved: the test would use the old values
+  // the note says what is true (the button is disabled): save first — it does not claim the test would use the old values
+  expect(screen.getByText('ยังไม่ได้บันทึก — กดบันทึกก่อนจึงจะส่งทดสอบได้')).toBeInTheDocument();
   await user.click(within(toggle.closest('form')).getByRole('button', { name: 'บันทึก' }));
   await waitFor(() => expect(putBodies()).toContainEqual({ summaryEnabled: true, summaryTime: '22:30', summaryTo: 'both' }));
   await user.click(await screen.findByRole('button', { name: 'ส่งสรุปของวันนี้ตอนนี้ (ทดสอบ)' }));

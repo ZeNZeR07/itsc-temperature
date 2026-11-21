@@ -23,7 +23,7 @@ import { createAcStatsRoutes } from './modules/analysis/acStats.js';
 import { createRulesRoutes } from './modules/rules/routes.js';
 import { createNotificationQueue } from './modules/notifier/queue.js';
 import { createNotifierRoutes } from './modules/notifier/routes.js';
-import { canSend, chatsOf, notifyToOf } from './modules/notifier/routing.js';
+import { canSend, chatsOf, notifyToOf, sendBlocker } from './modules/notifier/routing.js';
 
 import { createDevicesRoutes } from './modules/devices/routes.js';
 import { createRoomArchive } from './modules/devices/archive.js';
@@ -100,6 +100,8 @@ export function createAppContext({ db, config, logger, bcryptRounds = 12, bus = 
     incidents, audit, requireAuth, requireRole,
     // can a message of this rule type really be sent? (bot token + a group the rule's destination resolves to; "ไม่ส่ง Telegram" = no)
     telegramConfigured: (type) => canSend(notifyToOf(ruleParams(type), type), chatsOf(settings), config.telegramBotToken),
+    // why not: 'rule_none' | 'no_token' | 'no_chat' (the detail page names the one real reason)
+    telegramBlocker: (type) => sendBlocker(notifyToOf(ruleParams(type), type), chatsOf(settings), config.telegramBotToken),
   }));
   api.use('/rules', createRulesRoutes({ db, audit, requireAuth, requireRole, settings }));
   // Mounted on /rooms alongside other agents' room routers; Express falls through on unmatched paths.

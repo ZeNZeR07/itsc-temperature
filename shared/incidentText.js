@@ -127,3 +127,58 @@ export const offlineForText = (sec, { ended = false, never = false } = {}) => {
   if (never) return ended ? `ยังไม่เคยส่งข้อมูลนาน ${d}` : `ยังไม่เคยส่งข้อมูลมาแล้ว ${d}`;
   return ended ? `ออฟไลน์นาน ${d}` : `ออฟไลน์มาแล้ว ${d}`;
 };
+
+// ---- offline / gateway facts, one builder for the Telegram message AND the incident page / list ----
+// Each returns { label, value } (the Telegram line is `${label}: ${value}`; the web shows the pair in its own cells) or null.
+
+// Seconds the target has been (endAt = null: the silence measured when the incident opened) or was offline until `endAt`.
+export function offlineSecondsAt(incident, endAt) {
+  const since = incident.detail?.offlineSince;
+  if (endAt != null && typeof since === 'number') return Math.max(0, (endAt - since) / 1000);
+  if (incident.trigger_value === null || incident.trigger_value === undefined) return null;
+  // no recorded outage start (opened before it was stored): measured silence + the time the incident has been open
+  return endAt == null ? incident.trigger_value : incident.trigger_value + Math.max(0, (endAt - incident.opened_at) / 1000);
+}
+
+// ended = the outage is over (value = how long it lasted); otherwise it is still going and runs to `endAt` (= now).
+// endAt === null (the message of the very moment the incident opened) uses the silence measured then.
+export function offlineFact(incident, { ended = false, endAt = null, timezone } = {}) {
+  const gw = incident.type === 'gateway_offline';
+  const never = incident.detail?.neverReported === true;
+  const sec = offlineSecondsAt(incident, endAt);
+  const dur = sec != null && Math.round(sec) > 0 ? formatDurationTh(sec) : null;
+  const stop = endAt ?? incident.opened_at;
+  const recordedSince = incident.detail?.offlineSince;
+  const since = typeof recordedSince === 'number' ? recordedSince : (sec != null ? stop - sec * 1000 : null);
+  // the last-seen time is a clock time today and a full date when the outage started on an earlier day
+  const sinceText = (ms) => (sameDay(ms, stop, timezone) ? formatThaiTimeTh(ms, timezone) : formatThaiDateTimeTh(ms, timezone));
+  if (ended) {
+    if (!dur) return null;
+    return { label: never ? 'ใช้เวลา' : gw ? 'ขาดไป' : 'ขาดหายไป', value: `${dur}${since != null ? ` (${timeSpanText(since, stop, timezone)})` : ''}` };
+  }
+  if (never) return dur ? { label: 'ยังไม่เคยส่งข้อมูลมา', value: `${dur}${since != null ? ` (นับจาก ${sinceText(since)})` : ''}` } : null;
+  if (dur) return { label: gw ? 'ไม่ได้รับสัญญาณมา' : 'ไม่ได้รับข้อมูลมา', value: `${dur}${since != null ? ` (${gw ? 'ล่าสุด' : 'ค่าล่าสุด'} ${sinceText(since)})` : ''}` };
+  return since != null ? { label: gw ? 'สัญญาณล่าสุด' : 'ค่าล่าสุด', value: sinceText(since) } : null;
+}
+
+// What a gateway outage takes with it: "เซนเซอร์ 3 ตัวในศูนย์ X จะไม่มีข้อมูลจนกว่า gateway กลับมา" (target.impact from the API).
+export function impactFact(target) {
+  const n = target?.impact?.sensors;
+  if (!(n > 0)) return null;
+  const rooms = target.impact.rooms ?? [];
+  const where = rooms.length === 1 ? `ในศูนย์ ${rooms[0]}` : rooms.length > 1 ? `ใน ${rooms.length} ศูนย์ (${rooms.join(', ')})` : '';
+  return { label: 'ผลกระทบ', value: `เซนเซอร์ ${n} ตัว${where} จะไม่มีข้อมูลจนกว่า gateway กลับมา` };
+}
+
+// "ควรตรวจ: …" — what to look at first, for the incident types that have an obvious answer (null for the others).
+export function checkHintText(incident) {
+  switch (incident.type) {
+    case 'gateway_offline': return 'ปลั๊กไฟของ gateway และ Wi-Fi/hotspot ของเครื่อง server';
+    case 'sensor_offline': return incident.detail?.neverReported === true
+      ? 'ใส่ถ่านเซนเซอร์แล้วหรือยัง และเซนเซอร์อยู่ใกล้ gateway หรือไม่'
+      : 'ถ่านเซนเซอร์ หรือเซนเซอร์อยู่ไกล gateway เกินไป';
+    case 'low_battery': return 'เปลี่ยนถ่าน (CR2032)';
+    case 'ac_zone_hotter': case 'ac_baseline_dev': case 'ac_slow_cooldown': return 'ล้างแผ่นกรองแอร์ หรือแจ้งช่างแอร์';
+    default: return null;
+  }
+}

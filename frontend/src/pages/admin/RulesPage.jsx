@@ -155,7 +155,8 @@ function flapSentence(p) {
   return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 
-function repeatSentence(repeatMax, repeatInterval) {
+function repeatSentence(repeatMax, repeatInterval, notifyTo) {
+  if (notifyTo === 'none') return 'ไม่ส่ง Telegram (เปิดเหตุการณ์ในเว็บเท่านั้น)';
   const n = Number(repeatMax);
   if (!num(repeatMax) || n === 0) return 'แจ้ง Telegram ครั้งเดียว';
   return `แจ้ง Telegram ซ้ำอีก ${n} ครั้ง ทุก ${repeatInterval} นาที จนกว่าจะกดแจ้งช่างหรือปิดเหตุการณ์`;
@@ -268,7 +269,7 @@ function RuleCard({ rule, settings }) {
         <div className="min-w-0">
           <h2 className="font-medium">{title}</h2>
           <p data-testid="rule-summary" className="text-sm text-slate-600">
-            {summarize(rule.rule_key, shown, settings)} · {repeatSentence(shownMax, shownInterval)}
+            {summarize(rule.rule_key, shown, settings)} · {repeatSentence(shownMax, shownInterval, notifyTo)}
           </p>
         </div>
         <label className={`flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'}`}>
@@ -276,8 +277,9 @@ function RuleCard({ rule, settings }) {
           {enabled ? 'เปิดใช้งาน' : 'ปิดอยู่'}
         </label>
       </div>
-      <div className="flex flex-wrap gap-4">
-        {basicKeys.map(paramField)}
+      {basicKeys.length > 0 && <div className="flex flex-wrap gap-4">{basicKeys.map(paramField)}</div>}
+      {/* the Telegram group sits in the same place on every card: destination, then how often it repeats (no repeats when nothing is sent) */}
+      <div data-testid="rule-telegram" className="flex flex-wrap gap-4">
         <Field
           label="ส่งแจ้งเตือนไปที่"
           className="max-w-[14rem]"
@@ -288,12 +290,12 @@ function RuleCard({ rule, settings }) {
             {NOTIFY_TO.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </Field>
-        <Field label="จำนวนครั้งที่แจ้งซ้ำ" hint={noRepeat ? NO_REPEAT : 'ครั้ง'} srHint={REPEAT_HELP} error={errors.repeat_max} className="max-w-[14rem]">
-          <input type="number" min="0" max="10" disabled={!canEdit} value={repeatMax} onChange={(e) => setRepeatMax(e.target.value)} className={field} />
+        <Field label="จำนวนครั้งที่แจ้งซ้ำ" hint={notifyTo === 'none' ? 'ไม่ส่ง Telegram จึงไม่แจ้งซ้ำ' : noRepeat ? NO_REPEAT : 'ครั้ง'} srHint={REPEAT_HELP} error={errors.repeat_max} className="max-w-[14rem]">
+          <input type="number" min="0" max="10" disabled={!canEdit || notifyTo === 'none'} value={repeatMax} onChange={(e) => setRepeatMax(e.target.value)} className={field} />
         </Field>
         {!noRepeat && (
           <Field label="ระยะห่างการแจ้งซ้ำ (นาที)" hint="นาที" srHint={INTERVAL_HELP} error={errors.repeat_interval_min} className="max-w-[14rem]">
-            <input type="number" min="5" max="1440" disabled={!canEdit} value={repeatInterval} onChange={(e) => setRepeatInterval(e.target.value)} className={field} />
+            <input type="number" min="5" max="1440" disabled={!canEdit || notifyTo === 'none'} value={repeatInterval} onChange={(e) => setRepeatInterval(e.target.value)} className={field} />
           </Field>
         )}
       </div>

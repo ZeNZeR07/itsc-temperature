@@ -19,7 +19,7 @@ const listQuery = z.object({
 });
 
 // telegramConfigured: () => true when the bot token and the chat id are set (a message for the technician can really be sent)
-export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRole, telegramConfigured = () => false }) {
+export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRole, telegramConfigured = () => false, telegramBlocker = () => 'no_token' }) {
   const router = Router();
   router.use(requireAuth);
   const staffOnly = requireRole('staff', 'admin');
@@ -32,7 +32,9 @@ export function createIncidentsRoutes({ incidents, audit, requireAuth, requireRo
   // ?id=<incident>: asks for that incident's rule (its destination may be "ไม่ส่ง Telegram"); without it: is any group set up at all
   router.get('/notify-channel', staffOnly, validate({ query: z.object({ id: z.coerce.number().int().positive().optional() }) }), (req, res) => {
     const type = req.valid.query.id ? incidents.get(req.valid.query.id)?.type : undefined;
-    res.json({ telegram: telegramConfigured(type) });
+    const telegram = telegramConfigured(type);
+    // reason = why a message cannot be sent: 'rule_none' (the rule says "ไม่ส่ง Telegram") | 'no_token' | 'no_chat'; null when it can
+    res.json({ telegram, reason: telegram ? null : telegramBlocker(type) });
   });
 
   router.get('/:id', validate({ params: idParams }), (req, res) => {

@@ -21,6 +21,10 @@ const FAKE = [
   inc({ id: 9003, type: 'sensor_offline', state: 'open', closed_at: null, trigger_value: 240, detail: { offlineSince: NOW - 16 * MIN }, opened_at: NOW - 12 * MIN }),
   inc({ id: 9004, type: 'gateway_offline', target_kind: 'gateway', state: 'technician_requested', closed_at: null, trigger_value: 120, detail: { offlineSince: NOW - 9 * MIN }, opened_at: NOW - 7 * MIN,
     target: { name: 'ITSC_Co-Working', topic: 'Co-Working', impact: { sensors: 3, rooms: [room.name] } } }),
+  inc({ id: 9006, type: 'gateway_offline', target_kind: 'gateway', state: 'open', closed_at: null, trigger_value: 120, detail: { offlineSince: NOW - 9 * MIN }, opened_at: NOW - 7 * MIN,
+    target: { name: 'ITSC_Co-Working', topic: 'Co-Working', impact: { sensors: 3, rooms: [room.name] } } }),
+  inc({ id: 9007, type: 'gateway_offline', target_kind: 'gateway', state: 'auto_resolved', trigger_value: 120, detail: { offlineSince: NOW - 40 * MIN, onlineAt: NOW - 36 * MIN }, opened_at: NOW - 38 * MIN, closed_at: NOW - 36 * MIN,
+    target: { name: 'ITSC_Co-Working', topic: 'Co-Working', impact: { sensors: 3, rooms: [room.name] } } }),
   inc({ id: 9005, type: 'low_battery', state: 'open', closed_at: null, trigger_value: 17.6, detail: {}, opened_at: NOW - 5 * MIN }),
 ];
 
@@ -82,6 +86,10 @@ test('g7 telegram wording screenshots', async ({ browser }) => {
         await card.screenshot({ path: path.join(OUT, `rules-2-gateway-card-both-${tag}.png`) });
         await page.getByTestId('rule-card').filter({ hasText: 'อุณหภูมินอกเกณฑ์' }).getByLabel('ส่งแจ้งเตือนไปที่').selectOption('none');
         await snap('rules-3-dirty-and-none');
+        const lastCard = page.getByTestId('rule-card').last();
+        await lastCard.getByLabel('ส่งแจ้งเตือนไปที่').selectOption('none');
+        await lastCard.scrollIntoViewIfNeeded();
+        await lastCard.screenshot({ path: path.join(OUT, `rules-4-last-card-none-${tag}.png`) });
         await go('/admin/rules');
       } else {
         await go('/admin/telegram');
@@ -103,7 +111,7 @@ test('g7 telegram wording screenshots', async ({ browser }) => {
       });
       await go('/incidents?state=all');
       await snap('incidents-list');
-      for (const [id, name] of [[9001, 'detail-temp-high-recovered'], [9002, 'detail-temp-low-open'], [9003, 'detail-sensor-offline'], [9004, 'detail-gateway-technician'], [9005, 'detail-battery']]) {
+      for (const [id, name] of [[9001, 'detail-temp-high-recovered'], [9002, 'detail-temp-low-open'], [9003, 'detail-sensor-offline'], [9004, 'detail-gateway-technician'], [9005, 'detail-battery'], [9006, 'detail-gateway-open-impact'], [9007, 'detail-gateway-recovered']]) {
         await go(`/incidents/${id}`);
         await snap(name);
       }

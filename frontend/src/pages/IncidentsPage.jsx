@@ -5,7 +5,7 @@ import { useFallbackPolling, useSocket } from '../hooks/useSocket.js';
 import { ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime } from '../lib/format.js';
 import { roomLabel } from '../lib/rooms.js';
 import { bkkYmd, dayEndMs, dayStartMs } from '../lib/thaiDate.js';
-import { STATE_LABEL, TYPE_TITLE, flapCount, incidentValueText, isAcIncident, lastReopenedAt, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
+import { STATE_LABEL, TYPE_TITLE, flapCount, incidentValueText, isAcIncident, lastReopenedAt, offlineFactOf, stateLabel, stateTone, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import Field from '../components/Field.jsx';
 import ThaiDatePicker from '../components/ThaiDatePicker.jsx';
@@ -37,12 +37,7 @@ function IncidentTable({ rows }) {
             {/* a gateway belongs to no centre: no empty "ศูนย์ -" on the phone card */}
             <td data-cell="centre" title={roomLabel(i.target)} className={i.target_kind === 'gateway' ? 'hide-mobile' : undefined}>{roomLabel(i.target)}</td>
             <td data-cell="value" data-label="ค่า" className="hide-mobile" title={isAcIncident(i.type) ? ESTIMATE_NOTE : undefined}>
-              {flapCount(i) > 0 ? (
-                <span>
-                  {incidentValueText(i)}
-                  <span className="block text-xs text-slate-500">หลุดซ้ำ {flapCount(i)} ครั้ง</span>
-                </span>
-              ) : incidentValueText(i)}
+              <ValueCell incident={i} />
             </td>
             <td data-cell="time">
               <span>
@@ -76,6 +71,22 @@ function ClosedSection({ rows, open, onToggle }) {
       </button>
       {open && <div id={id} className="mt-2"><IncidentTable rows={rows} /></div>}
     </section>
+  );
+}
+
+// The "ค่า" cell: an offline incident shows the Telegram line as label + value; flaps add "หลุดซ้ำ N ครั้ง" underneath.
+function ValueCell({ incident: i }) {
+  const fact = offlineFactOf(i);
+  return (
+    <>
+      {fact ? (
+        <span data-testid="offline-fact">
+          <span className="block text-xs text-slate-500">{fact.label}</span>
+          {fact.value}
+        </span>
+      ) : incidentValueText(i)}
+      {flapCount(i) > 0 && <span className="block text-xs text-slate-500">หลุดซ้ำ {flapCount(i)} ครั้ง</span>}
+    </>
   );
 }
 

@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { typeTitle, stateLabel, actionLabel, formatDurationTh, offlineForText, STATE_LABEL, TYPE_TITLE } from '../../../shared/incidentText.js';
+import { typeTitle, stateLabel, actionLabel, formatDurationTh, offlineForText, offlineFact, impactFact, checkHintText, STATE_LABEL, TYPE_TITLE } from '../../../shared/incidentText.js';
 
 test('every incident type and state has a Thai label (no raw codes)', () => {
   expect(typeTitle('sensor_offline')).toBe('เซนเซอร์ไม่ส่งข้อมูล');
@@ -103,4 +103,35 @@ test('g7 limits + range text + over-range line', () => {
   expect(T.overRangeText({ direction: 'high', openedAt: Date.UTC(2026, 10, 21, 16, 50), closedAt: Date.UTC(2026, 10, 21, 17, 10), peak: null }))
     .toBe('20 นาที (21 พ.ย. 23:50 – 22 พ.ย. 00:10 น.)');
   expect(T.timeSpanText(opened, closed)).toBe('12:33–12:56 น.');
+});
+
+// review fix: offline / gateway facts live in the shared helper (Telegram + incident page + list say the same thing)
+const BKK = (h, m, d = 21) => Date.UTC(2026, 10, d, h - 7, m);
+test('offlineFact: still offline / ended / never reported / gateway, same words as Telegram', () => {
+  const inc = { type: 'sensor_offline', trigger_value: 240, opened_at: BKK(8, 44), detail: { offlineSince: BKK(8, 40) } };
+  expect(offlineFact(inc, { endAt: BKK(8, 57), timezone: 'Asia/Bangkok' })).toEqual({ label: 'ไม่ได้รับข้อมูลมา', value: '17 นาที (ค่าล่าสุด 08:40 น.)' });
+  expect(offlineFact(inc, { ended: true, endAt: BKK(8, 45) })).toEqual({ label: 'ขาดหายไป', value: '5 นาที (08:40–08:45 น.)' });
+  const gw = { type: 'gateway_offline', trigger_value: 120, opened_at: BKK(8, 42), detail: { offlineSince: BKK(8, 40) } };
+  expect(offlineFact(gw, { endAt: BKK(8, 42) })).toEqual({ label: 'ไม่ได้รับสัญญาณมา', value: '2 นาที (ล่าสุด 08:40 น.)' });
+  expect(offlineFact(gw, { ended: true, endAt: BKK(8, 44) })).toEqual({ label: 'ขาดไป', value: '4 นาที (08:40–08:44 น.)' });
+  const never = { type: 'sensor_offline', trigger_value: 1200, opened_at: BKK(9, 20), detail: { offlineSince: BKK(9, 0), neverReported: true } };
+  expect(offlineFact(never, { endAt: BKK(9, 20) })).toEqual({ label: 'ยังไม่เคยส่งข้อมูลมา', value: '20 นาที (นับจาก 09:00 น.)' });
+  expect(offlineFact(never, { ended: true, endAt: BKK(9, 25) })).toEqual({ label: 'ใช้เวลา', value: '25 นาที (09:00–09:25 น.)' });
+  // the message of the moment of opening uses the silence measured then
+  expect(offlineFact(inc, { endAt: null })).toEqual({ label: 'ไม่ได้รับข้อมูลมา', value: '4 นาที (ค่าล่าสุด 08:40 น.)' });
+  // an outage that began on an earlier day shows the date, not only a clock time
+  expect(offlineFact(inc, { endAt: BKK(8, 40, 23) }).value).toBe('2 วัน (ค่าล่าสุด 21 พ.ย. 2569 08:40 น.)');
+  expect(offlineFact({ type: 'sensor_offline', trigger_value: null, opened_at: 1, detail: {} }, { endAt: 5 })).toBeNull();
+});
+
+test('impactFact and checkHintText', () => {
+  expect(impactFact({ impact: { sensors: 3, rooms: ['ศูนย์ A'] } })).toEqual({ label: 'ผลกระทบ', value: 'เซนเซอร์ 3 ตัวในศูนย์ ศูนย์ A จะไม่มีข้อมูลจนกว่า gateway กลับมา' });
+  expect(impactFact({ impact: { sensors: 5, rooms: ['A', 'B'] } }).value).toBe('เซนเซอร์ 5 ตัวใน 2 ศูนย์ (A, B) จะไม่มีข้อมูลจนกว่า gateway กลับมา');
+  expect(impactFact({ impact: { sensors: 0, rooms: [] } })).toBeNull();
+  expect(impactFact(null)).toBeNull();
+  expect(checkHintText({ type: 'gateway_offline' })).toBe('ปลั๊กไฟของ gateway และ Wi-Fi/hotspot ของเครื่อง server');
+  expect(checkHintText({ type: 'sensor_offline', detail: {} })).toBe('ถ่านเซนเซอร์ หรือเซนเซอร์อยู่ไกล gateway เกินไป');
+  expect(checkHintText({ type: 'sensor_offline', detail: { neverReported: true } })).toContain('ใส่ถ่านเซนเซอร์แล้วหรือยัง');
+  expect(checkHintText({ type: 'ac_zone_hotter' })).toBe('ล้างแผ่นกรองแอร์ หรือแจ้งช่างแอร์');
+  expect(checkHintText({ type: 'temp_out_of_range' })).toBeNull();
 });

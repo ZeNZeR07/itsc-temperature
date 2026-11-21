@@ -81,7 +81,7 @@ export default function SummaryCard({ info, onInfo }) {
           {s.lastDay ? ` · ส่งล่าสุดของวันที่ ${s.lastDay}` : ''}
         </p>
       </form>
-      {unsaved && <p className="text-sm text-amber-700">ยังไม่ได้บันทึก — ปุ่มทดสอบจะใช้ค่าที่บันทึกไว้ล่าสุด</p>}
+      {unsaved && <p className="text-sm text-amber-700">ยังไม่ได้บันทึก — กดบันทึกก่อนจึงจะส่งทดสอบได้</p>}
       {result && (
         <Notice tone={result.tone}>
           <span role="status">{result.text}</span>
