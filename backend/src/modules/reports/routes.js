@@ -12,17 +12,19 @@ const csvQuery = z.object({
   from: ms,
   to: ms,
   bucket: z.enum(['auto', 'raw', '1m', '1h']).default('auto'),
+  values: z.enum(['calibrated', 'raw']).default('calibrated'),
 }).refine((q) => q.roomId !== undefined || q.sensorIds !== undefined, 'roomId or sensorIds is required');
 
 // Thai headers for the people who open this in a spreadsheet: date (พ.ศ.) and time in their own columns, the centre named.
-const COLUMNS = [
+// The default (calibrated) headers stay as they were; the raw-values export says so in the three value headers.
+const columnsFor = (raw) => [
   { key: 'date', header: 'วันที่' },
   { key: 'time', header: 'เวลา' },
   { key: 'roomName', header: 'ศูนย์' },
   { key: 'sensorName', header: 'เซนเซอร์' },
-  { key: 'avg', header: 'เฉลี่ย (°C)' },
-  { key: 'min', header: 'ต่ำสุด (°C)' },
-  { key: 'max', header: 'สูงสุด (°C)' },
+  { key: 'avg', header: raw ? 'เฉลี่ยค่าดิบ (°C)' : 'เฉลี่ย (°C)' },
+  { key: 'min', header: raw ? 'ต่ำสุดค่าดิบ (°C)' : 'ต่ำสุด (°C)' },
+  { key: 'max', header: raw ? 'สูงสุดค่าดิบ (°C)' : 'สูงสุด (°C)' },
 ];
 
 const p2 = (n) => String(n).padStart(2, '0');
@@ -43,10 +45,10 @@ function beDate(ms) {
 
 // Content-Disposition with an ASCII fallback (filename=) and the readable Thai name (filename*=UTF-8'').
 // `title` is the Thai prefix, `part` the centre name; characters Windows forbids in file names are dropped.
-function attachment({ asciiName, title, part, from, to, ext }) {
+function attachment({ asciiName, title, part, from, to, ext, rawValues = false }) {
   const clean = String(part ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
   const dates = `${beDate(from)}_${beDate(to)}`;
-  const thai = `${[title, clean].filter(Boolean).join('-')}-${dates}.${ext}`;
+  const thai = `${[title, rawValues && 'ค่าดิบ', clean].filter(Boolean).join('-')}-${dates}.${ext}`;
   return `attachment; filename="${asciiName}-${dates}.${ext}"; filename*=UTF-8''${encodeURIComponent(thai)}`;
 }
 
@@ -119,7 +121,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
   });
 
   router.get('/reports/readings.csv', requireAuth, requireRole('viewer', 'staff', 'admin'), validate({ query: csvQuery }), (req, res) => {
-    const { roomId, from, to, bucket } = req.valid.query;
+    const { roomId, from, to, bucket, values } = req.valid.query;
     const known = new Map(devices.listSensors({ includeDeleted: true }).map((s) => [s.id, s]));
     // a deleted centre exports the sensors it had when it was deleted (they are unassigned now)
     const members = roomId !== undefined && devices.getRoom(roomId)?.archived_at != null ? devices.archivedSensors(roomId) : null;
@@ -128,7 +130,7 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     sensorIds = sensorIds.filter((id) => known.has(id) && (roomId === undefined || inRoom(known.get(id))));
     let data;
     try {
-      data = readings.history({ sensorIds, from, to, bucket });
+      data = readings.history({ sensorIds, from, to, bucket, values });
     } catch (err) {
       if (isRangeError(err)) return res.status(400).json({ error: err.message });
       throw err;
@@ -146,12 +148,12 @@ export function createReportsRoutes({ readings, devices, audit, requireAuth, req
     })));
     audit.write({
       userId: req.user.id, ip: req.ip ?? null, action: 'reports.export',
-      detail: { kind: 'readings.csv', roomId: roomId ?? null, sensorIds, from, to, bucket: data.bucket, rows: rows.length },
+      detail: { kind: 'readings.csv', roomId: roomId ?? null, sensorIds, from, to, bucket: data.bucket, values: data.values, rows: rows.length },
     });
     res.set('Content-Type', 'text/csv; charset=utf-8');
     const roomPart = roomId !== undefined ? devices.getRoom(roomId)?.name : sensorIds.length === 1 ? known.get(sensorIds[0]).name : 'หลายเซนเซอร์';
-    res.set('Content-Disposition', attachment({ asciiName: 'history', title: 'ประวัติ', part: roomPart, from, to, ext: 'csv' }));
-    res.send(toCsv(rows, COLUMNS));
+    res.set('Content-Disposition', attachment({ asciiName: 'history', title: 'ประวัติ', part: roomPart, from, to, ext: 'csv', rawValues: values === 'raw' }));
+    res.send(toCsv(rows, columnsFor(values === 'raw')));
   });
 
   return router;

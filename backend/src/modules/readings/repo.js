@@ -20,6 +20,15 @@ export function createReadingsRepo({ db, settings, clock }) {
     rule: db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?'),
     raw: db.prepare('SELECT ts, temp FROM readings_raw WHERE sensor_id = ? AND ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT ?'),
     m1: db.prepare('SELECT ts_min AS ts, avg, min, max, samples FROM readings_1m WHERE sensor_id = ? AND ts_min >= ? AND ts_min <= ? ORDER BY ts_min DESC LIMIT ?'),
+    // raw sensor values (values=raw): the raw table has temp_raw; 1-minute rows carry avg_raw (NULL = no raw value kept for that
+    // minute, left out). min/max of a minute are only stored calibrated, so the raw ones are shifted by that minute's offset (avg - avg_raw).
+    rawRaw: db.prepare('SELECT ts, temp_raw AS temp FROM readings_raw WHERE sensor_id = ? AND ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT ?'),
+    m1Raw: db.prepare(`SELECT ts_min AS ts, avg_raw AS avg, min - (avg - avg_raw) AS min, max - (avg - avg_raw) AS max, samples
+      FROM readings_1m WHERE sensor_id = ? AND ts_min >= ? AND ts_min <= ? AND avg_raw IS NOT NULL ORDER BY ts_min DESC LIMIT ?`),
+    h1Raw: db.prepare(`SELECT (ts_min / ${HOUR}) * ${HOUR} AS ts, SUM(avg_raw * samples) / SUM(samples) AS avg,
+        MIN(min - (avg - avg_raw)) AS min, MAX(max - (avg - avg_raw)) AS max
+      FROM readings_1m WHERE sensor_id = ? AND ts_min >= ? AND ts_min <= ? AND avg_raw IS NOT NULL
+      GROUP BY ts_min / ${HOUR} ORDER BY ts DESC LIMIT ?`),
     h1: db.prepare(`SELECT (ts_min / ${HOUR}) * ${HOUR} AS ts, SUM(avg * samples) / SUM(samples) AS avg, MIN(min) AS min, MAX(max) AS max
       FROM readings_1m WHERE sensor_id = ? AND ts_min >= ? AND ts_min <= ?
       GROUP BY ts_min / ${HOUR} ORDER BY ts DESC LIMIT ?`),
@@ -101,14 +110,16 @@ export function createReadingsRepo({ db, settings, clock }) {
   }
 
   // Returns { bucket, series, truncated }. Throws Error(code) for invalid ranges.
-  function history({ sensorIds, from, to, bucket = 'auto' }) {
+  // values: 'calibrated' (default, the value after the sensor's offset) or 'raw' (what the sensor itself reported).
+  function history({ sensorIds, from, to, bucket = 'auto', values = 'calibrated' }) {
     if (!(to > from)) throw new Error('invalid_range');
     const range = to - from;
     if (range > MAX_RANGE_MS) throw new Error('range_too_large');
     let b = bucket;
     if (b === 'auto') b = range <= 6 * HOUR ? 'raw' : range <= 7 * DAY ? '1m' : '1h';
     if (b === 'raw' && range > MAX_RAW_RANGE_MS) throw new Error('range_too_large_for_raw');
-    const stmt = b === 'raw' ? q.raw : b === '1m' ? q.m1 : q.h1;
+    const rawMode = values === 'raw';
+    const stmt = b === 'raw' ? (rawMode ? q.rawRaw : q.raw) : b === '1m' ? (rawMode ? q.m1Raw : q.m1) : (rawMode ? q.h1Raw : q.h1);
     let truncated = false;
     const series = sensorIds.map((sensorId) => {
       // newest first so the LIMIT drops the oldest points; one extra row detects truncation.
@@ -117,10 +128,10 @@ export function createReadingsRepo({ db, settings, clock }) {
       rows.reverse();
       const points = b === 'raw'
         ? rows.map((r) => ({ ts: r.ts, avg: r.temp, min: r.temp, max: r.temp }))
-        : rows.map((r) => ({ ts: r.ts, avg: round2(r.avg), min: r.min, max: r.max }));
+        : rows.map((r) => ({ ts: r.ts, avg: round2(r.avg), min: rawMode ? round2(r.min) : r.min, max: rawMode ? round2(r.max) : r.max })); // raw min/max are shifted by the offset: drop the float noise
       return { sensorId, points };
     });
-    return { bucket: b, series, truncated };
+    return { bucket: b, values: rawMode ? 'raw' : 'calibrated', series, truncated };
   }
 
   function summary({ roomId } = {}) {

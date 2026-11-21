@@ -341,3 +341,35 @@ test('g5 P15: the greyed export buttons say why', async () => {
   expect(await screen.findByRole('button', { name: 'ส่งออก CSV' })).toHaveAttribute('title', 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด');
   expect(screen.getByRole('button', { name: 'ส่งออก PDF' })).toHaveAttribute('title', 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด');
 });
+
+test('g3 the value choice defaults to calibrated and queries/exports raw sensor values when switched', async () => {
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  const choice = screen.getByLabelText('ค่าที่แสดง');
+  expect(choice).toHaveValue('calibrated');
+  expect(within(choice).getAllByRole('option').map((o) => o.textContent)).toEqual(['ค่าหลังสอบเทียบ (ค่าเริ่มต้น)', 'ค่าดิบจากเซนเซอร์']);
+  expect(calls.filter((u) => u.startsWith('/api/readings/history')).every((u) => !u.includes('values='))).toBe(true);
+  expect(screen.getByRole('link', { name: 'ส่งออก CSV' }).getAttribute('href')).not.toContain('values=');
+  expect(screen.queryByText(/ค่าดิบ.*เก็บ/)).not.toBeInTheDocument();
+  await user.selectOptions(choice, 'raw');
+  await vi.waitFor(() => expect(calls.some((u) => u.startsWith('/api/readings/history') && u.includes('values=raw'))).toBe(true));
+  expect(screen.getByRole('link', { name: 'ส่งออก CSV' }).getAttribute('href')).toContain('values=raw');
+  expect(screen.getByRole('link', { name: 'ส่งออก PDF' }).getAttribute('href')).not.toContain('values='); // reports stay calibrated
+  expect(screen.getByText(/ค่าดิบจากเซนเซอร์ก่อนปรับค่า.*นาทีที่ไม่มีค่าดิบเก็บไว้จะแสดงเป็นไม่มีข้อมูล/)).toBeInTheDocument();
+});
+
+test('g3 raw mode with nothing to show explains that no raw values are kept for that period', async () => {
+  const user = userEvent.setup();
+  render(<HistoryPage />);
+  await screen.findByText('หน้า 1/3');
+  fetch.mockImplementation(async (url) => {
+    if (url.startsWith('/api/readings/history')) return res({ bucket: '1m', values: 'raw', series: [{ sensorId: 1, points: [] }] });
+    if (url === '/api/rooms') return res({ rooms: [{ id: 1, name: 'ห้อง 1' }] });
+    if (url === '/api/sensors') return res({ sensors: [{ id: 1, name: 'โต๊ะกลาง', room_id: 1, state: 'active' }] });
+    return res({ temp_min: 18, temp_max: 26 });
+  });
+  await user.selectOptions(screen.getByLabelText('ค่าที่แสดง'), 'raw');
+  expect(await screen.findByText('ไม่มีข้อมูลในช่วงที่เลือก')).toBeInTheDocument();
+  expect(screen.getByText(/ช่วงนี้ไม่มีค่าดิบเก็บไว้/)).toBeInTheDocument();
+});

@@ -85,6 +85,19 @@ test('closeMinute: duplicate-timestamp rows count in samples; idempotent; emits 
   expect(closed).toEqual([{ tsMin: m }, { tsMin: m }]);
 });
 
+test('aggregator writes avg_raw (average of temp_raw) next to the calibrated avg for every minute', () => {
+  const agg = createAggregator({ db, bus, clock });
+  const m = Math.floor(T0 / 60000) * 60000;
+  const ins = db.prepare('INSERT INTO readings_raw(ts, sensor_id, temp_raw, temp) VALUES (?,1,?,?)');
+  ins.run(m + 1000, 24.6, 24.1); ins.run(m + 20000, 24.8, 24.3); // offset -0.5
+  agg.closeMinute(m);
+  const row = db.prepare('SELECT avg, avg_raw FROM readings_1m').get();
+  expect(row.avg).toBeCloseTo(24.2, 6);
+  expect(row.avg_raw).toBeCloseTo(24.7, 6);
+  agg.closeMinute(m); // INSERT OR REPLACE re-aggregates, still one row
+  expect(db.prepare('SELECT COUNT(*) c FROM readings_1m').get().c).toBe(1);
+});
+
 test('aggregator timer closes previous minute at second 5', async () => {
   const closed = [];
   bus.on('minute.closed', (p) => closed.push(p.tsMin));

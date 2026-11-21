@@ -42,6 +42,7 @@ export default function HistoryPage() {
   const [fromDate, setFromDate] = useState(() => addDaysYmd(todayYmd(), -1));
   const [toDate, setToDate] = useState(() => todayYmd());
   const [status, setStatus] = useState('all');
+  const [values, setValues] = useState('calibrated'); // 'calibrated' (default) | 'raw': what the sensor itself reported, before the offset
   const [series, setSeries] = useState([]);
   const [truncated, setTruncated] = useState(false);
   const [page, setPage] = useState(0);
@@ -90,7 +91,7 @@ export default function HistoryPage() {
     let cancelled = false;
     setError(null);
     setLoading(true);
-    apiFetch(`/api/readings/history?sensorIds=${idsKey}&from=${from}&to=${to}&bucket=auto`)
+    apiFetch(`/api/readings/history?sensorIds=${idsKey}&from=${from}&to=${to}&bucket=auto${values === 'raw' ? '&values=raw' : ''}`)
       .then((d) => {
         if (cancelled) return;
         setSeries(d.series ?? []);
@@ -102,7 +103,7 @@ export default function HistoryPage() {
     return () => {
       cancelled = true;
     };
-  }, [idsKey, from, to, dateError]);
+  }, [idsKey, from, to, dateError, values]);
 
   const names = useMemo(() => Object.fromEntries(sensors.map((s) => [s.id, s.name])), [sensors]);
 
@@ -146,7 +147,7 @@ export default function HistoryPage() {
   };
   const toggle = (id) => setSelected((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
-  const csvHref = `/api/reports/readings.csv?${new URLSearchParams({ ...(roomId && { roomId }), sensorIds: idsKey, from, to, bucket: 'auto' })}`;
+  const csvHref = `/api/reports/readings.csv?${new URLSearchParams({ ...(roomId && { roomId }), sensorIds: idsKey, from, to, bucket: 'auto', ...(values === 'raw' && { values }) })}`;
   const pdfHref = `/api/reports/summary.pdf?${new URLSearchParams({ roomId, from, to })}`;
   const pdfTooLong = days > MAX_PDF_DAYS;
   // the link keeps its href (open in a new tab still works); a normal click fetches the file so the button can say "กำลังเตรียมไฟล์…"
@@ -205,6 +206,12 @@ export default function HistoryPage() {
               <option value="out">นอกเกณฑ์</option>
             </select>
           </label>
+          <label className="text-sm font-medium text-slate-700">ค่าที่แสดง
+            <select value={values} onChange={(e) => setValues(e.target.value)} className={`mt-1 font-normal ${input}`}>
+              <option value="calibrated">ค่าหลังสอบเทียบ (ค่าเริ่มต้น)</option>
+              <option value="raw">ค่าดิบจากเซนเซอร์</option>
+            </select>
+          </label>
           {canExport && (
             <div className="ml-auto flex flex-col items-end gap-1 self-end">
               <div className="flex gap-2">
@@ -236,6 +243,9 @@ export default function HistoryPage() {
             );
           })}
         </div>
+        {values === 'raw' && (
+          <p className="text-sm text-slate-600">ค่าดิบจากเซนเซอร์ก่อนปรับค่า (offset) · นาทีที่ไม่มีค่าดิบเก็บไว้จะแสดงเป็นไม่มีข้อมูล · รายงาน PDF ใช้ค่าหลังสอบเทียบเสมอ</p>
+        )}
         {!dateError && (
           <p className="text-sm text-slate-600">{`ช่วงที่เลือก: ${formatThaiDate(fromDate)} – ${formatThaiDate(toDate)} (${days} วัน)`}</p>
         )}
@@ -286,7 +296,9 @@ export default function HistoryPage() {
 
       <section className="bg-white rounded-xl shadow p-4">
         {!loading && rows.length === 0 ? (
-          <EmptyState title="ไม่มีข้อมูลในช่วงที่เลือก">ลองเปลี่ยนช่วงวันที่ เซนเซอร์ หรือสถานะ</EmptyState>
+          <EmptyState title="ไม่มีข้อมูลในช่วงที่เลือก">
+            {values === 'raw' ? 'ช่วงนี้ไม่มีค่าดิบเก็บไว้ ลองเลือกช่วงที่ใหม่กว่า หรือเปลี่ยนเป็นค่าหลังสอบเทียบ' : 'ลองเปลี่ยนช่วงวันที่ เซนเซอร์ หรือสถานะ'}
+          </EmptyState>
         ) : (<>
         <table className="data-table table-stack">
           <thead>

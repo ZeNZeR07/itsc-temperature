@@ -147,3 +147,21 @@ test('g3 summary.pdf: coverage counts only the hours the centre is open (full op
   expect(text).toContain('100%');
   expect(text).not.toContain('ข้อมูลไม่พอ');
 });
+
+test('g3 CSV: values=raw exports avg_raw, says so in the header, and leaves minutes without it out; default stays calibrated', async () => {
+  const ins = db.prepare('INSERT INTO readings_1m(ts_min, sensor_id, avg, min, max, avg_humidity, samples, avg_raw) VALUES (?,?,?,?,?,50,2,?)');
+  ins.run(NOW - 120_000, s1, 24, 23.9, 24.1, 24.5);
+  ins.run(NOW - 60_000, s1, 25, 24.9, 25.1, null);
+  const cal = await request(app).get(url('&bucket=1m')).set('Cookie', staff);
+  const calLines = cal.text.split('\r\n').filter(Boolean);
+  expect(calLines[0]).toBe('﻿วันที่,เวลา,ศูนย์,เซนเซอร์,เฉลี่ย (°C),ต่ำสุด (°C),สูงสุด (°C)'); // unchanged default
+  expect(calLines).toHaveLength(3);
+  const raw = await request(app).get(url('&bucket=1m&values=raw')).set('Cookie', staff);
+  const lines = raw.text.split('\r\n').filter(Boolean);
+  expect(lines[0]).toBe('﻿วันที่,เวลา,ศูนย์,เซนเซอร์,เฉลี่ยค่าดิบ (°C),ต่ำสุดค่าดิบ (°C),สูงสุดค่าดิบ (°C)');
+  expect(lines).toHaveLength(2);
+  expect(lines[1]).toMatch(/,24\.5,24\.4,24\.6$/);
+  expect(decodeURIComponent(raw.headers['content-disposition'].split("filename*=UTF-8''")[1])).toMatch(/^ประวัติ-ค่าดิบ-/);
+  const a = db.prepare("SELECT detail FROM audit_log WHERE action = 'reports.export' ORDER BY id DESC").get();
+  expect(JSON.parse(a.detail).values).toBe('raw');
+});

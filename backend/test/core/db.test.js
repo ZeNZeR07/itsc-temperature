@@ -160,7 +160,7 @@ test('007_room_archive adds rooms.archived_at (NULL for existing centres)', asyn
   for (const f of fs.readdirSync(migDir).filter((f) => f < '007')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
   const db = openDb(':memory:');
   runMigrations(db, tmp);
-  expect(runMigrations(db)).toEqual(['007_room_archive.sql', '008_room_archive_sensors.sql', '009_room_archive_sensors_until.sql', '010_sensor_gateway_lifecycle.sql', '011_gateway_mqtt_and_sensor_gateways.sql', '012_gateway_delete.sql', '013_gateway_mqtt_pending.sql', '014_gateway_mqtt_pending_state.sql', '015_room_model_offset_y.sql', '016_flap_protection.sql', '017_sensor_added_at.sql', '018_sensor_old_history.sql', '019_coverage_min_pct.sql', '020_incident_event_channel.sql', '021_sensor_never_grace.sql']);
+  expect(runMigrations(db)).toEqual(['007_room_archive.sql', '008_room_archive_sensors.sql', '009_room_archive_sensors_until.sql', '010_sensor_gateway_lifecycle.sql', '011_gateway_mqtt_and_sensor_gateways.sql', '012_gateway_delete.sql', '013_gateway_mqtt_pending.sql', '014_gateway_mqtt_pending_state.sql', '015_room_model_offset_y.sql', '016_flap_protection.sql', '017_sensor_added_at.sql', '018_sensor_old_history.sql', '019_coverage_min_pct.sql', '020_incident_event_channel.sql', '021_sensor_never_grace.sql', '022_readings_1m_avg_raw.sql']);
   expect(db.prepare('SELECT id, archived_at FROM rooms').all()).toEqual([{ id: 1, archived_at: null }]);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
@@ -184,7 +184,7 @@ test('010_sensor_gateway_lifecycle adds sensors.deleted_at and gateways.retired_
   runMigrations(db, tmp);
   db.prepare("INSERT INTO gateways(topic, name) VALUES ('gw', 'gw')").run();
   db.prepare("INSERT INTO sensors(mac, name) VALUES ('aa', 'aa')").run();
-  expect(runMigrations(db)).toEqual(['010_sensor_gateway_lifecycle.sql', '011_gateway_mqtt_and_sensor_gateways.sql', '012_gateway_delete.sql', '013_gateway_mqtt_pending.sql', '014_gateway_mqtt_pending_state.sql', '015_room_model_offset_y.sql', '016_flap_protection.sql', '017_sensor_added_at.sql', '018_sensor_old_history.sql', '019_coverage_min_pct.sql', '020_incident_event_channel.sql', '021_sensor_never_grace.sql']);
+  expect(runMigrations(db)).toEqual(['010_sensor_gateway_lifecycle.sql', '011_gateway_mqtt_and_sensor_gateways.sql', '012_gateway_delete.sql', '013_gateway_mqtt_pending.sql', '014_gateway_mqtt_pending_state.sql', '015_room_model_offset_y.sql', '016_flap_protection.sql', '017_sensor_added_at.sql', '018_sensor_old_history.sql', '019_coverage_min_pct.sql', '020_incident_event_channel.sql', '021_sensor_never_grace.sql', '022_readings_1m_avg_raw.sql']);
   expect(db.prepare('SELECT deleted_at FROM sensors').all()).toEqual([{ deleted_at: null }]);
   expect(db.prepare('SELECT deleted_at FROM gateways').all()).toEqual([{ deleted_at: null }]);
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -216,7 +216,7 @@ test('012_gateway_delete: retired gateways become deleted (credentials + links g
   db.prepare("INSERT INTO sensors(mac, name, gateway_id) VALUES ('aa', 'aa', 1)").run();
   db.prepare("INSERT INTO gateway_credentials(gateway_id, password_hash, set_at) VALUES (1, 'h', 1), (2, 'h', 1)").run();
   db.prepare("INSERT INTO sensor_gateways(sensor_id, gateway_id, rssi, last_seen) VALUES (1, 1, -50, 1), (1, 2, -60, 1)").run();
-  expect(runMigrations(db)).toEqual(['012_gateway_delete.sql', '013_gateway_mqtt_pending.sql', '014_gateway_mqtt_pending_state.sql', '015_room_model_offset_y.sql', '016_flap_protection.sql', '017_sensor_added_at.sql', '018_sensor_old_history.sql', '019_coverage_min_pct.sql', '020_incident_event_channel.sql', '021_sensor_never_grace.sql']);
+  expect(runMigrations(db)).toEqual(['012_gateway_delete.sql', '013_gateway_mqtt_pending.sql', '014_gateway_mqtt_pending_state.sql', '015_room_model_offset_y.sql', '016_flap_protection.sql', '017_sensor_added_at.sql', '018_sensor_old_history.sql', '019_coverage_min_pct.sql', '020_incident_event_channel.sql', '021_sensor_never_grace.sql', '022_readings_1m_avg_raw.sql']);
   expect(db.prepare('SELECT topic, deleted_at FROM gateways ORDER BY id').all()).toEqual([{ topic: 'old~deleted~1', deleted_at: 5 }, { topic: 'live', deleted_at: null }]);
   expect(db.prepare('SELECT gateway_id FROM gateway_credentials').all()).toEqual([{ gateway_id: 2 }]);
   expect(db.prepare('SELECT gateway_id FROM sensor_gateways').all()).toEqual([{ gateway_id: 2 }]);
@@ -244,4 +244,35 @@ test('021_sensor_never_grace adds never_grace_min = 60 to sensor_offline only, k
   const p = (k) => JSON.parse(db.prepare('SELECT params FROM alert_rules WHERE rule_key = ?').get(k).params);
   expect(p('sensor_offline')).toEqual({ after_s: 240, reopen_within_min: 10, notify_window_min: 10, never_grace_min: 60 });
   expect(p('gateway_offline')).not.toHaveProperty('never_grace_min');
+});
+
+test('022_readings_1m_avg_raw adds avg_raw, fills it from the raw rows that still exist and leaves every old value untouched', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const migDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migrations');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-'));
+  for (const f of fs.readdirSync(migDir).filter((f) => f < '022')) fs.copyFileSync(path.join(migDir, f), path.join(tmp, f));
+  const db = openDb(':memory:');
+  runMigrations(db, tmp);
+  db.prepare("INSERT INTO sensors(id, mac, name, state, room_id) VALUES (1,'aa','A','active',1), (2,'bb','B','active',1)").run();
+  const M = 60_000;
+  const t0 = Date.UTC(2026, 10, 3, 3, 0, 0);
+  // minute t0: sensor 1 has raw rows (raw 24.6/24.8, calibrated 24.1/24.3 = offset -0.5); minute t0+M: no raw rows left (purged)
+  const raw = db.prepare('INSERT INTO readings_raw(ts, sensor_id, temp_raw, temp) VALUES (?,?,?,?)');
+  raw.run(t0 + 1000, 1, 24.6, 24.1); raw.run(t0 + 31000, 1, 24.8, 24.3);
+  raw.run(t0 + 2000, 2, 30, 30);
+  const m1 = db.prepare('INSERT INTO readings_1m(ts_min, sensor_id, avg, min, max, avg_humidity, samples) VALUES (?,?,?,?,?,?,?)');
+  m1.run(t0, 1, 24.2, 24.1, 24.3, 50, 2); m1.run(t0 + M, 1, 25, 24.9, 25.1, 51, 3); m1.run(t0, 2, 30, 30, 30, 40, 1);
+  const before = db.prepare('SELECT ts_min, sensor_id, avg, min, max, avg_humidity, samples FROM readings_1m ORDER BY sensor_id, ts_min').all();
+  expect(runMigrations(db)).toEqual(['022_readings_1m_avg_raw.sql']);
+  const after = db.prepare('SELECT ts_min, sensor_id, avg, min, max, avg_humidity, samples, avg_raw FROM readings_1m ORDER BY sensor_id, ts_min').all();
+  expect(after.map(({ avg_raw: _a, ...r }) => r)).toEqual(before); // nothing old changed
+  expect(after[0].avg_raw).toBeCloseTo(24.7, 6); // average of temp_raw of that minute
+  expect(after[1].avg_raw).toBeNull(); // raw rows gone: stays empty (no data in raw mode)
+  expect(after[2].avg_raw).toBe(30);
+  expect(db.prepare('SELECT COUNT(*) c FROM readings_raw').get().c).toBe(3);
+  expect(runMigrations(db)).toEqual([]);
+  fs.rmSync(tmp, { recursive: true, force: true });
 });

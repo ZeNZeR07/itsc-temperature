@@ -2,8 +2,8 @@ const MINUTE = 60000;
 
 export function createAggregator({ db, bus, clock }) {
   const agg = db.prepare(`
-    INSERT OR REPLACE INTO readings_1m(ts_min, sensor_id, avg, min, max, avg_humidity, samples)
-    SELECT @tsMin, sensor_id, AVG(temp), MIN(temp), MAX(temp), AVG(humidity), COUNT(*)
+    INSERT OR REPLACE INTO readings_1m(ts_min, sensor_id, avg, min, max, avg_humidity, samples, avg_raw)
+    SELECT @tsMin, sensor_id, AVG(temp), MIN(temp), MAX(temp), AVG(humidity), COUNT(*), AVG(temp_raw)
     FROM readings_raw WHERE ts >= @tsMin AND ts < @tsMin + ${MINUTE} GROUP BY sensor_id`);
   let timer = null;
   let stopped = true;

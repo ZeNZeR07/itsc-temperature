@@ -12,6 +12,7 @@ export const historyQuery = z.object({
   from: ms,
   to: ms,
   bucket: z.enum(['auto', 'raw', '1m', '1h']).default('auto'),
+  values: z.enum(['calibrated', 'raw']).default('calibrated'), // calibrated = after the offset (default), raw = as the sensor reported
 });
 
 const roomQuery = z.object({ roomId: z.coerce.number().int().positive().optional() });

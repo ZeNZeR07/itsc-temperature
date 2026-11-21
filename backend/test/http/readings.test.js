@@ -234,3 +234,59 @@ test('latest also carries tempRaw (the reading before the offset) for the calibr
   expect(r.body.sensors[0]).toMatchObject({ sensorId: s1, temp: 24.1, tempRaw: 24.6 });
   expect(r.body.sensors[1].tempRaw).toBeNull();
 });
+
+// ---- g3-data part 2: calibrated (default) vs raw sensor values in the history
+function addMinuteRaw(sensorId, tsMin, avg, avgRaw) {
+  db.prepare('INSERT INTO readings_1m(ts_min, sensor_id, avg, min, max, avg_humidity, samples, avg_raw) VALUES (?,?,?,?,?,50,2,?)')
+    .run(tsMin, sensorId, avg, avg - 0.1, avg + 0.1, avgRaw);
+}
+const hq = (extra = '') => `/api/readings/history?sensorIds=${s1}&from=${NOW - 2 * HOUR}&to=${NOW}${extra}`;
+
+test('history: 1m default is the calibrated avg; values=raw gives avg_raw (offset -0.5 -> raw is 0.5 higher), min/max shifted the same', async () => {
+  addMinuteRaw(s1, NOW - 3 * MIN, 24.0, 24.5);
+  const cal = (await get(hq('&bucket=1m'))).body;
+  expect(cal.values).toBe('calibrated');
+  expect(cal.series[0].points[0]).toMatchObject({ avg: 24, min: 23.9, max: 24.1 });
+  const raw = (await get(hq('&bucket=1m&values=raw'))).body;
+  expect(raw.values).toBe('raw');
+  const p = raw.series[0].points[0];
+  expect(p.avg).toBe(24.5);
+  expect(p.min).toBe(24.4); // rounded like avg, no float noise
+  expect(p.max).toBe(24.6);
+});
+
+test('history raw mode: minutes without avg_raw are left out (no data), not shown as the calibrated value', async () => {
+  addMinuteRaw(s1, NOW - 3 * MIN, 24.0, 24.5);
+  addMinuteRaw(s1, NOW - 2 * MIN, 25.0, null); // older minute from before the backfill
+  const raw = (await get(hq('&bucket=1m&values=raw'))).body;
+  expect(raw.series[0].points.map((p) => p.avg)).toEqual([24.5]);
+  expect((await get(hq('&bucket=1m'))).body.series[0].points).toHaveLength(2);
+});
+
+test('history 1h raw mode weights avg_raw by samples and ignores minutes without it', async () => {
+  const hourStart = Math.floor(NOW / HOUR) * HOUR - HOUR;
+  addMinuteRaw(s1, hourStart + MIN, 24, 25);
+  addMinuteRaw(s1, hourStart + 2 * MIN, 24, 27);
+  addMinuteRaw(s1, hourStart + 3 * MIN, 30, null);
+  const q = `/api/readings/history?sensorIds=${s1}&from=${hourStart}&to=${hourStart + HOUR - 1}&bucket=1h&values=raw`;
+  const p = (await get(q)).body.series[0].points;
+  expect(p).toHaveLength(1);
+  expect(p[0].avg).toBe(26);
+});
+
+test('history raw bucket returns temp_raw in raw mode and temp otherwise', async () => {
+  addRaw(db, s1, NOW - 5000, 24.0, { raw: 24.5 });
+  expect((await get(hq('&bucket=raw'))).body.series[0].points[0].avg).toBe(24);
+  expect((await get(hq('&bucket=raw&values=raw'))).body.series[0].points[0].avg).toBe(24.5);
+});
+
+test('history rejects an unknown values option', async () => {
+  expect((await get(hq('&values=foo'))).status).toBe(400);
+});
+
+test('history raw mode min/max are rounded to 2 decimals (no float noise from the offset shift)', async () => {
+  db.prepare('INSERT INTO readings_1m(ts_min, sensor_id, avg, min, max, avg_humidity, samples, avg_raw) VALUES (?,?,?,?,?,50,2,?)')
+    .run(NOW - 3 * MIN, s1, 23.987654, 23.887654, 24.087654, 24.487654);
+  const p = (await get(hq('&bucket=1m&values=raw'))).body.series[0].points[0];
+  expect(p).toMatchObject({ avg: 24.49, min: 24.39, max: 24.59 });
+});
