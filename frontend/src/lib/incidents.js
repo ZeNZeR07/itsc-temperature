@@ -1,5 +1,5 @@
 import { formatEstimate, formatTemp } from './format.js';
-import { ACTION_LABEL, offlineForText } from '../../../shared/incidentText.js';
+import { ACTION_LABEL, offlineForText, valueText } from '../../../shared/incidentText.js';
 
 // Type / state / action wording lives in shared/incidentText.js (also used by Telegram and the PDF report).
 export { TYPE_TITLE, STATE_LABEL, ACTION_LABEL, typeTitle, stateLabel, actionLabel } from '../../../shared/incidentText.js';
@@ -25,6 +25,14 @@ export function formatTriggerValue(type, v) {
     default:
       return formatTemp(v);
   }
+}
+
+// Temperature / battery incidents that came back: the value it came back with (detail.clearValue), same wording as the Telegram
+// recovery message (shared/incidentText.js). null for every other incident and for ones closed before the value was recorded.
+export function clearValueText(incident) {
+  if (incident.type !== 'temp_out_of_range' && incident.type !== 'low_battery') return null;
+  const v = incident.detail?.clearValue;
+  return typeof v === 'number' ? valueText(incident.type, v) : null;
 }
 
 export const isOfflineIncident = (type) => type === 'sensor_offline' || type === 'gateway_offline';

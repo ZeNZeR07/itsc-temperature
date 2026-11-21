@@ -47,3 +47,14 @@ test('g4b: a never-reported sensor incident has its own title (one helper for we
   expect(typeTitle('sensor_offline')).toBe('เซนเซอร์หยุดส่งข้อมูล');
   expect(typeTitle('gateway_offline', { neverReported: true })).toBe('Gateway ออฟไลน์'); // only sensors can be "never reported"
 });
+
+test('g1 part 4: recoveredValueText says what the value is NOW and what it was at opening', async () => {
+  const { recoveredValueText, valueText } = await import('../../../shared/incidentText.js');
+  expect(valueText('temp_out_of_range', 25.84)).toBe('25.8 °C');
+  expect(valueText('low_battery', 96.4)).toBe('96 %');
+  expect(valueText('temp_out_of_range', null)).toBeNull();
+  expect(recoveredValueText('temp_out_of_range', { triggerValue: 26.14, clearValue: 25.83 })).toBe('ค่าล่าสุด: 25.8 °C (ตอนเปิด 26.1 °C)');
+  expect(recoveredValueText('low_battery', { triggerValue: 15, clearValue: 96 })).toBe('ค่าล่าสุด: 96 % (ตอนเปิด 15 %)');
+  expect(recoveredValueText('temp_out_of_range', { triggerValue: 26.14, clearValue: undefined })).toBe('ค่าตอนเปิด: 26.1 °C');
+  expect(recoveredValueText('temp_out_of_range', { triggerValue: null, clearValue: null })).toBeNull();
+});

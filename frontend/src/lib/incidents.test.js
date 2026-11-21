@@ -80,3 +80,11 @@ test('lastReopenedAt: detail.lastReopenedAt, else the newest "reopened" event, e
   expect(lastReopenedAt({ detail: null })).toBeNull();
   expect(lastReopenedAt({ detail: { flaps: 1 } })).toBeNull();
 });
+
+test('g1 part 4: clearValueText = the value it came back with, only for temperature / battery', async () => {
+  const { clearValueText } = await import('./incidents.js');
+  expect(clearValueText({ type: 'temp_out_of_range', detail: { clearValue: 25.83 } })).toBe('25.8 °C');
+  expect(clearValueText({ type: 'low_battery', detail: { clearValue: 96 } })).toBe('96 %');
+  expect(clearValueText({ type: 'temp_out_of_range', detail: {} })).toBeNull();
+  expect(clearValueText({ type: 'sensor_offline', detail: { clearValue: 300 } })).toBeNull();
+});

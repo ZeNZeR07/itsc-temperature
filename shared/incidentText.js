@@ -60,3 +60,19 @@ export const offlineForText = (sec, { ended = false, never = false } = {}) => {
   if (never) return ended ? `ยังไม่เคยส่งข้อมูลนาน ${d}` : `ยังไม่เคยส่งข้อมูลมาแล้ว ${d}`;
   return ended ? `ออฟไลน์นาน ${d}` : `ออฟไลน์มาแล้ว ${d}`;
 };
+
+// A measured value (temperature / battery) as the people read it: '25.8 °C' / '15 %'. Offline and AC incidents have their own wording.
+export function valueText(type, v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return null;
+  return type === 'low_battery' ? `${Math.round(v)} %` : `${Number(v).toFixed(1)} °C`;
+}
+
+// The recovery message / page line for temperature and battery: the value WHEN IT CAME BACK, not the one that opened the incident.
+//   'ค่าล่าสุด: 25.8 °C (ตอนเปิด 26.1 °C)'
+// An incident that closed before the clear value was recorded (detail.clearValue missing) only has the opening value: 'ค่าตอนเปิด: 26.1 °C'.
+export function recoveredValueText(type, { triggerValue, clearValue }) {
+  const opened = valueText(type, triggerValue);
+  const now = valueText(type, clearValue);
+  if (now === null) return opened === null ? null : `ค่าตอนเปิด: ${opened}`;
+  return opened === null ? `ค่าล่าสุด: ${now}` : `ค่าล่าสุด: ${now} (ตอนเปิด ${opened})`;
+}

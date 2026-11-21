@@ -322,3 +322,25 @@ test('g2 fix: แจ้งช่าง without Telegram records channel "none" o
   expect(svc.get(id2).events.find((x) => x.action === 'technician_requested').channel).toBe('telegram');
   expect(svc.get(id2).events[0].channel).toBeNull(); // other events carry no channel
 });
+
+test('g1 part 4: the clear signal stores the value the target came back with (detail.clearValue); trigger_value stays the opening value', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger', { value: 26.1, detail: { roomId: 1 } });
+  e.sig('clear', { value: 25.8 });
+  const inc = svc.list()[0];
+  expect(inc).toMatchObject({ state: 'auto_resolved', trigger_value: 26.1 });
+  expect(inc.detail).toMatchObject({ roomId: 1, clearValue: 25.8 });
+  expect(svc.get(inc.id).detail.clearValue).toBe(25.8);
+});
+
+test('g1 part 4: low_battery stores its clear value too; an offline clear (value = seconds) does not', () => {
+  const e = setup();
+  const svc = e.mk();
+  e.sig('trigger', { ruleKey: 'low_battery', value: 15 });
+  e.sig('clear', { ruleKey: 'low_battery', value: 90 });
+  expect(svc.list({ type: 'low_battery' })[0].detail.clearValue).toBe(90);
+  e.sig('trigger', { ruleKey: 'sensor_offline', value: 240, detail: { offlineSince: 1 } });
+  e.sig('clear', { ruleKey: 'sensor_offline', value: 300, detail: { offlineSince: 1 } });
+  expect(svc.list({ type: 'sensor_offline' })[0].detail.clearValue).toBeUndefined();
+});

@@ -133,6 +133,10 @@ export function createIncidentsService({ db, bus, clock }) {
       }
       db.transaction(() => {
         q.setState.run('auto_resolved', now, existing.id);
+        // temperature / battery: keep the value it came back with (the opening value is trigger_value); offline "values" are durations
+        if (!FLAP_RULES.has(ruleKey) && Number.isFinite(value)) {
+          q.setDetail.run(JSON.stringify({ ...(existing.detail ? JSON.parse(existing.detail) : {}), clearValue: value }), existing.id);
+        }
         log(existing.id, null, 'auto_resolved');
       })();
       bus.emit('incident.notify', { incidentId: existing.id, kind: 'recovered' });

@@ -1,4 +1,4 @@
-import { typeTitle, formatDurationTh, offlineForText } from '../../../../shared/incidentText.js';
+import { typeTitle, formatDurationTh, offlineForText, recoveredValueText } from '../../../../shared/incidentText.js';
 
 const ICONS = { opened: '🔴', reopened: '🔴', reminder: '🔁', recovered: '🟢', technician_requested: '🛠' };
 
@@ -93,6 +93,10 @@ export function formatIncidentMessage(incident, target, kind, { baseUrl, timezon
     // nothing measurable yet (grace 0 / opened before t21): leave the line out instead of "0 วินาที"
     const line = sec != null && Math.round(sec) > 0 ? offlineForText(sec, { ended: kind === 'recovered', never: incident.detail?.neverReported === true }) : null;
     if (line) lines.push(line);
+  } else if (kind === 'recovered' && (incident.type === 'temp_out_of_range' || incident.type === 'low_battery')) {
+    // the value at opening is not what the target is now: say what it came back to
+    const line = recoveredValueText(incident.type, { triggerValue: incident.trigger_value, clearValue: incident.detail?.clearValue });
+    lines.push(line ?? 'ค่า: -');
   } else {
     lines.push(isAcRule(incident.type) ? estimateLine(incident) : `ค่า: ${formatValue(incident)}`);
   }

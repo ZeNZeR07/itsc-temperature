@@ -8,7 +8,7 @@ import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { roomLabel } from '../lib/rooms.js';
 import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
-import { TELEGRAM_NOT_SENT, TELEGRAM_SENT, eventLabel, flapCount, formatTriggerValue, lastReopenedAt, incidentValueText, isAcIncident, isOfflineIncident, nextStep, stateLabel, stateTone, stillAbnormalMessage, technicianChannel, typeTitle } from '../lib/incidents.js';
+import { TELEGRAM_NOT_SENT, TELEGRAM_SENT, clearValueText, eventLabel, flapCount, formatTriggerValue, lastReopenedAt, incidentValueText, isAcIncident, isOfflineIncident, nextStep, stateLabel, stateTone, stillAbnormalMessage, technicianChannel, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -308,6 +308,9 @@ export default function IncidentDetailPage() {
             <p className="font-medium">{formatTriggerValue(incident.type, incident.trigger_value)}</p>
             {isAcIncident(incident.type) && <p className="text-xs text-slate-500">{ESTIMATE_NOTE}</p>}
           </div>
+        )}
+        {clearValueText(incident) && (
+          <div><p className="text-slate-500">ค่าตอนกลับสู่ปกติ</p><p className="font-medium" data-testid="clear-value">{clearValueText(incident)}</p></div>
         )}
         {flapCount(incident) > 0 && (
           <div><p className="text-slate-500">หลุดซ้ำ</p><p className="font-medium" data-testid="flap-count">{flapCount(incident)} ครั้ง</p></div>

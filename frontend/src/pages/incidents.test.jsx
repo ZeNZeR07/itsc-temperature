@@ -899,3 +899,19 @@ test('g4b list: the row of a never-reported sensor incident has the never-report
   const table = await screen.findByRole('table');
   expect(await within(table).findByRole('link', { name: 'เซนเซอร์ยังไม่เคยส่งข้อมูล' })).toBeInTheDocument();
 });
+
+test('g1 part 4: a recovered temperature incident shows the value it came back with next to the opening value', async () => {
+  incident = { ...base, state: 'auto_resolved', closed_at: Date.UTC(2026, 10, 3, 3, 30), trigger_value: 26.1, detail: { clearValue: 25.8 } };
+  renderDetail();
+  expect(await screen.findByText('ค่าที่ทำให้เกิดเหตุ')).toBeInTheDocument();
+  expect(screen.getByText('26.1 °C')).toBeInTheDocument();
+  expect(screen.getByText('ค่าตอนกลับสู่ปกติ')).toBeInTheDocument();
+  expect(screen.getByTestId('clear-value')).toHaveTextContent('25.8 °C');
+});
+
+test('g1 part 4: no clear value (still open, or closed before it was recorded) = no "ค่าตอนกลับสู่ปกติ" box', async () => {
+  incident = { ...base, state: 'auto_resolved', closed_at: Date.UTC(2026, 10, 3, 3, 30), trigger_value: 26.1, detail: {} };
+  renderDetail();
+  expect(await screen.findByText('ค่าที่ทำให้เกิดเหตุ')).toBeInTheDocument();
+  expect(screen.queryByText('ค่าตอนกลับสู่ปกติ')).not.toBeInTheDocument();
+});
