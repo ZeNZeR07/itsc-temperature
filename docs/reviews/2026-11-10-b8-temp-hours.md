@@ -22,3 +22,18 @@ Checked: /admin/rules (full page + temp card, resting + while typing), /admin/ro
 - `77a881f` fix(b8-temp-hours): `e2e/shots/b8-temp-hours.spec.js` failed `npm run lint` (`document`/`window` no-undef) → switched to `globalThis.*`. The implementer committed it without lint passing.
 
 Checks: lint ✅ (after 77a881f) · npm test ✅ 787 + 1029 + 96 · build ✅ · e2e ✅ 114 passed.
+
+## Sonnet แก้แล้ว
+Commit `31d2fb5` fix(b8-temp-hours): review items
+
+| รายการ | สิ่งที่แก้ |
+|---|---|
+| ขาด / ต้องแก้ 3 — test เตือนซ้ำของศูนย์ที่ไม่มีเวลาเปิด | เพิ่ม test ใน `tempHours.test.js`: ศูนย์ไม่ตั้งเวลา เปิดเหตุการณ์ตอน 01:55 และยังแจ้งซ้ำตอนกลางคืน (`notify_count` > 1) |
+| ต้องแก้ 1 — ข้อความกฎ `RulesPage.jsx` | เปลี่ยนจาก suffix เป็น prefix แบบเดียวกับ ac_zone_hotter: “ในเวลาเปิดศูนย์ แจ้งเมื่ออุณหภูมิ…” + บรรทัดสั้นใต้กฎ (`data-testid="rule-hours-note"`): “ศูนย์ที่ไม่ตั้งเวลาเปิด-ปิด ตรวจตลอด 24 ชม.” แก้ `rulesTelegram.test.jsx` ให้ตรง |
+| ต้องแก้ 2 — `HoursNote` หน้าศูนย์ | แยกเป็นข้อความสั้น + bullet list: เพิ่มข้อ “กฎ ‘อุณหภูมินอกเกณฑ์’ และ ‘โซนแอร์ร้อนกว่าโซนอื่น’ ตรวจเฉพาะช่วงเปิดทำการ” เพิ่ม test ใน `hoursNote.test.jsx` |
+| UI 1 — วงเล็บขาดกลางประโยคที่ 390px | หายไปเพราะใช้ prefix (ตรวจภาพ `fix/staff-phone-rules-crop2.png`) ยังมี “24 / ชม.” ตัดบรรทัดเล็กน้อยในบรรทัด hint เล็ก — ยอมรับได้ |
+| UI 2 — หมายเหตุหน้าศูนย์ | ตรวจภาพ `fix/admin-desktop-centre-hours.png`, `admin-phone-centre-hours.png` เห็น bullet ครบ; staff เห็นเวลาเป็นข้อความ ไม่มี note (ตามเดิม) |
+
+Screenshot spec (`e2e/shots/b8-temp-hours.spec.js`) เพิ่มหน้าศูนย์ (admin/staff × 1280/390) → `G:\ITSC\_runs\shots\b8-temp-hours\fix\`
+
+Checks: lint ✅ · npm test ✅ 788 + 1030 + 96 · build ✅ · e2e ✅ 114 passed (รันก่อนแก้ spec ภาพ ซึ่งไม่อยู่ใน e2e ปกติ; lint รันซ้ำหลังแก้ ✅)
