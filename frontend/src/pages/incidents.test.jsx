@@ -865,22 +865,30 @@ test.each([
   expect(await screen.findByRole('dialog')).toHaveTextContent(text);
 });
 
-test('g4 detail page: a never-reported sensor incident says "ยังไม่เคยส่งข้อมูลมาแล้ว N นาที"', async () => {
+// These two show a bare "HH:MM" only when the start is on the same day as now: pin the clock to midday so they
+// do not fail when run shortly after midnight (Bangkok) — only Date is faked, timers stay real for findBy*.
+const atMidday = async (fn) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-21T12:00:00+07:00'));
+  try { await fn(); } finally { vi.useRealTimers(); }
+};
+
+test('g4 detail page: a never-reported sensor incident says "ยังไม่เคยส่งข้อมูลมาแล้ว N นาที"', () => atMidday(async () => {
   incident = gwIncident({ type: 'sensor_offline', target_kind: 'sensor', target: { name: 'โต๊ะใหม่', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 65 * 60000, neverReported: true } });
   renderDetail();
   // same line as Telegram: "ยังไม่เคยส่งข้อมูลมา: 1 ชม. 5 นาที (นับจาก HH:MM น.)"
   expect(await screen.findByTestId('offline-duration')).toHaveTextContent(/^1 ชม\. 5 นาที \(นับจาก \d\d:\d\d น\.\)$/);
   expect(screen.getByText('ยังไม่เคยส่งข้อมูลมา')).toBeInTheDocument();
   expect(screen.queryByText(/ออฟไลน์/)).not.toBeInTheDocument(); // never "ออฟไลน์" for a sensor that never reported
-});
+}));
 
-test('g4 list: a closed never-reported incident reads "ยังไม่เคยส่งข้อมูลนาน …"', async () => {
+test('g4 list: a closed never-reported incident reads "ยังไม่เคยส่งข้อมูลนาน …"', () => atMidday(async () => {
   listBody = { incidents: [gwIncident({ type: 'sensor_offline', target_kind: 'sensor', state: 'auto_resolved', closed_at: Date.now(), target: { name: 'โต๊ะใหม่', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 70 * 60000, neverReported: true } }), { ...base, id: 4 }] };
   render(<MemoryRouter initialEntries={['/incidents?state=all']}><IncidentsPage /></MemoryRouter>);
   const table = await screen.findByRole('table');
   expect(await within(table).findByText('ใช้เวลา')).toBeInTheDocument();
   expect(within(table).getByText(/^1 ชม\. 10 นาที \(\d\d:\d\d–\d\d:\d\d น\.\)$/)).toBeInTheDocument();
-});
+}));
 
 const neverIncident = (over = {}) => gwIncident({ type: 'sensor_offline', target_kind: 'sensor', target: { name: 'โต๊ะใหม่', roomId: 1, roomName: 'ห้อง 1' }, detail: { offlineSince: Date.now() - 65 * 60000, neverReported: true }, ...over });
 

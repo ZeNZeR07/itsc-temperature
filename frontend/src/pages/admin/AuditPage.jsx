@@ -91,7 +91,7 @@ const detailValue = (v) => {
 const DETAIL_KEY = {
   wifiSsid: 'Wi-Fi', wifiSsid2: 'Wi-Fi สำรอง', mqttHost: 'MQTT broker', mqttPort: 'พอร์ต MQTT',
   rawRows: 'ค่าดิบที่ลบ (แถว)', minuteRows: 'ค่ารายนาทีที่ลบ (แถว)', gateways: 'gateway ที่เคยได้ยิน', calibrations: 'รอบสอบเทียบที่ลบ',
-  sensorId: 'เซนเซอร์', sessionId: 'รอบสอบเทียบ', pointId: 'จุดที่', previousOffset: 'offset เดิม (°C)', discardedSessions: 'รอบสอบเทียบที่ปิด', reason: 'เหตุผล',
+  sensorId: 'เซนเซอร์', sessionId: 'รอบสอบเทียบ', pointId: 'จุด', previousOffset: 'offset เดิม (°C)', discardedSessions: 'รอบสอบเทียบที่ปิด', reason: 'เหตุผล',
   chatIdSet: 'กลุ่มหลัก', adminChatIdSet: 'กลุ่มผู้ดูแลระบบ', linkBaseUrl: 'ที่อยู่เว็บในลิงก์', notify_to: 'ส่งแจ้งเตือนไปที่', target: 'กลุ่มที่ทดสอบ',
   summaryEnabled: 'สรุปประจำวัน', summaryTime: 'เวลาส่งสรุป', summaryTo: 'ส่งสรุปไปที่',
   gateway: 'gateway', seconds: 'รอบส่งค่า (วินาที)', ssid: 'Wi-Fi', keptOld: 'เก็บ Wi-Fi เดิมเป็นสำรอง', version: 'รุ่นเฟิร์มแวร์', ok: 'ผล', error: 'สาเหตุ',
@@ -122,6 +122,7 @@ export function formatDetail(detail, sensorName) {
   const named = { ...detail };
   if (named.sensorId != null) named.sensorId = sensorName || `#${named.sensorId}`;
   if (named.sessionId != null) named.sessionId = `#${named.sessionId}`;
+  if (named.pointId != null) named.pointId = `#${named.pointId}`; // a record id, not "the n-th point of the round"
   return Object.entries(named)
     .filter(([, v]) => v !== '' && v !== null && v !== undefined) // an empty value says nothing (e.g. no fallback Wi-Fi)
     .map(([k, v]) => `${DETAIL_KEY[k] ?? k}: ${(DETAIL_VALUE[k] ?? detailValue)(v)}`)

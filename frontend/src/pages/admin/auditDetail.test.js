@@ -37,6 +37,10 @@ describe('audit detail text', () => {
     expect(formatDetail({ sensorId: 2, previousOffset: -0.5, discardedSessions: 3 }, 'ห้อง A'))
       .toBe('เซนเซอร์: ห้อง A · offset เดิม (°C): -0.5 · รอบสอบเทียบที่ปิด: 3');
   });
+  it('g8: a calibration point shows its record id as "#n", not as an ordinal "จุดที่ n"', () => {
+    expect(formatDetail({ sessionId: 6, sensorId: 2, pointId: 27 }, 'ห้อง A'))
+      .toBe('รอบสอบเทียบ: #6 · เซนเซอร์: ห้อง A · จุด: #27');
+  });
   it('g8: an automatic calibration clean-up says why', () => {
     expect(formatDetail({ sessionId: 6, sensorId: 2, reason: 'auto: ว่างเกิน 24 ชม.' })).toBe('รอบสอบเทียบ: #6 · เซนเซอร์: #2 · เหตุผล: auto: ว่างเกิน 24 ชม.');
     // with the sensor's name (the server adds it): no raw ids

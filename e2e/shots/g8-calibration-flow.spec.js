@@ -29,6 +29,8 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
   test(`g8 shots ${sizeName}`, async ({ browser }) => {
     test.setTimeout(240_000);
     fs.mkdirSync(OUT, { recursive: true });
+    // each size starts from no calibration rounds, so desktop + phone can run in one go (the e2e DB is a throw-away copy)
+    withDb((db) => { db.prepare('DELETE FROM calibration_points').run(); db.prepare('DELETE FROM calibration_sessions').run(); });
     const hscroll = [];
     const mk = async (role) => {
       const ctx = await browser.newContext({ storageState: storageStateFor(role), viewport, locale: 'th-TH', baseURL: BASE_URL });
