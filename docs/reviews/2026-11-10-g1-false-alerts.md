@@ -22,3 +22,12 @@ VERDICT: NEEDS_FIXES
 - f125153 fix(g1-false-alerts): เดิม gateway ถูกนับว่า "down" เมื่อเงียบ > gateway after_s − 60 s → ตั้ง gateway after_s = 90 (zod รับได้) gateway ที่ส่งทุก ~60 s กลายเป็น "down" แทบทุกนาที → **เซนเซอร์ตายหลัง gateway ปกติไม่ถูกแจ้งเลย** (ยืนยันด้วยเทส: sensor=0 gw=0) และถ้า gateway after_s 600 > sensor 180 gateway หลุดยังเปิดทีละเซนเซอร์ · ตอนนี้ = min(gateway, sensor after_s) − 60 s แต่ไม่ต่ำกว่า 90 s (ค่า default 180/180 → 120 s เท่าเดิม) + 2 เทสใน falseOffline.test.js · ไม่มี migration
 
 Checks (หลัง f125153): lint ✓ · npm test ✓ (691 + 948 + 89) · build ✓ · e2e 105/105 ✓ (2 จาก 4 รอบเต็มมี flaky เดิม `sensor-page-polish.spec.js:26` mobile เมนูปิดเองก่อนตรวจ — ผ่านเดี่ยว, บันทึกไว้แล้วใน review sim-control; npm test รอบแรก 2 เทส timeout 5 s ใต้โหลด ผ่านเดี่ยวและรอบเต็มถัดไป)
+
+## Sonnet แก้แล้ว
+- **ขาด 1 / ต้องแก้ 3** (engine.js gatewayGate) — `floor` ของ gateway = เวลาเปิดศูนย์พอดี (offlineSince 08:30) ส่วนการหน่วงแยกไปที่ hold: ไม่เปิด incident จนกว่าจะผ่าน `เวลาเปิด + after_s + grace_s` (≈08:35 เท่าเดิม) · เทส falseOffline "server 08:23, gateway 08:44" ตรวจ offlineSince = 08:30 พอดี + เทสใหม่ "เปิด incident ≥ 08:35 แต่ offlineSince 08:30"
+- **ต้องแก้ 2** (engine.js sensorGate/evaluateMinute + evaluators.js sensorOffline) — เพิ่ม input `since`: floor ของ backAt ใช้เลื่อนเวลาเปิดเท่านั้น (lastTs/addedAt) ส่วน `detail.offlineSince` และ `trigger_value` นับจาก max(เวลาเซนเซอร์ส่งล่าสุด, เวลาเปิดศูนย์) · เทสใหม่ "gateway กลับแล้วเซนเซอร์ตัวหนึ่งยังเงียบ" (offlineSince = เวลาอ่านล่าสุด, ระยะ ≥ 14 นาที) + เทสหน่วย evaluator
+- **ต้องแก้ 4 / UI 3** — shared/incidentText.js: `recoveredValueBody` + `RECOVERED_LABEL` + `recoveredValueText` ตัวเดียว → Telegram "ค่าตอนกลับสู่ปกติ: 25.8 °C (ตอนเปิด 26.1 °C)"; หน้าเหตุการณ์ (เหตุที่กลับสู่ปกติของ temp/battery) แสดงกล่องเดียว "ค่าตอนกลับสู่ปกติ / 25.8 °C (ตอนเปิด 26.1 °C)" แทนสองช่อง (`clearValueText` → `recoveredValue` ใน lib/incidents.js) · ไม่มี clearValue = ยังเป็นกล่อง "ค่าที่ทำให้เกิดเหตุ" เดิม
+- **UI 1** — TelegramPage.jsx: คำเตือนหลังส่งทดสอบเป็นกล่องเหลืองแยกใต้กล่องเขียว (เทสตรวจว่าไม่อยู่ในกล่องเขียว)
+- **UI 2** — TelegramPage.jsx: เปลี่ยนจาก "ดู docs/run-guide.md" เป็นขั้นตอน 1 บรรทัดบนหน้า (เปิด .env บนเครื่อง server แก้ PUBLIC_BASE_URL เป็น http://<IP ของเครื่อง server>:5173 แล้วรีสตาร์ท) + บอกว่าคู่มืออยู่บนเครื่อง server
+- ภาพใหม่: `G:\ITSC\_runs\shots\g1-false-alerts` (admin+staff × 1280/390, ไม่มี scroll แนวนอน)
+- Checks: lint ✓ · npm test ✓ (694 + 948 + 89) · build ✓ · e2e 105/105 ✓ · ไม่มี migration
