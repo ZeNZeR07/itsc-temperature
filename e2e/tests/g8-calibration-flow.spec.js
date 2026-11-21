@@ -48,6 +48,18 @@ test.describe('admin', () => {
     withDb((db) => db.prepare("UPDATE calibration_sessions SET status = 'discarded' WHERE id = ?").run(withPoints));
   });
 
+  test('a point cannot be back-dated (the server refuses `at`); the audit page names the sensor, not "sensorId: 3"', async ({ page }) => {
+    const id = insertSession(Date.now() - HOUR);
+    const r = await page.request.post(`/api/calibration/sessions/${id}/points`, { data: { referenceTemp: 25, at: Date.now() - 3 * HOUR } });
+    expect(r.status()).toBe(400);
+    withDb((db) => db.prepare("UPDATE calibration_sessions SET status = 'discarded' WHERE id = ?").run(id));
+    await page.request.get(listUrl());
+    await page.goto('/admin/audit');
+    const row = page.getByRole('row').filter({ hasText: 'ยกเลิกการสอบเทียบ' }).first();
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText('sensorId');
+  });
+
   test('unfinished-round box: cancel it, start fresh, an unsteady result warns before applying', async ({ page }) => {
     await page.goto(`/admin/sensors/${sensor.id}?tab=calibration`);
     const box = page.getByTestId('open-session');
@@ -81,8 +93,8 @@ test.describe('admin', () => {
     expect(after.offset_c).toBe(0); // nothing applied
 
     // cancel the round: it moves behind the "แสดงรอบที่ยกเลิก" link of the history
-    await page.getByRole('button', { name: 'ยกเลิกรอบสอบเทียบ' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'ทิ้งรอบนี้' }).click();
+    await page.getByRole('button', { name: 'ยกเลิกรอบนี้' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'ยกเลิกรอบนี้' }).click();
     await expect(page.getByText('ยกเลิกการสอบเทียบแล้ว')).toBeVisible();
   });
 

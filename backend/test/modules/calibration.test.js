@@ -23,6 +23,7 @@ test('math: errors 0.4 and 0.6 -> meanError 0.5, suggestedOffset -0.5', () => {
 test('math: sd is null for a single point, offset never -0', () => {
   const r = computeCalibration([{ reference_temp: 25, sensor_temp: 25 }]);
   expect(r.sd).toBeNull();
+  expect(r.spread).toBeNull(); // one point has no spread (the history table shows "-" too)
   expect(Object.is(r.suggestedOffset, 0)).toBe(true);
   expect(computeCalibration([]).n).toBe(0);
 });
@@ -269,9 +270,11 @@ test('listSessions adds who/points/duration/swing and the reset that undid an ap
   });
   svc.apply(s.id, Number(u));
   audit.write({ userId: Number(u), action: 'calibration.apply', detail: { sessionId: s.id, sensorId, offset: -0.44 } });
+  db.prepare('UPDATE audit_log SET at = ?').run(NOW + 30 * MIN); // the audit log stamps real time; this test lives on the fake clock
   let row = svc.listSessions(sensorId)[0];
   expect(row).toMatchObject({ id: s.id, started_by_username: 'boss', point_count: 5, span_ms: 24 * MIN, error_swing: 0.15, reset_at: null, reset_by_username: null });
   audit.write({ userId: Number(u), action: 'calibration.reset', detail: { sensorId, previousOffset: -0.44 } });
+  db.prepare("UPDATE audit_log SET at = ? WHERE action = 'calibration.reset'").run(NOW + 40 * MIN);
   row = svc.listSessions(sensorId)[0];
   expect(row.reset_at).toBeGreaterThan(0);
   expect(row.reset_by_username).toBe('boss');
@@ -285,4 +288,25 @@ test('live: 3-minute raw average, sample count and latest reading of the sensor'
   addRaw(NOW - MIN, 25);
   expect(svc.live(sensorId)).toEqual({ avg: 24.5, n: 2, latestTs: NOW - MIN, latestRaw: 25 });
   expect(() => svc.live(9999)).toThrow('not_found');
+});
+
+test('history is newest-start first (started_at DESC, then id), not by id', () => {
+  const later = rawSession(sensorId, NOW - 3 * 60 * MIN); // lower id but started later than the next one
+  db.prepare("UPDATE calibration_sessions SET status = 'discarded'").run();
+  const earlier = rawSession(sensorId, NOW - 5 * 60 * MIN);
+  db.prepare("UPDATE calibration_sessions SET status = 'discarded'").run();
+  expect(svc.listSessions(sensorId).map((x) => x.id)).toEqual([later, earlier]);
+  expect(svc.listSessions().map((x) => x.id)).toEqual([later, earlier]);
+});
+
+test('a reset is matched to its round only when the apply audit is not older than the round (session ids get reused)', () => {
+  // an old audit pair from a previous life of id 1 (history was wiped, ids restart)
+  audit.write({ userId: null, ip: null, action: 'calibration.apply', detail: { sessionId: 1, sensorId, offset: -1 } });
+  audit.write({ userId: null, ip: null, action: 'calibration.reset', detail: { sensorId, previousOffset: -1, discardedSessions: 1 } });
+  db.prepare('UPDATE audit_log SET at = ?').run(NOW - 10 * DAY);
+  const id = rawSession(sensorId, NOW - 60 * MIN);
+  expect(id).toBe(1);
+  db.prepare("UPDATE calibration_sessions SET status = 'applied', result_offset = -0.5, result_error = 0.5, started_at = ? WHERE id = ?").run(NOW - 60 * MIN, id);
+  const r = svc.listSessions(sensorId).find((x) => x.id === id);
+  expect(r.reset_at).toBeNull();
 });

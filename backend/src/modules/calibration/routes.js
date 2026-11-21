@@ -8,8 +8,7 @@ const idParams = z.object({ id });
 const startBody = z.strictObject({ sensorId: id });
 const listQuery = z.object({ sensorId: id.optional() });
 const pointBody = z.strictObject({
-  referenceTemp: z.number().min(-10).max(60),
-  at: z.number().int().nonnegative().optional(),
+  referenceTemp: z.number().min(-10).max(60), // the time of a point is always the server's clock: the client cannot back-date points
 });
 const compareQuery = historyQuery.omit({ bucket: true });
 
@@ -31,7 +30,7 @@ export function createCalibrationRoutes({ calibration, readings, audit, requireA
       if (err.message === 'not_found') return res.status(404).json({ error: 'not_found' });
       if (CONFLICT.has(err.message)) return res.status(409).json({ error: err.message });
       if (err.message === 'too_soon') {
-        return res.status(409).json({ error: 'too_soon', secondsLeft: err.secondsLeft, message: `บันทึกจุดต่อไปได้ในอีก ${fmtLeft(err.secondsLeft)} (แต่ละจุดต้องห่างกันอย่างน้อย 5 นาที)` });
+        return res.status(409).json({ error: 'too_soon', secondsLeft: err.secondsLeft, message: `บันทึกจุดถัดไปได้ในอีก ${fmtLeft(err.secondsLeft)} (แต่ละจุดต้องห่างกันอย่างน้อย 5 นาที)` });
       }
       if (BAD.has(err.message)) return res.status(400).json({ error: err.message });
       if (err.message === 'no_sensor_data') return res.status(422).json({ error: err.message });
@@ -70,9 +69,9 @@ export function createCalibrationRoutes({ calibration, readings, audit, requireA
   });
 
   router.post('/sessions/:id/points', adminOnly, validate({ params: idParams, body: pointBody }), guard((req, res) => {
-    const { referenceTemp, at } = req.valid.body;
-    const point = calibration.addPoint(req.valid.params.id, referenceTemp, at);
-    log(req, 'calibration.point', { sessionId: req.valid.params.id, pointId: point.id });
+    const point = calibration.addPoint(req.valid.params.id, req.valid.body.referenceTemp);
+    const sessionId = req.valid.params.id;
+    log(req, 'calibration.point', { sessionId, sensorId: calibration.getSession(sessionId).sensor_id, pointId: point.id });
     res.status(201).json({ point, session: calibration.getSession(req.valid.params.id) });
   }));
 
@@ -84,7 +83,7 @@ export function createCalibrationRoutes({ calibration, readings, audit, requireA
 
   router.post('/sessions/:id/discard', adminOnly, validate({ params: idParams }), guard((req, res) => {
     const session = calibration.discard(req.valid.params.id);
-    log(req, 'calibration.discard', { sessionId: session.id });
+    log(req, 'calibration.discard', { sessionId: session.id, sensorId: session.sensor_id });
     res.json({ session });
   }));
 

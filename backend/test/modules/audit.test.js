@@ -52,3 +52,16 @@ test('actions() returns distinct actions sorted', () => {
   for (const x of ['b', 'a', 'b']) a.write({ userId: null, action: x });
   expect(a.actions()).toEqual(['a', 'b']);
 });
+
+test('an entry about a sensor carries its name (the MAC when it has none); other entries do not', () => {
+  const db = openDb(':memory:');
+  runMigrations(db);
+  const a = createAuditLog(db);
+  db.prepare("INSERT INTO sensors(id, mac, name) VALUES (1, 'aabbccddeeff', 'ห้อง A'), (2, 'a4c138ea7953', NULL)").run();
+  a.write({ userId: null, ip: null, action: 'calibration.discard', detail: { sessionId: 3, sensorId: 1 } });
+  a.write({ userId: null, ip: null, action: 'calibration.reset', detail: { sensorId: 2 } });
+  a.write({ userId: null, ip: null, action: 'calibration.reset', detail: { sensorId: 99 } });
+  a.write({ userId: null, ip: null, action: 'x.y', detail: { id: 1 } });
+  const names = a.list({ limit: 10 }).map((e) => e.sensor_name);
+  expect(names).toEqual([undefined, undefined, 'a4c138ea7953', 'ห้อง A']);
+});

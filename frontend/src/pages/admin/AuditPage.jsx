@@ -91,7 +91,7 @@ const detailValue = (v) => {
 const DETAIL_KEY = {
   wifiSsid: 'Wi-Fi', wifiSsid2: 'Wi-Fi สำรอง', mqttHost: 'MQTT broker', mqttPort: 'พอร์ต MQTT',
   rawRows: 'ค่าดิบที่ลบ (แถว)', minuteRows: 'ค่ารายนาทีที่ลบ (แถว)', gateways: 'gateway ที่เคยได้ยิน', calibrations: 'รอบสอบเทียบที่ลบ',
-  previousOffset: 'offset เดิม (°C)', discardedSessions: 'รอบสอบเทียบที่ปิด', reason: 'เหตุผล',
+  sensorId: 'เซนเซอร์', sessionId: 'รอบสอบเทียบ', pointId: 'จุดที่', previousOffset: 'offset เดิม (°C)', discardedSessions: 'รอบสอบเทียบที่ปิด', reason: 'เหตุผล',
   chatIdSet: 'กลุ่มหลัก', adminChatIdSet: 'กลุ่มผู้ดูแลระบบ', linkBaseUrl: 'ที่อยู่เว็บในลิงก์', notify_to: 'ส่งแจ้งเตือนไปที่', target: 'กลุ่มที่ทดสอบ',
   summaryEnabled: 'สรุปประจำวัน', summaryTime: 'เวลาส่งสรุป', summaryTo: 'ส่งสรุปไปที่',
   gateway: 'gateway', seconds: 'รอบส่งค่า (วินาที)', ssid: 'Wi-Fi', keptOld: 'เก็บ Wi-Fi เดิมเป็นสำรอง', version: 'รุ่นเฟิร์มแวร์', ok: 'ผล', error: 'สาเหตุ',
@@ -115,10 +115,14 @@ const DETAIL_VALUE = {
 const isRange = (v) => v !== null && typeof v === 'object' && Number.isFinite(v.temp_min) && Number.isFinite(v.temp_max);
 const rangeText = (v) => `${v.temp_min}–${v.temp_max} °C${Number.isFinite(v.coverage_min_pct) ? `, ข้อมูลขั้นต่ำ ${v.coverage_min_pct}%` : ''}`;
 
-export function formatDetail(detail) {
+export function formatDetail(detail, sensorName) {
   if (!detail || typeof detail !== 'object') return detail ? String(detail) : '';
   if (isRange(detail.from) && isRange(detail.to)) return `เดิม: ${rangeText(detail.from)} · ใหม่: ${rangeText(detail.to)}`;
-  return Object.entries(detail)
+  // the server adds the sensor's name to rows that carry a sensorId: show it instead of the bare id; a round reads "#6"
+  const named = { ...detail };
+  if (named.sensorId != null) named.sensorId = sensorName || `#${named.sensorId}`;
+  if (named.sessionId != null) named.sessionId = `#${named.sessionId}`;
+  return Object.entries(named)
     .filter(([, v]) => v !== '' && v !== null && v !== undefined) // an empty value says nothing (e.g. no fallback Wi-Fi)
     .map(([k, v]) => `${DETAIL_KEY[k] ?? k}: ${(DETAIL_VALUE[k] ?? detailValue)(v)}`)
     .join(' · ');
@@ -253,7 +257,7 @@ export default function AuditPage() {
                         {label ? <span title={r.action}>{label}</span> : <code>{r.action}</code>}
                       </div>
                     </td>
-                    <td data-label="รายละเอียด" className="[overflow-wrap:anywhere] text-slate-600">{formatDetail(r.detail)}</td>
+                    <td data-label="รายละเอียด" className="[overflow-wrap:anywhere] text-slate-600">{formatDetail(r.detail, r.sensor_name)}</td>
                     <td data-label="IP" className="text-slate-500">{r.ip ?? '-'}</td>
                   </tr>
                 );

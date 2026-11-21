@@ -88,10 +88,10 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
     expect(rej.status()).toBe(409);
 
     // 3. discard dialog (hand-made)
-    await a.getByRole('button', { name: 'ยกเลิกรอบสอบเทียบ' }).click();
+    await a.getByRole('button', { name: 'ยกเลิกรอบนี้' }).click();
     await expect(a.getByRole('dialog')).toBeVisible();
     await snapA('05-discard-dialog', { full: false });
-    await a.getByRole('dialog').getByRole('button', { name: 'ทิ้งรอบนี้' }).click();
+    await a.getByRole('dialog').getByRole('button', { name: 'ยกเลิกรอบนี้' }).click();
     await expect(a.getByText('ยกเลิกการสอบเทียบแล้ว')).toBeVisible();
 
     // 4. an unsteady + too-high result -> both warnings, then the second question

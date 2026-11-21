@@ -33,10 +33,15 @@ describe('audit detail text', () => {
   });
   it('calibration reset (g2) keeps the old offset readable', () => {
     expect(formatDetail({ sensorId: 2, previousOffset: -0.5, discardedSessions: 3 }))
-      .toBe('sensorId: 2 · offset เดิม (°C): -0.5 · รอบสอบเทียบที่ปิด: 3');
+      .toBe('เซนเซอร์: #2 · offset เดิม (°C): -0.5 · รอบสอบเทียบที่ปิด: 3');
+    expect(formatDetail({ sensorId: 2, previousOffset: -0.5, discardedSessions: 3 }, 'ห้อง A'))
+      .toBe('เซนเซอร์: ห้อง A · offset เดิม (°C): -0.5 · รอบสอบเทียบที่ปิด: 3');
   });
   it('g8: an automatic calibration clean-up says why', () => {
-    expect(formatDetail({ sessionId: 6, sensorId: 2, reason: 'auto: ว่างเกิน 24 ชม.' })).toBe('sessionId: 6 · sensorId: 2 · เหตุผล: auto: ว่างเกิน 24 ชม.');
+    expect(formatDetail({ sessionId: 6, sensorId: 2, reason: 'auto: ว่างเกิน 24 ชม.' })).toBe('รอบสอบเทียบ: #6 · เซนเซอร์: #2 · เหตุผล: auto: ว่างเกิน 24 ชม.');
+    // with the sensor's name (the server adds it): no raw ids
+    expect(formatDetail({ sessionId: 6, sensorId: 2, reason: 'auto: ว่างเกิน 24 ชม.' }, 'a4c138ea7953'))
+      .toBe('รอบสอบเทียบ: #6 · เซนเซอร์: a4:c1:38:ea:79:53 · เหตุผล: auto: ว่างเกิน 24 ชม.');
   });
   it('g7: Telegram settings, rule destination and summary changes read in Thai', () => {
     expect(formatDetail({ chatIdSet: true, adminChatIdSet: false })).toBe('กลุ่มหลัก: ตั้งค่าแล้ว · กลุ่มผู้ดูแลระบบ: ล้างแล้ว');

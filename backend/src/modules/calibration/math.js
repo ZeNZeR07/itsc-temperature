@@ -12,6 +12,6 @@ export function computeCalibration(points) {
     meanError: round3(mean) + 0,
     sd: sd === null ? null : round3(sd),
     suggestedOffset: round3(-mean) + 0, // + 0 turns -0 into 0
-    spread: round3(Math.max(...errors) - Math.min(...errors)) + 0, // biggest minus smallest error: how unsteady the points are
+    spread: n < 2 ? null : round3(Math.max(...errors) - Math.min(...errors)) + 0, // biggest minus smallest error: how unsteady the points are (none with one point)
   };
 }

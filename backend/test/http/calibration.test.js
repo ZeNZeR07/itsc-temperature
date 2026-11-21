@@ -5,11 +5,12 @@ import { makeApp, seedUsers, loginCookie, addSensor, addRaw } from './helpers.js
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3600_000;
-let app, db, admin, staff, sid;
+let app, db, admin, staff, sid, clock;
 
 beforeEach(async () => {
   let users;
-  ({ app, db, users } = makeApp({}, undefined, createFakeClock(NOW)));
+  clock = createFakeClock(NOW);
+  ({ app, db, users } = makeApp({}, undefined, clock));
   await seedUsers(users);
   admin = await loginCookie(app, 'admin');
   staff = await loginCookie(app, 'staff');
@@ -52,17 +53,17 @@ test('full flow: start, 5 points, apply -> offset set, audit written', async () 
 
   expect((await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25 })).status).toBe(422);
   for (let i = 0; i < 4; i++) {
-    const at = NOW - 40 * 60_000 + i * 600_000;
-    addRaw(db, sid, at, 25.4);
-    r = await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25, at });
+    addRaw(db, sid, clock.now(), 25.4);
+    r = await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25 });
     expect(r.status).toBe(201);
+    await clock.advance(6 * 60_000);
   }
   r = await as(admin, 'post', `/api/calibration/sessions/${id}/apply`, {});
   expect(r.status).toBe(400);
   expect(r.body.error).toBe('not_enough_points');
 
-  addRaw(db, sid, NOW, 25.4);
-  await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25, at: NOW });
+  addRaw(db, sid, clock.now(), 25.4);
+  await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25 });
   r = await as(admin, 'get', `/api/calibration/sessions/${id}`);
   expect(r.body.session.result).toMatchObject({ n: 5, meanError: 0.4, suggestedOffset: -0.4 });
 
@@ -153,4 +154,30 @@ test('reading the sessions cleans up an empty session older than 24 h (audit say
   const row = db.prepare("SELECT user_id, detail FROM audit_log WHERE action = 'calibration.discard'").get();
   expect(row.user_id).toBeNull();
   expect(JSON.parse(row.detail)).toEqual({ sessionId: old, sensorId: sid, reason: 'auto: ว่างเกิน 24 ชม.' });
+});
+
+test('the client cannot choose the time of a point: `at` is refused, so 5 points cannot be faked inside one minute', async () => {
+  const id = (await as(admin, 'post', '/api/calibration/sessions', { sensorId: sid })).body.session.id;
+  addRaw(db, sid, NOW, 25.4);
+  const r = await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25, at: NOW - 3_600_000 });
+  expect(r.status).toBe(400);
+  expect((await as(admin, 'get', `/api/calibration/sessions/${id}`)).body.session.points).toHaveLength(0);
+});
+
+test('manual discard and point audits say which sensor they are about', async () => {
+  const id = (await as(admin, 'post', '/api/calibration/sessions', { sensorId: sid })).body.session.id;
+  addRaw(db, sid, NOW, 25.4);
+  await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25 });
+  await as(admin, 'post', `/api/calibration/sessions/${id}/discard`, {});
+  const d = (a) => JSON.parse(db.prepare('SELECT detail FROM audit_log WHERE action = ?').get(a).detail);
+  expect(d('calibration.point')).toMatchObject({ sessionId: id, sensorId: sid });
+  expect(d('calibration.discard')).toEqual({ sessionId: id, sensorId: sid });
+});
+
+test('too_soon message says "ถัดไป" like the button', async () => {
+  const id = (await as(admin, 'post', '/api/calibration/sessions', { sensorId: sid })).body.session.id;
+  addRaw(db, sid, NOW, 25.4);
+  await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25 });
+  const r = await as(admin, 'post', `/api/calibration/sessions/${id}/points`, { referenceTemp: 25 });
+  expect(r.body.message).toMatch(/^บันทึกจุดถัดไปได้ในอีก 5:00/);
 });

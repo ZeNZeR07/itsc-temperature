@@ -56,6 +56,7 @@ export function applyWarnings(result) {
 export function formatPointsSpan(count, spanMs) {
   if (!count) return 'ยังไม่มีจุด';
   if (count === 1 || !spanMs) return `${count} จุด`;
+  if (spanMs < 60_000) return `${count} จุด · ไม่ถึง 1 นาที`;
   const min = Math.round(spanMs / 60_000);
   const span = min >= 60 ? `${Math.floor(min / 60)} ชม.${min % 60 ? ` ${min % 60} นาที` : ''}` : `${min} นาที`;
   return `${count} จุด · ${span}`;

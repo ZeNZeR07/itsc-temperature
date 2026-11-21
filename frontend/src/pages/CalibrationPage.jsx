@@ -152,9 +152,9 @@ export function Wizard({ sensors, initialSensorId, onChanged, onProgress, blocke
   async function finish(action) {
     if (action === 'discard') {
       const ok = await confirm({
-        title: 'ยกเลิกรอบสอบเทียบนี้?',
+        title: 'ยกเลิกรอบนี้?',
         message: `จุดที่บันทึกไว้ ${session?.points?.length ?? 0} จุดจะถูกทิ้ง และ offset ของเซนเซอร์จะไม่เปลี่ยน`,
-        confirmLabel: 'ทิ้งรอบนี้',
+        confirmLabel: 'ยกเลิกรอบนี้',
         cancelLabel: 'กลับไปทำต่อ',
       });
       if (!ok) return;
@@ -343,11 +343,11 @@ export function Wizard({ sensors, initialSensorId, onChanged, onProgress, blocke
             <button type="button" disabled={n < MIN_POINTS} title={n < MIN_POINTS ? `ต้องมีอย่างน้อย ${MIN_POINTS} จุด (ตอนนี้ ${n})` : undefined} onClick={() => finish('apply')} className="rounded bg-green-600 text-white px-3 py-1 disabled:opacity-50">
               นำไปใช้
             </button>
-            <button type="button" onClick={() => finish('discard')} className="rounded border border-red-300 text-red-700 px-3 py-1">ยกเลิกรอบสอบเทียบ</button>
+            <button type="button" onClick={() => finish('discard')} className="rounded border border-red-300 text-red-700 px-3 py-1">ยกเลิกรอบนี้</button>
             <button type="button" onClick={() => setSession(null)} className="rounded border px-3 py-1">ข้าม (ไม่เปลี่ยน offset)</button>
             <ul className="w-full text-xs text-slate-500 list-disc pl-5">
               <li>นำไปใช้ — ตั้ง offset ของเซนเซอร์เป็นค่าที่แนะนำ (ต้องมีอย่างน้อย {MIN_POINTS} จุด) มีผลกับค่าใหม่เท่านั้น</li>
-              <li>ยกเลิกรอบสอบเทียบ — ทิ้งจุดที่บันทึก ไม่เปลี่ยน offset</li>
+              <li>ยกเลิกรอบนี้ — ทิ้งจุดที่บันทึก ไม่เปลี่ยน offset</li>
               <li>ข้าม — ปิดหน้าตัวช่วยนี้ไปก่อน ไม่เปลี่ยน offset</li>
             </ul>
           </section>

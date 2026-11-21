@@ -119,13 +119,13 @@ test('skip closes the wizard without any apply/discard call', async () => {
 test('discarding a calibration round asks first; going back keeps the round', async () => {
   const user = userEvent.setup();
   await startWizard(user);
-  await user.click(screen.getByRole('button', { name: 'ยกเลิกรอบสอบเทียบ' }));
+  await user.click(screen.getByRole('button', { name: 'ยกเลิกรอบนี้' }));
   expect(screen.getByRole('dialog')).toHaveTextContent('จุดที่บันทึกไว้');
   await user.click(screen.getByRole('button', { name: 'กลับไปทำต่อ' }));
   expect(calls.some((c) => c.url.endsWith('/discard'))).toBe(false);
   expect(screen.getByText('0/5')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'ยกเลิกรอบสอบเทียบ' }));
-  await user.click(screen.getByRole('button', { name: 'ทิ้งรอบนี้' }));
+  await user.click(screen.getByRole('button', { name: 'ยกเลิกรอบนี้' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ยกเลิกรอบนี้' }));
   await waitFor(() => expect(calls.some((c) => c.url === '/api/calibration/sessions/7/discard')).toBe(true));
 });
 
@@ -320,11 +320,19 @@ test('a 409 too_soon from the server shows its message and starts the countdown'
   await startWizard(user);
   const base = fetch.getMockImplementation();
   fetch.mockImplementation(async (url, init = {}) => (url === '/api/calibration/sessions/7/points'
-    ? res(409, { error: 'too_soon', secondsLeft: 125, message: 'บันทึกจุดต่อไปได้ในอีก 2:05 (แต่ละจุดต้องห่างกันอย่างน้อย 5 นาที)' })
+    ? res(409, { error: 'too_soon', secondsLeft: 125, message: 'บันทึกจุดถัดไปได้ในอีก 2:05 (แต่ละจุดต้องห่างกันอย่างน้อย 5 นาที)' })
     : base(url, init)));
   await addPoint(user);
-  expect(await screen.findByRole('alert')).toHaveTextContent('บันทึกจุดต่อไปได้ในอีก 2:05');
+  expect(await screen.findByRole('alert')).toHaveTextContent('บันทึกจุดถัดไปได้ในอีก 2:05');
   expect(screen.getByRole('button', { name: /บันทึกจุดถัดไปได้ในอีก 2:0[45]/ })).toBeDisabled();
+});
+
+test('with a single point step 3 shows no "ค่าแกว่ง" (nothing to compare yet)', async () => {
+  const user = userEvent.setup();
+  await startWizard(user);
+  await addPoint(user);
+  await screen.findByText('1/5');
+  expect(screen.queryByText(/ค่าแกว่งของจุด/)).not.toBeInTheDocument();
 });
 
 test('an unsteady result (errors spread > 0.3 °C) warns in step 3 and asks again before นำไปใช้ — still allowed', async () => {

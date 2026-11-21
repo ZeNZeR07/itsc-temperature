@@ -53,6 +53,9 @@ test('formatPointsSpan / formatSwing for the history table', () => {
   expect(formatPointsSpan(5, 25 * 60_000)).toBe('5 จุด · 25 นาที');
   expect(formatPointsSpan(5, 80 * 60_000)).toBe('5 จุด · 1 ชม. 20 นาที');
   expect(formatPointsSpan(5, 120 * 60_000)).toBe('5 จุด · 2 ชม.');
+  expect(formatPointsSpan(5, 16_000)).toBe('5 จุด · ไม่ถึง 1 นาที');
+  expect(formatPointsSpan(5, 59_000)).toBe('5 จุด · ไม่ถึง 1 นาที');
+  expect(formatPointsSpan(5, 60_000)).toBe('5 จุด · 1 นาที');
   expect(formatPointsSpan(1, 0)).toBe('1 จุด');
   expect(formatPointsSpan(0, 0)).toBe('ยังไม่มีจุด');
   expect(formatSwing(0.15)).toBe('±0.15 °C');

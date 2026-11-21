@@ -15,8 +15,9 @@ export function createCalibrationService({ db, devices, clock, audit }) {
   const q = {
     insertSession: db.prepare('INSERT INTO calibration_sessions(sensor_id, started_by, started_at) VALUES (?, ?, ?)'),
     session: db.prepare('SELECT * FROM calibration_sessions WHERE id = ?'),
-    sessionsBySensor: db.prepare(`${SESSION_SEL} WHERE s.sensor_id = ? ORDER BY s.id DESC LIMIT 100`),
-    sessions: db.prepare(`${SESSION_SEL} ORDER BY s.id DESC LIMIT 100`),
+    startedAt: db.prepare('SELECT id, started_at FROM calibration_sessions'),
+    sessionsBySensor: db.prepare(`${SESSION_SEL} WHERE s.sensor_id = ? ORDER BY s.started_at DESC, s.id DESC LIMIT 100`),
+    sessions: db.prepare(`${SESSION_SEL} ORDER BY s.started_at DESC, s.id DESC LIMIT 100`),
     avgRaw: db.prepare('SELECT AVG(temp_raw) AS v, COUNT(*) AS n FROM readings_raw WHERE sensor_id = ? AND ts >= ? AND ts <= ?'),
     latestRaw: db.prepare('SELECT ts, temp_raw FROM readings_raw WHERE sensor_id = ? AND ts <= ? ORDER BY ts DESC LIMIT 1'),
     insertPoint: db.prepare('INSERT INTO calibration_points(session_id, at, reference_temp, sensor_temp) VALUES (?, ?, ?, ?)'),
@@ -84,12 +85,15 @@ export function createCalibrationService({ db, devices, clock, audit }) {
   function resetsBySession() {
     const lastApplied = new Map(); // sensorId -> sessionId of the round currently in force
     const out = new Map();
+    const startedAt = new Map(q.startedAt.all().map((r) => [r.id, r.started_at]));
     for (const r of q.applyResetAudit.all()) {
       let d = null;
       try { d = r.detail ? JSON.parse(r.detail) : null; } catch { /* unreadable detail: ignore the row */ }
       if (!d || d.sensorId == null) continue;
       if (r.action === 'calibration.apply') {
-        lastApplied.set(d.sensorId, d.sessionId);
+        // session ids are reused after the history is wiped: an apply older than the round with that id belongs to an older round
+        if (startedAt.has(d.sessionId) && r.at >= startedAt.get(d.sessionId)) lastApplied.set(d.sensorId, d.sessionId);
+        else lastApplied.delete(d.sensorId);
       } else if (lastApplied.has(d.sensorId)) {
         out.set(lastApplied.get(d.sensorId), { at: r.at, by: r.username ?? null });
         lastApplied.delete(d.sensorId);
