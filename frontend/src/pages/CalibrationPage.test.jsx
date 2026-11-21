@@ -1,5 +1,5 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import CalibrationPage from './CalibrationPage.jsx';
@@ -16,6 +16,8 @@ const render = (ui, path = '/calibration') => rtlRender(<MemoryRouter initialEnt
 const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
 const calls = [];
 let points;
+let offset;
+let startReused;
 
 function session(status = 'open') {
   const n = points.length;
@@ -28,11 +30,15 @@ function session(status = 'open') {
 beforeEach(() => {
   calls.length = 0;
   points = [];
+  offset = 0;
+  startReused = false;
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method, body: init.body ? JSON.parse(init.body) : undefined });
-    if (url === '/api/sensors') return res(200, { sensors: [{ id: 2, mac: 'a4c138ea7953', name: 'โต๊ะกลาง', state: 'active', offset_c: 0 }] });
-    if (url === '/api/calibration/sessions' && method === 'POST') return res(201, { session: session() });
+    if (url === '/api/sensors') return res(200, { sensors: [{ id: 2, mac: 'a4c138ea7953', name: 'โต๊ะกลาง', state: 'active', offset_c: offset, calibrated_at: offset ? 1 : null }] });
+    if (url === '/api/readings/latest') return res(200, { sensors: [{ sensorId: 2, ts: Date.now() - 5000, temp: 24.1, tempRaw: 24.6 }] });
+    if (url === '/api/calibration/sensors/2/reset' && method === 'POST') { const previousOffset = offset; offset = 0; return res(200, { previousOffset, discardedSessions: 0, sensor: { id: 2, offset_c: 0, calibrated_at: null } }); }
+    if (url === '/api/calibration/sessions' && method === 'POST') return startReused ? res(200, { session: session(), reused: true }) : res(201, { session: session() });
     if (url === '/api/calibration/sessions/7/points') {
       points = [...points, { id: points.length + 1, at: Date.now(), reference_temp: 25, sensor_temp: 25.5 }];
       return res(201, { point: points.at(-1), session: session() });
@@ -53,8 +59,8 @@ async function startWizard(user) {
 }
 
 async function addPoint(user) {
-  await user.clear(screen.getByLabelText('ค่า reference (°C)'));
-  await user.type(screen.getByLabelText('ค่า reference (°C)'), '25');
+  await user.clear(screen.getByLabelText('อุณหภูมิจากเครื่องวัดอ้างอิง (°C)'));
+  await user.type(screen.getByLabelText('อุณหภูมิจากเครื่องวัดอ้างอิง (°C)'), '25');
   await user.click(screen.getByRole('button', { name: 'บันทึกจุด' }));
 }
 
@@ -93,7 +99,7 @@ test('apply posts to the apply endpoint', async () => {
 test('skip closes the wizard without any apply/discard call', async () => {
   const user = userEvent.setup();
   await startWizard(user);
-  await user.click(screen.getByRole('button', { name: 'ข้าม (ใช้ offset = 0)' }));
+  await user.click(screen.getByRole('button', { name: 'ข้าม (ไม่เปลี่ยน offset)' }));
   expect(screen.queryByText('0/5')).not.toBeInTheDocument();
   expect(calls.some((c) => c.url.endsWith('/apply'))).toBe(false);
 });
@@ -150,4 +156,67 @@ test('an unknown ?sensorId= is ignored', async () => {
   render(<CalibrationPage />, '/calibration?sensorId=99');
   await screen.findByRole('option', { name: 'โต๊ะกลาง' });
   expect(screen.getByLabelText('เลือกเซนเซอร์')).toHaveValue('');
+});
+
+test('the reference field says what to type, shows the sensor raw value, warns on a typed difference', async () => {
+  const user = userEvent.setup();
+  await startWizard(user);
+  expect(screen.getByText(/อ่านค่าจากเทอร์โมมิเตอร์ที่วางข้างเซนเซอร์ แล้วกรอกตามที่เห็น เช่น 24\.6/)).toBeInTheDocument();
+  expect(await screen.findByTestId('sensor-now')).toHaveTextContent('24.60 °C');
+  expect(screen.getByTestId('sensor-now')).toHaveTextContent(/ค่าดิบ/);
+  const field = screen.getByLabelText('อุณหภูมิจากเครื่องวัดอ้างอิง (°C)');
+  await user.type(field, '24.7');
+  expect(screen.queryByText(/ค่าห่างจากเซนเซอร์เกิน 5 °C/)).not.toBeInTheDocument();
+  await user.clear(field);
+  await user.type(field, '-0.3');
+  expect(screen.getByText(/ค่าห่างจากเซนเซอร์เกิน 5 °C — กรอกค่าที่อ่านได้จริง ไม่ใช่ผลต่าง\?/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'บันทึกจุด' })).toBeEnabled(); // a warning, not a block
+});
+
+test('the result explains the offset in plain Thai and previews it before นำไปใช้', async () => {
+  const user = userEvent.setup();
+  await startWizard(user);
+  await addPoint(user);
+  expect(await screen.findByTestId('offset-preview')).toHaveTextContent('-0.50 °C');
+  expect(screen.getByTestId('offset-preview')).toHaveTextContent(/ระบบจะบวก\/ลบค่านี้กับทุกค่าใหม่ของเซนเซอร์/);
+});
+
+test('starting again goes back to the session that is already open, and says so', async () => {
+  const user = userEvent.setup();
+  startReused = true;
+  points = [{ id: 1, at: Date.now(), reference_temp: 25, sensor_temp: 25.5 }];
+  render(<CalibrationPage />);
+  await screen.findByRole('option', { name: 'โต๊ะกลาง' });
+  await user.selectOptions(screen.getByLabelText('เลือกเซนเซอร์'), '2');
+  await user.click(screen.getByRole('button', { name: 'เริ่มสอบเทียบ' }));
+  expect(await screen.findByText('1/5')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('มี session ที่เปิดค้างอยู่');
+});
+
+test('reset button only when offset is not 0; the confirm names the offset and says old values are not recalculated', async () => {
+  const user = userEvent.setup();
+  render(<CalibrationPage />);
+  await screen.findByRole('option', { name: 'โต๊ะกลาง' });
+  await user.selectOptions(screen.getByLabelText('เลือกเซนเซอร์'), '2');
+  expect(screen.queryByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' })).not.toBeInTheDocument();
+});
+
+test('reset: confirm, POST /sensors/:id/reset, the offset shows 0 and the button goes away', async () => {
+  const user = userEvent.setup();
+  offset = -0.5;
+  render(<CalibrationPage />);
+  await screen.findByRole('option', { name: 'โต๊ะกลาง' });
+  await user.selectOptions(screen.getByLabelText('เลือกเซนเซอร์'), '2');
+  expect(screen.getByText('offset ปัจจุบัน: -0.50 °C')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent('-0.50 °C');
+  expect(dialog).toHaveTextContent('ไม่ถูกคำนวณใหม่');
+  await user.click(screen.getByRole('button', { name: 'กลับไปทำต่อ' }));
+  expect(calls.some((c) => c.url.endsWith('/reset'))).toBe(false);
+  await user.click(screen.getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ' }));
+  await waitFor(() => expect(calls.some((c) => c.url === '/api/calibration/sensors/2/reset' && c.method === 'POST')).toBe(true));
+  expect(await screen.findByText('offset ปัจจุบัน: 0.00 °C')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' })).not.toBeInTheDocument();
 });

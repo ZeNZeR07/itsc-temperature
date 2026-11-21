@@ -14,6 +14,7 @@ import { gatewayPath, gwLabel } from '../../lib/gateways.js';
 import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { Wizard, Compare } from '../CalibrationPage.jsx';
+import { formatOffset, isCalibrated } from '../../lib/calibration.js';
 import { SensorStatus } from './SensorsPage.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
 import { btnPrimary, btnSecondary } from '../../components/buttons.js';
@@ -48,7 +49,7 @@ function HealthFacts({ sensor, latest }) {
     <>
       {battery != null && <div><dt className="text-slate-500">แบตเตอรี่</dt><dd><BatteryLabel value={battery} /></dd></div>}
       {rssi != null && <div><dt className="text-slate-500">สัญญาณ</dt><dd><SignalLabel rssi={rssi} /></dd></div>}
-      <div><dt className="text-slate-500">ค่าชดเชย (offset)</dt><dd>{sensor.calibrated_at != null ? `${n2(sensor.offset_c ?? 0)} °C` : <span className="text-slate-500">ยังไม่สอบเทียบ</span>}</dd></div>
+      <div><dt className="text-slate-500">ค่าชดเชย (offset)</dt><dd>{isCalibrated(sensor) ? formatOffset(sensor.offset_c) : <span className="text-slate-500">ยังไม่สอบเทียบ</span>}</dd></div>
     </>
   );
 }
@@ -255,13 +256,13 @@ function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
   if (sensor.state === 'disabled' && canEdit) return <Notice tone="warning">เซนเซอร์นี้ปิดใช้ชั่วคราวอยู่ — เปิดใช้ก่อนจึงจะสอบเทียบได้</Notice>;
   return (
     <div className="space-y-4">
-      {canEdit && <Wizard sensors={[sensor]} initialSensorId={sensor.id} onApplied={() => { loadSessions(); onApplied(); }}
+      {canEdit && <Wizard sensors={[sensor]} initialSensorId={sensor.id} onChanged={() => { loadSessions(); onApplied(); }}
         blockedReason={hasData === false ? 'ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้ — ใส่แบตเตอรี่และวางใกล้ gateway รอให้มีค่าเข้ามาก่อน แล้วค่อยสอบเทียบ' : null} />}
       <section className="bg-white rounded-xl shadow p-4">
         <h2 className="font-medium mb-2">ประวัติการสอบเทียบ</h2>
         {sessions === null ? <LoadingState /> : sessions.length === 0 ? <p className="text-sm text-slate-500">ยังไม่เคยสอบเทียบ</p> : (
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-slate-500"><th>เริ่มเมื่อ</th><th>ผล</th><th>ค่าชดเชย</th><th>ความคลาดเคลื่อน</th></tr></thead>
+          <table className="w-full text-xs sm:text-sm whitespace-nowrap [&_td]:pr-2 [&_th]:pr-2 [&_td:last-child]:pr-0 [&_th:last-child]:pr-0">
+            <thead><tr className="text-left text-slate-500"><th>เริ่มเมื่อ</th><th>ผล</th><th>ค่าชดเชย</th><th>คลาดเคลื่อน</th></tr></thead>
             <tbody>
               {sessions.map((s) => (
                 <tr key={s.id} className="border-t">

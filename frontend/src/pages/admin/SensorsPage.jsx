@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatTemp } from '../../lib/format.js';
+import { formatOffset, isCalibrated } from '../../lib/calibration.js';
 import { formatMac, macError, normalizeMac } from '../../lib/mac.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -155,11 +156,11 @@ export function SensorStatus({ sensor, latest }) {
 }
 
 // The สอบเทียบ column exists only when at least one listed sensor is calibrated (a column of "-" is noise).
-export const hasCalibratedSensor = (sensors) => sensors.some((s) => s.calibrated_at != null);
+export const hasCalibratedSensor = (sensors) => sensors.some(isCalibrated);
 
 export function calibrationText(s) {
   // only a calibrated sensor says anything; "ยังไม่สอบเทียบ" on every row was noise
-  return s.calibrated_at != null ? `offset ${Number(s.offset_c ?? 0).toFixed(2)} °C` : <span className="text-slate-400">-</span>;
+  return isCalibrated(s) ? `offset ${formatOffset(s.offset_c)}` : <span className="text-slate-400">-</span>;
 }
 
 export default function SensorsPage() {
