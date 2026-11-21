@@ -192,20 +192,38 @@ test('g2-fix: a switched-off sensor with an offset can still be reset to raw; st
   expect(screen.getByText('+0.36 °C')).toBeInTheDocument();
 });
 
-test('g2-fix: after a reset the newest applied round says it was reset; cancelled rounds hide behind a link', async () => {
+test('g8: an applied round later reset says when and by whom (from the audit); cancelled rounds hide behind a link', async () => {
   const user = userEvent.setup();
   overrides['GET /api/sensors'] = res(200, { sensors: [{ ...S3, id: 2 }] }); // offset 0, calibrated_at null
   overrides['GET /api/calibration/sessions?sensorId=2'] = res(200, { sessions: [
-    { id: 3, sensor_id: 2, started_at: 3000, status: 'discarded', result_offset: null, result_error: null },
-    { id: 2, sensor_id: 2, started_at: 2000, status: 'applied', result_offset: -0.4, result_error: 0.4 },
-    { id: 1, sensor_id: 2, started_at: 1000, status: 'applied', result_offset: -0.1, result_error: 0.1 },
+    { id: 3, sensor_id: 2, started_at: 3000, status: 'discarded', result_offset: null, result_error: null, point_count: 0, span_ms: 0, error_swing: null, reset_at: null },
+    { id: 2, sensor_id: 2, started_at: 2000, status: 'applied', result_offset: -0.4, result_error: 0.4, started_by_username: 'boss', point_count: 5, span_ms: 25 * 60_000, error_swing: 0.15, reset_at: Date.UTC(2026, 10, 21, 5, 0), reset_by_username: 'boss' },
+    { id: 1, sensor_id: 2, started_at: 1000, status: 'applied', result_offset: -0.1, result_error: 0.1, started_by_username: 'boss', point_count: 5, span_ms: 20 * 60_000, error_swing: 0.05, reset_at: null },
   ] });
   renderAt('/admin/sensors/2?tab=calibration');
-  expect(await screen.findByText('ถูกคืนค่าแล้ว')).toBeInTheDocument();
-  expect(screen.getAllByText('ถูกคืนค่าแล้ว')).toHaveLength(1);
+  expect(await screen.findByText(/ถูกคืนค่าแล้ว .+ โดย boss/)).toBeInTheDocument();
+  expect(screen.getAllByText(/ถูกคืนค่าแล้ว/)).toHaveLength(1);
+  const table = screen.getByTestId('calibration-history');
+  expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['เริ่มเมื่อ', 'ผู้ทำ', 'จุด / ช่วงเวลา', 'offset', 'ค่าแกว่ง', 'ผล']);
+  expect(within(table).queryByText('คลาดเคลื่อน')).not.toBeInTheDocument();
+  expect(within(table).getByText('5 จุด · 25 นาที')).toBeInTheDocument();
+  expect(within(table).getByText('±0.15 °C')).toBeInTheDocument();
   expect(screen.queryByText('ยกเลิก')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'แสดงรอบที่ยกเลิก (1)' }));
   expect(screen.getByText('ยกเลิก')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'ซ่อนรอบที่ยกเลิก' }));
+  expect(screen.queryByText('ยกเลิก')).not.toBeInTheDocument();
+});
+
+test('g8: an unfinished round is listed as ยังไม่เสร็จ with the points taken so far', async () => {
+  overrides['GET /api/sensors'] = res(200, { sensors: [{ ...S3, id: 2 }] });
+  overrides['GET /api/calibration/sessions?sensorId=2'] = res(200, { sessions: [
+    { id: 5, sensor_id: 2, started_at: 5000, status: 'open', result_offset: null, result_error: null, started_by_username: 'boss', point_count: 2, span_ms: 6 * 60_000, error_swing: 0.1, reset_at: null },
+  ] });
+  renderAt('/admin/sensors/2?tab=calibration');
+  const table = await screen.findByTestId('calibration-history');
+  expect(within(table).getByText('ยังไม่เสร็จ')).toBeInTheDocument();
+  expect(within(table).getByText('2 จุด · 6 นาที')).toBeInTheDocument();
 });
 
 test('detail info tab saves name and centre', async () => {

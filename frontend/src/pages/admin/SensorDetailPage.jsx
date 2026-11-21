@@ -15,6 +15,7 @@ import { gatewayPath, gwLabel } from '../../lib/gateways.js';
 import Field, { inputClass } from '../../components/Field.jsx';
 import { toast } from '../../components/Toast.jsx';
 import { Wizard, Compare } from '../CalibrationPage.jsx';
+import CalibrationHistory from './CalibrationHistory.jsx';
 import { formatOffset, isCalibrated, offsetExplain } from '../../lib/calibration.js';
 import { SensorStatus } from './SensorsPage.jsx';
 import { useCanEdit } from '../../auth/useCanEdit.js';
@@ -28,7 +29,6 @@ const TABS = [
   { id: 'raw', label: 'ข้อมูลดิบ' },
   { id: 'calibration', label: 'สอบเทียบ' },
 ];
-const SESSION_LABEL = { open: 'กำลังทำ', applied: 'นำไปใช้แล้ว', discarded: 'ยกเลิก' };
 const btnGhost = 'rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50';
 const n2 = (v) => (v == null ? '-' : Number(v).toFixed(2));
 
@@ -244,7 +244,6 @@ function RawTab({ sensorId }) {
 function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
   const [sessions, setSessions] = useState(null);
   const [showCompare, setShowCompare] = useState(false);
-  const [showCancelled, setShowCancelled] = useState(false);
   const loadSessions = useCallback(() => apiFetch(`/api/calibration/sessions?sensorId=${sensor.id}`)
     .then((d) => setSessions(d.sessions ?? [])).catch(() => setSessions([])), [sensor.id]);
   useEffect(() => { loadSessions(); }, [loadSessions]);
@@ -256,15 +255,9 @@ function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
   }, [sensor.id]);
 
   const disabled = sensor.state === 'disabled';
-  // a round cancelled by hand is noise next to the applied ones: hidden until asked for
-  const cancelled = (sessions ?? []).filter((s) => s.status === 'discarded');
-  const visible = (sessions ?? []).filter((s) => showCancelled || s.status !== 'discarded');
-  // after "คืนค่าเป็นข้อมูลดิบ" the newest applied round no longer matches the sensor: say so on that row
-  const lastApplied = (sessions ?? []).filter((s) => s.status === 'applied').reduce((a, s) => (a == null || s.started_at > a.started_at ? s : a), null);
-  const wasReset = !isCalibrated(sensor) && lastApplied != null;
   return (
     <div className="space-y-4">
-      {canEdit && <Wizard sensors={[sensor]} initialSensorId={sensor.id} onChanged={() => { loadSessions(); onApplied(); }}
+      {canEdit && <Wizard sensors={[sensor]} initialSensorId={sensor.id} onChanged={() => { loadSessions(); onApplied(); }} onProgress={loadSessions}
         hideStart={disabled}
         blockedReason={disabled ? 'เซนเซอร์นี้ปิดใช้ชั่วคราวอยู่ — เปิดใช้ก่อนจึงจะสอบเทียบได้ (ยังคืนค่า offset เป็นข้อมูลดิบได้)' : hasData === false ? 'ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้ — ใส่แบตเตอรี่และวางใกล้ gateway รอให้มีค่าเข้ามาก่อน แล้วค่อยสอบเทียบ' : null} />}
       {!canEdit && (
@@ -276,29 +269,7 @@ function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
       )}
       <section className="bg-white rounded-xl shadow p-4">
         <h2 className="font-medium mb-2">ประวัติการสอบเทียบ</h2>
-        {sessions === null ? <LoadingState /> : visible.length === 0 ? <p className="text-sm text-slate-500">{sessions.length === 0 ? 'ยังไม่เคยสอบเทียบ' : 'ยังไม่มีรอบที่นำไปใช้ (มีเฉพาะรอบที่ยกเลิก)'}</p> : (
-          <table className="w-full text-xs sm:text-sm whitespace-nowrap [&_td]:pr-2 [&_th]:pr-2 [&_td:last-child]:pr-0 [&_th:last-child]:pr-0">
-            <thead><tr className="text-left text-slate-500"><th>เริ่มเมื่อ</th><th>ผล</th><th>offset</th><th>คลาดเคลื่อน</th></tr></thead>
-            <tbody>
-              {visible.map((s) => (
-                <tr key={s.id} className="border-t">
-                  <td>{formatDateTime(s.started_at)}</td>
-                  <td>
-                    <StatusBadge tone={s.status === 'applied' ? 'ok' : 'neutral'}>{SESSION_LABEL[s.status] ?? s.status}</StatusBadge>
-                    {wasReset && s === lastApplied && <span className="block text-xs text-slate-500" title="offset ถูกคืนค่าเป็นข้อมูลดิบ (0) แล้ว">ถูกคืนค่าแล้ว</span>}
-                  </td>
-                  <td>{s.result_offset != null ? formatOffset(s.result_offset) : '-'}</td>
-                  <td>{s.result_error != null ? `${n2(s.result_error)} °C` : '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {cancelled.length > 0 && (
-          <button type="button" className="mt-2 text-sm text-sky-700 underline" aria-expanded={showCancelled} onClick={() => setShowCancelled((v) => !v)}>
-            {showCancelled ? 'ซ่อนรอบที่ยกเลิก' : `แสดงรอบที่ยกเลิก (${cancelled.length})`}
-          </button>
-        )}
+        {sessions === null ? <LoadingState /> : <CalibrationHistory sessions={sessions} />}
       </section>
       <button type="button" className={btnGhost} aria-expanded={showCompare} onClick={() => setShowCompare((v) => !v)}>
         {showCompare ? 'ซ่อนการเปรียบเทียบ' : 'เปรียบเทียบกับเซนเซอร์อื่นที่วางชิดกัน'}
