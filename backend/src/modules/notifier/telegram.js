@@ -1,3 +1,5 @@
+import { isLocalBaseUrl, LOCAL_LINK_WARNING } from './baseUrl.js';
+
 const MIN_GAP_MS = 1000;
 const WINDOW_MS = 60000;
 const MAX_PER_WINDOW = 20;
@@ -90,7 +92,9 @@ export function createTelegramSender({ queue, settings, config, clock, fetch = g
       const creds = credentials();
       if (!creds) return { ok: false, error: config.telegramBotToken ? 'chat_id_missing' : 'token_missing' };
       try {
-        const r = await post('✅ ทดสอบการแจ้งเตือน ITSC Temperature Monitoring', creds);
+        // links to localhost cannot be opened from a phone: say so in the test message itself
+        const warn = isLocalBaseUrl(config.publicBaseUrl) ? `\n${LOCAL_LINK_WARNING}` : '';
+        const r = await post(`✅ ทดสอบการแจ้งเตือน ITSC Temperature Monitoring${warn}`, creds);
         if (r.ok) ok(); else fail(r.body?.description ?? `http_${r.status}`);
         return r.ok ? { ok: true } : { ok: false, error: r.body?.description ?? `http_${r.status}` };
       } catch {

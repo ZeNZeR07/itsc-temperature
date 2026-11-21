@@ -191,6 +191,19 @@ test('sendTest reports success, failure and missing config without leaking the t
   expect(await setup({ chat: null }).sender.sendTest()).toEqual({ ok: false, error: 'chat_id_missing' });
 });
 
+test('g1 part 2: the Telegram test message warns when the links point to localhost, and only then', async () => {
+  const sendTest = async (publicBaseUrl) => {
+    const e = setup();
+    const sender = createTelegramSender({ queue: e.queue, settings: e.settings, config: { telegramBotToken: 'T0KEN', publicBaseUrl }, clock: e.clock, fetch: e.fetch, logger: silent });
+    await sender.sendTest();
+    return JSON.parse(e.calls[0].init.body).text;
+  };
+  const local = await sendTest('http://localhost:5173');
+  expect(local).toContain('ทดสอบการแจ้งเตือน');
+  expect(local).toMatch(/localhost.*มือถือ|มือถือ.*PUBLIC_BASE_URL/s);
+  expect(await sendTest('http://192.168.137.1:5173')).toBe('✅ ทดสอบการแจ้งเตือน ITSC Temperature Monitoring');
+});
+
 test('createNotifier turns incident.notify into a queued formatted message', () => {
   const e = setup();
   const bus = createEventBus();

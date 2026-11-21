@@ -360,3 +360,26 @@ test('g5 P21: the two gateway timers are explained in ONE line of the summary (s
   const summary = within(card).getByTestId('rule-summary');
   expect(summary).toHaveTextContent('แจ้งเมื่อ gateway ไม่ส่งข้อมูลเกิน 3 นาที แล้วยังออฟไลน์ต่อเนื่องอีก 2 นาที (กลับมาก่อนก็ไม่แจ้ง) — รวมประมาณ 5 นาที ก่อนแจ้ง');
 });
+
+test('g1 part 2: Telegram page shows the base URL of the links and a warning while it is localhost', async () => {
+  overrides['GET /api/notifier/settings'] = res(200, { chatId: '-100123', tokenConfigured: true, pending: 0, publicBaseUrl: 'http://localhost:5173', baseUrlIsLocal: true });
+  const user = userEvent.setup();
+  render(<><TelegramPage /><Toaster /></>);
+  expect(await screen.findByTestId('base-url')).toHaveTextContent('http://localhost:5173');
+  expect(screen.getByTestId('local-link-warning')).toHaveTextContent('เปิดจากมือถือไม่ได้');
+  expect(screen.getByText(/PUBLIC_BASE_URL ใน \.env/)).toBeInTheDocument();
+  expect(screen.getByText('docs/run-guide.md')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
+  expect(await screen.findByTestId('test-link-warning')).toBeInTheDocument();
+});
+
+test('g1 part 2: no warning once PUBLIC_BASE_URL is an address a phone can reach', async () => {
+  overrides['GET /api/notifier/settings'] = res(200, { chatId: '-100123', tokenConfigured: true, pending: 0, publicBaseUrl: 'http://192.168.137.1:5173', baseUrlIsLocal: false });
+  const user = userEvent.setup();
+  render(<><TelegramPage /><Toaster /></>);
+  expect(await screen.findByTestId('base-url')).toHaveTextContent('http://192.168.137.1:5173');
+  expect(screen.queryByTestId('local-link-warning')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }));
+  expect(await screen.findByText('ส่งข้อความทดสอบสำเร็จ')).toBeInTheDocument();
+  expect(screen.queryByTestId('test-link-warning')).not.toBeInTheDocument();
+});

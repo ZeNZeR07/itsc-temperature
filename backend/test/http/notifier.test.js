@@ -21,7 +21,7 @@ test('GET reports chat id, token presence (never the token) and queue backlog', 
   e.db.prepare("INSERT INTO notification_queue(incident_id, text, created_at, attempts, next_attempt_at) VALUES (1,'x',1,0,1)").run();
   const res = await get(e, 'admin');
   expect(res.status).toBe(200);
-  expect(res.body).toEqual({ chatId: null, tokenConfigured: true, pending: 1 });
+  expect(res.body).toEqual({ chatId: null, tokenConfigured: true, pending: 1, publicBaseUrl: 'http://localhost:5173', baseUrlIsLocal: true });
   expect(JSON.stringify(res.body)).not.toContain('SECRET');
   expect((await get(await makePipelineApp(), 'admin')).body.tokenConfigured).toBe(false);
 });
@@ -51,4 +51,25 @@ test('POST /test answers notifier_not_running before the runtime attaches, then 
   expect(after.body).toEqual({ ok: true });
   expect(calls).toBe(1);
   expect(e.services.audit.list({ limit: 10 }).map((a) => a.action)).toContain('notifier.test');
+});
+
+test('g1 part 2: GET/PUT settings tell the admin which base URL the Telegram links use and whether a phone can open it', async () => {
+  for (const [url, local] of [
+    ['http://localhost:5173', true], ['http://127.0.0.1:5173', true], ['http://127.5.5.5', true], ['http://[::1]:5173', true],
+    ['http://192.168.137.1:5173', false], ['http://100.64.1.2:5173', false], ['https://itsc.example.ac.th', false],
+  ]) {
+    const e = await makePipelineApp({ publicBaseUrl: url });
+    const g = await get(e, 'admin');
+    expect(g.body).toMatchObject({ publicBaseUrl: url, baseUrlIsLocal: local });
+    expect((await put(e, 'admin', { chatId: '-100123' })).body).toMatchObject({ publicBaseUrl: url, baseUrlIsLocal: local });
+  }
+});
+
+test('g1 part 2: the base URL fields are admin only — staff and viewer get 403, not the URL', async () => {
+  const e = await makePipelineApp({ publicBaseUrl: 'http://192.168.137.1:5173' });
+  for (const role of ['staff', 'viewer']) {
+    const r = await get(e, role);
+    expect(r.status).toBe(403);
+    expect(JSON.stringify(r.body)).not.toContain('192.168');
+  }
 });

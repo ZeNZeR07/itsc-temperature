@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../core/http.js';
+import { isLocalBaseUrl } from './baseUrl.js';
 
 // Telegram chat ids are numeric (groups are negative) or @channelname; null/empty clears it.
 const putBody = z.strictObject({
@@ -12,11 +13,15 @@ export function createNotifierRoutes({ settings, queue, config, audit, getSender
   const router = Router();
   router.use(requireAuth, requireRole('admin'));
 
+  // What the settings page needs to know about the links in the messages (read-only: it comes from PUBLIC_BASE_URL in .env).
+  const linkInfo = () => ({ publicBaseUrl: config.publicBaseUrl, baseUrlIsLocal: isLocalBaseUrl(config.publicBaseUrl) });
+
   router.get('/settings', (req, res) => {
     res.json({
       chatId: settings.get('telegram_chat_id') ?? null,
       tokenConfigured: Boolean(config.telegramBotToken),
       pending: queue.pendingCount(),
+      ...linkInfo(),
     });
   });
 
@@ -24,7 +29,7 @@ export function createNotifierRoutes({ settings, queue, config, audit, getSender
     const chatId = req.valid.body.chatId || null;
     settings.set('telegram_chat_id', chatId);
     audit.write({ userId: req.user.id, ip: req.ip ?? null, action: 'notifier.settings_update', detail: { chatIdSet: chatId !== null } });
-    res.json({ chatId, tokenConfigured: Boolean(config.telegramBotToken), pending: queue.pendingCount() });
+    res.json({ chatId, tokenConfigured: Boolean(config.telegramBotToken), pending: queue.pendingCount(), ...linkInfo() });
   });
 
   router.post('/test', async (req, res) => {

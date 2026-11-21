@@ -180,6 +180,16 @@ test('same-origin request by LAN / Tailscale IP is allowed; a foreign Origin wit
   expect(otherPort.status).toBe(403);
 });
 
+test('g1 part 2: PUBLIC_BASE_URL is an IP — a phone opening the site by that IP, or by another IP of the machine, still works; a foreign site does not', async () => {
+  const { app, users } = makeApp({ publicBaseUrl: 'http://192.168.137.1:5173' });
+  await seedUsers(users);
+  const login = (host, origin) => request(app).post('/api/auth/login').set('Host', host).set('Origin', origin).send({ username: 'admin', password: PW });
+  expect((await login('192.168.137.1:5173', 'http://192.168.137.1:5173')).status).toBe(200); // the configured address
+  expect((await login('100.101.102.103:5173', 'http://100.101.102.103:5173')).status).toBe(200); // Tailscale, via the same-origin rule
+  expect((await login('localhost:5173', 'http://localhost:5173')).status).toBe(200); // the PC itself
+  expect((await login('192.168.137.1:5173', 'https://evil.example')).status).toBe(403);
+});
+
 test('login rate limit: 11th attempt in a minute → 429', async () => {
   const { app } = makeApp();
   const statuses = [];

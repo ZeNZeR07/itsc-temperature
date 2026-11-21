@@ -19,6 +19,10 @@ const SEND_ERRORS = {
   notifier_not_running: 'ระบบส่งข้อความยังไม่ทำงาน ลองใหม่อีกครั้งในอีกสักครู่',
 };
 
+// Shown while PUBLIC_BASE_URL (the address in every Telegram link) points to the server itself.
+const LOCAL_LINK_WARNING = 'ลิงก์ในข้อความ Telegram จะเปิดจากมือถือไม่ได้ เพราะยังชี้ไปที่เครื่อง server เอง (localhost)';
+const LOCAL_LINK_FIX = 'ตั้ง PUBLIC_BASE_URL ใน .env เป็นที่อยู่ที่มือถือเข้าถึงได้ (เช่น http://<IP ของเครื่อง server>:5173) แล้วรีสตาร์ท';
+
 function sendErrorText(code) {
   if (!code) return 'ไม่ทราบสาเหตุ';
   if (SEND_ERRORS[code]) return SEND_ERRORS[code];
@@ -94,7 +98,19 @@ export default function TelegramPage() {
               <span>{info.tokenConfigured ? 'ตั้งค่า token แล้ว' : 'ยังไม่ได้ตั้งค่า token (TELEGRAM_BOT_TOKEN ใน .env)'}</span>
             </li>
             <li>{`ข้อความค้างในคิว: ${info.pending}`}</li>
+            {info.publicBaseUrl && (
+              <li>
+                {'ที่อยู่เว็บในลิงก์ของข้อความ: '}
+                <code className="rounded bg-slate-100 px-1" data-testid="base-url">{info.publicBaseUrl}</code>
+              </li>
+            )}
           </ul>
+        )}
+        {info?.baseUrlIsLocal && (
+          <Notice tone="warning">
+            <p className="font-medium" data-testid="local-link-warning">{LOCAL_LINK_WARNING}</p>
+            <p className="text-xs">{LOCAL_LINK_FIX} — ดูวิธีทำที่ <code>docs/run-guide.md</code> หัวข้อ 8</p>
+          </Notice>
         )}
         <form noValidate onSubmit={save} className="flex flex-wrap items-start gap-3">
           <Field
@@ -125,6 +141,9 @@ export default function TelegramPage() {
           <Notice tone="success">
             <span role="status">{msg}</span>
             {msg === 'ส่งข้อความทดสอบสำเร็จ' && <span className="block text-xs">ตรวจดูข้อความในกลุ่ม Telegram</span>}
+            {msg === 'ส่งข้อความทดสอบสำเร็จ' && info?.baseUrlIsLocal && (
+              <span className="block text-xs text-amber-800" data-testid="test-link-warning">แต่ลิงก์ในข้อความจะเปิดจากมือถือไม่ได้ (ดูคำเตือนด้านบน)</span>
+            )}
           </Notice>
         )}
         {error && <Notice tone="error">{error}</Notice>}
