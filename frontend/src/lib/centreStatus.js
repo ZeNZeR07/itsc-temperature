@@ -12,17 +12,17 @@ function staleText(ageMs) {
 // One sentence for the top of the overview (worst first), e.g. "ศูนย์ปกติ" / "1 เซนเซอร์นอกเกณฑ์ · 1 เซนเซอร์ออฟไลน์" /
 // "ทุกเซนเซอร์ออฟไลน์ · ข้อมูลเก่า 6 วัน". `sensors` = /api/readings/latest rows. Returns null when the centre has no sensors.
 // `openIncidents` = open + แจ้งช่างแล้ว in the centre: with every sensor fine but incidents still open the bar must not say
-// "ศูนย์ปกติ" (yellow, counted); null = not loaded yet (no premature all-clear); undefined = ignore incidents.
+// "ศูนย์ปกติ" — and must not repeat the "เหตุการณ์ที่ยังไม่ปิด" KPI card either, so it shows nothing (null) and the card says it;
+// null = not loaded yet (no premature all-clear); undefined = ignore incidents.
 export function centreStatus(sensors, now = Date.now(), openIncidents = undefined) {
   const list = sensors ?? [];
-  const incidentsBar = { tone: 'warning', text: 'มีเหตุการณ์ยังไม่ปิด', problems: true };
-  if (list.length === 0) return openIncidents > 0 ? incidentsBar : null;
+  if (list.length === 0) return null;
   const out = list.filter((s) => sensorStatus(s) === 'out').length;
   const offline = list.filter((s) => sensorStatus(s) === 'offline');
   const fresh = list.filter((s) => sensorStatus(s) === 'never'); // just added, nothing heard yet: counted apart, not a fault
   if (out === 0 && offline.length === 0 && fresh.length === 0) {
-    if (openIncidents > 0) return incidentsBar;
-    return openIncidents === null ? null : { tone: 'ok', text: 'ศูนย์ปกติ', problems: false };
+    if (openIncidents > 0 || openIncidents === null) return null;
+    return { tone: 'ok', text: 'ศูนย์ปกติ', problems: false };
   }
   const parts = [];
   if (out > 0) parts.push(`${out} เซนเซอร์นอกเกณฑ์`);

@@ -447,7 +447,7 @@ export default function FloorplanPage() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-semibold">ผังห้อง</h1>
         {rooms.length > 0 && (
-          <select aria-label="เลือกศูนย์" value={roomId ?? ''} onChange={(e) => switchRoom(Number(e.target.value))} className="rounded border px-2 py-1">
+          <select aria-label="เลือกศูนย์" value={roomId ?? ''} onChange={(e) => switchRoom(Number(e.target.value))} className="max-w-full min-w-0 rounded border px-2 py-1">
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>{r.name}</option>
             ))}

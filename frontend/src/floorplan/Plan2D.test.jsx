@@ -215,7 +215,23 @@ test('noDataReason: the AC label on the plan is the SHORT "~ ข้อมูล�
   const label = screen.getByTestId('pin-label').textContent;
   expect(label).toBe('~ ข้อมูลไม่พอ');
   expect(screen.getAllByText('ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์')).toHaveLength(1); // the heatmap note only
-  expect(screen.queryByText('ยังไม่มีข้อมูล heatmap')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('heat-note')).toHaveTextContent('ไม่มีเซนเซอร์ใกล้เคียงที่ออนไลน์');
+});
+
+test('g4 the "no heatmap" note is Thai and never sits under a pin: a pin at the bottom wall moves it to the top, pins on both walls leave it out', () => {
+  const noteText = 'ยังไม่มีข้อมูลแผนที่ความร้อน';
+  const bottomAc = { id: 9, code: 'AC-B', x_m: room.width_m / 2, y_m: room.depth_m - 0.1, est_temp: 24.2, confidence: 0.6 };
+  const { unmount } = render(<Plan2D room={room} acUnits={[]} sensors={[]} tMin={18} tMax={26} planPx={900} />);
+  expect(screen.getByTestId('heat-note')).toHaveTextContent(noteText);
+  expect(screen.queryByText(/heatmap/)).not.toBeInTheDocument();
+  expect(Number(screen.getByTestId('heat-note').getAttribute('y'))).toBeGreaterThan(room.depth_m / 2); // free plan: bottom
+  unmount();
+  const { unmount: u2 } = render(<Plan2D room={room} acUnits={[bottomAc]} sensors={[]} tMin={18} tMax={26} planPx={900} />);
+  expect(Number(screen.getByTestId('heat-note').getAttribute('y'))).toBeLessThan(room.depth_m / 2); // moved to the top wall
+  u2();
+  const topSensor = { sensorId: 7, name: 'บน', x_m: room.width_m / 2, y_m: 0, temp: 24, online: true, inRange: true };
+  render(<Plan2D room={room} acUnits={[bottomAc]} sensors={[topSensor]} tMin={18} tMax={26} planPx={900} />);
+  expect(screen.queryByTestId('heat-note')).not.toBeInTheDocument(); // no free wall: left out (the cards list has the reason)
 });
 
 test('labels are sized in SCREEN pixels, not plan units: the same label is the same px on a small and a big room', () => {
@@ -479,6 +495,20 @@ describe('compact plan of a long flat room', () => {
     expect(screen.getByTestId('plan-zoom-inner').style.width).toBe('200%');
     fireEvent.click(screen.getByRole('button', { name: 'ดูทั้งผัง' }));
     expect(screen.getByTestId('plan-zoom-level')).toHaveTextContent('100%');
+  });
+
+  test('g4 zoomed out below the opening zoom ("ทั้งผัง"): pins only, no value labels piling on the AC boxes; zooming in brings them back', () => {
+    const sens = [{ sensorId: 1, name: 'ก', x_m: 6, y_m: 3, temp: 27.1, online: true, inRange: false }];
+    render(<Plan2D room={room} acUnits={acUnits} sensors={sens} tMin={18} tMax={26} compact />);
+    expect(screen.getAllByTestId('pin-label').length).toBeGreaterThan(0); // opening zoom (200%)
+    fireEvent.click(screen.getByRole('button', { name: 'ดูทั้งผัง' }));
+    expect(screen.queryAllByTestId('pin-label')).toHaveLength(0);
+    expect(screen.getAllByTestId('ac-pin')).toHaveLength(4); // the pins and AC codes stay
+    expect(screen.getAllByTestId('sensor-pin')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'ซูมเข้า' })); // 150%: still below the opening zoom
+    expect(screen.queryAllByTestId('pin-label')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'ซูมเข้า' })); // 200%
+    expect(screen.getAllByTestId('pin-label').length).toBeGreaterThan(0);
   });
 
   test('a room that is already tall enough opens at 100%', () => {

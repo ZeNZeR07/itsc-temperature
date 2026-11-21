@@ -35,8 +35,14 @@ export function hasWebGL() {
 function CameraRig({ view, room, nonce }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls);
+  const size = useThree((s) => s.size);
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  const measured = size.width > 0 && size.height > 0; // the first frame may still be 0 × 0
   useEffect(() => {
-    const { position, target } = cameraFor(view, room);
+    const { width, height } = sizeRef.current;
+    // the opening camera fits the whole room into THIS canvas (a phone canvas is narrow); a later resize keeps the orbit
+    const { position, target } = cameraFor(view, room, height > 0 ? width / height : undefined);
     const damping = controls?.enableDamping;
     if (controls) {
       // flush leftover orbit inertia first, otherwise damping keeps turning the camera after the reset
@@ -50,7 +56,7 @@ function CameraRig({ view, room, nonce }) {
       controls.update();
       controls.enableDamping = damping;
     }
-  }, [view, room, camera, controls, nonce]);
+  }, [view, room, camera, controls, nonce, measured]);
   return null;
 }
 
@@ -191,6 +197,18 @@ function WallAc3D({ ac, draft, dragging, sel }) {
   );
 }
 
+const AC_HALF = 0.45; // half of the 0.9 m cassette outline
+
+// Where a ceiling cassette (and its label) is drawn: fully inside the room, like a sensor — an AC saved on / past a wall would
+// otherwise stick out of the room box and its label sit outside. A wall AC is flush with its wall, so it is not moved.
+export function ceilingAcPos(room, a, drag = null) {
+  const dragging = drag?.kind === 'ac' && drag.id === a.id;
+  return {
+    x: clampPin(dragging ? drag.x_m : a.x_m, AC_HALF, room.width_m),
+    z: clampPin(dragging ? drag.y_m : a.y_m, AC_HALF, room.depth_m),
+  };
+}
+
 // One ceiling cassette per AC from the data. Draft (unsaved) units are tinted and outlined in the ghost colour.
 function AcUnits3D({ room, acUnits, drag, selected }) {
   const y = acHeight(room);
@@ -199,8 +217,7 @@ function AcUnits3D({ room, acUnits, drag, selected }) {
     const dragging = drag?.kind === 'ac' && drag.id === a.id;
     const sel = selected?.kind === 'ac' && selected.id === a.id;
     if (isWallAc(a)) return <WallAc3D key={`acm-${a.id}`} ac={dragging ? dragPos(room, a, drag) : a} draft={a.draft} dragging={dragging} sel={sel} />;
-    const x = dragging ? drag.x_m : a.x_m;
-    const z = dragging ? drag.y_m : a.y_m;
+    const { x, z } = ceilingAcPos(room, a, drag);
     return (
       <group key={`acm-${a.id}`} position={[x, y, z]}>
         <mesh>
@@ -242,8 +259,9 @@ function Pins({ room, acUnits, sensors, portal, drag, movable, selected, compact
         const sel = selected?.kind === 'ac' && selected.id === a.id;
         const at = dragging && isWallAc(a) ? dragPos(room, a, drag) : null;
         const labelY = isWallAc(a) ? (a.mount_height_m ?? 2.2) + 0.35 : h - 0.35;
+        const ceil = isWallAc(a) ? null : ceilingAcPos(room, a, drag);
         return (
-          <Html key={`ac-${a.id}`} portal={portal} position={[at ? at.x_m : dragging ? drag.x_m : a.x_m, labelY, at ? at.y_m : dragging ? drag.y_m : a.y_m]} center>
+          <Html key={`ac-${a.id}`} portal={portal} position={[at ? at.x_m : ceil ? ceil.x : a.x_m, labelY, at ? at.y_m : ceil ? ceil.z : a.y_m]} center>
             <div style={labelStyle(a.draft, sel, compact)} data-testid="ac-label-3d" data-label3d="" title={ESTIMATE_NOTE}>
               {compact ? (
                 a.code

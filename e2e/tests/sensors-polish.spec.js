@@ -71,17 +71,21 @@ for (const [label, viewport] of [['mobile 390x844', { width: 390, height: 844 }]
         await button.click();
         const menu = page.getByRole('menu');
         await expect(menu).toBeVisible();
-        const b = await button.boundingBox();
-        const m = await menu.boundingBox();
-        expect(m.x).toBeGreaterThanOrEqual(0);
-        expect(m.y).toBeGreaterThanOrEqual(0);
-        expect(m.x + m.width).toBeLessThanOrEqual(viewport.width);
-        expect(m.y + m.height).toBeLessThanOrEqual(viewport.height);
-        // right edges aligned with the button, directly below it or directly above it
-        expect(Math.abs(m.x + m.width - (b.x + b.width))).toBeLessThanOrEqual(1.5);
-        const below = Math.abs(m.y - (b.y + b.height));
-        const above = Math.abs(m.y + m.height - b.y);
-        expect(Math.min(below, above)).toBeLessThanOrEqual(8);
+        // the rows can still be reloading when the menu opens (latest values arrive): the popup follows its button, so measure
+        // both together until they agree instead of trusting one early snapshot
+        await expect
+          .poll(async () => {
+            const b = await button.boundingBox();
+            const m = await menu.boundingBox();
+            if (!b || !m) return 'no box';
+            if (m.x < 0 || m.y < 0 || m.x + m.width > viewport.width || m.y + m.height > viewport.height) return 'outside the viewport';
+            // right edges aligned with the button, directly below it or directly above it
+            if (Math.abs(m.x + m.width - (b.x + b.width)) > 1.5) return 'not right-aligned';
+            const below = Math.abs(m.y - (b.y + b.height));
+            const above = Math.abs(m.y + m.height - b.y);
+            return Math.min(below, above) <= 8 ? 'ok' : `${Math.min(below, above)} px away`;
+          }, { timeout: 3000 })
+          .toBe('ok');
         await page.keyboard.press('Escape');
         await expect(menu).toHaveCount(0);
       }

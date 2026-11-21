@@ -265,7 +265,7 @@ export function IgnoredSensors({ room, sensors, latest, onChanged }) {
 
   if (sensors === null) return <LoadingState />;
   if (sensors.length === 0) {
-    return <p className="text-sm text-slate-500">ไม่มี — เซนเซอร์ที่กด “ปิดใช้ชั่วคราว” ในหัวข้อ “พบเซนเซอร์ใหม่” จะมาอยู่ที่นี่</p>;
+    return <p className="text-sm text-slate-500">ยังไม่มีเซนเซอร์ที่ปิดใช้ — เซนเซอร์ที่กด “ปิดใช้ชั่วคราว” ในหัวข้อ “พบเซนเซอร์ใหม่” จะมาอยู่ที่นี่</p>;
   }
   return (
     <ul className="space-y-2">

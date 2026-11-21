@@ -14,7 +14,11 @@ test('three sensor cards show a live °C value within 15 seconds', async ({ page
 
 test('overview has one status line on top and the role is a badge in the header, not "(ผู้ดูแลระบบ)" after the name', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByTestId('status-bar')).toContainText(/ศูนย์ปกติ|เซนเซอร์|เหตุการณ์ยังไม่ปิด/);
+  // one status line for the sensors; when only incidents are open there is no bar (the KPI card says it, once)
+  await expect(page.getByTestId('kpi').filter({ hasText: 'เซนเซอร์ออนไลน์' })).toContainText(/\d+\/\d+/, { timeout: 15_000 }); // summary loaded
+  const bar = page.getByTestId('status-bar');
+  if (await bar.count()) await expect(bar).toContainText(/ศูนย์ปกติ|เซนเซอร์/);
+  await expect(page.getByText('เหตุการณ์ที่ยังไม่ปิด', { exact: true })).toHaveCount(1);
   await expect(page.getByTestId('role-badge')).toHaveText('ผู้ดูแลระบบ');
   await expect(page.getByText(/\(ผู้ดูแลระบบ\)/)).toHaveCount(0);
   // the latest-values table repeats the cards: collapsed until asked for

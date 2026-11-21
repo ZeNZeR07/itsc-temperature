@@ -139,15 +139,16 @@ body {
     content: '·';
     @apply mr-2 text-slate-400;
   }
-  /* a long centre name wraps inside its own cell (never cut with …): the time and state follow it, or drop to the next line */
+  /* line 2 is "centre · time  state": the time and the state keep their size on the line, the centre takes the rest of it and
+     wraps INSIDE its own box (never cut with …), so the "·" before the time always sits right after the centre and never starts a line */
   .table-stack.incident-cards td[data-cell='centre'] {
     order: 4;
-    max-width: 100%;
+    flex: 1 1 0%;
     @apply min-w-0 break-words text-xs text-slate-600;
   }
   .table-stack.incident-cards td[data-cell='time'] {
     order: 5;
-    @apply text-xs text-slate-600;
+    @apply whitespace-nowrap text-xs text-slate-600;
   }
   .table-stack.incident-cards td[data-cell='time']::before {
     content: '·';

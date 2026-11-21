@@ -417,7 +417,7 @@ test('detail: an AC incident shows the estimated-temperature graph with markers,
   renderDetail();
   const graph = await screen.findByTestId('ac-graph');
   expect(calls.some((c) => c.url === '/api/incidents/5/ac-graph')).toBe(true);
-  expect(screen.queryByText('ไม่มีกราฟสำหรับเป้าหมายประเภทนี้')).not.toBeInTheDocument();
+  expect(screen.queryByText('ยังไม่มีกราฟสำหรับเป้าหมายประเภทนี้')).not.toBeInTheDocument();
   expect(within(graph).getByText(/~ ค่าประมาณ/)).toBeInTheDocument();
   expect(within(graph).getByText(/~แอร์ AC-2/)).toBeInTheDocument();
   expect(within(graph).getByText(/โต๊ะกลาง/)).toBeInTheDocument();
@@ -530,7 +530,7 @@ test('detail: heading for a non-graphable AC-type target does not claim an AC gr
   renderDetail();
   await screen.findByText('AC-2');
   expect(screen.queryByText(/กราฟอุณหภูมิแอร์/)).not.toBeInTheDocument();
-  expect(screen.getByText('ไม่มีกราฟสำหรับเป้าหมายประเภทนี้')).toBeInTheDocument();
+  expect(screen.getByText('ยังไม่มีกราฟสำหรับเป้าหมายประเภทนี้')).toBeInTheDocument();
 });
 
 test('the target is a link like the sensor name elsewhere: sensor → detail page, AC → floor plan; viewers get no /admin link', async () => {

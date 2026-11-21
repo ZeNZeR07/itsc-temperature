@@ -7,7 +7,7 @@ export default function PageHeader({ title, description, actions, children }) {
         {description && <p className="text-sm text-slate-500 mt-0.5">{description}</p>}
         {children}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }

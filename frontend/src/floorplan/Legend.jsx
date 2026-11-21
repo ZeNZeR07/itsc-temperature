@@ -16,7 +16,7 @@ export default function Legend({ tMin, tMax }) {
         แอร์: ~ = ค่าประมาณจากเซนเซอร์ใกล้เคียง เพราะแอร์ไม่มีเซนเซอร์ของตัวเอง
       </li>
       <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>heatmap:</span>
+        <span>แผนที่ความร้อน:</span>
         <span className="flex items-center gap-1 whitespace-nowrap">
           <span style={dot(heatColor(tMin - 1, tMin, tMax))} />
           ต่ำกว่าเกณฑ์

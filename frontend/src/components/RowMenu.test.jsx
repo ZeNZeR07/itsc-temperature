@@ -1,5 +1,5 @@
 import { test, expect, vi, afterEach } from 'vitest';
-import { render, screen, act, fireEvent } from '@testing-library/react';
+import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import RowMenu from './RowMenu.jsx';
@@ -262,4 +262,18 @@ test('g4b: placeMenu keeps the popup inside the viewport on every side (first / 
       expect(p.top + 110).toBeLessThanOrEqual(view.height - 4);
     }
   }
+});
+
+test('g4 the page shifts under an open popup (no scroll: rows reload, a banner appears) → the popup follows its button', async () => {
+  const button = { top: 100, bottom: 130, left: 600, right: 640, width: 40, height: 30 };
+  mockLayout({ button, popup: { w: 160, h: 80 } });
+  const user = userEvent.setup();
+  setup();
+  await user.click(screen.getByRole('button', { name: 'เมนูเพิ่มเติม A' }));
+  const menu = screen.getByRole('menu');
+  expect(parseFloat(menu.style.top)).toBe(134);
+  button.top += 40;
+  button.bottom += 40;
+  await waitFor(() => expect(parseFloat(menu.style.top)).toBe(174));
+  expect(screen.getByRole('menu')).toBeInTheDocument(); // still open
 });

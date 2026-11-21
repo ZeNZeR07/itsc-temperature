@@ -58,7 +58,7 @@ export default function WeekCard({ week, roomId, error = false }) {
           <div>
             <p className="text-sm text-slate-500">แอร์ที่มีเหตุการณ์มากสุด</p>
             {week.topAc.length === 0 ? (
-              <p className="text-xl font-semibold text-slate-800">ไม่มี</p>
+              <p className="text-xl font-semibold text-slate-800">ยังไม่มีเหตุการณ์</p>
             ) : (
               <ol className="mt-1 space-y-0.5">
                 {week.topAc.map((a) => (

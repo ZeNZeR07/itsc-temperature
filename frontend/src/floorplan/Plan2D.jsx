@@ -9,6 +9,7 @@ import { clampPin, initialPhoneZoom, LABEL_PX, LABEL_PX_DESKTOP, labelBox, label
 
 const AC_SIZE = 0.84;
 const SENSOR_R = 0.25;
+const NOTE_KEY = 'heat-note'; // the no-heatmap note takes part in label layout (it yields to every pin)
 const GHOST = '#d946ef'; // same placement-marker colour as the 3D view
 const SELECT = '#0284c7';
 const DASH = '0.16 0.1'; // outline of pins that are only in the draft (not saved yet)
@@ -45,6 +46,7 @@ export default function Plan2D({
   const [hover, setHover] = useState(null);
   const justDragged = useRef(false);
   const [zoom, setZoom] = useState(1);
+  const [openZoom, setOpenZoom] = useState(1); // the zoom the phone plan opened at (readable); below it the labels are left out
   const [basePx, setBasePx] = useState(358);
   const scrollRef = useRef(null);
   const pinch = useRef(null); // {dist, zoom} while two fingers are down on the plan
@@ -66,7 +68,9 @@ export default function Plan2D({
       const key = `${room.width_m}x${room.depth_m}`;
       if (autoZoomed.current !== key && !userZoomed.current) {
         autoZoomed.current = key;
-        setZoom(initialPhoneZoom({ roomWidth: room.width_m, roomDepth: room.depth_m, basePx: el.clientWidth }));
+        const z = initialPhoneZoom({ roomWidth: room.width_m, roomDepth: room.depth_m, basePx: el.clientWidth });
+        setOpenZoom(z);
+        setZoom(z);
       }
     };
     measure();
@@ -227,7 +231,11 @@ export default function Plan2D({
       items.push({ key, x, y: y - SENSOR_R - 0.12, text, alt: sensorValueText(s), altY: y + SENSOR_R + 0.05 + font * 1.3 });
       obstacles.push({ owner: key, x0: x - SENSOR_R, x1: x + SENSOR_R, y0: y - SENSOR_R, y1: y + SENSOR_R });
     }
-    for (const [key, it] of layoutLabels(items, font, W, obstacles, D)) labelOf[key] = it;
+    // the "no heatmap" note comes last: bottom centre, else the top wall, else it is left out (the cards list has the reason)
+    if (noHeat) items.push({ key: NOTE_KEY, x: W / 2, y: D - 0.3, text: noDataReason ?? 'ยังไม่มีข้อมูลแผนที่ความร้อน', altY: font * 1.4 });
+    // the whole plan of a long room on a phone (below the opening zoom): labels would cover the AC boxes and each other → pins only
+    const pinsOnly = compact && zoom < openZoom;
+    for (const [key, it] of layoutLabels(items, font, W, obstacles, D)) if (!pinsOnly || key === NOTE_KEY) labelOf[key] = it;
   }
   // AC code inside the box: as large as fits (never above the label size)
   const codeFont = (code) => Math.min(font, (AC_SIZE * 0.9) / (Math.max(1, [...code.replace(/\p{M}/gu, '')].length) * 0.55));
@@ -262,9 +270,9 @@ export default function Plan2D({
           ))}
         </g>
       )}
-      {noHeat && (
-        <text x={room.width_m / 2} y={room.depth_m - 0.3} fontSize={font} textAnchor="middle" fill="#64748b" pointerEvents="none">
-          {noDataReason ?? 'ยังไม่มีข้อมูล heatmap'}
+      {noHeat && labelOf[NOTE_KEY] && (
+        <text data-testid="heat-note" x={labelOf[NOTE_KEY].x} y={labelOf[NOTE_KEY].y} fontSize={font} textAnchor="middle" fill="#64748b" pointerEvents="none">
+          {labelOf[NOTE_KEY].text}
         </text>
       )}
 

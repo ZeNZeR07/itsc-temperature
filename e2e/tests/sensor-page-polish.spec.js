@@ -34,6 +34,10 @@ for (const [label, viewport] of [['desktop', { width: 1280, height: 800 }], ['mo
       for (const h of HELP) await expect(sec).not.toContainText(h);
       await expect(sec.getByRole('button', { name: /ลบเซนเซอร์/ })).toHaveCount(0);
       await expect(row.getByRole('link', { name: /^(วาง|ย้าย)บนผัง/ })).toBeVisible();
+      // settle first: web fonts / late requests re-flow the page, and a popup opened in the middle of that is closed by the
+      // scroll event of the reflow (a load race of the test, not a menu bug)
+      await page.waitForLoadState('networkidle');
+      await page.evaluate(() => globalThis.document.fonts.ready);
       await row.getByRole('button', { name: /^เมนูเพิ่มเติม/ }).click();
       const menu = page.getByRole('menu');
       for (const item of ['สอบเทียบ', 'ข้อมูลดิบ', 'ปิดใช้ชั่วคราว', 'ย้ายออกจากศูนย์']) await expect(menu.getByRole('menuitem', { name: item })).toBeVisible();

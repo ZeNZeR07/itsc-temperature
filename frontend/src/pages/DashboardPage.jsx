@@ -184,7 +184,7 @@ export default function DashboardPage() {
               setWeekError(false);
               setSeries([]);
             }}
-            className="rounded-md border border-slate-300 bg-white px-2 py-1.5"
+            className="max-w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5"
           >
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>

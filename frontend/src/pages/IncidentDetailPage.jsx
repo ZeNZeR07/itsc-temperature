@@ -149,7 +149,7 @@ function AroundChart({ incident }) {
     </section>
   );
   if (hasAcGraph(incident)) return card(<AcIncidentChart incident={incident} />);
-  if (!isSensor) return card(<p className="text-slate-500">ไม่มีกราฟสำหรับเป้าหมายประเภทนี้</p>);
+  if (!isSensor) return card(<p className="text-slate-500">ยังไม่มีกราฟสำหรับเป้าหมายประเภทนี้</p>);
   if (points === null) return card(<LoadingState />);
   // a never-reported sensor with nothing in the window: no empty chart card (once it has reported, the window may hold data and the chart shows)
   if (points.length === 0 && incident.detail?.neverReported === true) return null;

@@ -115,3 +115,12 @@ test('3D labels with a short form fall back to it before being hidden (desktop: 
   expect(b.el.style.visibility).toBe('');
   expect(c.el.style.visibility).toBe('hidden');
 });
+
+test('g4 a ceiling AC saved on / past a wall is drawn fully inside the room (box and label), like a sensor; a dragged AC follows the drag', async () => {
+  const { ceilingAcPos } = await import('./Plan3D.jsx');
+  const room = { width_m: 23.88, depth_m: 6.31 };
+  expect(ceilingAcPos(room, { id: 1, x_m: 0, y_m: 6.31 })).toEqual({ x: 0.45, z: 6.31 - 0.45 });
+  expect(ceilingAcPos(room, { id: 2, x_m: 24.5, y_m: -1 })).toEqual({ x: 23.88 - 0.45, z: 0.45 });
+  expect(ceilingAcPos(room, { id: 3, x_m: 5, y_m: 3 })).toEqual({ x: 5, z: 3 });
+  expect(ceilingAcPos(room, { id: 3, x_m: 5, y_m: 3 }, { kind: 'ac', id: 3, x_m: 9, y_m: 2 })).toEqual({ x: 9, z: 2 });
+});

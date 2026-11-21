@@ -150,16 +150,15 @@ test('sensor cards are ordered out-of-range, offline, then normal; normal shows 
   expect(within(normal).getByText(/อ่านล่าสุด/)).toBeInTheDocument();
 });
 
-test('every sensor fine but incidents still open: yellow "เหตุการณ์ยังไม่ปิด", never a green ศูนย์ปกติ next to a red KPI', async () => {
+test('every sensor fine but incidents still open: no yellow bar repeating the KPI, never a green ศูนย์ปกติ next to a red KPI', async () => {
   sensors = sensors.map((s) => ({ ...s, online: true, inRange: true }));
   summary = { ...summary, openIncidents: 3 };
   render(<DashboardPage />);
-  const bar = await screen.findByTestId('status-bar');
-  expect(bar).toHaveTextContent('มีเหตุการณ์ยังไม่ปิด');
-  expect(bar.textContent).not.toMatch(/\d/); // the count is in the KPI card only
-  expect(bar.textContent).not.toContain('ศูนย์ปกติ');
-  expect(bar).toHaveAttribute('data-tone', 'warning');
-  expect(within(bar).getByRole('link', { name: 'เหตุการณ์' })).toHaveAttribute('href', '/incidents?state=active');
+  const kpi = (await screen.findByText('เหตุการณ์ที่ยังไม่ปิด')).closest('[data-testid="kpi"]');
+  expect(kpi).toHaveTextContent('3');
+  expect(screen.queryByTestId('status-bar')).toBeNull();
+  expect(screen.queryByText('ศูนย์ปกติ')).toBeNull();
+  expect(screen.queryByText('มีเหตุการณ์ยังไม่ปิด')).toBeNull();
 });
 
 test('all normal shows a green all-clear message', async () => {
@@ -226,7 +225,7 @@ test('week card: incomplete data shows a note; no data shows ไม่มีข�
   week = { ...week, inRangePct7d: null, coveragePct: 0, incomplete: true, incidentsOpened: 0, incidentsStillOpen: 0, topAc: [] };
   render(<DashboardPage />);
   const card = (await screen.findByRole('heading', { name: '7 วันล่าสุด' })).closest('[data-testid="week-card"]');
-  await within(card).findByText('ไม่มี');
+  await within(card).findByText('ยังไม่มีเหตุการณ์');
   expect(within(card).getAllByText('ไม่มีข้อมูล').length).toBeGreaterThan(0);
   // one line says it: not three (ไม่มีข้อมูล + ความครบถ้วน 0% + ข้อมูลไม่ครบ all meaning the same)
   expect(within(card).queryByRole('note')).not.toBeInTheDocument();

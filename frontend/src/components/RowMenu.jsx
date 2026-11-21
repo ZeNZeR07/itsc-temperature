@@ -46,16 +46,30 @@ export default function RowMenu({ label, items }) {
   // route change closes the popup
   useEffect(() => { setOpen(false); }, [location]);
 
-  // measure + place before paint, then focus the first item
-  useLayoutEffect(() => {
-    if (!open || !btnRef.current || !menuRef.current) return;
+  const place = useCallback(() => {
+    if (!btnRef.current || !menuRef.current) return;
     const b = btnRef.current.getBoundingClientRect();
     const m = menuRef.current.getBoundingClientRect();
     // natural height: when a previous maxHeight clipped it, scrollHeight is the real content height
     const height = Math.max(m.height, menuRef.current.scrollHeight || 0);
     anchor.current = { top: b.top, left: b.left };
     setPos(placeMenu(b, { width: m.width, height }, { width: window.innerWidth, height: window.innerHeight }));
-  }, [open]);
+  }, []);
+  // measure + place before paint, then focus the first item
+  useLayoutEffect(() => {
+    if (open) place();
+  }, [open, place]);
+  // the page can shift under an open popup without any scroll (rows reloading, a banner appearing, fonts loading): the popup
+  // is `position: fixed`, so follow the button instead of staying where it was first placed
+  useEffect(() => {
+    if (!open) return undefined;
+    let frame = requestAnimationFrame(function follow() {
+      const b = btnRef.current?.getBoundingClientRect();
+      if (b && anchor.current && (Math.abs(b.top - anchor.current.top) >= 1 || Math.abs(b.left - anchor.current.left) >= 1)) place();
+      frame = requestAnimationFrame(follow);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, place]);
   useEffect(() => {
     if (!open || !menuRef.current) return;
     const first = byKeyboard.current && menuRef.current.querySelector('[role="menuitem"]:not(:disabled)');

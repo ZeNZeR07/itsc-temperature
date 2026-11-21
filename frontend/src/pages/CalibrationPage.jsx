@@ -304,7 +304,7 @@ export function Compare({ sensors }) {
         แสดงกราฟ
       </button>
       {error && <p role="alert" className="text-red-600">{error}</p>}
-      {series && rows.length === 0 && <p className="text-slate-500">ไม่มีข้อมูล</p>}
+      {series && rows.length === 0 && <p className="text-slate-500">ยังไม่มีข้อมูลในช่วงนี้</p>}
       {rows.length > 0 && (
         <div style={{ width: '100%', height: 280 }}>
           <ResponsiveContainer>

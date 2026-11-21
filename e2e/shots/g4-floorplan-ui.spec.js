@@ -129,6 +129,25 @@ for (const role of ['admin', 'staff']) {
           await snap('sensor-detail', true);
         }
       }
+      // --- a very long centre name (dashboard select, incident cards, plan page) ---
+      {
+        const rooms = await (await adminCtx.request.get('/api/rooms')).json();
+        const room = (rooms.rooms ?? rooms)[0];
+        const longName = 'ITSC Corner Co-Working อาคารเรียนรวมชั้น 2 ฝั่งทิศตะวันออก';
+        await adminCtx.request.patch(`/api/rooms/${room.id}`, { headers: JSON_HDR, data: { name: longName } });
+        try {
+          await go('/');
+          await snap('dashboard-longname', true);
+          await go('/incidents?state=all');
+          await snap('incidents-longname', true);
+          await go('/floorplan');
+          await snap('plan-longname', true);
+          const sw = await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.document.documentElement.clientWidth);
+          expect(sw).toBeLessThanOrEqual(0);
+        } finally {
+          await adminCtx.request.patch(`/api/rooms/${room.id}`, { headers: JSON_HDR, data: { name: room.name } });
+        }
+      }
       await adminCtx.close();
       await ctx.close();
     });
