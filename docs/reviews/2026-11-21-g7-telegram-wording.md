@@ -1,19 +1,31 @@
-# g7-telegram-wording — implementer notes + ตัวอย่างข้อความจริงของบอท (2026-11-21)
+VERDICT: NEEDS_FIXES
 
-Implementer (Sonnet) บันทึกไว้ให้ Opus reviewer ต่อยอด · ภาพหน้าจอ: `G:\ITSC\_runs\shots\g7-telegram-wording\` (admin+staff × 1280/390)
+# Review g7-telegram-wording (Opus, 2026-11-21) — commit d622207
+ทั้ง 4 ส่วนทำงานจริง: wording ร่างที่ 2 ตรง, routing สองกลุ่ม + fallback + throttle ต่อกลุ่ม, สรุปประจำวัน (ทดลอง build จากสำเนา DB จริงวันที่ 20 พ.ย. 23:05 ได้ข้อความถูกต้อง), ที่อยู่ลิงก์ในเว็บ, RBAC admin-only, ไม่มี migration/dependency ใหม่
 
-## สิ่งที่ทำ
-- **Part 1** wording: `shared/incidentText.js` (หัวข้อ, recoveredTitle, technicianTitle, FLAP_TITLE, tempDirection, tempWithRange, overRangeText, formatThai*Th) → ใช้ร่วมกันโดย `notifier/format.js`, หน้า incident/รายการ, PDF. `detail.direction` ('high'|'low') เก็บตอนเปิดเหตุการณ์ใหม่; เหตุการณ์เก่าคำนวณจากค่า vs เกณฑ์. `incidents.get()` เพิ่ม `peak` (MAX/MIN ของ `readings_1m.avg` ตลอดเหตุการณ์ — ใช้ค่าเฉลี่ยรายนาทีให้ตรงกับที่กฎใช้) และ `target.impact` ของ gateway.
-- **Part 2** สองกลุ่ม: setting `telegram_admin_chat_id`; ปลายทางต่อกฎใน `alert_rules.params.notify_to` (main/admin/both/none; ค่าเริ่มต้นใน `notifier/routing.js`). ไม่มี migration: ปลายทางของแถวในคิวฝังเป็นคำนำหน้า `admin` ใน `notification_queue.text` (แถวเก่า = กลุ่มหลัก). admin ไม่ตั้ง → ไปกลุ่มหลัก (ตอน enqueue และตอนส่ง); throttle แยกตาม (เป้าหมาย, กลุ่ม). เหตุการณ์ในเว็บสร้างเสมอ. "แจ้งช่าง" ตรวจ channel ตามกฎ (`/notify-channel?id=`).
-- **Part 3** สรุปประจำวัน: `notifier/dailySummary.js` (ปิดเป็นค่าเริ่มต้น, 23:05, main/admin/both, `telegram_summary_last_day` กันส่งซ้ำ/หลังรีสตาร์ท, ส่งเฉพาะภายใน 30 นาทีหลังเวลา → ไม่ส่งย้อนหลังตอนเช้า). ปุ่มทดสอบส่งตรง ไม่กินสิทธิ์ของวัน.
-- **Part 4** ที่อยู่ลิงก์: setting `link_base_url`; หน้า Telegram ใช้ `/api/gateways/install/addresses` + พอร์ตของหน้าเว็บที่เปิด; "กำหนดเอง…" ตรวจ http/https ไม่มี path. `PUBLIC_BASE_URL` ยังเป็นค่าของ origin check เท่าเดิม (มี test).
-- UI: หน้า Telegram แยกเป็น 3 การ์ด (กลุ่ม / ลิงก์ / สรุปประจำวัน); หน้ากฎมี select "ส่งแจ้งเตือนไปที่" ต่อกฎ + แจ้งเตือนเดียวทั้งหน้าถ้ายังไม่ตั้งกลุ่มผู้ดูแล; audit log อ่านเป็นไทย.
-- แก้ไขเล็กที่เกี่ยวข้อง: ThresholdsCard เคยกระพริบ "มีการแก้ไข" 1 เฟรมตอนโหลด (test P21 พังเป็นพัก ๆ) → sync ตอน render.
+## ขาด
+1. หน้าเหตุการณ์ + รายการยังไม่ใช้ข้อความชุดเดียวกับ Telegram สำหรับ offline/gateway: รายการ/หน้า = "ออฟไลน์มาแล้ว 17 นาที", Telegram = "ไม่ได้รับข้อมูลมา: … (ค่าล่าสุด HH:MM น.)"; หน้า gateway ไม่มีบรรทัด "ผลกระทบ" (API ส่ง `target.impact` มาแล้ว) และไม่มี "ควรตรวจ" — ย้ายตัวสร้างบรรทัดเหล่านี้จาก notifier/format.js ไป shared/incidentText.js แล้วใช้ใน IncidentDetailPage/IncidentsPage
 
-## ข้อควรรู้ / ตัดสินใจเอง
-- ป้ายหมวดในตัวกรอง/หน้ากฎของกฎอุณหภูมิยังเป็น "อุณหภูมินอกเกณฑ์" (ครอบคลุมทั้งสองด้าน); หัวข้อของเหตุการณ์จริงเป็น "เกินเกณฑ์/ต่ำกว่าเกณฑ์".
-- เวลาสรุปเลือกได้ทุก 5 นาที (เพื่อให้ 23:05 เป็นตัวเลือก).
-- สรุปประจำวันครอบคลุม "วันนี้ถึงเวลาที่ส่ง" (Asia/Bangkok), เซนเซอร์ที่ข้อมูลไม่ครบ = ครบ < 95% ของช่วงเปิดศูนย์.
+## ต้องแก้
+1. backend/src/modules/notifier/format.js:29 `offlineSeconds` — kind `technician_requested` ใช้ trigger_value (ตอนเปิด) → กดแจ้งช่างตอน 09:00 ข้อความยังบอก "ไม่ได้รับข้อมูลมา: 4 นาที (ค่าล่าสุด 08:40 น.)" — ให้นับถึง `now` เหมือน reminder + test
+2. backend/src/modules/notifier/dailySummary.js:87 — เหตุการณ์อุณหภูมิเก่าที่บอกทิศไม่ได้ขึ้นเป็น "อุณหภูมินอกเกณฑ์" แยกบรรทัดจาก "อุณหภูมิเกินเกณฑ์" (DB จริง 19 พ.ย.: เกินเกณฑ์ 4 + นอกเกณฑ์ 3) ดูเหมือนคนละเรื่อง — รวมเป็นหัวข้อเดียวหรือเดาทิศจาก peak ของ readings_1m
+3. frontend/src/pages/admin/telegram/SummaryCard.jsx:84 — "ยังไม่ได้บันทึก — ปุ่มทดสอบจะใช้ค่าที่บันทึกไว้ล่าสุด" แต่ปุ่มทดสอบถูก disable ตอนยังไม่บันทึก (ขัดกัน) → "กดบันทึกก่อนจึงจะส่งทดสอบได้"
+4. frontend/src/pages/IncidentDetailPage.jsx:352 — คำเตือน "ยังไม่ได้ตั้งค่า Telegram (หรือกฎนี้ตั้งเป็น 'ไม่ส่ง Telegram')" กำกวม — ให้ `/notify-channel` ตอบเหตุผล (no_token / no_chat / rule_none) แล้วบอกข้อเดียวที่จริง
+
+## UI (ภาพหน้าจอ) — `G:\ITSC\_runs\shots\g7-telegram-wording\`
+ตรวจแล้ว: Telegram (ว่าง, สองกลุ่ม, select ที่อยู่เปิด, กำหนดเอง+error, บันทึกแล้ว, สรุป, สรุปไปกลุ่มผู้ดูแลที่ยังไม่ตั้ง, Chat ID ผิด), กฎแจ้งเตือน (admin/staff, การ์ดสุดท้าย "ไม่ส่ง"), รายการ/รายละเอียดเหตุการณ์ 5 แบบ + seeded, dashboard, ผังห้อง, audit, สถานะระบบ — admin+staff × 1280/390; ไม่มี horizontal scroll
+1. rules-3-dirty-and-none / x-rules-last-card-none — เลือก "ไม่ส่ง Telegram" แล้วคำอธิบายกฎยังเขียน "แจ้ง Telegram ครั้งเดียว" และช่อง "จำนวนครั้งที่แจ้งซ้ำ" ยังแก้ได้ → เปลี่ยนประโยคเป็น "ไม่ส่ง Telegram (เปิดเหตุการณ์ในเว็บเท่านั้น)" และ disable ช่องแจ้งซ้ำ
+2. rules-1-top — select "ส่งแจ้งเตือนไปที่" อยู่คนละคอลัมน์ในแต่ละการ์ด (ที่ 2 ในกฎอุณหภูมิ, ที่ 3 ในแบตเตอรี่/แอร์) → วางที่เดิมทุกการ์ด (เช่นคู่กับ "จำนวนครั้งที่แจ้งซ้ำ" เป็นกลุ่ม Telegram)
+3. detail-temp-high-recovered-*-desktop — "ปิดเมื่อ" ตกไปแถวใหม่ห่างจาก "เปิดเมื่อ" มีช่องว่างกลาง grid → เรียง เปิดเมื่อ/ปิดเมื่อ ติดกัน แล้วค่อยบรรทัด "เกินเกณฑ์นาน"
+4. telegram-1-empty-admin-desktop — hint ของกลุ่มผู้ดูแลระบบห่อ 3 บรรทัดในช่องแคบ w-80 → ขยายช่อง/ย่อ hint
+
+## Opus แก้แล้ว
+- ไม่มี (ไม่มีส่วนที่ใช้งานไม่ได้/ช่องโหว่ RBAC)
+
+Checks: lint ✅ · npm test ✅ (769+1013+89) · build ✅ · E2E ✅ 114 passed
+
+---
+ภาคผนวก: ตัวอย่างข้อความทุกแบบ (Opus สร้างซ้ำจากโค้ดจริงแล้ว ตรงกัน; เพิ่มเติม: กลับเข้าเกณฑ์ฝั่งต่ำ = "ต่ำกว่าเกณฑ์นาน: 1 ชม. 27 นาที (12:33–14:00 น.) · ต่ำสุด 16.9 °C")
 
 ## ตัวอย่างข้อความ (ตามที่บอทส่งจริง — สร้างจากโค้ดจริง, ลิงก์ตัวอย่างใช้ http://192.168.137.1:5173)
 
