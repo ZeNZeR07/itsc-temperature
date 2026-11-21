@@ -20,6 +20,7 @@ import { SensorStatus, calibrationText, hasCalibratedSensor } from '../SensorsPa
 import SensorMetricCells from '../SensorMetricCells.jsx';
 import WipeHistoryOption, { useSensorHistory } from '../../../components/WipeHistoryOption.jsx';
 import { sortSensors } from '../../../lib/sensorOrder.js';
+import { isCalibrated } from '../../../lib/calibration.js';
 
 // Sensors of one centre + sensors not bound to any centre yet + sensors switched off while not in any centre
 // ("ไม่ใช้", e.g. a neighbour's sensor the gateway hears), with the latest reading of each.
@@ -124,7 +125,7 @@ export function CentreSensors({ room, sensors, latest, onChanged }) {
                   <td data-label="MAC" className="font-mono text-xs sm:text-sm whitespace-nowrap">{formatMac(s.mac)}</td>
                   <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
                   <SensorMetricCells sensor={s} latest={l} />
-                  {showCalibration && <td data-label="สอบเทียบ" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>}
+                  {showCalibration && <td data-label="สอบเทียบ" className={`whitespace-nowrap calibration-cell${isCalibrated(s) ? '' : ' cell-empty hide-mobile'}`}>{calibrationText(s)}</td>}
                   <td data-label="" className="sm:text-right">
                     <SensorRowActions sensor={s} canEdit={canEdit} onMoveOut={() => moveOut(s)} onChanged={onChanged} />
                   </td>

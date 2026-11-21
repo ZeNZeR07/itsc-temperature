@@ -34,7 +34,8 @@ test('calibrate, preview, apply, then reset to raw — one open session only', a
     await page.getByRole('button', { name: 'บันทึกจุด' }).click();
     await expect(page.getByText(`${i}/5`, { exact: true })).toBeVisible();
   }
-  await expect(page.getByTestId('offset-preview')).toContainText('ระบบจะบวก/ลบค่านี้กับทุกค่าใหม่ของเซนเซอร์');
+  await expect(page.getByTestId('offset-preview')).toContainText(/ระบบจะ(บวก|ลบ) \d+\.\d\d °C ให้ทุกค่าใหม่ของเซนเซอร์/);
+  await expect(page.getByText(/บันทึกจุดที่ \d แล้ว/)).toHaveCount(0); // no toast per point
 
   // a second "start" would reuse this session (checked through the API: still one open session)
   const startAgain = await page.request.post('/api/calibration/sessions', { data: { sensorId: sensor.id } });
@@ -50,18 +51,23 @@ test('calibrate, preview, apply, then reset to raw — one open session only', a
 
   // the sensor list shows the same wording
   await page.goto('/admin/sensors');
-  await expect(page.getByTestId('calibration-cell').filter({ hasText: /^offset -?\d+\.\d\d °C$/ })).toHaveCount(1);
+  await expect(page.getByTestId('calibration-cell').filter({ hasText: /^offset [+-]?\d+\.\d\d °C$/ })).toHaveCount(1);
 
   // undo
   await page.goto(`/admin/sensors/${sensor.id}?tab=calibration`);
   await page.getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('ไม่ถูกคำนวณใหม่');
+  await expect(dialog.getByRole('button', { name: 'ยกเลิก', exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ', exact: true }).click();
   await expect(page.getByText('offset ปัจจุบัน: 0.00 °C')).toBeVisible();
   await expect(page.getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' })).toHaveCount(0);
   const after = (await (await page.request.get('/api/sensors')).json()).sensors.find((s) => s.id === sensor.id);
   expect(after).toMatchObject({ offset_c: 0, calibrated_at: null });
+
+  // the history keeps the applied round but says it was reset
+  await page.goto(`/admin/sensors/${sensor.id}?tab=calibration`);
+  await expect(page.getByText('ถูกคืนค่าแล้ว')).toHaveCount(1);
 
   // the audit page has a Thai label for it
   await page.goto('/admin/audit');

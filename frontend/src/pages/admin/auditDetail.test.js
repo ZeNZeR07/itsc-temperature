@@ -33,6 +33,6 @@ describe('audit detail text', () => {
   });
   it('calibration reset (g2) keeps the old offset readable', () => {
     expect(formatDetail({ sensorId: 2, previousOffset: -0.5, discardedSessions: 3 }))
-      .toBe('sensorId: 2 · offset เดิม (°C): -0.5 · session ที่ปิด: 3');
+      .toBe('sensorId: 2 · offset เดิม (°C): -0.5 · รอบสอบเทียบที่ปิด: 3');
   });
 });

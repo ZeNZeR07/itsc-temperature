@@ -49,7 +49,7 @@ function HealthFacts({ sensor, latest }) {
     <>
       {battery != null && <div><dt className="text-slate-500">แบตเตอรี่</dt><dd><BatteryLabel value={battery} /></dd></div>}
       {rssi != null && <div><dt className="text-slate-500">สัญญาณ</dt><dd><SignalLabel rssi={rssi} /></dd></div>}
-      <div><dt className="text-slate-500">ค่าชดเชย (offset)</dt><dd>{isCalibrated(sensor) ? formatOffset(sensor.offset_c) : <span className="text-slate-500">ยังไม่สอบเทียบ</span>}</dd></div>
+      <div><dt className="text-slate-500">offset</dt><dd>{isCalibrated(sensor) ? formatOffset(sensor.offset_c) : <span className="text-slate-500">ยังไม่สอบเทียบ</span>}</dd></div>
     </>
   );
 }
@@ -200,7 +200,7 @@ function RawTab({ sensorId }) {
         </label>
         <button type="button" className={btnGhost} onClick={load}>รีเฟรช</button>
       </div>
-      <p className="text-xs text-slate-500">ค่าดิบ = ค่าที่เซนเซอร์ส่งมาก่อนบวกค่าชดเชย · ค่าที่ใช้ = ค่าดิบ + ค่าชดเชย (ใช้แสดงผลและแจ้งเตือน)</p>
+      <p className="text-xs text-slate-500">ค่าดิบ = ค่าที่เซนเซอร์ส่งมาก่อนบวก offset · ค่าที่ใช้ = ค่าดิบ + offset (ใช้แสดงผลและแจ้งเตือน)</p>
       {error && <Notice tone="error" onRetry={load}>{error}</Notice>}
       {rows === null ? (!error && <LoadingState />) : rows.length === 0 ? (
         <EmptyState title="ยังไม่มีข้อมูลในช่วงนี้">ตรวจว่าเซนเซอร์อยู่ใกล้ gateway และมีแบตเตอรี่</EmptyState>
@@ -243,6 +243,7 @@ function RawTab({ sensorId }) {
 function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
   const [sessions, setSessions] = useState(null);
   const [showCompare, setShowCompare] = useState(false);
+  const [showCancelled, setShowCancelled] = useState(false);
   const loadSessions = useCallback(() => apiFetch(`/api/calibration/sessions?sensorId=${sensor.id}`)
     .then((d) => setSessions(d.sessions ?? [])).catch(() => setSessions([])), [sensor.id]);
   useEffect(() => { loadSessions(); }, [loadSessions]);
@@ -253,27 +254,42 @@ function CalibrationTab({ sensor, allSensors, onApplied, canEdit }) {
       .catch(() => setHasData(null));
   }, [sensor.id]);
 
-  if (sensor.state === 'disabled' && canEdit) return <Notice tone="warning">เซนเซอร์นี้ปิดใช้ชั่วคราวอยู่ — เปิดใช้ก่อนจึงจะสอบเทียบได้</Notice>;
+  const disabled = sensor.state === 'disabled';
+  // a round cancelled by hand is noise next to the applied ones: hidden until asked for
+  const cancelled = (sessions ?? []).filter((s) => s.status === 'discarded');
+  const visible = (sessions ?? []).filter((s) => showCancelled || s.status !== 'discarded');
+  // after "คืนค่าเป็นข้อมูลดิบ" the newest applied round no longer matches the sensor: say so on that row
+  const lastApplied = (sessions ?? []).filter((s) => s.status === 'applied').reduce((a, s) => (a == null || s.started_at > a.started_at ? s : a), null);
+  const wasReset = !isCalibrated(sensor) && lastApplied != null;
   return (
     <div className="space-y-4">
       {canEdit && <Wizard sensors={[sensor]} initialSensorId={sensor.id} onChanged={() => { loadSessions(); onApplied(); }}
-        blockedReason={hasData === false ? 'ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้ — ใส่แบตเตอรี่และวางใกล้ gateway รอให้มีค่าเข้ามาก่อน แล้วค่อยสอบเทียบ' : null} />}
+        hideStart={disabled}
+        blockedReason={disabled ? 'เซนเซอร์นี้ปิดใช้ชั่วคราวอยู่ — เปิดใช้ก่อนจึงจะสอบเทียบได้ (ยังคืนค่า offset เป็นข้อมูลดิบได้)' : hasData === false ? 'ยังไม่ได้รับข้อมูลจากเซนเซอร์นี้ — ใส่แบตเตอรี่และวางใกล้ gateway รอให้มีค่าเข้ามาก่อน แล้วค่อยสอบเทียบ' : null} />}
       <section className="bg-white rounded-xl shadow p-4">
         <h2 className="font-medium mb-2">ประวัติการสอบเทียบ</h2>
-        {sessions === null ? <LoadingState /> : sessions.length === 0 ? <p className="text-sm text-slate-500">ยังไม่เคยสอบเทียบ</p> : (
+        {sessions === null ? <LoadingState /> : visible.length === 0 ? <p className="text-sm text-slate-500">{sessions.length === 0 ? 'ยังไม่เคยสอบเทียบ' : 'ไม่มีรอบที่นำไปใช้ (มีเฉพาะรอบที่ยกเลิก)'}</p> : (
           <table className="w-full text-xs sm:text-sm whitespace-nowrap [&_td]:pr-2 [&_th]:pr-2 [&_td:last-child]:pr-0 [&_th:last-child]:pr-0">
-            <thead><tr className="text-left text-slate-500"><th>เริ่มเมื่อ</th><th>ผล</th><th>ค่าชดเชย</th><th>คลาดเคลื่อน</th></tr></thead>
+            <thead><tr className="text-left text-slate-500"><th>เริ่มเมื่อ</th><th>ผล</th><th>offset</th><th>คลาดเคลื่อน</th></tr></thead>
             <tbody>
-              {sessions.map((s) => (
+              {visible.map((s) => (
                 <tr key={s.id} className="border-t">
                   <td>{formatDateTime(s.started_at)}</td>
-                  <td><StatusBadge tone={s.status === 'applied' ? 'ok' : 'neutral'}>{SESSION_LABEL[s.status] ?? s.status}</StatusBadge></td>
-                  <td>{s.result_offset != null ? `${n2(s.result_offset)} °C` : '-'}</td>
+                  <td>
+                    <StatusBadge tone={s.status === 'applied' ? 'ok' : 'neutral'}>{SESSION_LABEL[s.status] ?? s.status}</StatusBadge>
+                    {wasReset && s === lastApplied && <span className="block text-xs text-slate-500" title="offset ถูกคืนค่าเป็นข้อมูลดิบ (0) แล้ว">ถูกคืนค่าแล้ว</span>}
+                  </td>
+                  <td>{s.result_offset != null ? formatOffset(s.result_offset) : '-'}</td>
                   <td>{s.result_error != null ? `${n2(s.result_error)} °C` : '-'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        )}
+        {cancelled.length > 0 && (
+          <button type="button" className="mt-2 text-sm text-sky-700 underline" aria-expanded={showCancelled} onClick={() => setShowCancelled((v) => !v)}>
+            {showCancelled ? 'ซ่อนรอบที่ยกเลิก' : `แสดงรอบที่ยกเลิก (${cancelled.length})`}
+          </button>
         )}
       </section>
       <button type="button" className={btnGhost} aria-expanded={showCompare} onClick={() => setShowCompare((v) => !v)}>

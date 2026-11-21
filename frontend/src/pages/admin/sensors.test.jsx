@@ -179,6 +179,35 @@ test('detail calibration tab pre-selects the sensor and shows history', async ()
   expect(await screen.findByText('นำไปใช้แล้ว')).toBeInTheDocument();
 });
 
+test('g2-fix: a switched-off sensor with an offset can still be reset to raw; start is hidden, the history stays', async () => {
+  const S9 = { ...S8, id: 9, offset_c: 0.36, calibrated_at: 1_700_000_000_000 };
+  overrides['GET /api/sensors'] = res(200, { sensors: [S9] });
+  overrides['GET /api/calibration/sessions?sensorId=9'] = res(200, { sessions: [{ id: 4, sensor_id: 9, started_at: Date.now(), status: 'applied', result_offset: 0.36, result_error: -0.36 }] });
+  renderAt('/admin/sensors/9?tab=calibration');
+  expect(await screen.findByText('offset ปัจจุบัน: +0.36 °C')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'เริ่มสอบเทียบ' })).not.toBeInTheDocument();
+  expect(screen.getByText(/ปิดใช้ชั่วคราวอยู่/)).toBeInTheDocument();
+  expect(await screen.findByText('นำไปใช้แล้ว')).toBeInTheDocument();
+  expect(screen.getByText('+0.36 °C')).toBeInTheDocument();
+});
+
+test('g2-fix: after a reset the newest applied round says it was reset; cancelled rounds hide behind a link', async () => {
+  const user = userEvent.setup();
+  overrides['GET /api/sensors'] = res(200, { sensors: [{ ...S3, id: 2 }] }); // offset 0, calibrated_at null
+  overrides['GET /api/calibration/sessions?sensorId=2'] = res(200, { sessions: [
+    { id: 3, sensor_id: 2, started_at: 3000, status: 'discarded', result_offset: null, result_error: null },
+    { id: 2, sensor_id: 2, started_at: 2000, status: 'applied', result_offset: -0.4, result_error: 0.4 },
+    { id: 1, sensor_id: 2, started_at: 1000, status: 'applied', result_offset: -0.1, result_error: 0.1 },
+  ] });
+  renderAt('/admin/sensors/2?tab=calibration');
+  expect(await screen.findByText('ถูกคืนค่าแล้ว')).toBeInTheDocument();
+  expect(screen.getAllByText('ถูกคืนค่าแล้ว')).toHaveLength(1);
+  expect(screen.queryByText('ยกเลิก')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'แสดงรอบที่ยกเลิก (1)' }));
+  expect(screen.getByText('ยกเลิก')).toBeInTheDocument();
+});
+
 test('detail info tab saves name and centre', async () => {
   const user = userEvent.setup();
   overrides['PATCH /api/sensors/2'] = res(200, { sensor: { ...S2, name: 'โต๊ะกลาง 2', room_id: 2 } });
@@ -330,12 +359,16 @@ test('g4 P6/P22: a sensor added without a centre says so; no doubled words ("เ
   expect(msg.textContent).not.toMatch(/เพิ่ม\s*เซนเซอร์ เซนเซอร์/);
 });
 
-test('g4 P16: on phones the sensor card keeps the MAC and the centre (only the calibration column is dropped)', async () => {
+test('g4 P16 + g2-fix: on phones the sensor card keeps the MAC and the centre; a calibrated sensor keeps its offset line, an uncalibrated one drops the empty cell', async () => {
   renderAt('/admin/sensors');
   const row = (await screen.findByText('โต๊ะกลาง')).closest('tr');
   expect(row.querySelector('[data-label="MAC"]')).not.toHaveClass('hide-mobile');
   expect(row.querySelector('[data-label="ศูนย์"]')).not.toHaveClass('hide-mobile');
-  expect(row.querySelector('[data-label="สอบเทียบ"]')).toHaveClass('hide-mobile');
+  const cell = row.querySelector('[data-label="สอบเทียบ"]');
+  expect(cell).not.toHaveClass('hide-mobile');
+  expect(cell).toHaveTextContent('offset -0.30 °C');
+  const plain = screen.getByText('ห้องสมุด-1').closest('tr').querySelector('[data-label="สอบเทียบ"]');
+  expect(plain).toHaveClass('cell-empty');
 });
 
 test('g4 P16: the order stays the order they were added (no sorting by name or centre)', async () => {

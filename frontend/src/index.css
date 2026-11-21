@@ -89,6 +89,13 @@ body {
     width: auto;
     order: -2;
   }
+  /* a calibrated sensor keeps a small "offset +0.36 °C" line on its card (an uncalibrated one has no such cell) */
+  .table-stack td.calibration-cell {
+    @apply w-auto justify-start py-0.5 text-xs text-slate-600;
+  }
+  .table-stack td.calibration-cell::before {
+    content: none;
+  }
   .table-stack.sensor-cards td[data-label='สถานะ'] {
     order: -1;
     width: auto;

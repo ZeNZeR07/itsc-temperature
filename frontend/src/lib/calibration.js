@@ -2,10 +2,21 @@
 
 // The calibration page compares the sensor with what a reference thermometer ABSOLUTELY reads (error = sensor − reference).
 export const REFERENCE_WARN_C = 5;
-export const OFFSET_EXPLAIN = 'ระบบจะบวก/ลบค่านี้กับทุกค่าใหม่ของเซนเซอร์ (ค่าที่บันทึกไว้แล้วไม่ถูกคำนวณใหม่)';
+const NOT_RECALCULATED = '(ค่าที่บันทึกไว้แล้วไม่ถูกคำนวณใหม่)';
 export const RESET_LABEL = 'คืนค่าเป็นข้อมูลดิบ (offset 0)';
 
-export const formatOffset = (v) => `${Number(v ?? 0).toFixed(2)} °C`;
+// "offset" is the one name used everywhere; a positive value carries an explicit "+" ("+0.36 °C", "-0.40 °C", "0.00 °C").
+export const formatOffset = (v) => {
+  const n = Number(v ?? 0);
+  return `${n > 0 ? '+' : ''}${n.toFixed(2)} °C`;
+};
+
+// Plain-Thai sentence for what an offset does to every new reading of the sensor.
+export function offsetExplain(v) {
+  const n = Number(v ?? 0);
+  if (n === 0) return `ระบบจะไม่ปรับค่าของเซนเซอร์ (ใช้ค่าที่อ่านได้โดยตรง) ${NOT_RECALCULATED}`;
+  return `ระบบจะ${n > 0 ? 'บวก' : 'ลบ'} ${Math.abs(n).toFixed(2)} °C ให้ทุกค่าใหม่ของเซนเซอร์ ${NOT_RECALCULATED}`;
+}
 
 // offset ≠ 0 -> there is something to undo (the reset button)
 export const hasOffset = (sensor) => Number(sensor?.offset_c ?? 0) !== 0;

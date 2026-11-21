@@ -261,7 +261,7 @@ export default function SensorsPage() {
                         <td data-label="ศูนย์"><span className="block max-w-[11rem] truncate" title={centre}>{centre}</span></td>
                         <td data-label="สถานะ" className="whitespace-nowrap"><SensorStatus sensor={s} latest={l} /></td>
                         <SensorMetricCells sensor={s} latest={l} />
-                        {showCalibration && <td data-label="สอบเทียบ" data-testid="calibration-cell" className="whitespace-nowrap hide-mobile">{calibrationText(s)}</td>}
+                        {showCalibration && <td data-label="สอบเทียบ" data-testid="calibration-cell" className={`whitespace-nowrap calibration-cell${isCalibrated(s) ? '' : ' cell-empty hide-mobile'}`}>{calibrationText(s)}</td>}
                         <td data-label="" className="sm:text-right"><SensorRowActions sensor={s} canEdit={canEdit} onChanged={load} /></td>
                       </tr>
                     );

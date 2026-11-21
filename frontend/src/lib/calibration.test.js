@@ -1,7 +1,8 @@
 import { test, expect } from 'vitest';
-import { formatOffset, hasOffset, isCalibrated, referenceWarning, REFERENCE_WARN_C } from './calibration.js';
+import { formatOffset, offsetExplain, hasOffset, isCalibrated, referenceWarning, REFERENCE_WARN_C } from './calibration.js';
 
-test('formatOffset: two decimals + unit, missing -> 0.00', () => {
+test('formatOffset: two decimals + unit, explicit + for a positive offset, missing -> 0.00', () => {
+  expect(formatOffset(0.36)).toBe('+0.36 °C');
   expect(formatOffset(-0.5)).toBe('-0.50 °C');
   expect(formatOffset(0)).toBe('0.00 °C');
   expect(formatOffset(null)).toBe('0.00 °C');
@@ -24,4 +25,11 @@ test('referenceWarning: > 5 °C away from the sensor (a difference typed instead
   expect(referenceWarning(30, 24.6)).not.toBeNull();
   expect(referenceWarning('', 24.6)).toBeNull();
   expect(referenceWarning(25, null)).toBeNull(); // no sensor value to compare with
+});
+
+test('offsetExplain says exactly what is added / subtracted', () => {
+  expect(offsetExplain(0.36)).toMatch(/^ระบบจะบวก 0\.36 °C ให้ทุกค่าใหม่ของเซนเซอร์/);
+  expect(offsetExplain(-0.4)).toMatch(/^ระบบจะลบ 0\.40 °C ให้ทุกค่าใหม่ของเซนเซอร์/);
+  expect(offsetExplain(0)).toMatch(/ไม่ปรับค่า/);
+  expect(offsetExplain(0.36)).toMatch(/ไม่ถูกคำนวณใหม่/);
 });

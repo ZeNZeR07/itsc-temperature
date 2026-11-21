@@ -104,20 +104,20 @@ test('skip closes the wizard without any apply/discard call', async () => {
   expect(calls.some((c) => c.url.endsWith('/apply'))).toBe(false);
 });
 
-test('discarding a session asks first; going back keeps the session', async () => {
+test('discarding a calibration round asks first; going back keeps the round', async () => {
   const user = userEvent.setup();
   await startWizard(user);
-  await user.click(screen.getByRole('button', { name: 'ยกเลิก session' }));
+  await user.click(screen.getByRole('button', { name: 'ยกเลิกรอบสอบเทียบ' }));
   expect(screen.getByRole('dialog')).toHaveTextContent('จุดที่บันทึกไว้');
   await user.click(screen.getByRole('button', { name: 'กลับไปทำต่อ' }));
   expect(calls.some((c) => c.url.endsWith('/discard'))).toBe(false);
   expect(screen.getByText('0/5')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'ยกเลิก session' }));
-  await user.click(screen.getByRole('button', { name: 'ทิ้ง session นี้' }));
+  await user.click(screen.getByRole('button', { name: 'ยกเลิกรอบสอบเทียบ' }));
+  await user.click(screen.getByRole('button', { name: 'ทิ้งรอบนี้' }));
   await waitFor(() => expect(calls.some((c) => c.url === '/api/calibration/sessions/7/discard')).toBe(true));
 });
 
-test('shows the current offset of the chosen sensor and a toast per recorded point', async () => {
+test('shows the current offset of the chosen sensor; recording a point shows no toast (the counter and the table say it)', async () => {
   const user = userEvent.setup();
   render(<><CalibrationPage /><Toaster /></>);
   await screen.findByRole('option', { name: 'โต๊ะกลาง' });
@@ -126,7 +126,8 @@ test('shows the current offset of the chosen sensor and a toast per recorded poi
   await user.click(screen.getByRole('button', { name: 'เริ่มสอบเทียบ' }));
   await screen.findByText('0/5');
   await addPoint(user);
-  expect(await screen.findByRole('status')).toHaveTextContent('บันทึกจุดที่ 1 แล้ว');
+  expect(await screen.findByText('1/5')).toBeInTheDocument();
+  expect(screen.queryByText(/บันทึกจุดที่ 1 แล้ว/)).not.toBeInTheDocument();
 });
 
 test('a failed sensor list load is reported with retry', async () => {
@@ -178,7 +179,14 @@ test('the result explains the offset in plain Thai and previews it before นำ
   await startWizard(user);
   await addPoint(user);
   expect(await screen.findByTestId('offset-preview')).toHaveTextContent('-0.50 °C');
-  expect(screen.getByTestId('offset-preview')).toHaveTextContent(/ระบบจะบวก\/ลบค่านี้กับทุกค่าใหม่ของเซนเซอร์/);
+  expect(screen.getByTestId('offset-preview')).toHaveTextContent(/ระบบจะลบ 0\.50 °C ให้ทุกค่าใหม่ของเซนเซอร์/);
+  // the apply button is still locked at 1 point, so the preview says so
+  expect(screen.getByTestId('offset-preview')).toHaveTextContent('(ต้องครบ 5 จุดก่อน)');
+  for (let i = 2; i <= 5; i += 1) {
+    await addPoint(user);
+    await screen.findByText(`${i}/5`);
+  }
+  expect(screen.getByTestId('offset-preview')).not.toHaveTextContent('ต้องครบ 5 จุดก่อน');
 });
 
 test('starting again goes back to the session that is already open, and says so', async () => {
@@ -190,7 +198,7 @@ test('starting again goes back to the session that is already open, and says so'
   await user.selectOptions(screen.getByLabelText('เลือกเซนเซอร์'), '2');
   await user.click(screen.getByRole('button', { name: 'เริ่มสอบเทียบ' }));
   expect(await screen.findByText('1/5')).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('มี session ที่เปิดค้างอยู่');
+  expect(screen.getByRole('status')).toHaveTextContent('มีรอบสอบเทียบที่เปิดค้างอยู่');
 });
 
 test('reset button only when offset is not 0; the confirm names the offset and says old values are not recalculated', async () => {
@@ -212,7 +220,9 @@ test('reset: confirm, POST /sensors/:id/reset, the offset shows 0 and the button
   const dialog = screen.getByRole('dialog');
   expect(dialog).toHaveTextContent('-0.50 °C');
   expect(dialog).toHaveTextContent('ไม่ถูกคำนวณใหม่');
-  await user.click(screen.getByRole('button', { name: 'กลับไปทำต่อ' }));
+  // no round is open, so the way out is a plain "ยกเลิก"
+  expect(screen.queryByRole('button', { name: 'กลับไปทำต่อ' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'ยกเลิก' }));
   expect(calls.some((c) => c.url.endsWith('/reset'))).toBe(false);
   await user.click(screen.getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ' }));

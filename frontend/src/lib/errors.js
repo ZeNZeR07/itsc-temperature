@@ -15,7 +15,7 @@ const MESSAGES = {
   ac_wall_required: 'แอร์ติดผนังต้องอยู่ชิดผนังห้อง',
   invalid_mount_height: 'ความสูงจากพื้นต้องอยู่ระหว่าง 0.3 ม. ถึงความสูงห้อง',
   invalid_facing: 'ทิศทางลมของแอร์ติดผนังต้องหันเข้าห้อง',
-  session_not_open: 'session นี้ปิดไปแล้ว',
+  session_not_open: 'รอบสอบเทียบนี้ปิดไปแล้ว',
   no_reply: 'gateway ไม่ตอบภายในเวลาที่กำหนด — gateway อาจออฟไลน์',
   rate_limited: 'ส่งคำสั่งถี่เกินไป รอสักครู่แล้วลองใหม่',
   unavailable: 'ระบบยังไม่ได้เชื่อมต่อ MQTT broker',

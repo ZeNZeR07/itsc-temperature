@@ -143,13 +143,13 @@ test('detail page: the place button says ย้ายบนผัง once the se
 
 test('detail page shows the offset label in Thai', async () => {
   renderAt('/admin/sensors/2');
-  expect(await screen.findByText('ค่าชดเชย (offset)')).toBeInTheDocument();
+  expect(await screen.findByText('offset')).toBeInTheDocument();
 });
 
 test.each(['admin', 'staff'])('g4b-fix detail (%s): no battery/signal rows without values; offset reads "ยังไม่สอบเทียบ" until calibrated, then the figure', async (r) => {
   role = r;
   const { unmount } = renderAt('/admin/sensors/2');
-  await screen.findByText('ค่าชดเชย (offset)');
+  await screen.findByText('offset');
   expect(screen.queryByText('แบตเตอรี่')).not.toBeInTheDocument();
   expect(screen.queryByText('สัญญาณ')).not.toBeInTheDocument();
   expect(screen.getByText('ยังไม่สอบเทียบ')).toBeInTheDocument();

@@ -5,12 +5,11 @@ import { apiFetch } from '../api.js';
 import { sortSensors } from '../lib/sensorOrder.js';
 import { errorMessage } from '../lib/errors.js';
 import { formatAgo, formatDateTime, formatTemp, formatTime } from '../lib/format.js';
-import { OFFSET_EXPLAIN, RESET_LABEL, formatOffset, hasOffset, referenceWarning } from '../lib/calibration.js';
+import { offsetExplain, RESET_LABEL, formatOffset, hasOffset, referenceWarning } from '../lib/calibration.js';
 import PageHeader from '../components/PageHeader.jsx';
 import Notice from '../components/Notice.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
-import { toast } from '../components/Toast.jsx';
 
 const MIN_POINTS = 5;
 const COLORS = ['#0284c7', '#16a34a', '#9333ea', '#ea580c', '#0d9488'];
@@ -18,7 +17,7 @@ const fmt2 = (v) => (v == null ? 'ไม่มีข้อมูล' : Number(v)
 
 const NOW_REFRESH_MS = 10_000;
 
-// The sensor's latest RAW reading (what the calibration compares against), refreshed while a session is open.
+// The sensor's latest RAW reading (what the calibration compares against), refreshed while a calibration round is open.
 function useSensorNow(sensorId, active) {
   const [now, setNow] = useState(null);
   useEffect(() => {
@@ -39,8 +38,9 @@ function useSensorNow(sensorId, active) {
 }
 
 // initialSensorId: fixed sensor (detail page) — no picker. blockedReason: why calibration cannot start yet.
+// hideStart: a switched-off sensor can still be reset to raw, but not calibrated — the start button is left out.
 // onChanged: the sensor's offset changed (applied / reset) — the parent reloads its sensor list.
-export function Wizard({ sensors, initialSensorId, onChanged, blockedReason }) {
+export function Wizard({ sensors, initialSensorId, onChanged, blockedReason, hideStart }) {
   const [params] = useSearchParams();
   // initialSensorId (sensor detail page) or ?sensorId= pre-selects that sensor when it is in the list.
   const [sensorId, setSensorId] = useState(() => {
@@ -80,7 +80,6 @@ export function Wizard({ sensors, initialSensorId, onChanged, blockedReason }) {
       });
       setSession(d.session);
       setRef('');
-      toast(`บันทึกจุดที่ ${d.session?.points?.length ?? ''} แล้ว`);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -89,9 +88,9 @@ export function Wizard({ sensors, initialSensorId, onChanged, blockedReason }) {
   async function finish(action) {
     if (action === 'discard') {
       const ok = await confirm({
-        title: 'ยกเลิก session นี้?',
+        title: 'ยกเลิกรอบสอบเทียบนี้?',
         message: `จุดที่บันทึกไว้ ${session?.points?.length ?? 0} จุดจะถูกทิ้ง และ offset ของเซนเซอร์จะไม่เปลี่ยน`,
-        confirmLabel: 'ทิ้ง session นี้',
+        confirmLabel: 'ทิ้งรอบนี้',
         cancelLabel: 'กลับไปทำต่อ',
       });
       if (!ok) return;
@@ -110,9 +109,9 @@ export function Wizard({ sensors, initialSensorId, onChanged, blockedReason }) {
   async function reset() {
     const ok = await confirm({
       title: 'คืนค่าเป็นข้อมูลดิบ?',
-      message: `${chosen.name} ใช้ offset ${formatOffset(chosen.offset_c)} อยู่ — จะเปลี่ยนเป็น 0 (ใช้ค่าที่เซนเซอร์อ่านได้โดยตรง) มีผลกับค่าใหม่เท่านั้น ค่าที่บันทึกไว้แล้วจะไม่ถูกคำนวณใหม่${session ? ' · session ที่เปิดค้างอยู่จะถูกยกเลิกด้วย' : ''}`,
+      message: `${chosen.name} ใช้ offset ${formatOffset(chosen.offset_c)} อยู่ — จะเปลี่ยนเป็น 0 (ใช้ค่าที่เซนเซอร์อ่านได้โดยตรง) มีผลกับค่าใหม่เท่านั้น ค่าที่บันทึกไว้แล้วจะไม่ถูกคำนวณใหม่${session ? ' · รอบสอบเทียบที่เปิดค้างอยู่จะถูกยกเลิกด้วย' : ''}`,
       confirmLabel: 'คืนค่าเป็นข้อมูลดิบ',
-      cancelLabel: 'กลับไปทำต่อ',
+      cancelLabel: session ? 'กลับไปทำต่อ' : 'ยกเลิก',
     });
     if (!ok) return;
     setError(null);
@@ -135,11 +134,11 @@ export function Wizard({ sensors, initialSensorId, onChanged, blockedReason }) {
     <div className="space-y-4">
       {done && <Notice tone="success"><span role="status">{done}</span></Notice>}
       {error && <Notice tone="error">{error}</Notice>}
-      {reused && session && <Notice tone="info"><span role="status">{`มี session ที่เปิดค้างอยู่ของเซนเซอร์นี้ — กลับมาทำต่อจากเดิม (${n} จุด)`}</span></Notice>}
+      {reused && session && <Notice tone="info"><span role="status">{`มีรอบสอบเทียบที่เปิดค้างอยู่ของเซนเซอร์นี้ — กลับมาทำต่อจากเดิม (${n} จุด)`}</span></Notice>}
       {confirmDialog}
 
       <section className="bg-white rounded-xl shadow p-4">
-        <h2 className="font-medium mb-2">{initialSensorId != null ? 'ขั้น 1: เริ่มสอบเทียบ' : 'ขั้น 1: เลือกเซนเซอร์'}</h2>
+        <h2 className="font-medium mb-2">{hideStart ? 'offset ของเซนเซอร์' : initialSensorId != null ? 'ขั้น 1: เริ่มสอบเทียบ' : 'ขั้น 1: เลือกเซนเซอร์'}</h2>
         {blockedReason && <Notice tone="warning">{blockedReason}</Notice>}
         <div className="flex gap-2 items-end">
           {initialSensorId != null ? (
@@ -154,10 +153,12 @@ export function Wizard({ sensors, initialSensorId, onChanged, blockedReason }) {
               </select>
             </label>
           )}
-          <button type="button" onClick={start} disabled={!sensorId || !!session || !!blockedReason}
-            title={blockedReason || (!sensorId ? 'เลือกเซนเซอร์ก่อน' : session ? 'กำลังสอบเทียบอยู่' : undefined)} className="rounded bg-sky-600 text-white px-3 py-1 disabled:opacity-50">
-            เริ่มสอบเทียบ
-          </button>
+          {!hideStart && (
+            <button type="button" onClick={start} disabled={!sensorId || !!session || !!blockedReason}
+              title={blockedReason || (!sensorId ? 'เลือกเซนเซอร์ก่อน' : session ? 'กำลังสอบเทียบอยู่' : undefined)} className="rounded bg-sky-600 text-white px-3 py-1 disabled:opacity-50">
+              เริ่มสอบเทียบ
+            </button>
+          )}
         </div>
         {chosen && (
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -169,9 +170,11 @@ export function Wizard({ sensors, initialSensorId, onChanged, blockedReason }) {
             )}
           </div>
         )}
-        <p className="text-xs text-slate-500 mt-1">
-          ไม่จำเป็นต้องสอบเทียบ — เซนเซอร์ใช้งานได้ทันทีด้วย offset = 0
-        </p>
+        {!hideStart && (
+          <p className="text-xs text-slate-500 mt-1">
+            ไม่จำเป็นต้องสอบเทียบ — เซนเซอร์ใช้งานได้ทันทีด้วย offset = 0
+          </p>
+        )}
       </section>
 
       {session && (
@@ -219,10 +222,10 @@ export function Wizard({ sensors, initialSensorId, onChanged, blockedReason }) {
                 <ul className="text-sm space-y-1">
                   <li>ความคลาดเคลื่อนเฉลี่ย: {fmt2(result.meanError)} °C</li>
                   <li>SD: {fmt2(result.sd)}</li>
-                  <li className="font-medium">offset ที่แนะนำ: {fmt2(result.suggestedOffset)} °C</li>
+                  <li className="font-medium">offset ที่แนะนำ: {formatOffset(result.suggestedOffset)}</li>
                 </ul>
                 <p data-testid="offset-preview" className="mt-2 rounded bg-sky-50 px-3 py-2 text-sm text-sky-900">
-                  {`ถ้ากด “นำไปใช้” offset ของเซนเซอร์จะเปลี่ยนจาก ${formatOffset(chosen?.offset_c)} เป็น ${formatOffset(result.suggestedOffset)} · ${OFFSET_EXPLAIN}`}
+                  {`ถ้ากด “นำไปใช้” offset ของเซนเซอร์จะเปลี่ยนจาก ${formatOffset(chosen?.offset_c)} เป็น ${formatOffset(result.suggestedOffset)}${n < MIN_POINTS ? ` (ต้องครบ ${MIN_POINTS} จุดก่อน)` : ''} · ${offsetExplain(result.suggestedOffset)}`}
                 </p>
                 <p className="text-xs text-slate-500 mt-2">
                   ความคลาดเคลื่อน = ค่าเซนเซอร์ − ค่าจากเครื่องวัดอ้างอิง · SD (ส่วนเบี่ยงเบนมาตรฐาน) ยิ่งน้อยยิ่งคงที่ ถ้าเกิน 0.3 °C ควรตรวจการวางเทอร์โมมิเตอร์ · offset ที่แนะนำ = −ความคลาดเคลื่อนเฉลี่ย
@@ -238,11 +241,11 @@ export function Wizard({ sensors, initialSensorId, onChanged, blockedReason }) {
             <button type="button" disabled={n < MIN_POINTS} title={n < MIN_POINTS ? `ต้องมีอย่างน้อย ${MIN_POINTS} จุด (ตอนนี้ ${n})` : undefined} onClick={() => finish('apply')} className="rounded bg-green-600 text-white px-3 py-1 disabled:opacity-50">
               นำไปใช้
             </button>
-            <button type="button" onClick={() => finish('discard')} className="rounded border border-red-300 text-red-700 px-3 py-1">ยกเลิก session</button>
+            <button type="button" onClick={() => finish('discard')} className="rounded border border-red-300 text-red-700 px-3 py-1">ยกเลิกรอบสอบเทียบ</button>
             <button type="button" onClick={() => setSession(null)} className="rounded border px-3 py-1">ข้าม (ไม่เปลี่ยน offset)</button>
             <ul className="w-full text-xs text-slate-500 list-disc pl-5">
               <li>นำไปใช้ — ตั้ง offset ของเซนเซอร์เป็นค่าที่แนะนำ (ต้องมีอย่างน้อย {MIN_POINTS} จุด) มีผลกับค่าใหม่เท่านั้น</li>
-              <li>ยกเลิก session — ทิ้งจุดที่บันทึก ไม่เปลี่ยน offset</li>
+              <li>ยกเลิกรอบสอบเทียบ — ทิ้งจุดที่บันทึก ไม่เปลี่ยน offset</li>
               <li>ข้าม — ปิดหน้าตัวช่วยนี้ไปก่อน ไม่เปลี่ยน offset</li>
             </ul>
           </section>

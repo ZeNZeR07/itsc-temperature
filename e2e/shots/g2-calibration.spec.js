@@ -59,14 +59,24 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
     await a.getByRole('button', { name: 'นำไปใช้' }).click();
     await expect(a.getByText('นำค่า offset ไปใช้แล้ว')).toBeVisible();
     await snapA('6-after-apply-reset-button');
+    // history: the cancelled rounds are folded behind a link
+    await a.getByRole('button', { name: /^แสดงรอบที่ยกเลิก/ }).click();
+    await snapA('6b-history-with-cancelled-rounds');
+
+    // switched off while still carrying an offset: reset + history stay, start is gone
+    await a.request.patch(`/api/sensors/${sensor.id}`, { data: { state: 'disabled' } });
+    await a.goto(url);
+    await expect(a.getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' })).toBeVisible();
+    await expect(a.getByRole('button', { name: 'เริ่มสอบเทียบ' })).toHaveCount(0);
+    await snapA('6c-disabled-with-offset');
+    await a.request.patch(`/api/sensors/${sensor.id}`, { data: { state: 'active' } });
 
     // everywhere else the calibration shows
     await a.goto(`/admin/sensors/${sensor.id}`);
-    await expect(a.getByText('ค่าชดเชย (offset)')).toBeVisible();
+    await expect(a.getByText('offset', { exact: true })).toBeVisible();
     await snapA('7-sensor-info-with-offset');
     await a.goto('/admin/sensors');
-    if (sizeName === 'desktop') await expect(a.getByTestId('calibration-cell').first()).toBeVisible(); // hidden on phones by design
-    else await expect(a.getByRole('row').nth(1)).toBeVisible();
+    await expect(a.getByTestId('calibration-cell').filter({ hasText: 'offset' }).first()).toBeVisible(); // desktop column and phone card line
     await snapA('8-sensors-list-offset-column');
     const rows = a.getByRole('row');
     await rows.last().getByRole('button', { name: /^เมนูเพิ่มเติม/ }).click();
@@ -81,7 +91,7 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
     await expect(staff.page.getByRole('heading', { name: 'ประวัติการสอบเทียบ' })).toBeVisible();
     await snapS('11-calibration-tab-readonly');
     await staff.page.goto(`/admin/sensors/${sensor.id}`);
-    await expect(staff.page.getByText('ค่าชดเชย (offset)')).toBeVisible();
+    await expect(staff.page.getByText('offset', { exact: true })).toBeVisible();
     await snapS('12-sensor-info-readonly');
     await staff.page.goto('/admin/sensors');
     await expect(staff.page.getByRole('row').nth(1)).toBeVisible();
@@ -92,9 +102,11 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
     await a.getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ (offset 0)' }).click();
     await expect(a.getByRole('dialog')).toBeVisible();
     await snapA('14-reset-dialog');
+    await expect(a.getByRole('dialog').getByRole('button', { name: 'ยกเลิก', exact: true })).toBeVisible();
     await a.getByRole('dialog').getByRole('button', { name: 'คืนค่าเป็นข้อมูลดิบ', exact: true }).click();
     await expect(a.getByText('คืนค่าเป็นข้อมูลดิบแล้ว (offset 0)', { exact: false })).toBeVisible();
     await snapA('15-after-reset');
+    await expect(a.getByText('ถูกคืนค่าแล้ว')).toBeVisible();
     await a.goto('/admin/audit');
     await expect(a.getByRole('table')).toContainText('คืนค่าเซนเซอร์เป็นข้อมูลดิบ');
     await snapA('16-audit-reset-label');
