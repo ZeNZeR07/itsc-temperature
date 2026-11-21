@@ -19,7 +19,7 @@ test('b8 rules page screenshots', async ({ browser }) => {
       await expect(summary).toContainText('ตรวจเฉพาะในเวลาเปิดศูนย์');
       await page.waitForTimeout(400);
       await page.screenshot({ path: path.join(OUT, `${role}-${sz}-rules.png`), fullPage: true });
-      const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+      const noScroll = await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth);
       expect(noScroll).toBe(true);
       await ctx.close();
     }
