@@ -31,7 +31,8 @@ test('history chart: drag zooms in with finer data, reset and double-click go ba
   const legend = chart.getByRole('list', { name: 'คำอธิบายกราฟ' });
   await expect(legend).toContainText('ช่วงที่ยอมรับได้');
   await expect(legend).toContainText('ศูนย์ปิด');
-  await expect(chart.getByRole('button', { name: /^เหตุการณ์: / })).toHaveCount(1);
+  // the seeded incident has a mark (global-setup's open incident on the same sensor may add another once the live data reaches it)
+  await expect(chart.getByRole('button', { name: /^เหตุการณ์: / }).first()).toBeVisible();
 
   // drag across ~3 % of the plot (about 1.5 h of the 2 days): zoom + a request for raw values of just that span
   const b = await chartBox(page);
@@ -72,11 +73,19 @@ test('history chart: drag zooms in with finer data, reset and double-click go ba
 
 test('history chart: the incident mark names the incident and links to its page', async ({ page }) => {
   await page.goto('/history');
-  const mark = page.getByRole('button', { name: /^เหตุการณ์: / });
-  await mark.hover();
+  const marks = page.getByRole('button', { name: /^เหตุการณ์: / });
+  await expect(marks.first()).toBeVisible();
+  // global-setup's open incident (opened "now", same sensor) can be a second mark: hover each until the seeded one's popover shows
   const pop = page.getByTestId('incident-popover');
-  await expect(pop).toBeVisible();
-  await pop.getByRole('link', { name: 'ดูเหตุการณ์' }).click();
+  const link = pop.getByRole('link', { name: 'ดูเหตุการณ์' });
+  let found = false;
+  for (let i = 0; i < await marks.count() && !found; i += 1) {
+    await marks.nth(i).hover();
+    await expect(pop).toBeVisible();
+    found = (await link.getAttribute('href')) === `/incidents/${seeded.incidentId}`;
+  }
+  expect(found).toBe(true);
+  await link.click();
   await expect(page).toHaveURL(new RegExp(`/incidents/${seeded.incidentId}$`));
   await expect(page.getByTestId('zoomable-chart')).toBeVisible(); // the incident page has the same chart
 });
