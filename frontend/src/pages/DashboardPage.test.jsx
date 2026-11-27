@@ -1,5 +1,5 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render as rtlRender, screen, act, within } from '@testing-library/react';
+import { render as rtlRender, screen, act, within, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import DashboardPage from './DashboardPage.jsx';
 import { formatTime } from '../lib/format.js';
@@ -17,12 +17,9 @@ vi.mock('../hooks/useSocket.js', () => ({
 }));
 
 // recharts needs layout; stub it out so we test our own behaviour.
-vi.mock('recharts', () => {
+vi.mock('recharts', async () => {
   const Box = ({ children }) => <div>{children}</div>;
-  return {
-    ResponsiveContainer: Box, LineChart: Box, Line: Box, XAxis: Box, YAxis: Box, Tooltip: Box,
-    CartesianGrid: Box, ReferenceLine: Box, PieChart: Box, Pie: Box, Cell: Box, Legend: Box,
-  };
+  return { ...(await import('../charts/chartMock.jsx')).chartMock(), PieChart: Box, Pie: Box, Cell: Box };
 });
 
 let mockRole = 'staff';
@@ -378,4 +375,22 @@ test('g4 the open-incident count is written once on the overview (KPI card), not
   expect(bar.textContent).not.toMatch(/\d+ รายการ/);
   const kpi = screen.getByText('เหตุการณ์ที่ยังไม่ปิด').closest('[data-testid="kpi"]');
   expect(kpi).toHaveTextContent('1');
+});
+
+test('g9: the trend chart can be zoomed and shows the allowed-range band from the settings', async () => {
+  const MIN = 60_000;
+  fetch.mockImplementation(async (url) => {
+    if (url === '/api/rooms') return json({ rooms: [{ id: 1, name: 'ห้อง 1', hours: [] }] });
+    if (url === '/api/settings/public') return json({ temp_min: 18, temp_max: 26 });
+    if (url.startsWith('/api/readings/latest')) return json({ sensors });
+    if (url.startsWith('/api/dashboard/summary')) return json(summary);
+    if (url.startsWith('/api/dashboard/week')) return json(week);
+    if (url.startsWith('/api/readings/history')) return json({ bucket: '1m', series: [{ sensorId: 1, points: Array.from({ length: 60 }, (_, i) => ({ ts: NOW - (60 - i) * MIN, avg: 24, min: 24, max: 24 })) }] });
+    throw new Error(`unexpected ${url}`);
+  });
+  render(<DashboardPage />);
+  const chart = await screen.findByTestId('zoomable-chart');
+  expect(within(chart).getByText(/ลากบนกราฟเพื่อซูมเข้า/)).toBeInTheDocument();
+  expect(within(chart).getByLabelText('เริ่มต้นช่วงที่ดู')).toBeInTheDocument();
+  await waitFor(() => expect(within(chart).getByRole('list', { name: 'คำอธิบายกราฟ' })).toHaveTextContent('ช่วงที่ยอมรับได้ 18.0–26.0 °C'));
 });

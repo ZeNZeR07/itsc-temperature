@@ -1,0 +1,76 @@
+// Pure helpers shared by every zoomable time chart (no React here, so they are easy to test).
+import { formatDate, formatDateTime, formatTime } from '../lib/format.js';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+const BANGKOK_OFFSET = 7 * HOUR; // Asia/Bangkok has no DST: round ticks are round in UTC+7
+
+export const MIN_SPAN_MS = 5 * MIN;
+
+const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// The zoom window the user asked for → a valid one: ordered, at least 5 minutes wide (grown around the middle), inside the data
+// (shifted, never shrunk). null = "not zoomed": the request covers everything, or the data is too short to zoom at all.
+export function clampDomain(wanted, full) {
+  if (!Array.isArray(wanted) || !Array.isArray(full) || !wanted.every(finite) || !full.every(finite)) return null;
+  const [f0, f1] = full;
+  if (f1 - f0 < MIN_SPAN_MS) return null;
+  // a selection dragged past the data is cut at the edge; one that is too short is grown around its middle (and shifted back inside)
+  let a = Math.max(Math.min(wanted[0], wanted[1]), f0);
+  let b = Math.min(Math.max(wanted[0], wanted[1]), f1);
+  if (a <= f0 && b >= f1) return null;
+  if (b - a < MIN_SPAN_MS) {
+    const mid = (a + b) / 2;
+    a = Math.round(mid - MIN_SPAN_MS / 2);
+    b = a + MIN_SPAN_MS;
+    if (a < f0) { b += f0 - a; a = f0; }
+    if (b > f1) { a -= b - f1; b = f1; }
+  }
+  return [a, b];
+}
+
+// Same rule as GET /api/readings/history bucket=auto (backend readings/repo.js): raw ≤ 6 h, 1 minute ≤ 7 days, else 1 hour.
+export function bucketForSpan(spanMs) {
+  if (spanMs <= 6 * HOUR) return 'raw';
+  if (spanMs <= 7 * DAY) return '1m';
+  return '1h';
+}
+
+const COARSENESS = { raw: 0, '1m': 1, '1h': 2 };
+
+// The bucket to ask for when zoomed to `spanMs`, or null when the data already on screen (`loadedBucket`) is as fine as that.
+export function finerBucket(spanMs, loadedBucket) {
+  if (!(loadedBucket in COARSENESS)) return null;
+  const want = bucketForSpan(spanMs);
+  return COARSENESS[want] < COARSENESS[loadedBucket] ? want : null;
+}
+
+// '3 พ.ย. 2569 14:05 – 15:30' (the date is written once when both ends are on the same day).
+export function formatSpanText(from, to) {
+  if (formatDate(from) === formatDate(to)) return `${formatDateTime(from)} – ${formatTime(to)}`;
+  return `${formatDateTime(from)} – ${formatDateTime(to)}`;
+}
+
+const TICK_STEPS = [MIN, 2 * MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 7 * DAY, 14 * DAY];
+
+// Tick positions (epoch ms) on round Bangkok times, at most `max` of them.
+export function timeTicks(from, to, max = 6) {
+  if (!(to > from)) return [];
+  const step = TICK_STEPS.find((s) => (to - from) / s <= max) ?? TICK_STEPS[TICK_STEPS.length - 1];
+  const out = [];
+  for (let t = Math.ceil((from + BANGKOK_OFFSET) / step) * step - BANGKOK_OFFSET; t <= to; t += step) out.push(t);
+  return out;
+}
+
+// Smallest and largest `ts` of chart rows → the full domain, or null with fewer than two distinct times.
+export function rowsExtent(rows) {
+  if (!rows?.length) return null;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const r of rows) {
+    if (r.ts < lo) lo = r.ts;
+    if (r.ts > hi) hi = r.ts;
+  }
+  return hi > lo ? [lo, hi] : null;
+}

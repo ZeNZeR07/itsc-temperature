@@ -17,10 +17,7 @@ vi.mock('../hooks/useSocket.js', () => ({
   useSocketStatus: () => ({ connected: true, fallbackPolling: false }),
   useFallbackPolling: () => {},
 }));
-vi.mock('recharts', () => {
-  const Box = ({ children }) => <div>{children}</div>;
-  return { ResponsiveContainer: Box, LineChart: Box, Line: Box, XAxis: Box, YAxis: Box, Tooltip: Box, CartesianGrid: Box, ReferenceLine: Box };
-});
+vi.mock('recharts', async () => (await import('../charts/chartMock.jsx')).chartMock());
 
 const res = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
 const calls = [];
@@ -987,4 +984,28 @@ test('g7 fix: the yellow note names the one real reason (bot not set / rule says
     expect(warn).not.toHaveTextContent(not); // one reason, not "A (or B)"
     view.unmount();
   }
+});
+
+test('g9 detail: the sensor chart has the zoom controls, the allowed-range band and the "เปิดเหตุการณ์" line', async () => {
+  historyPoints = Array.from({ length: 30 }, (_, i) => ({ ts: incident.opened_at - 15 * 60000 + i * 60000, avg: 24 }));
+  renderDetail();
+  const chart = await screen.findByTestId('zoomable-chart');
+  expect(within(chart).getByText(/ลากบนกราฟเพื่อซูมเข้า/)).toBeInTheDocument();
+  expect(within(chart).getByLabelText('เริ่มต้นช่วงที่ดู')).toBeInTheDocument();
+  await waitFor(() => expect(within(chart).getByRole('list', { name: 'คำอธิบายกราฟ' })).toHaveTextContent('ช่วงที่ยอมรับได้ 18.0–26.0 °C'));
+  expect(within(chart).getAllByTestId('ref-line').some((l) => l.dataset.x === String(incident.opened_at))).toBe(true);
+});
+
+test('g9 detail: the aircon graph is zoomable too and its tooltip keeps the "~" rule (never a %)', async () => {
+  incident = { ...acIncident, id: 5, events: [{ id: 1, at: T0, actor_user_id: null, actor_name: null, action: 'opened', note: null }] };
+  stubAcGraph();
+  renderDetail();
+  const graph = await screen.findByTestId('ac-graph');
+  expect(within(graph).getByTestId('zoomable-chart')).toBeInTheDocument();
+  const tip = within(graph).getByTestId('tooltip').dataset;
+  expect(tip.sample).toBe('24.0 °C,x'); // a measured sensor line: plain value
+  expect(tip.sampleEst).toBe('~24.0 °C,~แอร์ AC-1'); // an AC line: always with the "~"
+  expect(tip.sampleNullEst).toBe('~ ข้อมูลไม่พอ,~แอร์ AC-1');
+  expect(within(graph).getAllByTestId('line').some((l) => l.dataset.name.startsWith('~แอร์'))).toBe(true);
+  expect(graph).not.toHaveTextContent(/\d+\s?%/);
 });

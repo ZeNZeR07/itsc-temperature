@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../../api.js';
 import { errorMessage } from '../../lib/errors.js';
-import { formatAgo, formatDateTime, formatTemp, formatTime } from '../../lib/format.js';
+import { formatAgo, formatDateTime } from '../../lib/format.js';
 import { formatMac, sensorTitle, gatewayLabel } from '../../lib/mac.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import Notice from '../../components/Notice.jsx';
@@ -23,6 +22,12 @@ import { btnPrimary, btnSecondary } from '../../components/buttons.js';
 import { SensorSwitchSection, SensorDangerZone } from './SensorLifecycle.jsx';
 import { placeHref, placeLabel } from './SensorRowActions.jsx';
 import { SignalLabel, BatteryLabel } from '../../components/SensorHealth.jsx';
+import { usePublicSettings } from '../../hooks/usePublicSettings.js';
+import ZoomableChart from '../../charts/ZoomableChart.jsx';
+import { useChartZoom } from '../../charts/useChartZoom.js';
+import { useFinerData } from '../../charts/useFinerData.js';
+import { useIncidentMarks } from '../../charts/useIncidentMarks.js';
+import { rowsExtent } from '../../charts/zoom.js';
 
 const TABS = [
   { id: 'info', label: 'ข้อมูลเซนเซอร์' },
@@ -177,7 +182,9 @@ function InfoTab({ sensor, rooms, latest, onSaved, onChanged, onDeleted }) {
   );
 }
 
-function RawTab({ sensorId }) {
+function RawTab({ sensor, hoursOfCentre }) {
+  const sensorId = sensor.id;
+  const settings = usePublicSettings();
   const [hours, setHours] = useState('1');
   const [rows, setRows] = useState(null);
   const [truncated, setTruncated] = useState(false);
@@ -190,7 +197,19 @@ function RawTab({ sensorId }) {
   }, [sensorId, hours]);
   useEffect(() => { load(); }, [load]);
 
-  const chart = (rows ?? []).slice().reverse();
+  const chart = useMemo(() => (rows ?? []).slice().reverse(), [rows]);
+  // Zoom: drag on the chart / sliders. The server only sends the newest 2000 rows, so when that cut data off, zooming asks for
+  // exactly the zoomed span (every row in it) instead.
+  const full = useMemo(() => rowsExtent(chart), [chart]);
+  const zoom = useChartZoom({ full, resetKey: `${sensorId}|${hours}` });
+  const finer = useFinerData({
+    domain: zoom.domain,
+    base: chart,
+    bucketFor: () => (truncated ? 'raw' : null),
+    fetchSpan: (a, b) => apiFetch(`/api/sensors/${sensorId}/raw?from=${a}&to=${b}`).then((d) => (d.rows ?? []).slice().reverse()),
+    depsKey: String(sensorId),
+  });
+  const incidentMarks = useIncidentMarks({ roomId: sensor.room_id, sensorIds: [sensorId], from: full?.[0], to: full?.[1] });
   return (
     <section className="bg-white rounded-xl shadow p-4 space-y-3">
       <div className="flex flex-wrap items-end gap-2">
@@ -207,19 +226,20 @@ function RawTab({ sensorId }) {
         <EmptyState title="ยังไม่มีข้อมูลในช่วงนี้">ตรวจว่าเซนเซอร์อยู่ใกล้ gateway และมีแบตเตอรี่</EmptyState>
       ) : (
         <>
-          <div style={{ width: '100%', height: 220 }}>
-            <ResponsiveContainer>
-              <LineChart data={chart}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="ts" tickFormatter={formatTime} minTickGap={24} />
-                <YAxis domain={['auto', 'auto']} unit="°C" width={56} />
-                <Tooltip labelFormatter={formatTime} formatter={(v) => formatTemp(v)} />
-                <Legend />
-                <Line dataKey="temp_raw" name="ค่าดิบ" stroke="#94a3b8" dot={false} />
-                <Line dataKey="temp" name="ค่าที่ใช้" stroke="#0284c7" dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          <ZoomableChart
+            rows={finer.data}
+            lines={[
+              { key: 'temp_raw', name: 'ค่าดิบ', stroke: '#94a3b8', connectNulls: false },
+              { key: 'temp', name: 'ค่าที่ใช้', stroke: '#0284c7', connectNulls: false },
+            ]}
+            zoom={zoom}
+            band={settings ? { min: settings.temp_min, max: settings.temp_max } : null}
+            hours={hoursOfCentre}
+            incidents={incidentMarks}
+            loadingFiner={finer.loading}
+            height={240}
+            ariaLabel="กราฟข้อมูลดิบของเซนเซอร์"
+          />
           <div className="overflow-x-auto max-h-80">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-slate-500"><th>เวลา</th><th>ค่าดิบ (°C)</th><th>ค่าที่ใช้ (°C)</th><th>ความชื้น (%RH)</th><th>แบตเตอรี่</th><th>สัญญาณ (dBm)</th></tr></thead>
@@ -329,7 +349,7 @@ export default function SensorDetailPage() {
           {tab === 'info' && canEdit && <InfoTab key={`${sensor.id}-${sensor.name}-${sensor.room_id}-${sensor.state}`} sensor={sensor} rooms={rooms} latest={latest[sensor.id]}
             onSaved={(s) => setSensors((all) => all.map((x) => (x.id === s.id ? s : x)))}
             onChanged={load} onDeleted={() => navigate('/admin/sensors')} />}
-          {tab === 'raw' && <RawTab sensorId={sensor.id} />}
+          {tab === 'raw' && <RawTab sensor={sensor} hoursOfCentre={rooms.find((r) => r.id === sensor.room_id)?.hours} />}
           {tab === 'calibration' && (
             <CalibrationTab sensor={sensor} allSensors={sensors.filter((s) => s.state !== 'disabled')} onApplied={load} canEdit={canEdit} />
           )}

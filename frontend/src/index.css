@@ -176,3 +176,69 @@ body {
     animation: blink 1.2s ease-in-out infinite;
   }
 }
+
+/* Zoom sliders under the temperature charts (charts/ZoomableChart.jsx): a thumb big enough for a finger on a phone. */
+.zoom-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 2.25rem;
+  background: transparent;
+  touch-action: pan-y;
+}
+.zoom-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: #cbd5e1;
+}
+.zoom-range::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: #cbd5e1;
+}
+.zoom-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  width: 28px;
+  margin-top: -11px;
+  border-radius: 9999px;
+  border: 3px solid #fff;
+  background: #0284c7;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
+}
+.zoom-range::-moz-range-thumb {
+  height: 22px;
+  width: 22px;
+  border-radius: 9999px;
+  border: 3px solid #fff;
+  background: #0284c7;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
+}
+.zoom-range:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid #0c4a6e;
+  outline-offset: 2px;
+}
+.zoom-range:focus-visible::-moz-range-thumb {
+  outline: 2px solid #0c4a6e;
+  outline-offset: 2px;
+}
+@media (min-width: 768px) {
+  .zoom-range::-webkit-slider-thumb {
+    height: 20px;
+    width: 20px;
+    margin-top: -7px;
+  }
+  .zoom-range::-moz-range-thumb {
+    height: 14px;
+    width: 14px;
+  }
+}
+
+/* The temperature charts take mouse drags: no focus ring around the plot after a click (the controls around it keep theirs). */
+.recharts-wrapper,
+.recharts-wrapper:focus,
+.recharts-surface:focus {
+  outline: none;
+}

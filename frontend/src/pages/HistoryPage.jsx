@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../api.js';
 import { sortSensors } from '../lib/sensorOrder.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -7,7 +6,7 @@ import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { downloadFile } from '../lib/download.js';
 import { pickRoomId } from '../lib/rooms.js';
-import { formatDateTime, formatDayTime, formatTemp } from '../lib/format.js';
+import { formatDateTime, formatTemp } from '../lib/format.js';
 import { addDaysYmd, dayEndMs, dayStartMs, formatThaiDate, todayYmd } from '../lib/thaiDate.js';
 import PageHeader from '../components/PageHeader.jsx';
 import SimBadge from '../components/SimBadge.jsx';
@@ -17,6 +16,11 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import Notice from '../components/Notice.jsx';
+import ZoomableChart from '../charts/ZoomableChart.jsx';
+import { useChartZoom } from '../charts/useChartZoom.js';
+import { useFinerData } from '../charts/useFinerData.js';
+import { useIncidentMarks } from '../charts/useIncidentMarks.js';
+import { finerBucket } from '../charts/zoom.js';
 
 const PAGE_SIZE = 50;
 const COLORS = ['#0284c7', '#16a34a', '#9333ea', '#ea580c', '#0d9488'];
@@ -46,6 +50,7 @@ export default function HistoryPage() {
   const [values, setValues] = useState('calibrated'); // 'calibrated' (default) | 'raw': what the sensor itself reported, before the offset
   const [series, setSeries] = useState([]);
   const [truncated, setTruncated] = useState(false);
+  const [bucket, setBucket] = useState(null); // the bucket the server chose for the loaded range ('raw' | '1m' | '1h')
   const [page, setPage] = useState(0);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -96,6 +101,7 @@ export default function HistoryPage() {
       .then((d) => {
         if (cancelled) return;
         setSeries(d.series ?? []);
+        setBucket(d.bucket ?? null);
         setTruncated(!!d.truncated);
         setPage(0);
       })
@@ -105,6 +111,26 @@ export default function HistoryPage() {
       cancelled = true;
     };
   }, [idsKey, from, to, dateError, values]);
+
+  // Zoom: drag on the chart / the sliders. The zoom is dropped when the range, centre or sensors change (not for the raw/calibrated
+  // switch); while zoomed into a small span the chart asks the server for finer data of just that span.
+  const full = useMemo(() => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const s of series) for (const p of s.points) { if (p.ts < lo) lo = p.ts; if (p.ts > hi) hi = p.ts; }
+    return hi > lo ? [lo, hi] : null;
+  }, [series]);
+  const zoom = useChartZoom({ full, resetKey: `${roomId}|${idsKey}|${from}|${to}` });
+  const finer = useFinerData({
+    domain: zoom.domain,
+    base: series,
+    bucketFor: (span) => finerBucket(span, bucket),
+    fetchSpan: (a, b, bk) => apiFetch(`/api/readings/history?sensorIds=${idsKey}&from=${a}&to=${b}&bucket=${bk}${values === 'raw' ? '&values=raw' : ''}`).then((d) => d.series ?? []),
+    depsKey: `${idsKey}|${values}`,
+  });
+  const chartSeries = finer.data;
+  const incidentMarks = useIncidentMarks({ roomId: roomId || null, sensorIds, from, to });
+  const hours = useMemo(() => rooms.find((r) => String(r.id) === roomId)?.hours, [rooms, roomId]);
 
   const names = useMemo(() => Object.fromEntries(sensors.map((s) => [s.id, s.name])), [sensors]);
   const sensorById = useMemo(() => Object.fromEntries(sensors.map((s) => [s.id, s])), [sensors]);
@@ -128,7 +154,7 @@ export default function HistoryPage() {
   // The chart follows the same status filter as the table.
   const chartRows = useMemo(() => {
     const m = new Map();
-    for (const s of series) {
+    for (const s of chartSeries) {
       for (const p of s.points) {
         if (effStatus !== 'all' && statusOf(p.avg) !== effStatus) continue;
         const row = m.get(p.ts) ?? { ts: p.ts };
@@ -138,7 +164,7 @@ export default function HistoryPage() {
     }
     return [...m.values()].sort((a, b) => a.ts - b.ts);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [series, effStatus, settings, isRaw]);
+  }, [chartSeries, effStatus, settings, isRaw]);
 
   // Minutes older than the raw backfill have no raw value and are left out: when the first raw point is well after the chosen
   // start, say from when raw values really exist (the chart's category axis would otherwise hide the gap).
@@ -300,22 +326,16 @@ export default function HistoryPage() {
         {loading ? (
           <LoadingState />
         ) : (
-          <div style={{ width: '100%', height: 280 }}>
-            <ResponsiveContainer>
-              <LineChart data={chartRows}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="ts" tickFormatter={formatDayTime} minTickGap={24} />
-                <YAxis domain={['auto', 'auto']} unit="°C" width={64} tickFormatter={(v) => (typeof v === 'number' ? v.toFixed(1) : v)} />
-                <Tooltip labelFormatter={formatDateTime} formatter={(v) => formatTemp(v)} />
-                <Legend />
-                {settings && <ReferenceLine y={settings.temp_min} stroke="#2563eb" strokeDasharray="4 4" />}
-                {settings && <ReferenceLine y={settings.temp_max} stroke="#dc2626" strokeDasharray="4 4" />}
-                {series.map((s, i) => (
-                  <Line key={s.sensorId} dataKey={`s${s.sensorId}`} name={names[s.sensorId] ?? `เซนเซอร์ ${s.sensorId}`} stroke={COLORS[i % COLORS.length]} dot={effStatus !== 'all'} connectNulls={effStatus === 'all'} />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          <ZoomableChart
+            rows={chartRows}
+            lines={series.map((s, i) => ({ key: `s${s.sensorId}`, name: names[s.sensorId] ?? `เซนเซอร์ ${s.sensorId}`, stroke: COLORS[i % COLORS.length], dot: effStatus !== 'all', connectNulls: effStatus === 'all' }))}
+            zoom={zoom}
+            band={settings ? { min: settings.temp_min, max: settings.temp_max } : null}
+            hours={hours}
+            incidents={incidentMarks}
+            loadingFiner={finer.loading}
+            ariaLabel="กราฟอุณหภูมิย้อนหลัง"
+          />
         )}
       </section>}
 

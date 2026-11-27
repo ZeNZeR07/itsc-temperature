@@ -1,0 +1,99 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test, expect } from '@playwright/test';
+import { storageStateFor } from '../support.js';
+import { openDb } from '../../backend/src/core/db.js';
+import { seedHistory, cleanupHistory } from '../g9-seed.js';
+
+// g9-chart-zoom: the real recharts chart on the History page — drag to zoom, finer data for the zoomed span, reset, closed hours, incident mark.
+const DB = path.join(path.dirname(fileURLToPath(import.meta.url)), '../.tmp/itsc.sqlite');
+const withDb = (fn) => { const db = openDb(DB); try { return fn(db); } finally { db.close(); } };
+
+let seeded;
+test.beforeAll(() => { seeded = withDb((db) => seedHistory(db)); });
+test.afterAll(() => { withDb((db) => cleanupHistory(db)); });
+
+test.use({ storageState: storageStateFor('staff') });
+
+const chartBox = async (page) => {
+  const box = await page.locator('[data-testid="zoomable-chart"] .recharts-surface').first().boundingBox();
+  // plot area: 60 px of Y axis on the left, 16 px margin on the right
+  return { x: box.x + 60, y: box.y + 20, w: box.width - 76, h: box.height - 60 };
+};
+
+test('history chart: drag zooms in with finer data, reset and double-click go back', async ({ page }) => {
+  await page.goto('/history');
+  const chart = page.getByTestId('zoomable-chart');
+  await expect(chart).toBeVisible();
+  await expect(chart.getByText(/ลากบนกราฟเพื่อซูมเข้า/)).toBeVisible();
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toHaveCount(0);
+  // allowed-range band + closed hours + incident mark are on the chart
+  const legend = chart.getByRole('list', { name: 'คำอธิบายกราฟ' });
+  await expect(legend).toContainText('ช่วงที่ยอมรับได้');
+  await expect(legend).toContainText('ศูนย์ปิด');
+  await expect(chart.getByRole('button', { name: /^เหตุการณ์: / })).toHaveCount(1);
+
+  // drag across ~3 % of the plot (about 1.5 h of the 2 days): zoom + a request for raw values of just that span
+  const b = await chartBox(page);
+  const finer = page.waitForRequest((r) => r.url().includes('/api/readings/history') && r.url().includes('bucket=raw') && !r.url().includes('bucket=auto'));
+  await page.mouse.move(b.x + b.w * 0.82, b.y + b.h / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.w * 0.85, b.y + b.h / 2, { steps: 5 });
+  await expect(chart.getByTestId('zoom-selection')).toBeVisible();
+  await page.mouse.up();
+  await expect(chart.getByTestId('zoom-status')).toContainText('ช่วงที่ซูม:');
+  const req = await finer;
+  const q = new URL(req.url()).searchParams;
+  expect(Number(q.get('to')) - Number(q.get('from'))).toBeLessThan(6 * 3600_000);
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeVisible();
+  await expect(chart.getByText('กำลังโหลดข้อมูลละเอียด')).toHaveCount(0, { timeout: 10_000 });
+
+  await chart.getByRole('button', { name: 'รีเซ็ตซูม' }).click();
+  await expect(chart.getByText(/ลากบนกราฟเพื่อซูมเข้า/)).toBeVisible();
+
+  // double-click on the plot also resets
+  await page.mouse.move(b.x + b.w * 0.2, b.y + b.h / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.w * 0.4, b.y + b.h / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeVisible();
+  await page.mouse.dblclick(b.x + b.w * 0.5, b.y + b.h / 2);
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toHaveCount(0);
+
+  // changing the range drops a zoom
+  await page.mouse.move(b.x + b.w * 0.2, b.y + b.h / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.w * 0.4, b.y + b.h / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeVisible();
+  await page.getByRole('button', { name: '7 วัน' }).click();
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toHaveCount(0);
+});
+
+test('history chart: the incident mark names the incident and links to its page', async ({ page }) => {
+  await page.goto('/history');
+  const mark = page.getByRole('button', { name: /^เหตุการณ์: / });
+  await mark.hover();
+  const pop = page.getByTestId('incident-popover');
+  await expect(pop).toBeVisible();
+  await pop.getByRole('link', { name: 'ดูเหตุการณ์' }).click();
+  await expect(page).toHaveURL(new RegExp(`/incidents/${seeded.incidentId}$`));
+  await expect(page.getByTestId('zoomable-chart')).toBeVisible(); // the incident page has the same chart
+});
+
+test('phone: the sliders under the chart zoom without touching the plot', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: storageStateFor('staff'), viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await ctx.newPage();
+  await page.goto('/history');
+  const chart = page.getByTestId('zoomable-chart');
+  await expect(chart).toBeVisible();
+  await expect(chart.getByText('เลื่อนแถบด้านล่างเพื่อเลือกช่วงที่ต้องการดู')).toBeVisible();
+  const end = chart.getByLabel('สิ้นสุดช่วงที่ดู');
+  await expect(end).toBeVisible();
+  await end.focus();
+  for (let i = 0; i < 30; i += 1) await end.press('ArrowLeft'); // keyboard works as well
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeVisible();
+  const over = await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.document.documentElement.clientWidth);
+  expect(over).toBeLessThanOrEqual(0);
+  await ctx.close();
+});

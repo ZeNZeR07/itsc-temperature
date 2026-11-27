@@ -5,10 +5,7 @@ import userEvent from '@testing-library/user-event';
 import CalibrationPage, { Wizard } from './CalibrationPage.jsx';
 import { Toaster } from '../components/Toast.jsx';
 
-vi.mock('recharts', () => {
-  const Box = ({ children }) => <div>{children}</div>;
-  return { ResponsiveContainer: Box, LineChart: Box, Line: Box, XAxis: Box, YAxis: Box, Tooltip: Box, CartesianGrid: Box, Legend: Box };
-});
+vi.mock('recharts', async () => (await import('../charts/chartMock.jsx')).chartMock());
 
 // The page reads ?sensorId= from the URL, so it renders inside a router.
 const render = (ui, path = '/calibration') => rtlRender(<MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>);
@@ -386,4 +383,22 @@ test('the parent is told when a round starts and when a point is saved (so its h
   await addPoint(user);
   await screen.findByText('1/5');
   expect(onProgress).toHaveBeenCalledTimes(2);
+});
+
+test('g9: the comparison chart is zoomable and shows the allowed-range band', async () => {
+  const base = globalThis.fetch;
+  const T = Date.UTC(2026, 10, 3, 3, 0);
+  vi.stubGlobal('fetch', vi.fn(async (url, ...rest) => {
+    if (url.startsWith('/api/calibration/compare')) return res(200, { bucket: 'raw', series: [{ sensorId: 1, points: Array.from({ length: 30 }, (_, i) => ({ ts: T + i * 60000, avg: 24 })) }] });
+    if (url === '/api/settings/public') return res(200, { temp_min: 18, temp_max: 26 });
+    return base(url, ...rest);
+  }));
+  const user = userEvent.setup();
+  render(<CalibrationPage />);
+  await user.click(await screen.findByRole('tab', { name: 'เปรียบเทียบเซนเซอร์' }));
+  await user.click(await screen.findByLabelText('โต๊ะกลาง'));
+  await user.click(screen.getByRole('button', { name: 'แสดงกราฟ' }));
+  const chart = await screen.findByTestId('zoomable-chart');
+  expect(within(chart).getByLabelText('เริ่มต้นช่วงที่ดู')).toBeInTheDocument();
+  await waitFor(() => expect(within(chart).getByRole('list', { name: 'คำอธิบายกราฟ' })).toHaveTextContent('ช่วงที่ยอมรับได้ 18.0–26.0 °C'));
 });

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../api.js';
 import { sortSensors } from '../lib/sensorOrder.js';
 import { isSimulated } from '../lib/mac.js';
 import { errorMessage } from '../lib/errors.js';
-import { formatAgo, formatDateTime, formatTemp, formatTime } from '../lib/format.js';
+import { formatAgo, formatDateTime, formatTime } from '../lib/format.js';
+import { usePublicSettings } from '../hooks/usePublicSettings.js';
+import ZoomableChart from '../charts/ZoomableChart.jsx';
+import { useChartZoom } from '../charts/useChartZoom.js';
+import { rowsExtent } from '../charts/zoom.js';
 import { offsetExplain, RESET_LABEL, formatOffset, hasOffset, referenceWarning, applyWarnings, formatCountdown, LIVE_AVG_LABEL } from '../lib/calibration.js';
 import PageHeader from '../components/PageHeader.jsx';
 import SimBadge from '../components/SimBadge.jsx';
@@ -387,6 +390,9 @@ export function Compare({ sensors }) {
     }
   }
   const rows = [...byTs.values()].sort((a, b) => a.ts - b.ts);
+  // zoom only (the compare endpoint has no finer data); a new set of sensors / hours starts unzoomed
+  const zoom = useChartZoom({ full: rowsExtent(rows), resetKey: `${(series ?? []).map((x) => x.sensorId).join(',')}|${(series ?? [])[0]?.points?.[0]?.ts ?? ''}` });
+  const settings = usePublicSettings();
 
   return (
     <section className="bg-white rounded-xl shadow p-4 space-y-3">
@@ -409,27 +415,13 @@ export function Compare({ sensors }) {
       {error && <p role="alert" className="text-red-600">{error}</p>}
       {series && rows.length === 0 && <p className="text-slate-500">ยังไม่มีข้อมูลในช่วงนี้</p>}
       {rows.length > 0 && (
-        <div style={{ width: '100%', height: 280 }}>
-          <ResponsiveContainer>
-            <LineChart data={rows}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="ts" tickFormatter={formatTime} minTickGap={24} />
-              <YAxis domain={['auto', 'auto']} unit="°C" width={56} />
-              <Tooltip labelFormatter={formatTime} formatter={(v) => formatTemp(v)} />
-              <Legend />
-              {series.map((s, i) => (
-                <Line
-                  key={s.sensorId}
-                  dataKey={`s${s.sensorId}`}
-                  name={sensors.find((x) => x.id === s.sensorId)?.name ?? `เซนเซอร์ ${s.sensorId}`}
-                  stroke={COLORS[i % COLORS.length]}
-                  dot={false}
-                  connectNulls
-                />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+        <ZoomableChart
+          rows={rows}
+          lines={series.map((s, i) => ({ key: `s${s.sensorId}`, name: sensors.find((x) => x.id === s.sensorId)?.name ?? `เซนเซอร์ ${s.sensorId}`, stroke: COLORS[i % COLORS.length] }))}
+          zoom={zoom}
+          band={settings ? { min: settings.temp_min, max: settings.temp_max } : null}
+          ariaLabel="กราฟเปรียบเทียบเซนเซอร์"
+        />
       )}
     </section>
   );

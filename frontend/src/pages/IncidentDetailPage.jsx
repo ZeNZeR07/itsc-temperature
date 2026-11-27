@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -8,6 +7,10 @@ import { usePublicSettings } from '../hooks/usePublicSettings.js';
 import { errorMessage } from '../lib/errors.js';
 import { roomLabel } from '../lib/rooms.js';
 import { ESTIMATE_NOT_ENOUGH, ESTIMATE_NOTE, formatAgo, formatDateTime, formatDayTime, formatEstimate, formatTemp, formatTime } from '../lib/format.js';
+import ZoomableChart from '../charts/ZoomableChart.jsx';
+import { useChartZoom } from '../charts/useChartZoom.js';
+import { useRoomHours } from '../charts/useRoomHours.js';
+import { rowsExtent } from '../charts/zoom.js';
 import { TELEGRAM_NOT_SENT, TELEGRAM_SENT, checkHintOf, eventLabel, flapCount, formatTriggerValue, gatewayImpactFact, lastReopenedAt, offlineFactOf, isAcIncident, isOfflineIncident, nextStep, overRangeLine, recoveredValue, stateLabel, stateTone, stillAbnormalMessage, technicianChannel, typeTitle } from '../lib/incidents.js';
 import TargetLink from '../components/TargetLink.jsx';
 import PageHeader from '../components/PageHeader.jsx';
@@ -65,6 +68,8 @@ function AcIncidentChart({ incident }) {
     return () => { live = false; if (timer !== null) clearInterval(timer); };
   }, [incident.id, stamp, active]);
 
+  const hours = useRoomHours(incident.target?.roomId);
+  const zoom = useChartZoom({ full: graph ? [graph.from, graph.to] : null, resetKey: incident.id });
   const markers = incidentMarkers(incident);
   if (graph === null) return <LoadingState />;
   const acs = graph.acs.filter((a) => a.points.length);
@@ -89,33 +94,19 @@ function AcIncidentChart({ incident }) {
   return (
     <div data-testid="ac-graph" className="space-y-2">
       <p className="text-xs text-slate-500">~ ค่าประมาณจากเซนเซอร์ใกล้เคียง (แอร์ไม่มีเซนเซอร์ของตัวเอง) — เส้นประคือเซนเซอร์ที่วัดจริง</p>
-      <div style={{ width: '100%', height: 260 }}>
-        <ResponsiveContainer>
-          <LineChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="ts" type="number" scale="time" domain={[graph.from, graph.to]} tickFormatter={spansDays ? formatDayTime : formatTime} minTickGap={24} />
-            <YAxis domain={['auto', 'auto']} unit="°C" width={56} />
-            <Tooltip filterNull={false} labelFormatter={spansDays ? formatDayTime : formatTime} formatter={(v, name) => [name.startsWith('~') ? (v === null || v === undefined ? ESTIMATE_NOT_ENOUGH : formatEstimate(v)) : formatTemp(v), name]} />
-            {settings && <ReferenceLine y={settings.temp_min} stroke="#2563eb" strokeDasharray="4 4" ifOverflow="extendDomain" />}
-            {settings && <ReferenceLine y={settings.temp_max} stroke="#dc2626" strokeDasharray="4 4" ifOverflow="extendDomain" />}
-            {markers.map((m) => (
-              <ReferenceLine key={m.key} x={m.at} stroke={m.stroke} strokeWidth={2} label={{ value: m.label, position: 'insideTopLeft', fontSize: 11 }} />
-            ))}
-            {lines.map((l) => (
-              <Line key={l.key} dataKey={l.key} name={l.name} stroke={l.stroke} strokeWidth={l.width} strokeDasharray={l.dash} dot={false} connectNulls={l.field === 'avg'} isAnimationActive={false} />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+      <ZoomableChart
+        rows={data}
+        lines={lines.map((l) => ({ key: l.key, name: l.name, stroke: l.stroke, strokeWidth: l.width, dash: l.dash, connectNulls: l.field === 'avg' }))}
+        zoom={zoom}
+        band={settings ? { min: settings.temp_min, max: settings.temp_max } : null}
+        hours={hours}
+        markers={markers}
+        tooltipFormatter={(v, name) => [name.startsWith('~') ? (v === null || v === undefined ? ESTIMATE_NOT_ENOUGH : formatEstimate(v)) : formatTemp(v), name]}
+        filterNull={false}
+        height={260}
+        ariaLabel="กราฟอุณหภูมิแอร์ (ค่าประมาณ) และเซนเซอร์ใกล้เคียง"
+      />
       {hasGaps && <p className="text-xs text-slate-500" data-testid="ac-graph-gaps">ช่วงที่เส้นค่าประมาณขาดหาย = {ESTIMATE_NOT_ENOUGH}</p>}
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="คำอธิบายเส้นกราฟ">
-        {lines.map((l) => (
-          <li key={l.key} className="flex items-center gap-1">
-            <span aria-hidden="true" className="inline-block w-4 border-t-2" style={{ borderColor: l.stroke, borderTopStyle: l.dash ? 'dashed' : 'solid' }} />
-            {l.name}
-          </li>
-        ))}
-      </ul>
       <ul data-testid="ac-graph-markers" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700">
         {markers.map((m) => (
           <li key={m.key} className="flex items-center gap-1">
@@ -142,6 +133,9 @@ function AroundChart({ incident }) {
       .catch(() => setPoints([]));
   }, [isSensor, incident.target_id, incident.opened_at]);
 
+  const hours = useRoomHours(isSensor ? incident.target?.roomId : null);
+  const full = useMemo(() => rowsExtent(points ?? []), [points]);
+  const zoom = useChartZoom({ full, resetKey: incident.id });
   const title = hasAcGraph(incident) ? 'กราฟอุณหภูมิแอร์ (ค่าประมาณ) ตั้งแต่ 2 ชั่วโมงก่อนเปิดเหตุการณ์' : 'กราฟ 2 ชั่วโมงรอบเวลาเปิดเหตุการณ์';
   const card = (body) => (
     <section className="bg-white rounded-xl shadow p-4">
@@ -156,20 +150,16 @@ function AroundChart({ incident }) {
   if (points.length === 0 && incident.detail?.neverReported === true) return null;
   if (points.length === 0) return card(<p className="text-slate-500">ยังไม่มีข้อมูลอุณหภูมิในช่วงนี้</p>);
   return card(
-    <div style={{ width: '100%', height: 240 }}>
-      <ResponsiveContainer>
-        <LineChart data={points}>
-          <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="ts" tickFormatter={formatTime} minTickGap={24} />
-          <YAxis domain={['auto', 'auto']} unit="°C" width={56} />
-          <Tooltip labelFormatter={formatTime} formatter={(v) => formatTemp(v)} />
-          {settings && <ReferenceLine y={settings.temp_min} stroke="#2563eb" strokeDasharray="4 4" ifOverflow="extendDomain" />}
-          {settings && <ReferenceLine y={settings.temp_max} stroke="#dc2626" strokeDasharray="4 4" ifOverflow="extendDomain" />}
-          <ReferenceLine x={incident.opened_at} stroke="#64748b" label={{ value: 'เปิดเหตุการณ์', position: 'insideTop', fontSize: 11 }} />
-          <Line dataKey="avg" name="อุณหภูมิ" stroke="#0284c7" dot={false} />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>,
+    <ZoomableChart
+      rows={points}
+      lines={[{ key: 'avg', name: 'อุณหภูมิ', stroke: '#0284c7', connectNulls: false }]}
+      zoom={zoom}
+      band={settings ? { min: settings.temp_min, max: settings.temp_max } : null}
+      hours={hours}
+      markers={[{ key: 'opened', at: incident.opened_at, label: 'เปิดเหตุการณ์', stroke: '#64748b' }]}
+      height={240}
+      ariaLabel="กราฟอุณหภูมิรอบเวลาเปิดเหตุการณ์"
+    />,
   );
 }
 

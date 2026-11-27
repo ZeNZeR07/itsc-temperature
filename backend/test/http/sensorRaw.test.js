@@ -54,3 +54,26 @@ test('only 1, 6 or 24 hours are allowed and unknown sensors are 404', async () =
   expect((await get(`/api/sensors/${s1}/raw?hours=48`)).status).toBe(400);
   expect((await get('/api/sensors/9999/raw')).status).toBe(404);
 });
+
+test('g9: from/to asks for exactly that span (the zoomed chart), still newest first and capped', async () => {
+  const r = await get(`/api/sensors/${s1}/raw?from=${NOW - 4 * MIN}&to=${NOW}`);
+  expect(r.status).toBe(200);
+  expect(r.body.rows.map((x) => x.ts)).toEqual([NOW - 2 * MIN]);
+  expect(r.body.from).toBe(NOW - 4 * MIN);
+  expect(r.body.to).toBe(NOW);
+  // an older span (3 h ago) is reachable although hours would cap at 24 and default at 1
+  const old = await get(`/api/sensors/${s1}/raw?from=${NOW - 3 * 3600_000 - MIN}&to=${NOW - 3 * 3600_000 + MIN}`);
+  expect(old.body.rows).toHaveLength(1);
+  expect(old.body.truncated).toBe(false);
+});
+
+test('g9: from/to must come together, be in order and span at most 24 hours; viewer is still refused', async () => {
+  expect((await get(`/api/sensors/${s1}/raw?from=${NOW - MIN}`)).status).toBe(400);
+  expect((await get(`/api/sensors/${s1}/raw?to=${NOW}`)).status).toBe(400);
+  expect((await get(`/api/sensors/${s1}/raw?from=${NOW}&to=${NOW - MIN}`)).status).toBe(400);
+  expect((await get(`/api/sensors/${s1}/raw?from=${NOW - 25 * 3600_000}&to=${NOW}`)).status).toBe(400);
+  expect((await get(`/api/sensors/${s1}/raw?from=abc&to=${NOW}`)).status).toBe(400);
+  expect((await get(`/api/sensors/9999/raw?from=${NOW - MIN}&to=${NOW}`)).status).toBe(404);
+  const viewer = await loginCookie(app, 'viewer');
+  expect((await request(app).get(`/api/sensors/${s1}/raw?from=${NOW - MIN}&to=${NOW}`).set('Cookie', viewer)).status).toBe(403);
+});

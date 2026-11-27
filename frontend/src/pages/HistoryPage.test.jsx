@@ -6,12 +6,7 @@ import { pickDate, dateValue } from '../test-utils/pickDate.js';
 
 let authUser;
 vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: authUser }) }));
-vi.mock('recharts', () => {
-  const Box = ({ children }) => <div>{children}</div>;
-  const Chart = ({ data, children }) => <div data-testid="chart" data-rows={data.length} data-json={JSON.stringify(data)}>{children}</div>;
-  const Line = ({ dataKey, connectNulls }) => <i data-testid="line" data-key={dataKey} data-connect-nulls={String(!!connectNulls)} />;
-  return { ResponsiveContainer: Box, LineChart: Chart, Line, XAxis: Box, YAxis: Box, Tooltip: Box, CartesianGrid: Box, ReferenceLine: Box, Legend: Box };
-});
+vi.mock('recharts', async () => (await import('../charts/chartMock.jsx')).chartMock());
 
 const res = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
 const calls = [];

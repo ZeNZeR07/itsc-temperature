@@ -280,7 +280,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         <section className="lg:col-span-2 bg-white rounded-xl shadow p-4">
           <h2 className="font-medium mb-2">แนวโน้มอุณหภูมิ 6 ชั่วโมงล่าสุด</h2>
-          <TrendChart series={series} names={names} tMin={tMin} tMax={tMax} />
+          <TrendChart series={series} names={names} tMin={tMin} tMax={tMax} hours={rooms?.find((r) => r.id === roomId)?.hours} />
         </section>
         <section className="bg-white rounded-xl shadow p-4">
           <h2 className="font-medium mb-2">สัดส่วนเวลาที่อยู่ในเกณฑ์ (24 ชั่วโมง)</h2>
