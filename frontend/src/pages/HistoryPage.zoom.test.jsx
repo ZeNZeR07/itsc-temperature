@@ -89,6 +89,25 @@ test('zooming into a small span asks for finer data of just that span; the coars
   await waitFor(() => expect(Number(screen.getByTestId('chart').dataset.rows)).toBeLessThan(180));
 });
 
+test('no raw rows for the zoomed span (older than raw retention / a sensor gap): the chart and "รีเซ็ตซูม" stay', async () => {
+  const base = globalThis.fetch;
+  globalThis.fetch = vi.fn(async (url) => {
+    if (url.startsWith('/api/readings/history') && url.includes('bucket=raw')) {
+      calls.push(url);
+      return res({ bucket: 'raw', series: [{ sensorId: 1, points: [] }] });
+    }
+    return base(url);
+  });
+  renderPage();
+  await screen.findByTestId('zoomable-chart');
+  fireEvent.change(screen.getByLabelText('สิ้นสุดช่วงที่ดู'), { target: { value: '30' } });
+  await waitFor(() => expect(historyCalls().some((u) => u.includes('bucket=raw'))).toBe(true));
+  await new Promise((r) => setTimeout(r, 400)); // the debounced request has been answered
+  expect(screen.getByTestId('zoomable-chart')).toBeInTheDocument();
+  expect(Number(screen.getByTestId('chart').dataset.rows)).toBeGreaterThan(0); // the coarse rows of that span are still drawn
+  expect(screen.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeInTheDocument();
+});
+
 test('the raw / calibrated choice keeps the zoom and fetches the finer data in that mode', async () => {
   const user = userEvent.setup();
   renderPage();

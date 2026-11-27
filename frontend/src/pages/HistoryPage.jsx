@@ -125,7 +125,9 @@ export default function HistoryPage() {
     domain: zoom.domain,
     base: series,
     bucketFor: (span) => finerBucket(span, bucket),
-    fetchSpan: (a, b, bk) => apiFetch(`/api/readings/history?sensorIds=${idsKey}&from=${a}&to=${b}&bucket=${bk}${values === 'raw' ? '&values=raw' : ''}`).then((d) => d.series ?? []),
+    fetchSpan: (a, b, bk) => apiFetch(`/api/readings/history?sensorIds=${idsKey}&from=${a}&to=${b}&bucket=${bk}${values === 'raw' ? '&values=raw' : ''}`)
+      // no row at all for the span (raw rows are kept 30 days; a sensor gap): keep the coarse data instead of an empty chart
+      .then((d) => ((d.series ?? []).some((x) => x.points?.length) ? d.series : null)),
     depsKey: `${idsKey}|${values}`,
   });
   const chartSeries = finer.data;

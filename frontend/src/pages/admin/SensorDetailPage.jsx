@@ -206,7 +206,7 @@ function RawTab({ sensor, hoursOfCentre }) {
     domain: zoom.domain,
     base: chart,
     bucketFor: () => (truncated ? 'raw' : null),
-    fetchSpan: (a, b) => apiFetch(`/api/sensors/${sensorId}/raw?from=${a}&to=${b}`).then((d) => (d.rows ?? []).slice().reverse()),
+    fetchSpan: (a, b) => apiFetch(`/api/sensors/${sensorId}/raw?from=${a}&to=${b}`).then((d) => (d.rows?.length ? d.rows.slice().reverse() : null)),
     depsKey: String(sensorId),
   });
   const incidentMarks = useIncidentMarks({ roomId: sensor.room_id, sensorIds: [sensorId], from: full?.[0], to: full?.[1] });

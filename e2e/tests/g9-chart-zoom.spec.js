@@ -108,3 +108,19 @@ test('phone: the sliders under the chart zoom without touching the plot', async 
   expect(over).toBeLessThanOrEqual(0);
   await ctx.close();
 });
+
+test('zooming into a span without raw rows (older than raw retention / a gap) keeps the chart and its reset button', async ({ page }) => {
+  await page.goto('/history');
+  const chart = page.getByTestId('zoomable-chart');
+  await expect(chart).toBeVisible();
+  const end = chart.getByLabel('สิ้นสุดช่วงที่ดู');
+  const max = Number(await end.getAttribute('max'));
+  // the seed keeps raw rows for the last 7 h only: ~5 h early in the 2-day view has 1-minute values but no raw rows
+  const finer = page.waitForResponse((r) => r.url().includes('/api/readings/history') && r.url().includes('bucket=raw'));
+  await end.fill(String(Math.round(max * 0.1)), { force: true });
+  expect((await (await finer).json()).series.every((s) => s.points.length === 0)).toBe(true);
+  await expect(chart.getByText('กำลังโหลดข้อมูลละเอียด')).toHaveCount(0, { timeout: 10_000 });
+  await expect(chart).toBeVisible();
+  await expect(chart.locator('.recharts-line-curve').first()).toBeVisible();
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeVisible();
+});

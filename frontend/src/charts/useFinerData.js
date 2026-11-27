@@ -6,7 +6,8 @@ const COARSENESS = { raw: 0, '1m': 1, '1h': 2 };
 //   domain      [from, to] of the zoom, or null
 //   base        the data already on screen (returned until finer data for the current zoom has arrived — no flicker)
 //   bucketFor   (spanMs) => bucket name | null (null = what is loaded is already as fine as it gets: no request)
-//   fetchSpan   (from, to, bucket) => Promise<data>
+//   fetchSpan   (from, to, bucket) => Promise<data | null>  (null = nothing finer there, e.g. no raw rows kept for that span:
+//               the coarse data stays on screen — never an empty chart)
 //   depsKey     anything else the data depends on (sensors, raw/calibrated): fetched data of another key is never reused
 // A response that is no longer for the current zoom is ignored. Failures keep the base data (the chart still works).
 export function useFinerData({ domain, base, bucketFor, fetchSpan, depsKey, debounceMs = 200 }) {
@@ -46,5 +47,5 @@ export function useFinerData({ domain, base, bucketFor, fetchSpan, depsKey, debo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey]);
 
-  return { data: fits ? finer.data : base, loading: requestKey !== null && loadingKey === requestKey };
+  return { data: fits && finer.data != null ? finer.data : base, loading: requestKey !== null && loadingKey === requestKey };
 }

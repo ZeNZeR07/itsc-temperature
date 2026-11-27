@@ -91,6 +91,20 @@ test('another key (other sensors / values) does not reuse the fetched data and a
   await waitFor(() => expect(fetchSpan).toHaveBeenCalledTimes(2));
 });
 
+test('an answer with nothing in it (fetchSpan gives null) keeps the coarse data and is not asked again', async () => {
+  const fetchSpan = vi.fn(async () => null);
+  const p = props({ fetchSpan });
+  const { result, rerender } = renderHook((x) => useFinerData(x), { initialProps: p });
+  rerender({ ...p, domain: [T0, T0 + HOUR] });
+  await waitFor(() => expect(fetchSpan).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.data).toBe(BASE);
+  rerender({ ...p, domain: [T0 + 10 * MIN, T0 + 40 * MIN] });
+  await act(async () => {});
+  expect(fetchSpan).toHaveBeenCalledTimes(1);
+  expect(result.current.data).toBe(BASE);
+});
+
 test('a failed request keeps the coarse data and stops the loading hint', async () => {
   const fetchSpan = vi.fn(() => Promise.reject(new Error('boom')));
   const p = props({ fetchSpan });
