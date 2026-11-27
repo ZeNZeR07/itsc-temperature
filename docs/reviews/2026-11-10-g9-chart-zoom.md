@@ -29,3 +29,23 @@ Review g9-chart-zoom (cd66d57) by Opus — 2026-11-27. Shots: `G:\ITSC\_runs\sho
 - `3ab1ca8` ซูมเข้าช่วงที่ไม่มี raw (เก่ากว่า 30 วัน/ขาดช่วง) → กราฟทั้งกล่องรวมปุ่ม "รีเซ็ตซูม" หายไป ผู้ใช้ติดอยู่ → `fetchSpan` คืน null = ใช้ข้อมูลหยาบต่อ (+unit, page, E2E)
 
 Checks (หลังแก้): lint ✓ · test 808+1110+96 ✓ · build ✓ · E2E 123/123 ✓ (floorplan phone zoom พลาด 1 ครั้งในรอบแรก ไม่เกี่ยวกับ g9 รันซ้ำผ่าน)
+
+## Sonnet แก้แล้ว
+| รายการ | แก้อย่างไร |
+|---|---|
+| ขาด: กราฟแอร์ใน E2E | `e2e/g9-seed.js` seed เหตุการณ์แอร์ (`ac_slow_cooldown`) + ค่าประมาณ; E2E "aircon incident page" (ซูม, ไม่มี % ความมั่นใจ, legend "~แอร์"); ภาพ `incident-ac*` |
+| ขาด: incident-mark tooltip หน้าเซนเซอร์ | E2E "sensor page, raw tab" (hover mark → ชื่อเหตุการณ์ + ชื่อเซนเซอร์ + ลิงก์); ภาพ `sensor-raw-incident-tooltip-*` (เดสก์ท็อป/มือถือ) |
+| 1. แกน Y แบน | ซูมอยู่/`tightY` → แกน Y ตามค่าที่เห็น (+padding) และแถบใช้ `ifOverflow="hidden"`; ภาพรวมที่ไม่ซูมคงเดิม; กราฟเปรียบเทียบสอบเทียบใช้ `tightY` (unit + E2E เช็คแกน ≥ 20) |
+| 2. ข้อมูลละเอียดไม่ครอบ | `charts/mergeSeries.js` (`fillSeries`, `hasEdgeGap`): เมื่อ raw ไม่ถึงขอบช่วง (>10 นาที) ขอ `1m` เพิ่ม แล้วเติมจุดหยาบนอกช่วงที่ finer มี (unit + HistoryPage.zoom test) |
+| 3. คีย์บอร์ด Tab ไปลิงก์ | `onBlur` ที่ span ของ mark เช็ค `relatedTarget` — ปิดเมื่อโฟกัสออกนอก mark จริง (unit) |
+| 4. mark ซ้อนกัน | `clusterMarks` (zoom.js): mark ห่าง < 12px รวมเป็นอันเดียว มีตัวเลขจำนวน popover แสดงทุกรายการ (unit ทั้ง helper และ component) |
+| 5. ชื่อเซนเซอร์ | `useIncidentMarks` ใส่ `sensorName` (จาก `target.name`); mark/popover แสดงชื่อ |
+| 6. RawTab truncated | ถ้าเกิน 2000 แถว `full = [โหลดเมื่อ − ชั่วโมง, โหลดเมื่อ]` ซูมไปช่วงเก่าของ 24 ชม. ได้ (unit 2 ตัว) |
+| 7. limit=200 | `useIncidentMarks` ไล่หน้าด้วย `before` (สูงสุด 10 หน้า = 2000 รายการ, หยุดเมื่อไม่คืบหน้า) (unit) |
+| 8. slider `md:sr-only` | เพิ่ม `md:focus-within:not-sr-only` — โผล่ตอนโฟกัสด้วยคีย์บอร์ด |
+| 9. CRLF | `DashboardPage.test.jsx` คืน CRLF (diff เทียบก่อน g9 เหลือ ~27 บรรทัด); `IncidentDetailPage.jsx` คง CRLF |
+| UI 2. ศูนย์ปิดทับแถบเขียว | ศูนย์ปิดวาดหลังแถบ เป็นลายเส้นทแยง (pattern) + legend แบบลายเส้น — ยังเห็นแถบเขียวใต้ลาย |
+| UI 3. "รีเซ็ตซูม" ตกบรรทัด | แถวหัวไม่ wrap: ข้อความ `flex-1 min-w-0`, ปุ่ม `ml-auto shrink-0` ชิดขวาบรรทัดเดียวกัน (ดูภาพมือถือ) |
+| เพิ่มเติม (พบจากภาพ) | กราฟแอร์: legend/tooltip เขียน "เซนเซอร์ เซนเซอร์ 1" ซ้ำคำ → ใช้ชื่อเซนเซอร์ตรง ๆ (+assert ใน incidents.test) |
+
+Checks: lint ✓ · test 808+1129+96 ✓ · build ✓ · E2E 125/125 ✓. ภาพ: `G:\ITSC\_runs\shots\g9-chart-zoom\` (1280/390 × admin/staff, viewer บน History/ภาพรวม/เหตุการณ์) เปิดดูแล้ว: calibration-compare-zoomed, history-5-zoomed-closed-hours, history-3-zoomed-sliders (phone), sensor-raw-incident-tooltip, incident-ac-zoomed, history-4-incident-tooltip (phone).
