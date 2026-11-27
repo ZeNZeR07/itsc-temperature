@@ -64,6 +64,17 @@ export function timeTicks(from, to, max = 6) {
   return out;
 }
 
+// Text anchor of a time-axis label: a label centred on a tick near the left/right edge runs into the Y axis labels or off
+// the chart (seen on phones with a "26 พ.ย. 00:00" tick at the left edge), so those labels grow inwards instead.
+//   frac = share of the view width counted as "near the edge"
+export function tickAnchor(t, from, to, frac) {
+  if (!(to > from) || !(frac > 0)) return 'middle';
+  const pad = (to - from) * frac;
+  if (t - from < pad) return 'start';
+  if (to - t < pad) return 'end';
+  return 'middle';
+}
+
 // Smallest and largest `ts` of chart rows → the full domain, or null with fewer than two distinct times.
 export function rowsExtent(rows) {
   if (!rows?.length) return null;

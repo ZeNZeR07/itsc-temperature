@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { MIN_SPAN_MS, bucketForSpan, clampDomain, clusterMarks, finerBucket, formatSpanText, timeTicks } from './zoom.js';
+import { MIN_SPAN_MS, bucketForSpan, clampDomain, clusterMarks, finerBucket, formatSpanText, tickAnchor, timeTicks } from './zoom.js';
 
 const MIN = 60_000;
 const HOUR = 3600_000;
@@ -93,4 +93,15 @@ describe('clusterMarks', () => {
     const out = clusterMarks(marks, view, 1000, 12);
     expect(out.map((c) => c.items.length)).toEqual([2, 2, 1]);
   });
+});
+
+test('tickAnchor: labels near the edges grow inwards (no overlap with the Y axis, no clipping on the right)', () => {
+  const from = T0;
+  const to = T0 + 40 * HOUR;
+  expect(tickAnchor(from, from, to, 0.15)).toBe('start');
+  expect(tickAnchor(from + 4 * HOUR, from, to, 0.15)).toBe('start');
+  expect(tickAnchor(from + 20 * HOUR, from, to, 0.15)).toBe('middle');
+  expect(tickAnchor(to - HOUR, from, to, 0.15)).toBe('end');
+  expect(tickAnchor(from, from, to, 0)).toBe('middle');
+  expect(tickAnchor(from, from, from, 0.15)).toBe('middle');
 });

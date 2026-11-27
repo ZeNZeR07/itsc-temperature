@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatDateTime, formatDayTime, formatRange, formatTemp, formatTime } from '../lib/format.js';
 import { closedSpans } from '../lib/openHours.js';
-import { MIN_SPAN_MS, clusterMarks, formatSpanText, rowsExtent, timeTicks } from './zoom.js';
+import { MIN_SPAN_MS, clusterMarks, formatSpanText, rowsExtent, tickAnchor, timeTicks } from './zoom.js';
 import { btnRow } from '../components/buttons.js';
 
 // One look for every time-series temperature chart (dashboard, history, sensor, incident, calibration):
@@ -266,6 +266,13 @@ export default function ZoomableChart({
   }, [pinnedMark]);
 
   const tickFormat = longSpan ? formatDayTime : formatTime;
+  // labels near the edges grow inwards (a centred "26 พ.ย. 00:00" at the left edge ran into the Y axis on phones)
+  const edgeFrac = narrow ? (longSpan ? 0.15 : 0.08) : 0.04;
+  const renderTick = ({ x, y, payload }) => (
+    <text x={x} y={y + 12} textAnchor={view ? tickAnchor(payload.value, view[0], view[1], edgeFrac) : 'middle'} fill="#666" fontSize={12}>
+      {tickFormat(payload.value)}
+    </text>
+  );
   const fmtValue = tooltipFormatter ?? ((v) => formatTemp(v));
   const showClosedLegend = closed.length > 0;
 
@@ -297,7 +304,9 @@ export default function ZoomableChart({
         onDoubleClick={() => zoom.zoomed && zoom.reset()}
       >
         <ResponsiveContainer>
-          <LineChart data={data} margin={MARGIN}>
+          {/* keyed by the view and the data: after a zoom (or when the finer data arrives) the old tooltip index pointed at a
+              different row of the new data (it showed 11:26 while the cursor stood at 11:12), so the chart starts fresh */}
+          <LineChart key={`${view ? `${view[0]}-${view[1]}` : 'all'}-${data.length}-${data[0]?.ts ?? ''}`} data={data} margin={MARGIN}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis
               dataKey="ts"
@@ -306,7 +315,8 @@ export default function ZoomableChart({
               domain={view ?? ['dataMin', 'dataMax']}
               allowDataOverflow
               ticks={ticks}
-              tickFormatter={tickFormat}
+              tick={renderTick}
+              interval={0} /* we pick the ticks ourselves; recharts' own overlap check assumed centred labels and dropped the edge one */
               height={X_AXIS_HEIGHT}
             />
             <YAxis domain={yDomain} unit="°C" width={Y_WIDTH} tickFormatter={(v) => (typeof v === 'number' ? v.toFixed(1) : v)} />
