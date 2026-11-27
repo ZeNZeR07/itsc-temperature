@@ -124,3 +124,61 @@ test('zooming into a span without raw rows (older than raw retention / a gap) ke
   await expect(chart.locator('.recharts-line-curve').first()).toBeVisible();
   await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeVisible();
 });
+
+test('sensor page, raw tab: the incident mark names the sensor and links to the incident; zoomed in the Y axis follows the data, not the band', async ({ page }) => {
+  const sensors = (await (await page.request.get('/api/sensors')).json()).sensors;
+  const target = sensors.find((s) => s.id === seeded.sensors[2]);
+  await page.goto(`/admin/sensors/${target.id}?tab=raw`);
+  await page.getByLabel('ช่วงเวลา').selectOption('6');
+  const chart = page.getByTestId('zoomable-chart');
+  await expect(chart).toBeVisible();
+  const marks = chart.getByRole('button', { name: /^เหตุการณ์/ });
+  await expect(marks.first()).toBeVisible();
+  const pop = page.getByTestId('incident-popover');
+  const link = pop.getByRole('link', { name: 'ดูเหตุการณ์' });
+  let found = false;
+  for (let i = 0; i < await marks.count() && !found; i += 1) {
+    await marks.nth(i).hover();
+    await expect(pop).toBeVisible();
+    found = (await link.getAttribute('href')) === `/incidents/${seeded.incidentId}`;
+  }
+  expect(found).toBe(true);
+  await expect(pop).toContainText(target.name); // which sensor
+  await expect(pop).toContainText('อุณหภูมิ');
+  await page.mouse.move(0, 0);
+
+  // zoom into a calm stretch (the 6 h before the spike): 0.3 °C-ish differences must not be squashed into an 18–26 band-wide axis
+  const b = await chartBox(page);
+  await page.mouse.move(b.x + b.w * 0.03, b.y + b.h / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.w * 0.12, b.y + b.h / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeVisible();
+  // Y ticks read "23.0" (1 decimal); the X ticks are times ("10:00")
+  const yTicks = async () => (await chart.locator('.recharts-cartesian-axis-tick-value').allTextContents())
+    .map((t) => t.replace(/\s|°C/g, '')).filter((t) => /^\d+\.\d$/.test(t)).map(Number);
+  await expect.poll(async () => (await yTicks()).length).toBeGreaterThan(1);
+  expect(Math.min(...await yTicks())).toBeGreaterThanOrEqual(20); // the allowed band starts at 18: it would pull the axis down to it
+});
+
+test('aircon incident page: the "~" estimate chart is zoomable and never shows a confidence %', async ({ page }) => {
+  test.skip(!seeded.acIncidentId, 'no aircon in the e2e database');
+  await page.goto(`/incidents/${seeded.acIncidentId}`);
+  const graph = page.getByTestId('ac-graph');
+  await expect(graph).toBeVisible();
+  const chart = graph.getByTestId('zoomable-chart');
+  await expect(chart.getByRole('list', { name: 'คำอธิบายกราฟ' })).toContainText('~แอร์');
+  await expect(chart.getByRole('list', { name: 'คำอธิบายกราฟ' })).toContainText('ช่วงที่ยอมรับได้');
+  await expect(chart.getByText(/ลากบนกราฟเพื่อซูมเข้า/)).toBeVisible();
+  await chart.scrollIntoViewIfNeeded(); // the mouse only reaches what is inside the window
+  const b = await chartBox(page);
+  await page.mouse.move(b.x + b.w * 0.3, b.y + b.h / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.w * 0.6, b.y + b.h / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeVisible();
+  await expect(chart.getByTestId('zoom-status')).toContainText('ช่วงที่ซูม:');
+  await expect(graph).not.toContainText(/ความมั่นใจ|confidence/i);
+  await chart.getByRole('button', { name: 'รีเซ็ตซูม' }).click();
+  await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toHaveCount(0);
+});

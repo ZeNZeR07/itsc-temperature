@@ -20,12 +20,14 @@ import ZoomableChart from '../charts/ZoomableChart.jsx';
 import { useChartZoom } from '../charts/useChartZoom.js';
 import { useFinerData } from '../charts/useFinerData.js';
 import { useIncidentMarks } from '../charts/useIncidentMarks.js';
+import { fillSeries, hasEdgeGap } from '../charts/mergeSeries.js';
 import { finerBucket } from '../charts/zoom.js';
 
 const PAGE_SIZE = 50;
 const COLORS = ['#0284c7', '#16a34a', '#9333ea', '#ea580c', '#0d9488'];
 const DAY_MS = 24 * 3600 * 1000;
 const MAX_PDF_DAYS = 92;
+const EDGE_GAP_MS = 10 * 60_000; // raw data starting / ending later than this inside the zoomed span → also ask for 1 minute values
 const FROM_AFTER_TO = 'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด';
 
 const QUICK_RANGES = [
@@ -121,13 +123,23 @@ export default function HistoryPage() {
     return hi > lo ? [lo, hi] : null;
   }, [series]);
   const zoom = useChartZoom({ full, resetKey: `${roomId}|${idsKey}|${from}|${to}` });
+  // The finer data of one span. Raw rows are only kept 30 days (and a sensor can have gaps), so where the finest level does not
+  // reach the edges of the span, 1 minute values and then the coarse chart points fill the rest: never a hole in the line.
+  const fetchFinerSeries = async (a, b, bk) => {
+    const get = (bucket) => apiFetch(`/api/readings/history?sensorIds=${idsKey}&from=${a}&to=${b}&bucket=${bucket}${values === 'raw' ? '&values=raw' : ''}`);
+    const fine = (await get(bk)).series ?? [];
+    const layers = [fine];
+    if (bk === 'raw' && hasEdgeGap(fine, a, b, EDGE_GAP_MS)) layers.push((await get('1m')).series ?? []);
+    const anyFiner = layers.some((l) => l.some((x) => x.points?.length));
+    layers.push(series);
+    // no finer row at all for the span (older than raw retention, a sensor gap): null = keep the coarse chart, never an empty one
+    return anyFiner ? fillSeries(layers, a, b) : null;
+  };
   const finer = useFinerData({
     domain: zoom.domain,
     base: series,
     bucketFor: (span) => finerBucket(span, bucket),
-    fetchSpan: (a, b, bk) => apiFetch(`/api/readings/history?sensorIds=${idsKey}&from=${a}&to=${b}&bucket=${bk}${values === 'raw' ? '&values=raw' : ''}`)
-      // no row at all for the span (raw rows are kept 30 days; a sensor gap): keep the coarse data instead of an empty chart
-      .then((d) => ((d.series ?? []).some((x) => x.points?.length) ? d.series : null)),
+    fetchSpan: (a, b, bk) => fetchFinerSeries(a, b, bk),
     depsKey: `${idsKey}|${values}`,
   });
   const chartSeries = finer.data;

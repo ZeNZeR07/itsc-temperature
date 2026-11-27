@@ -1,5 +1,5 @@
-import { test, expect } from 'vitest';
-import { MIN_SPAN_MS, bucketForSpan, clampDomain, finerBucket, formatSpanText, timeTicks } from './zoom.js';
+import { describe, test, expect } from 'vitest';
+import { MIN_SPAN_MS, bucketForSpan, clampDomain, clusterMarks, finerBucket, formatSpanText, timeTicks } from './zoom.js';
 
 const MIN = 60_000;
 const HOUR = 3600_000;
@@ -72,4 +72,25 @@ test('timeTicks: about 4-7 ticks on round Bangkok times', () => {
   const short = timeTicks(from, from + 12 * MIN);
   expect(short.every((t) => (t + 7 * HOUR) % MIN === 0)).toBe(true);
   expect(timeTicks(from, from)).toEqual([]);
+});
+
+describe('clusterMarks', () => {
+  const view = [0, 1_000_000]; // 1000 px wide -> 1 px = 1000 ms
+  test('marks closer than the threshold (px) join one cluster, in time order', () => {
+    const marks = [{ id: 3, at: 500_000 }, { id: 1, at: 100_000 }, { id: 2, at: 108_000 }];
+    const out = clusterMarks(marks, view, 1000, 12);
+    expect(out.map((c) => c.items.map((m) => m.id))).toEqual([[1, 2], [3]]);
+    expect(out[0].key).toBe(1);
+    expect(out[0].pct).toBeCloseTo(10.4, 1);
+  });
+  test('marks outside the view are dropped; none = none', () => {
+    expect(clusterMarks([{ id: 1, at: -5 }, { id: 2, at: 2_000_000 }], view, 1000, 12)).toEqual([]);
+    expect(clusterMarks([], view, 1000, 12)).toEqual([]);
+    expect(clusterMarks([{ id: 1, at: 5 }], null, 1000, 12)).toEqual([]);
+  });
+  test('a chain of marks each close to the next stays within the span threshold of the first (no endless chain)', () => {
+    const marks = Array.from({ length: 5 }, (_, i) => ({ id: i, at: 100_000 + i * 8_000 }));
+    const out = clusterMarks(marks, view, 1000, 12);
+    expect(out.map((c) => c.items.length)).toEqual([2, 2, 1]);
+  });
 });

@@ -420,6 +420,7 @@ export function Compare({ sensors }) {
           lines={series.map((s, i) => ({ key: `s${s.sensorId}`, name: sensors.find((x) => x.id === s.sensorId)?.name ?? `เซนเซอร์ ${s.sensorId}`, stroke: COLORS[i % COLORS.length] }))}
           zoom={zoom}
           band={settings ? { min: settings.temp_min, max: settings.temp_max } : null}
+          tightY // comparing sensors: a 0.x °C difference must stay visible, the band must not stretch the axis
           ariaLabel="กราฟเปรียบเทียบเซนเซอร์"
         />
       )}

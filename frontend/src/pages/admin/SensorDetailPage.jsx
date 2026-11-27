@@ -188,11 +188,12 @@ function RawTab({ sensor, hoursOfCentre }) {
   const [hours, setHours] = useState('1');
   const [rows, setRows] = useState(null);
   const [truncated, setTruncated] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [error, setError] = useState(null);
   const load = useCallback(() => {
     setError(null);
     return apiFetch(`/api/sensors/${sensorId}/raw?hours=${hours}`)
-      .then((d) => { setRows(d.rows ?? []); setTruncated(!!d.truncated); })
+      .then((d) => { setRows(d.rows ?? []); setTruncated(!!d.truncated); setLoadedAt(Date.now()); })
       .catch((err) => setError(errorMessage(err)));
   }, [sensorId, hours]);
   useEffect(() => { load(); }, [load]);
@@ -200,7 +201,13 @@ function RawTab({ sensor, hoursOfCentre }) {
   const chart = useMemo(() => (rows ?? []).slice().reverse(), [rows]);
   // Zoom: drag on the chart / sliders. The server only sends the newest 2000 rows, so when that cut data off, zooming asks for
   // exactly the zoomed span (every row in it) instead.
-  const full = useMemo(() => rowsExtent(chart), [chart]);
+  // When cut off, the 2000 rows only cover the newest part of the period: the zoom range is the whole chosen period, so the older
+  // hours can be reached too (and fetched on zoom).
+  const full = useMemo(() => {
+    const ext = rowsExtent(chart);
+    if (!truncated) return ext;
+    return [loadedAt - Number(hours) * 3600_000, Math.max(loadedAt, ext?.[1] ?? 0)];
+  }, [chart, truncated, loadedAt, hours]);
   const zoom = useChartZoom({ full, resetKey: `${sensorId}|${hours}` });
   const finer = useFinerData({
     domain: zoom.domain,

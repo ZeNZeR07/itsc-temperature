@@ -119,6 +119,18 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
         await snap('incident-detail-zoomed');
       }
 
+      // ---- Aircon incident (the "~" estimate chart)
+      if (seeded.acIncidentId) {
+        await page.goto(`/incidents/${seeded.acIncidentId}`);
+        await expect(page.getByTestId('ac-graph')).toBeVisible();
+        await snap('incident-ac');
+        if (sizeName === 'desktop') {
+          const b = await plot();
+          await drag(b, 0.3, 0.6);
+          await snap('incident-ac-zoomed');
+        }
+      }
+
       // ---- Sensor page, raw tab (staff / admin only)
       if (role !== 'viewer') {
         const sensors = (await (await page.request.get('/api/sensors')).json()).sensors;
@@ -126,11 +138,22 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
         await page.getByLabel('ช่วงเวลา').selectOption('6');
         await expect(page.getByTestId('zoomable-chart')).toBeVisible();
         await snap('sensor-raw');
+        // the incident mark names the sensor (hover on a wide screen, tap on a phone)
+        const sensorMark = page.getByTestId('zoomable-chart').getByRole('button', { name: /^เหตุการณ์/ }).first();
+        await sensorMark.scrollIntoViewIfNeeded();
+        if (sizeName === 'desktop') await sensorMark.hover(); else await sensorMark.click();
+        await expect(page.getByTestId('incident-popover')).toBeVisible();
+        await snap('sensor-raw-incident-tooltip', { full: false });
         if (sizeName === 'desktop') {
+          await page.mouse.move(0, 0);
           const b = await plot();
           await drag(b, 0.2, 0.5);
           await snap('sensor-raw-zoomed');
         }
+        await page.goto(`/admin/sensors/${sensors[2].id}?tab=raw`);
+        await page.getByLabel('ช่วงเวลา').selectOption('24');
+        await expect(page.getByTestId('zoomable-chart')).toBeVisible();
+        await snap('sensor-raw-24h');
       }
 
       // ---- Calibration compare (zoom only): lives in the calibration tab of a sensor
@@ -143,6 +166,11 @@ for (const [sizeName, viewport] of Object.entries(SIZES)) {
         await page.getByRole('button', { name: 'แสดงกราฟ' }).click();
         await expect(page.getByTestId('zoomable-chart')).toBeVisible();
         await snap('calibration-compare');
+        if (sizeName === 'desktop') {
+          const b = await plot();
+          await drag(b, 0.3, 0.6);
+          await snap('calibration-compare-zoomed');
+        }
       }
 
       await ctx.close();

@@ -137,3 +137,30 @@ test('a viewer gets the same chart controls (and no extra data: the same history
   expect(screen.getByLabelText('เริ่มต้นช่วงที่ดู')).toBeInTheDocument();
   expect(historyCalls()[0]).toMatch(/bucket=auto/);
 });
+
+test('raw rows cover only part of the zoomed span (raw is kept 30 days): the rest is filled with 1 minute values, not left empty', async () => {
+  const base = globalThis.fetch;
+  globalThis.fetch = vi.fn(async (url) => {
+    if (url.startsWith('/api/readings/history') && url.includes('bucket=raw')) {
+      calls.push(url);
+      return res({ bucket: 'raw', series: [{ sensorId: 1, points: Array.from({ length: 21 }, (_, i) => ({ ts: BASE_TS + 20 * MIN + i * 30_000, avg: 24, min: 24, max: 24 })) }] });
+    }
+    if (url.startsWith('/api/readings/history') && url.includes('bucket=1m')) {
+      calls.push(url);
+      return res({ bucket: '1m', series: [{ sensorId: 1, points: points(30) }] });
+    }
+    return base(url);
+  });
+  renderPage();
+  await screen.findByTestId('zoomable-chart');
+  fireEvent.change(screen.getByLabelText('สิ้นสุดช่วงที่ดู'), { target: { value: '30' } });
+  await waitFor(() => expect(historyCalls().some((u) => u.includes('bucket=1m'))).toBe(true));
+  const url = historyCalls().find((u) => u.includes('bucket=1m'));
+  expect(url).toContain(`from=${BASE_TS}`);
+  expect(url).toContain(`to=${BASE_TS + 30 * MIN}`);
+  await waitFor(() => {
+    const ts = JSON.parse(screen.getByTestId('chart').dataset.json).map((r) => r.ts);
+    expect(ts).toContain(BASE_TS + 5 * MIN); // before the first raw row: the 1 minute value
+    expect(ts).toContain(BASE_TS + 20 * MIN + 30_000); // inside the raw rows: raw
+  });
+});

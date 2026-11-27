@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatDateTime, formatDayTime, formatRange, formatTemp, formatTime } from '../lib/format.js';
 import { closedSpans } from '../lib/openHours.js';
-import { MIN_SPAN_MS, formatSpanText, rowsExtent, timeTicks } from './zoom.js';
+import { MIN_SPAN_MS, clusterMarks, formatSpanText, rowsExtent, timeTicks } from './zoom.js';
 import { btnRow } from '../components/buttons.js';
 
 // One look for every time-series temperature chart (dashboard, history, sensor, incident, calibration):
@@ -16,6 +16,7 @@ const X_AXIS_HEIGHT = 28;
 const MIN = 60_000;
 const DAY = 24 * 3600_000;
 const MIN_DRAG_PX = 6;
+const MARK_GAP_PX = 12; // incident marks closer than this merge into one
 
 const BAND_FILL = '#16a34a';
 const CLOSED_FILL = '#64748b';
@@ -48,48 +49,94 @@ function rowsInView(rows, view) {
   return rows.slice(first, last + 1);
 }
 
+// Zoomed in (or `tight`): the Y axis follows the values that are visible, so a 0.x °C difference stays readable.
+function tightYDomain(rows, lines, view) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  const scan = (list) => {
+    for (const r of list) {
+      for (const l of lines) {
+        const v = r[l.key];
+        if (typeof v === 'number' && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+      }
+    }
+  };
+  scan(view ? rows.filter((r) => r.ts >= view[0] && r.ts <= view[1]) : rows);
+  if (lo === Infinity) scan(rows);
+  if (lo === Infinity) return ['auto', 'auto'];
+  const pad = Math.max((hi - lo) * 0.1, 0.25);
+  return [Math.floor((lo - pad) * 10) / 10, Math.ceil((hi + pad) * 10) / 10];
+}
+
+function usePlotWidth(ref) {
+  const [w, setW] = useState(600);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const read = () => { const width = el.getBoundingClientRect().width; if (width > 0) setW(width); };
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
+
 function Swatch({ className = '', style }) {
   return <span aria-hidden="true" className={`inline-block h-3 w-4 rounded-sm ${className}`} style={style} />;
 }
 
-function IncidentMark({ mark, left, open, pinned, onOpen, onClose, onTogglePin }) {
-  const alignRight = left > 55;
+// One mark on the time axis: a single incident, or several that sit within a few pixels of each other (cluster, with a count).
+// The popover opens on hover / focus / tap and stays open while the focus is anywhere inside the mark (so Tab reaches its links).
+function IncidentMark({ cluster, open, pinned, onOpen, onClose, onTogglePin }) {
+  const { items, pct } = cluster;
+  const many = items.length > 1;
+  const alignRight = pct > 55;
+  const one = items[0];
+  const label = many ? `เหตุการณ์ ${items.length} รายการ` : `เหตุการณ์: ${one.title}${one.sensorName ? ` (${one.sensorName})` : ''}`;
   return (
     <span
       data-chart-mark
       className="pointer-events-auto absolute bottom-0 -translate-x-1/2"
-      style={{ left: `${left}%` }}
+      style={{ left: `${pct}%` }}
       onMouseEnter={onOpen}
       onMouseLeave={() => !pinned && onClose()}
+      onBlur={(e) => { if (!pinned && !e.currentTarget.contains(e.relatedTarget)) onClose(); }}
     >
       <button
         type="button"
-        aria-label={`เหตุการณ์: ${mark.title}`}
+        aria-label={label}
         aria-expanded={open}
         onClick={onTogglePin}
         onFocus={onOpen}
-        onBlur={() => !pinned && onClose()}
-        className="block h-5 w-5 -mb-px focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-sm"
+        className="relative block h-5 w-5 -mb-px focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-sm"
       >
         <svg viewBox="0 0 20 20" aria-hidden="true" className="h-5 w-5">
           <path d="M10 3 L18 17 L2 17 Z" fill={MARK_COLOR} stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" />
         </svg>
+        {many && <span aria-hidden="true" className="absolute -right-2 -top-2 min-w-[1rem] rounded-full bg-slate-800 px-1 text-[10px] font-medium leading-4 text-white">{items.length}</span>}
       </button>
       {open && (
         <span
           data-testid="incident-popover"
-          className={`absolute bottom-full z-20 mb-1 w-56 rounded-md border border-slate-200 bg-white p-2 text-left text-xs shadow-lg ${alignRight ? 'right-0' : 'left-0'}`}
+          className={`absolute bottom-full z-20 mb-1 block max-h-56 w-60 space-y-2 overflow-y-auto rounded-md border border-slate-200 bg-white p-2 text-left text-xs shadow-lg ${alignRight ? 'right-0' : 'left-0'}`}
         >
-          <span className="block font-medium text-slate-900">{mark.title}</span>
-          <span className="block text-slate-500">{formatDateTime(mark.at)}</span>
-          <Link to={`/incidents/${mark.id}`} className="mt-1 inline-block text-sky-700 underline">ดูเหตุการณ์</Link>
+          {items.map((m) => (
+            <span key={m.id} className="block">
+              <span className="block font-medium text-slate-900">{m.title}</span>
+              {m.sensorName && <span className="block text-slate-700">{m.sensorName}</span>}
+              <span className="block text-slate-500">{formatDateTime(m.at)}</span>
+              <Link to={`/incidents/${m.id}`} className="mt-0.5 inline-block text-sky-700 underline">ดูเหตุการณ์</Link>
+            </span>
+          ))}
         </span>
       )}
     </span>
   );
 }
 
-// Two sliders (start / end of the window): finger-sized thumbs, also reachable with the keyboard. Hidden on a wide screen until zoomed.
+// Two sliders (start / end of the window): finger-sized thumbs, also reachable with the keyboard. Hidden on a wide screen until zoomed or until one has keyboard focus.
 function RangeSliders({ full, view, zoomed, onChange }) {
   const steps = Math.max(1, Math.floor((full[1] - full[0]) / MIN));
   const minSteps = Math.ceil(MIN_SPAN_MS / MIN);
@@ -98,7 +145,7 @@ function RangeSliders({ full, view, zoomed, onChange }) {
   const s1 = toStep(view[1]);
   const at = (step) => (step >= steps ? full[1] : full[0] + step * MIN);
   return (
-    <div data-testid="zoom-sliders" className={`space-y-1 ${zoomed ? '' : 'md:sr-only'}`}>
+    <div data-testid="zoom-sliders" className={`space-y-1 ${zoomed ? '' : 'md:sr-only md:focus-within:not-sr-only'}`}>
       <label className="flex items-center gap-2 text-sm text-slate-700">
         <span className="w-20 shrink-0">เริ่มต้น</span>
         <input
@@ -142,11 +189,12 @@ function RangeSliders({ full, view, zoomed, onChange }) {
  * incidents   [{ id, at, title }] incident marks on the time axis (link to /incidents/:id)
  * markers     [{ key, at, label, stroke }] labelled vertical lines (incident page timeline)
  * loadingFiner  show the small "loading finer data" hint
+ * tightY     the Y axis always follows the visible values (the band never stretches it) — calibration compare
  * tooltipFormatter  (value, name) => text | [text, name] (default: 1 decimal + °C)
  */
 export default function ZoomableChart({
   rows, lines, zoom, band: bandProp = null, hours, incidents = [], markers = [], loadingFiner = false,
-  tooltipFormatter, filterNull = true, height = 280, ariaLabel = 'กราฟอุณหภูมิ', children,
+  tooltipFormatter, tightY = false, filterNull = true, height = 280, ariaLabel = 'กราฟอุณหภูมิ', children,
 }) {
   const narrow = useNarrow();
   const band = Number.isFinite(bandProp?.min) && Number.isFinite(bandProp?.max) ? bandProp : null; // settings not loaded yet = no band
@@ -165,7 +213,12 @@ export default function ZoomableChart({
   const longSpan = span > 36 * 3600_000;
   const ticks = useMemo(() => (view ? timeTicks(view[0], view[1], narrow ? (longSpan ? 3 : 4) : 6) : undefined), [view, narrow, longSpan]);
   const pct = (ts) => (view ? Math.min(100, Math.max(0, ((ts - view[0]) / span) * 100)) : 0);
-  const marksInView = view ? incidents.filter((m) => m.at >= view[0] && m.at <= view[1]) : [];
+  const plotWidth = usePlotWidth(plotRef);
+  const clusters = useMemo(() => clusterMarks(incidents, view, plotWidth, MARK_GAP_PX), [incidents, view, plotWidth]);
+  const hatchId = `closed-hatch-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const tight = tightY || zoom.zoomed; // zoomed in: look at the data, not at the band
+  const yDomain = useMemo(() => (tight ? tightYDomain(data, lines, view) : ['auto', 'auto']), [tight, data, lines, view]);
+  const bandOverflow = tight ? 'hidden' : 'extendDomain';
 
   const tsAt = (clientX) => {
     const r = plotRef.current.getBoundingClientRect();
@@ -218,8 +271,8 @@ export default function ZoomableChart({
 
   return (
     <div className="space-y-2" data-testid="zoomable-chart">
-      <div className="flex min-h-[2rem] flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
-        <p className="text-slate-600" data-testid="zoom-status">
+      <div className="flex min-h-[2rem] items-center gap-x-3 gap-y-1 text-sm">
+        <p className="min-w-0 flex-1 text-slate-600" data-testid="zoom-status">
           {zoom.zoomed
             ? <>ช่วงที่ซูม: <span className="font-medium text-slate-800">{formatSpanText(view[0], view[1])}</span></>
             : canZoom && (
@@ -229,7 +282,7 @@ export default function ZoomableChart({
               </span>
             )}
         </p>
-        <div className="flex items-center gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
           {loadingFiner && <span role="status" className="text-xs text-slate-500">กำลังโหลดข้อมูลละเอียด…</span>}
           {zoom.zoomed && <button type="button" className={btnRow} onClick={zoom.reset}>รีเซ็ตซูม</button>}
         </div>
@@ -256,14 +309,21 @@ export default function ZoomableChart({
               tickFormatter={tickFormat}
               height={X_AXIS_HEIGHT}
             />
-            <YAxis domain={['auto', 'auto']} unit="°C" width={Y_WIDTH} tickFormatter={(v) => (typeof v === 'number' ? v.toFixed(1) : v)} />
+            <YAxis domain={yDomain} unit="°C" width={Y_WIDTH} tickFormatter={(v) => (typeof v === 'number' ? v.toFixed(1) : v)} />
             <Tooltip labelFormatter={formatDateTime} formatter={fmtValue} filterNull={filterNull} />
+            <defs>
+              <pattern id={hatchId} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="8" height="8" fill={CLOSED_FILL} fillOpacity="0.10" />
+                <line x1="0" y1="0" x2="0" y2="8" stroke={CLOSED_FILL} strokeWidth="3" strokeOpacity="0.45" />
+              </pattern>
+            </defs>
+            {band && <ReferenceArea y1={band.min} y2={band.max} ifOverflow={bandOverflow} fill={BAND_FILL} fillOpacity={0.12} stroke="none" />}
+            {/* drawn after the band: closed hours are hatched on top of it, so a fully closed view is not one muddy block */}
             {closed.map((c) => (
-              <ReferenceArea key={`closed-${c.from}`} x1={c.from} x2={c.to} ifOverflow="hidden" fill={CLOSED_FILL} fillOpacity={0.18} stroke="none" />
+              <ReferenceArea key={`closed-${c.from}`} x1={c.from} x2={c.to} ifOverflow="hidden" fill={`url(#${hatchId})`} stroke="none" />
             ))}
-            {band && <ReferenceArea y1={band.min} y2={band.max} ifOverflow="extendDomain" fill={BAND_FILL} fillOpacity={0.12} stroke="none" />}
-            {band && <ReferenceLine y={band.min} stroke="#2563eb" strokeDasharray="4 4" strokeOpacity={0.7} ifOverflow="extendDomain" />}
-            {band && <ReferenceLine y={band.max} stroke="#dc2626" strokeDasharray="4 4" strokeOpacity={0.7} ifOverflow="extendDomain" />}
+            {band && <ReferenceLine y={band.min} stroke="#2563eb" strokeDasharray="4 4" strokeOpacity={0.7} ifOverflow={bandOverflow} />}
+            {band && <ReferenceLine y={band.max} stroke="#dc2626" strokeDasharray="4 4" strokeOpacity={0.7} ifOverflow={bandOverflow} />}
             {markers.filter((m) => !view || (m.at >= view[0] && m.at <= view[1])).map((m) => (
               <ReferenceLine key={m.key} x={m.at} stroke={m.stroke} strokeWidth={2} label={{ value: m.label, position: 'insideTopLeft', fontSize: 11 }} />
             ))}
@@ -297,19 +357,18 @@ export default function ZoomableChart({
               style={{ left: `${pct(Math.min(drag.a, drag.b))}%`, width: `${Math.abs(pct(drag.b) - pct(drag.a))}%` }}
             />
           )}
-          {marksInView.map((m) => (
+          {clusters.map((c) => (
             <IncidentMark
-              key={m.id}
-              mark={m}
-              left={pct(m.at)}
-              open={openMark === m.id}
-              pinned={pinnedMark === m.id}
-              onOpen={() => setOpenMark(m.id)}
-              onClose={() => setOpenMark((cur) => (cur === m.id ? null : cur))}
+              key={c.key}
+              cluster={c}
+              open={openMark === c.key}
+              pinned={pinnedMark === c.key}
+              onOpen={() => setOpenMark(c.key)}
+              onClose={() => setOpenMark((cur) => (cur === c.key ? null : cur))}
               onTogglePin={() => {
-                const pin = pinnedMark !== m.id;
-                setPinnedMark(pin ? m.id : null);
-                setOpenMark(pin ? m.id : null);
+                const pin = pinnedMark !== c.key;
+                setPinnedMark(pin ? c.key : null);
+                setOpenMark(pin ? c.key : null);
               }}
             />
           ))}
@@ -326,8 +385,8 @@ export default function ZoomableChart({
           </li>
         ))}
         {band && <li className="flex items-center gap-1"><Swatch style={{ background: BAND_FILL, opacity: 0.3 }} />{`ช่วงที่ยอมรับได้ ${formatRange(band.min, band.max)}`}</li>}
-        {showClosedLegend && <li className="flex items-center gap-1"><Swatch style={{ background: CLOSED_FILL, opacity: 0.35 }} />ศูนย์ปิด</li>}
-        {marksInView.length > 0 && <li className="flex items-center gap-1"><span aria-hidden="true" className="inline-block h-0 w-0 border-x-[5px] border-b-[9px] border-x-transparent" style={{ borderBottomColor: MARK_COLOR }} />เหตุการณ์ (แตะเพื่อดู)</li>}
+        {showClosedLegend && <li className="flex items-center gap-1"><Swatch style={{ backgroundImage: 'repeating-linear-gradient(45deg, rgba(100,116,139,0.55) 0 2px, rgba(100,116,139,0.12) 2px 5px)' }} />ศูนย์ปิด</li>}
+        {clusters.length > 0 && <li className="flex items-center gap-1"><span aria-hidden="true" className="inline-block h-0 w-0 border-x-[5px] border-b-[9px] border-x-transparent" style={{ borderBottomColor: MARK_COLOR }} />เหตุการณ์ (แตะเพื่อดู)</li>}
       </ul>
       {children}
     </div>

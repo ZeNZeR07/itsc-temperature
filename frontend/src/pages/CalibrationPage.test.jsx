@@ -401,4 +401,10 @@ test('g9: the comparison chart is zoomable and shows the allowed-range band', as
   const chart = await screen.findByTestId('zoomable-chart');
   expect(within(chart).getByLabelText('เริ่มต้นช่วงที่ดู')).toBeInTheDocument();
   await waitFor(() => expect(within(chart).getByRole('list', { name: 'คำอธิบายกราฟ' })).toHaveTextContent('ช่วงที่ยอมรับได้ 18.0–26.0 °C'));
+  // the band never stretches the Y axis here: a 0.x °C difference between two sensors has to stay visible
+  const band = within(chart).getAllByTestId('ref-area').find((x) => x.dataset.y1);
+  expect(band.dataset.overflow).toBe('hidden');
+  const [lo, hi] = JSON.parse(within(chart).getByTestId('y-axis').dataset.domain);
+  expect(lo).toBeGreaterThan(22);
+  expect(hi).toBeLessThan(27);
 });

@@ -15,10 +15,13 @@ const HOURS = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, open_time: '08:00', c
 // newest first, as the API sends them
 const rawRows = (n) => Array.from({ length: n }, (_, i) => ({ ts: T0 + (n - 1 - i) * MIN, temp_raw: 24, temp: 24.5, humidity: 50, battery: 88, rssi: -70 }));
 let truncated;
+const NOW = T0 + 119 * MIN; // the last row
+let nowSpy;
 
 beforeEach(() => {
   calls.length = 0;
   truncated = false;
+  nowSpy = vi.spyOn(Date, 'now').mockReturnValue(NOW);
   vi.stubGlobal('fetch', vi.fn(async (url) => {
     calls.push(url);
     if (url === '/api/sensors') return res({ sensors: [SENSOR] });
@@ -30,7 +33,7 @@ beforeEach(() => {
     return res({});
   }));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); nowSpy.mockRestore(); });
 
 const renderTab = () => render(
   <MemoryRouter initialEntries={['/admin/sensors/2?tab=raw']}>
@@ -67,6 +70,17 @@ test('when the newest 2000 rows cut data off, zooming asks for exactly that span
   await screen.findByTestId('zoomable-chart');
   fireEvent.change(screen.getByLabelText('สิ้นสุดช่วงที่ดู'), { target: { value: '30' } });
   await waitFor(() => expect(spanCalls()).toHaveLength(1));
-  expect(spanCalls()[0]).toBe(`/api/sensors/2/raw?from=${T0}&to=${T0 + 30 * MIN}`);
-  await waitFor(() => expect(Number(screen.getByTestId('chart').dataset.rows)).toBe(10));
+  expect(spanCalls()[0]).toBe(`/api/sensors/2/raw?from=${NOW - 60 * MIN}&to=${NOW - 30 * MIN}`);
+});
+
+test('cut off at 2000 rows: the whole chosen period can be zoomed (not just the span of the newest rows), here the oldest hours of 24 h', async () => {
+  truncated = true;
+  renderTab();
+  await screen.findByTestId('zoomable-chart');
+  fireEvent.change(screen.getByRole('combobox', { name: 'ช่วงเวลา' }), { target: { value: '24' } });
+  await waitFor(() => expect(calls.some((u) => u.startsWith('/api/sensors/2/raw?hours=24'))).toBe(true));
+  await waitFor(() => expect(screen.getByLabelText('เริ่มต้นช่วงที่ดู')).toHaveAttribute('max', String(24 * 60)));
+  fireEvent.change(screen.getByLabelText('สิ้นสุดช่วงที่ดู'), { target: { value: '120' } }); // 2 h after the start of the 24 h
+  await waitFor(() => expect(spanCalls()).toHaveLength(1));
+  expect(spanCalls()[0]).toBe(`/api/sensors/2/raw?from=${NOW - 24 * 60 * MIN}&to=${NOW - 24 * 60 * MIN + 120 * MIN}`);
 });

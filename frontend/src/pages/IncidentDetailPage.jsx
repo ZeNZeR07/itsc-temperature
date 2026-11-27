@@ -82,7 +82,7 @@ function AcIncidentChart({ incident }) {
 
   const lines = [
     ...acs.map((a, i) => ({ key: `ac${a.acId}`, name: `~แอร์ ${a.code} (ค่าประมาณ)`, stroke: AC_COLORS[i % AC_COLORS.length], width: 2.5, dash: undefined, points: a.points, field: 'est' })),
-    ...graph.sensors.map((s, i) => ({ key: `s${s.sensorId}`, name: `เซนเซอร์ ${s.name ?? s.sensorId}`, stroke: SENSOR_COLORS[i % SENSOR_COLORS.length], width: 1.5, dash: '4 3', points: s.points, field: 'avg' })),
+    ...graph.sensors.map((s, i) => ({ key: `s${s.sensorId}`, name: s.name ?? `เซนเซอร์ ${s.sensorId}`, stroke: SENSOR_COLORS[i % SENSOR_COLORS.length], width: 1.5, dash: '4 3', points: s.points, field: 'avg' })),
   ];
   const rows = new Map();
   for (const l of lines) {

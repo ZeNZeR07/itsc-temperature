@@ -27,12 +27,25 @@ export function seedHistory(db, now = Date.now()) {
   })();
   const ins = db.prepare("INSERT INTO incidents(type, target_kind, target_id, state, opened_at, closed_at, trigger_value) VALUES ('temp_out_of_range', 'sensor', ?, 'auto_resolved', ?, ?, 28.44)");
   const incidentId = Number(ins.run(sensors[2] ?? sensors[0], spikeFrom, spikeTo).lastInsertRowid);
-  return { sensors, top, spikeFrom, spikeTo, incidentId };
+  // an aircon incident with estimates around it (the incident page draws the "~" estimate chart from them)
+  const ac = db.prepare('SELECT id FROM ac_units WHERE active = 1 ORDER BY id LIMIT 1').get();
+  let acIncidentId = null;
+  if (ac) {
+    const est = db.prepare('INSERT OR REPLACE INTO ac_estimates_1m(ts_min, ac_id, est_temp, confidence) VALUES (?, ?, ?, 0.9)');
+    db.transaction(() => {
+      for (let t = spikeFrom - 2 * HOUR; t <= spikeTo; t += MIN) est.run(t, ac.id, Math.round((22 + 1.5 * Math.sin(t / (2 * HOUR)) + (t >= spikeFrom ? 2 : 0)) * 100) / 100);
+    })();
+    const insAc = db.prepare("INSERT INTO incidents(type, target_kind, target_id, state, opened_at, closed_at, trigger_value) VALUES ('ac_slow_cooldown', 'ac', ?, 'auto_resolved', ?, ?, 28.44)");
+    acIncidentId = Number(insAc.run(ac.id, spikeFrom, spikeTo).lastInsertRowid);
+  }
+  return { sensors, top, spikeFrom, spikeTo, incidentId, acId: ac?.id ?? null, acIncidentId };
 }
 
 export function cleanupHistory(db) {
   db.prepare('DELETE FROM readings_1m WHERE avg_humidity = ?').run(MARK);
   db.prepare('DELETE FROM readings_raw WHERE humidity = ?').run(MARK);
+  // the aircon estimates seeded for the g9 incident: all older than the live simulator's minute (it only writes "now")
+  db.prepare('DELETE FROM ac_estimates_1m WHERE ts_min < ?').run(Date.now() - 3 * HOUR);
   db.prepare("DELETE FROM incident_events WHERE incident_id IN (SELECT id FROM incidents WHERE trigger_value = 28.44)").run();
   db.prepare('DELETE FROM incidents WHERE trigger_value = 28.44').run();
 }

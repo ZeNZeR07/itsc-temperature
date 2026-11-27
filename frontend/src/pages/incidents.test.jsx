@@ -420,6 +420,7 @@ test('detail: an AC incident shows the estimated-temperature graph with markers,
   expect(within(graph).getByText(/~ ค่าประมาณ/)).toBeInTheDocument();
   expect(within(graph).getByText(/~แอร์ AC-2/)).toBeInTheDocument();
   expect(within(graph).getByText(/โต๊ะกลาง/)).toBeInTheDocument();
+  expect(graph).not.toHaveTextContent(/เซนเซอร์ เซนเซอร์|เซนเซอร์ โต๊ะกลาง/); // the sensor's own name, no doubled prefix
   const markers = within(graph).getByTestId('ac-graph-markers');
   expect(markers).toHaveTextContent(/เปิดเหตุการณ์ \d\d:\d\d/);
   expect(markers).toHaveTextContent(/แจ้งช่าง \d\d:\d\d/);

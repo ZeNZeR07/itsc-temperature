@@ -18,10 +18,11 @@ export function chartMock() {
   const Line = ({ dataKey, name, connectNulls, dot }) => (
     <i data-testid="line" data-key={dataKey} data-name={name} data-connect-nulls={String(!!connectNulls)} data-dot={String(!!dot)} />
   );
-  const ReferenceArea = ({ x1, x2, y1, y2, fill }) => (
-    <i data-testid="ref-area" data-x1={x1} data-x2={x2} data-y1={y1} data-y2={y2} data-fill={fill} />
+  const YAxis = ({ domain }) => <i data-testid="y-axis" data-domain={JSON.stringify(domain)} />;
+  const ReferenceArea = ({ x1, x2, y1, y2, fill, ifOverflow }) => (
+    <i data-testid="ref-area" data-x1={x1} data-x2={x2} data-y1={y1} data-y2={y2} data-fill={fill} data-overflow={ifOverflow} />
   );
-  const ReferenceLine = ({ x, y }) => <i data-testid="ref-line" data-x={x} data-y={y} />;
+  const ReferenceLine = ({ x, y, ifOverflow }) => <i data-testid="ref-line" data-x={x} data-y={y} data-overflow={ifOverflow} />;
   const Tooltip = ({ formatter }) => <i data-testid="tooltip" data-sample={String(formatter?.(24, 'x'))} data-sample-est={String(formatter?.(24, '~แอร์ AC-1'))} data-sample-null-est={String(formatter?.(null, '~แอร์ AC-1'))} />;
-  return { ResponsiveContainer: Box, LineChart, Line, XAxis, YAxis: Nothing, Tooltip, CartesianGrid: Nothing, ReferenceLine, ReferenceArea, Legend: Nothing, Brush: Nothing };
+  return { ResponsiveContainer: Box, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid: Nothing, ReferenceLine, ReferenceArea, Legend: Nothing, Brush: Nothing };
 }

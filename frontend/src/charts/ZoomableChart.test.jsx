@@ -1,5 +1,5 @@
 import { test, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ZoomableChart from './ZoomableChart.jsx';
 import { useChartZoom } from './useChartZoom.js';
@@ -164,4 +164,96 @@ test('a range under 5 minutes cannot be zoomed: no hint, no sliders', () => {
 test('the aircon estimate formatter is used for the tooltip value (the "~" rule is the caller\'s)', () => {
   renderChart({ tooltipFormatter: (v) => `~${v}` });
   expect(screen.getByTestId('tooltip').dataset.sample).toBe('~24');
+});
+
+// ---- review fixes (g9 fix round) ----
+const yDomain = () => JSON.parse(screen.getByTestId('y-axis').dataset.domain);
+const bandArea = () => screen.getAllByTestId('ref-area').find((a) => a.dataset.y1);
+
+test('zoomed in: the Y axis follows the visible data (a 0.x °C difference stays visible) and the band no longer stretches it', () => {
+  renderChart({ band: { min: 18, max: 26 } });
+  expect(bandArea().dataset.overflow).toBe('extendDomain'); // resting overview: the band stays in view
+  expect(yDomain()).toEqual(['auto', 'auto']);
+  dragAcross(250, 500);
+  expect(bandArea().dataset.overflow).toBe('hidden');
+  const [lo, hi] = yDomain();
+  expect(lo).toBeGreaterThan(22);
+  expect(lo).toBeLessThanOrEqual(24);
+  expect(hi).toBeGreaterThanOrEqual(26);
+  expect(hi).toBeLessThan(28);
+});
+
+test('tightY (calibration compare): the band never stretches the axis, even when not zoomed', () => {
+  renderChart({ band: { min: 18, max: 26 }, tightY: true });
+  expect(bandArea().dataset.overflow).toBe('hidden');
+  const [lo, hi] = yDomain();
+  expect(lo).toBeGreaterThan(22);
+  expect(hi).toBeLessThan(28);
+  for (const l of screen.getAllByTestId('ref-line')) expect(l.dataset.overflow).toBe('hidden');
+});
+
+test('closed hours are drawn after (on top of) the band, hatched, so the two stay readable', () => {
+  renderChart({ band: { min: 20, max: 25 }, hours: HOURS });
+  const areas = screen.getAllByTestId('ref-area');
+  const bandAt = areas.findIndex((a) => a.dataset.y1);
+  const closedAt = areas.findIndex((a) => a.dataset.x1);
+  expect(closedAt).toBeGreaterThan(bandAt);
+  expect(areas[closedAt].dataset.fill).toMatch(/^url\(#[\w-]+\)$/);
+});
+
+test('"รีเซ็ตซูม" stays on the same line, at the right of the zoomed span text', () => {
+  renderChart();
+  dragAcross(250, 500);
+  const button = screen.getByRole('button', { name: 'รีเซ็ตซูม' });
+  expect(button.parentElement.className).toMatch(/\bml-auto\b/);
+  expect(button.parentElement.className).toMatch(/\bshrink-0\b/);
+});
+
+test('on a wide screen the sliders are visually hidden but appear while one has keyboard focus', () => {
+  renderChart();
+  const box = screen.getByTestId('zoom-sliders');
+  expect(box.className).toMatch(/md:sr-only/);
+  expect(box.className).toMatch(/md:focus-within:not-sr-only/);
+});
+
+const MARKS = [
+  { id: 7, at: bkk(3, 12), title: 'อุณหภูมิเกินเกณฑ์', sensorName: 'เซนเซอร์ A' },
+];
+
+test('the incident popover names the sensor', () => {
+  renderChart({ incidents: MARKS });
+  expect(screen.getByRole('button', { name: 'เหตุการณ์: อุณหภูมิเกินเกณฑ์ (เซนเซอร์ A)' })).toBeInTheDocument();
+  fireEvent.mouseEnter(screen.getByRole('button', { name: /เหตุการณ์:/ }).parentElement);
+  expect(screen.getByTestId('incident-popover')).toHaveTextContent('เซนเซอร์ A');
+});
+
+test('keyboard: Tab from the mark to its "ดูเหตุการณ์" link keeps the popover open; leaving the mark closes it', () => {
+  renderChart({ incidents: MARKS });
+  const mark = screen.getByRole('button', { name: /เหตุการณ์:/ });
+  act(() => mark.focus());
+  const link = within(screen.getByTestId('incident-popover')).getByRole('link', { name: 'ดูเหตุการณ์' });
+  act(() => link.focus());
+  expect(screen.getByTestId('incident-popover')).toBeInTheDocument();
+  expect(link).toHaveFocus();
+  act(() => link.blur());
+  expect(screen.queryByTestId('incident-popover')).toBeNull();
+});
+
+test('marks a few pixels apart merge into one mark with a count; its popover lists every incident', () => {
+  // 1000 px plot over 24 h: 14 min = ~10 px apart -> one cluster; the 3rd is 5 h later -> its own mark
+  renderChart({
+    incidents: [
+      { id: 1, at: bkk(3, 12, 0), title: 'อุณหภูมิเกินเกณฑ์', sensorName: 'A' },
+      { id: 2, at: bkk(3, 12, 14), title: 'อุณหภูมิต่ำเกินเกณฑ์', sensorName: 'B' },
+      { id: 3, at: bkk(3, 17, 0), title: 'เซนเซอร์ออฟไลน์', sensorName: 'C' },
+    ],
+  });
+  expect(screen.getAllByRole('button', { name: /เหตุการณ์/ })).toHaveLength(2);
+  const group = screen.getByRole('button', { name: 'เหตุการณ์ 2 รายการ' });
+  fireEvent.mouseEnter(group.parentElement);
+  const pop = screen.getByTestId('incident-popover');
+  expect(pop).toHaveTextContent('อุณหภูมิเกินเกณฑ์');
+  expect(pop).toHaveTextContent('อุณหภูมิต่ำเกินเกณฑ์');
+  expect(within(pop).getAllByRole('link', { name: 'ดูเหตุการณ์' }).map((a) => a.getAttribute('href'))).toEqual(['/incidents/1', '/incidents/2']);
+  expect(group).toHaveTextContent('2');
 });

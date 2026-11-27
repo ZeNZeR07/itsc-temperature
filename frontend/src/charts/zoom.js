@@ -75,3 +75,22 @@ export function rowsExtent(rows) {
   }
   return hi > lo ? [lo, hi] : null;
 }
+
+// Incident marks on the time axis: marks less than `thresholdPx` apart (measured from the first mark of a group) become one
+// cluster, so none hides behind another. Marks outside the view are dropped.
+//   → [{ key (id of the first), items: [mark…], pct (0–100, mean position in the view) }] in time order
+export function clusterMarks(marks, view, widthPx, thresholdPx = 12) {
+  if (!view || !marks?.length) return [];
+  const span = view[1] - view[0];
+  if (!(span > 0)) return [];
+  const pctOf = (ts) => ((ts - view[0]) / span) * 100;
+  const pxOf = (ts) => (pctOf(ts) / 100) * (widthPx || 1);
+  const inView = marks.filter((m) => m.at >= view[0] && m.at <= view[1]).sort((a, b) => a.at - b.at || a.id - b.id);
+  const out = [];
+  for (const m of inView) {
+    const last = out[out.length - 1];
+    if (last && pxOf(m.at) - pxOf(last.items[0].at) < thresholdPx) last.items.push(m);
+    else out.push({ key: m.id, items: [m] });
+  }
+  return out.map((c) => ({ ...c, pct: c.items.reduce((sum, m) => sum + pctOf(m.at), 0) / c.items.length }));
+}
