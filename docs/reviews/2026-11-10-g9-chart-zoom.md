@@ -49,3 +49,10 @@ Checks (หลังแก้): lint ✓ · test 808+1110+96 ✓ · build ✓ ·
 | เพิ่มเติม (พบจากภาพ) | กราฟแอร์: legend/tooltip เขียน "เซนเซอร์ เซนเซอร์ 1" ซ้ำคำ → ใช้ชื่อเซนเซอร์ตรง ๆ (+assert ใน incidents.test) |
 
 Checks: lint ✓ · test 808+1129+96 ✓ · build ✓ · E2E 125/125 ✓. ภาพ: `G:\ITSC\_runs\shots\g9-chart-zoom\` (1280/390 × admin/staff, viewer บน History/ภาพรวม/เหตุการณ์) เปิดดูแล้ว: calibration-compare-zoomed, history-5-zoomed-closed-hours, history-3-zoomed-sliders (phone), sensor-raw-incident-tooltip, incident-ac-zoomed, history-4-incident-tooltip (phone).
+
+## ตรวจซ้ำ (Opus)
+- ข้อ 1–9 + UI 2–3 + ขาด 2 ข้อ ตรวจโค้ด (40b3ea1) และภาพใหม่ `shots\g9-chart-zoom\recheck\` แล้ว: แกน Y ตามข้อมูลตอนซูม/สอบเทียบ ✓, ศูนย์ปิดลายทแยงทับแถบ ✓, "รีเซ็ตซูม" บรรทัดเดียวบนมือถือ ✓, mark ซ้อนรวมเป็น "2" + popover มีชื่อเซนเซอร์ ✓, Tab จาก mark ถึง "ดูเหตุการณ์" ✓, slider โผล่ตอนโฟกัส ✓, กราฟแอร์ "~" ไม่มี % ✓
+- ข้อ 2 ยังขาดกรณีเดียว: ซูมช่วงที่เก่ากว่า raw ทั้งหมด (raw ว่าง) ไม่ขอ `1m` → ค้างที่ข้อมูลรายชั่วโมง — Opus แก้แล้ว (HistoryPage ขอ `1m` เมื่อเซนเซอร์ใดไม่มี raw เลย + unit test)
+- เพิ่ม `e2e/shots/g9-recheck.spec.js` (mark รวม, คีย์บอร์ด, ซูมข้ามขอบ raw 30 วัน, ศูนย์ปิดบนมือถือ)
+- Checks: lint ✓ · test 808+1130+96 ✓ · build ✓ · E2E 125/125 ✓
+FINAL: OK

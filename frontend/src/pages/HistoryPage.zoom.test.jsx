@@ -164,3 +164,29 @@ test('raw rows cover only part of the zoomed span (raw is kept 30 days): the res
     expect(ts).toContain(BASE_TS + 20 * MIN + 30_000); // inside the raw rows: raw
   });
 });
+
+test('no raw rows at all for the zoomed span (older than 30 days) but 1 minute values exist: those are drawn, not the coarse hours', async () => {
+  globalThis.fetch = vi.fn(async (url) => {
+    calls.push(url);
+    if (url === '/api/rooms') return res({ rooms });
+    if (url === '/api/sensors') return res({ sensors: [{ id: 1, name: 'โต๊ะกลาง', room_id: 1, state: 'active' }] });
+    if (url === '/api/settings/public') return res({ temp_min: 18, temp_max: 26 });
+    if (url.startsWith('/api/incidents?')) return res({ incidents });
+    if (url.startsWith('/api/readings/history')) {
+      const bk = new URL(url, 'http://x').searchParams.get('bucket');
+      if (bk === 'raw') return res({ bucket: 'raw', series: [{ sensorId: 1, points: [] }] });
+      if (bk === '1m') return res({ bucket: '1m', series: [{ sensorId: 1, points: points(120) }] });
+      return res({ bucket: '1h', series: [{ sensorId: 1, points: points(3, 60 * MIN) }] });
+    }
+    return res({});
+  });
+  renderPage();
+  await screen.findByTestId('zoomable-chart');
+  fireEvent.change(screen.getByLabelText('สิ้นสุดช่วงที่ดู'), { target: { value: '30' } });
+  await waitFor(() => expect(historyCalls().some((u) => u.includes('bucket=1m'))).toBe(true));
+  await waitFor(() => {
+    const ts = JSON.parse(screen.getByTestId('chart').dataset.json).map((r) => r.ts);
+    expect(ts).toContain(BASE_TS + 15 * MIN); // a 1 minute value inside the zoomed span
+  });
+  expect(screen.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeInTheDocument();
+});

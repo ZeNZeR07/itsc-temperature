@@ -129,7 +129,9 @@ export default function HistoryPage() {
     const get = (bucket) => apiFetch(`/api/readings/history?sensorIds=${idsKey}&from=${a}&to=${b}&bucket=${bucket}${values === 'raw' ? '&values=raw' : ''}`);
     const fine = (await get(bk)).series ?? [];
     const layers = [fine];
-    if (bk === 'raw' && hasEdgeGap(fine, a, b, EDGE_GAP_MS)) layers.push((await get('1m')).series ?? []);
+    // a sensor with no raw row at all in the span (older than 30 days) or one that starts / stops inside it: 1 minute values fill it
+    const noRaw = idsKey.split(',').some((id) => !fine.some((s) => String(s.sensorId) === id && s.points?.length));
+    if (bk === 'raw' && (noRaw || hasEdgeGap(fine, a, b, EDGE_GAP_MS))) layers.push((await get('1m')).series ?? []);
     const anyFiner = layers.some((l) => l.some((x) => x.points?.length));
     layers.push(series);
     // no finer row at all for the span (older than raw retention, a sensor gap): null = keep the coarse chart, never an empty one
