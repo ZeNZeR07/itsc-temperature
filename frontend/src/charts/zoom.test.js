@@ -22,6 +22,12 @@ test('clampDomain: stays inside the data, shifting a too-short span at the edge 
   expect(clampDomain([T0 + DAY - 2 * MIN, T0 + DAY + HOUR], full)).toEqual([T0 + DAY - 5 * MIN, T0 + DAY]);
 });
 
+test('clampDomain: whole milliseconds only (a mouse drag gives fractions; the API accepts integer from/to only, else 400)', () => {
+  const d = clampDomain([T0 + HOUR + 0.3157, T0 + 3 * HOUR + 0.6843], [T0, T0 + DAY]);
+  expect(d.every(Number.isInteger)).toBe(true);
+  expect(clampDomain([T0 + HOUR + 0.4, T0 + HOUR + MIN + 0.4], [T0, T0 + DAY]).every(Number.isInteger)).toBe(true);
+});
+
 test('clampDomain: null when the whole range is selected (not zoomed) or the data is shorter than the minimum', () => {
   expect(clampDomain([T0 - 5, T0 + DAY + 5], [T0, T0 + DAY])).toBeNull();
   expect(clampDomain([T0, T0 + 2 * MIN], [T0, T0 + 4 * MIN])).toBeNull();

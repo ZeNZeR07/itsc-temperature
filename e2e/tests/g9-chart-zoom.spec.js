@@ -46,6 +46,8 @@ test('history chart: drag zooms in with finer data, reset and double-click go ba
   const req = await finer;
   const q = new URL(req.url()).searchParams;
   expect(Number(q.get('to')) - Number(q.get('from'))).toBeLessThan(6 * 3600_000);
+  expect(Number.isInteger(Number(q.get('from'))) && Number.isInteger(Number(q.get('to')))).toBe(true);
+  expect((await req.response()).status()).toBe(200); // a fractional from/to used to get 400: no finer data at all
   await expect(chart.getByRole('button', { name: 'รีเซ็ตซูม' })).toBeVisible();
   await expect(chart.getByText('กำลังโหลดข้อมูลละเอียด')).toHaveCount(0, { timeout: 10_000 });
 

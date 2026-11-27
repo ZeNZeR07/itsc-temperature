@@ -17,8 +17,9 @@ export function clampDomain(wanted, full) {
   const [f0, f1] = full;
   if (f1 - f0 < MIN_SPAN_MS) return null;
   // a selection dragged past the data is cut at the edge; one that is too short is grown around its middle (and shifted back inside)
-  let a = Math.max(Math.min(wanted[0], wanted[1]), f0);
-  let b = Math.min(Math.max(wanted[0], wanted[1]), f1);
+  // whole milliseconds: a mouse drag gives fractions, and the API takes integer from/to only (else 400 = no finer data)
+  let a = Math.round(Math.max(Math.min(wanted[0], wanted[1]), f0));
+  let b = Math.round(Math.min(Math.max(wanted[0], wanted[1]), f1));
   if (a <= f0 && b >= f1) return null;
   if (b - a < MIN_SPAN_MS) {
     const mid = (a + b) / 2;
