@@ -10,3 +10,10 @@ infra/mosquitto/acl
 e2e/.tmp/
 test-results/
 playwright-report/
+
+# local artefacts that must never go to GitHub
+backups/
+*.tar
+*.zip
+*.log
+.claude/settings.local.json
